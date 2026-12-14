@@ -37,7 +37,7 @@ namespace GranVia.Environment
     {
         [Header("Área transitable")]
         [Tooltip("Longitud de la calle (eje X) en metros.")]
-        [SerializeField, Min(10f)] private float streetLength = 240f;
+        [SerializeField, Min(10f)] private float streetLength = 600f;
 
         [Tooltip("Anchura transitable de la calle (eje Z) en metros.")]
         [SerializeField, Min(5f)] private float streetWidth = 60f;

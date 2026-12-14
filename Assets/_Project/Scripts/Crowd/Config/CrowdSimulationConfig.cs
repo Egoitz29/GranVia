@@ -84,7 +84,7 @@ namespace GranVia.Crowd
         [SerializeField, Range(0f, 1f)] private float contactResolution = 0.8f;
 
         [Tooltip("Desplazamiento máximo de corrección por paso (m), evita saltos bruscos.")]
-        [SerializeField, Range(0.01f, 0.5f)] private float maxCorrectionPerStep = 0.1f;
+        [SerializeField, Range(0.01f, 0.5f)] private float maxCorrectionPerStep = 0.03f;
 
         [Header("Límites del área")]
         [SerializeField, Range(0.1f, 5f)] private float wallInfluenceDistance = 1f;

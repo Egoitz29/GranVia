@@ -34,7 +34,7 @@ MonoBehaviour:
   personalSpace: 0.25
   separationStrength: 6
   contactResolution: 0.8
-  maxCorrectionPerStep: 0.1
+  maxCorrectionPerStep: 0.03
   wallInfluenceDistance: 1
   wallStrength: 10
   recycleMode: 0

@@ -54,15 +54,15 @@ MonoBehaviour:
   - name: "Calle lateral A: norte \u2192 sur"
     normalizedOrigin:
       serializedVersion: 2
-      x: 0.28
+      x: 0.29
       y: 0.97
-      width: 0.04
+      width: 0.02
       height: 0.03
     normalizedDestination:
       serializedVersion: 2
-      x: 0.28
+      x: 0.29
       y: 0
-      width: 0.04
+      width: 0.02
       height: 0.03
     weight: 0.35
     pulsed: 1
@@ -73,15 +73,15 @@ MonoBehaviour:
   - name: "Calle lateral A: sur \u2192 norte"
     normalizedOrigin:
       serializedVersion: 2
-      x: 0.28
+      x: 0.29
       y: 0
-      width: 0.04
+      width: 0.02
       height: 0.03
     normalizedDestination:
       serializedVersion: 2
-      x: 0.28
+      x: 0.29
       y: 0.97
-      width: 0.04
+      width: 0.02
       height: 0.03
     weight: 0.35
     pulsed: 1
@@ -92,15 +92,15 @@ MonoBehaviour:
   - name: "Calle lateral B: norte \u2192 sur"
     normalizedOrigin:
       serializedVersion: 2
-      x: 0.68
+      x: 0.69
       y: 0.97
-      width: 0.04
+      width: 0.02
       height: 0.03
     normalizedDestination:
       serializedVersion: 2
-      x: 0.68
+      x: 0.69
       y: 0
-      width: 0.04
+      width: 0.02
       height: 0.03
     weight: 0.35
     pulsed: 1
@@ -111,15 +111,15 @@ MonoBehaviour:
   - name: "Calle lateral B: sur \u2192 norte"
     normalizedOrigin:
       serializedVersion: 2
-      x: 0.68
+      x: 0.69
       y: 0
-      width: 0.04
+      width: 0.02
       height: 0.03
     normalizedDestination:
       serializedVersion: 2
-      x: 0.68
+      x: 0.69
       y: 0.97
-      width: 0.04
+      width: 0.02
       height: 0.03
     weight: 0.35
     pulsed: 1
@@ -136,9 +136,9 @@ MonoBehaviour:
       height: 0.5
     normalizedDestination:
       serializedVersion: 2
-      x: 0.68
+      x: 0.69
       y: 0.97
-      width: 0.04
+      width: 0.02
       height: 0.03
     weight: 0.15
     pulsed: 0

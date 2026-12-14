@@ -124,7 +124,10 @@ namespace GranVia.Crowd
     public partial struct SteerAgentsJob : IJobEntity
     {
         /// <summary>Por debajo de esta velocidad (m/s) no se reorienta el cuerpo, evita giros erráticos al estar parado.</summary>
-        private const float MinSpeedToTurn = 0.1f;
+        private const float MinSpeedToTurn = 0.15f;
+
+        /// <summary>A partir de esta velocidad (m/s) el cuerpo gira a ritmo completo; por debajo gira más despacio.</summary>
+        private const float FullTurnSpeed = 0.8f;
 
         private const float MinDistance = 1e-4f;
 
@@ -166,11 +169,10 @@ namespace GranVia.Crowd
             int2 minCell = Layout.CellCoordinates(position - Settings.NeighborRadius);
             int2 maxCell = Layout.CellCoordinates(position + Settings.NeighborRadius);
             int interactions = 0;
-            bool neighborBudgetExhausted = false;
 
-            for (int cellY = minCell.y; cellY <= maxCell.y && !neighborBudgetExhausted; cellY++)
+            for (int cellY = minCell.y; cellY <= maxCell.y; cellY++)
             {
-                for (int cellX = minCell.x; cellX <= maxCell.x && !neighborBudgetExhausted; cellX++)
+                for (int cellX = minCell.x; cellX <= maxCell.x; cellX++)
                 {
                     int cell = Layout.CellIndex(new int2(cellX, cellY));
                     int end = CellStart[cell + 1];
@@ -191,22 +193,32 @@ namespace GranVia.Crowd
                         }
 
                         float combinedRadius = self.Radius + other.Radius;
+                        float comfortDistance = combinedRadius + Settings.PersonalSpace;
+                        bool budgetExhausted = interactions >= Settings.MaxNeighbors;
+
+                        // Con el cupo agotado solo se procesan los vecinos que invaden el espacio personal.
+                        // Así nunca se ignora a quien está pegado: si el cupo decidiera qué vecino cercano
+                        // cuenta y cuál no, cambiaría de un frame a otro y el agente iría a tirones.
+                        if (budgetExhausted && distanceSquared >= comfortDistance * comfortDistance)
+                        {
+                            continue;
+                        }
+
                         float distance = math.sqrt(distanceSquared);
                         float2 awayFromNeighbor = distance > MinDistance
                             ? -offset / distance
                             : DeterministicDirection(agentIndex, other.AgentIndex);
 
-                        acceleration += CrowdSteering.AnticipatoryForce(
-                            offset, currentVelocity - other.Velocity, combinedRadius, Settings, out float timeToCollision);
-                        acceleration += CrowdSteering.SidePassingForce(heading, other.Velocity, timeToCollision, Settings);
+                        if (!budgetExhausted)
+                        {
+                            acceleration += CrowdSteering.AnticipatoryForce(
+                                offset, currentVelocity - other.Velocity, combinedRadius, Settings, out float timeToCollision);
+                            acceleration += CrowdSteering.SidePassingForce(heading, other.Velocity, timeToCollision, Settings);
+                            interactions++;
+                        }
+
                         acceleration += CrowdSteering.SeparationForce(awayFromNeighbor, distance, combinedRadius, Settings);
                         contactCorrection += CrowdSteering.ContactCorrection(awayFromNeighbor, distance, combinedRadius);
-
-                        if (++interactions >= Settings.MaxNeighbors)
-                        {
-                            neighborBudgetExhausted = true;
-                            break;
-                        }
                     }
                 }
             }
@@ -221,6 +233,20 @@ namespace GranVia.Crowd
 
             contactCorrection = CrowdSteering.ClampLength(
                 contactCorrection * Settings.ContactResolution, Settings.MaxCorrectionPerStep);
+
+            // Quita a la velocidad la parte que empuja contra los vecinos con los que choca: si no,
+            // la corrección lo separa y la velocidad lo vuelve a meter, y oscila de un frame a otro.
+            float correctionLength = math.length(contactCorrection);
+            if (correctionLength > MinDistance)
+            {
+                float2 correctionDirection = contactCorrection / correctionLength;
+                float intoContact = math.dot(newVelocity, correctionDirection);
+                if (intoContact < 0f)
+                {
+                    newVelocity -= correctionDirection * intoContact;
+                }
+            }
+
             float2 newPosition = position + newVelocity * DeltaTime + contactCorrection;
             float2 inset = new float2(self.Radius);
             newPosition = math.clamp(newPosition, BoundsMin + inset, BoundsMax - inset);
@@ -232,7 +258,11 @@ namespace GranVia.Crowd
             if (math.lengthsq(newVelocity) > MinSpeedToTurn * MinSpeedToTurn)
             {
                 quaternion targetRotation = quaternion.LookRotationSafe(new float3(newVelocity.x, 0f, newVelocity.y), math.up());
-                float blend = 1f - math.exp(-Settings.TurnSharpness * DeltaTime);
+                // En un atasco la velocidad es pequeña y cambia de dirección de un frame a otro:
+                // girar a ritmo completo haría que los cuerpos se retorcieran sin parar.
+                float speed = math.length(newVelocity);
+                float turnRate = Settings.TurnSharpness * math.saturate((speed - MinSpeedToTurn) / (FullTurnSpeed - MinSpeedToTurn));
+                float blend = 1f - math.exp(-turnRate * DeltaTime);
                 transform.Rotation = math.slerp(transform.Rotation, targetRotation, blend);
             }
         }

@@ -74,37 +74,39 @@ namespace GranVia.Crowd
             ref AgentRandom random,
             ref AgentVelocity velocity,
             ref LocalTransform transform,
-            ref AgentFade fade)
+            ref AgentFade fade,
+            ref AgentFadeDirection fadeDirection)
         {
             ref BlobArray<CrowdRoute> routes = ref Routes.Value.Routes;
 
             if (navigation.RouteIndex == AgentNavigation.Unassigned)
             {
                 InitializeAgent(entity, ref navigation, ref locomotion, ref random, ref velocity, ref transform, ref routes);
-                fade = new AgentFade { Value = 1f };
+                fade.Value = 1f;
+                fadeDirection.Value = 0f;
                 return;
             }
 
             float fadeStep = Settings.RecycleFadeDuration > 0f ? DeltaTime / Settings.RecycleFadeDuration : 1f;
-            if (fade.Direction < 0f)
+            if (fadeDirection.Value < 0f)
             {
                 // Desapareciendo tras llegar: sigue andando hasta volverse invisible y entonces se recicla.
                 fade.Value = math.max(0f, fade.Value - fadeStep);
                 if (fade.Value <= 0f)
                 {
                     Recycle(ref navigation, ref locomotion, ref random, ref velocity, ref transform, ref routes);
-                    fade.Direction = 1f;
+                    fadeDirection.Value = 1f;
                 }
 
                 return;
             }
 
-            if (fade.Direction > 0f)
+            if (fadeDirection.Value > 0f)
             {
                 fade.Value = math.min(1f, fade.Value + fadeStep);
                 if (fade.Value >= 1f)
                 {
-                    fade.Direction = 0f;
+                    fadeDirection.Value = 0f;
                 }
             }
 
@@ -124,13 +126,13 @@ namespace GranVia.Crowd
                 // En vez de saltar ya al origen, se desvanece mientras sigue de frente.
                 float2 forward = math.normalizesafe(velocity.Value, math.normalizesafe(navigation.Target - transform.Position.xz));
                 navigation.Target = transform.Position.xz + forward * ExitWalkDistance;
-                fade.Direction = -1f;
+                fadeDirection.Value = -1f;
                 return;
             }
 
             Recycle(ref navigation, ref locomotion, ref random, ref velocity, ref transform, ref routes);
             fade.Value = 1f;
-            fade.Direction = 0f;
+            fadeDirection.Value = 0f;
         }
 
         private void Recycle(

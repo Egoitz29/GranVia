@@ -14,6 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdAnimationProfile
   mesh: {fileID: 4300000, guid: bfbba9bcafd4d8e4d915dec11948c182, type: 2}
   material: {fileID: 2100000, guid: c062a87af00f19748aeac4bd6d6d8e70, type: 2}
-  cycleDistance: 1.7914407
+  cycleDistance: 1.68162
   clipLength: 1.0333334
   frameCount: 31

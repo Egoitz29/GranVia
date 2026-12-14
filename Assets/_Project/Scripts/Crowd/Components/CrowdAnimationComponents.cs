@@ -20,14 +20,19 @@ namespace GranVia.Crowd
     /// Visibilidad del agente (0..1), subida a la GPU como <c>_Fade</c>: el shader la usa para
     /// desvanecerlo por tramado al llegar a su destino y hacerlo aparecer al reaparecer,
     /// en vez de que salte de golpe de un sitio a otro.
+    /// Solo puede llevar este float: Entities Graphics sube el componente entero a la GPU y el
+    /// shader lee 4 bytes por instancia. Con más campos, cada agente leería el valor de otro.
     /// </summary>
     [MaterialProperty("_Fade")]
     public struct AgentFade : IComponentData
     {
         public float Value;
+    }
 
-        /// <summary>Sentido del fundido: -1 desapareciendo, +1 apareciendo, 0 estable.</summary>
-        public float Direction;
+    /// <summary>Sentido del fundido: -1 desapareciendo, +1 apareciendo, 0 estable. Solo CPU.</summary>
+    public struct AgentFadeDirection : IComponentData
+    {
+        public float Value;
     }
 
     /// <summary>Datos de la zancada del modelo animado.</summary>

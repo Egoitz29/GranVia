@@ -41,6 +41,9 @@ namespace GranVia.EditorTools.Animation
         private const int MinFootSamplesPerFrame = 3;
         private const float FallbackWalkSpeed = 1.3f;
 
+        /// <summary>Avance por ciclo, en fracción de la altura, a partir del cual se considera que el clip trae root motion.</summary>
+        private const float RootMotionThresholdFraction = 0.1f;
+
         public static CrowdAnimationProfile Bake(CrowdVatBakeSettings settings)
         {
             Validate(settings);
@@ -52,6 +55,7 @@ namespace GranVia.EditorTools.Animation
             SampleAnimation(settings, frameCount, out framePositions, out triangles, out clusterKeys);
 
             NormalizeToFeet(framePositions, settings.targetHeight);
+            float rootMotionDistance = RemoveRootMotion(framePositions, settings.targetHeight);
 
             VatMeshSimplifier.Result simplified = VatMeshSimplifier.Simplify(
                 framePositions[0], triangles, clusterKeys, settings.targetTriangles);
@@ -65,7 +69,10 @@ namespace GranVia.EditorTools.Animation
                 normals[f] = ComputeNormals(positions[f], simplified.Triangles);
             }
 
-            float cycleDistance = EstimateCycleDistance(positions, settings.targetHeight, settings.clip.length);
+            // Si el clip traía desplazamiento, lo que avanzaba en un ciclo es justo la zancada.
+            float cycleDistance = rootMotionDistance > 0f
+                ? rootMotionDistance
+                : EstimateCycleDistance(positions, settings.targetHeight, settings.clip.length);
 
             string folder = EnsureOutputFolder(settings);
             string baseName = settings.model.name;
@@ -222,6 +229,68 @@ namespace GranVia.EditorTools.Animation
                     frame[i] = (frame[i] - origin) * scale;
                 }
             }
+        }
+
+        /// <summary>
+        /// Quita el avance horizontal de los clips con desplazamiento (root motion, p. ej. un "Walking"
+        /// de Mixamo sin "In Place"). Si no, el cuerpo avanza durante el ciclo y vuelve de golpe al
+        /// origen al repetirse: los peatones irían a saltos. Ajusta una recta al centro de cada
+        /// fotograma y la resta, así se conserva el balanceo natural. Devuelve el avance por ciclo,
+        /// o 0 si el clip ya era en el sitio.
+        /// </summary>
+        private static float RemoveRootMotion(Vector3[][] framePositions, float targetHeight)
+        {
+            int frameCount = framePositions.Length;
+            var centers = new Vector2[frameCount];
+            for (int f = 0; f < frameCount; f++)
+            {
+                Vector3 sum = Vector3.zero;
+                foreach (Vector3 p in framePositions[f])
+                {
+                    sum += p;
+                }
+
+                sum /= Mathf.Max(framePositions[f].Length, 1);
+                centers[f] = new Vector2(sum.x, sum.z);
+            }
+
+            // Pendiente por mínimos cuadrados del centro frente al número de fotograma.
+            float meanFrame = (frameCount - 1) * 0.5f;
+            Vector2 meanCenter = Vector2.zero;
+            foreach (Vector2 c in centers)
+            {
+                meanCenter += c;
+            }
+
+            meanCenter /= frameCount;
+            Vector2 covariance = Vector2.zero;
+            float variance = 0f;
+            for (int f = 0; f < frameCount; f++)
+            {
+                float d = f - meanFrame;
+                covariance += d * (centers[f] - meanCenter);
+                variance += d * d;
+            }
+
+            Vector2 driftPerFrame = covariance / Mathf.Max(variance, 1e-6f);
+            float cycleDrift = driftPerFrame.magnitude * frameCount;
+            if (cycleDrift < targetHeight * RootMotionThresholdFraction)
+            {
+                return 0f;
+            }
+
+            for (int f = 0; f < frameCount; f++)
+            {
+                var shift = new Vector3(driftPerFrame.x * f, 0f, driftPerFrame.y * f);
+                Vector3[] frame = framePositions[f];
+                for (int i = 0; i < frame.Length; i++)
+                {
+                    frame[i] -= shift;
+                }
+            }
+
+            Debug.Log($"El clip tenía desplazamiento ({cycleDrift:0.00} m/ciclo): eliminado para que la animación sea en el sitio.");
+            return cycleDrift;
         }
 
         /// <summary>
