@@ -28,8 +28,19 @@ namespace GranVia.Crowd
         [Tooltip("Duración (s) de cada clip de muerte horneado. Vacío = sin animación de muerte (el cuerpo cae rígido).")]
         [SerializeField] private float[] deathDurations = new float[0];
 
+        [Header("Detalle cercano (opcional)")]
+        [Tooltip("Malla con más triángulos para los peatones cerca de la cámara. Misma animación que la de arriba.")]
+        [SerializeField] private Mesh nearMesh;
+
+        [Tooltip("Material VAT de la malla cercana (sus propias texturas).")]
+        [SerializeField] private Material nearMaterial;
+
+        /// <summary>Malla reducida: la que usan los peatones lejanos.</summary>
         public Mesh Mesh => mesh;
         public Material Material => material;
+        public Mesh NearMesh => nearMesh;
+        public Material NearMaterial => nearMaterial;
+        public bool HasNearLevel => nearMesh != null && nearMaterial != null;
         public float CycleDistance => cycleDistance;
         public int DeathClipCount => deathDurations?.Length ?? 0;
         public float DeathDuration(int clip) => deathDurations[clip];
@@ -39,12 +50,14 @@ namespace GranVia.Crowd
 #if UNITY_EDITOR
         /// <summary>Usado por el horneador del editor.</summary>
         public void EditorAssign(
-            Mesh bakedMesh, Material bakedMaterial, float bakedCycleDistance, float bakedClipLength, int bakedFrameCount,
-            float[] bakedDeathDurations)
+            Mesh bakedMesh, Material bakedMaterial, Mesh bakedNearMesh, Material bakedNearMaterial,
+            float bakedCycleDistance, float bakedClipLength, int bakedFrameCount, float[] bakedDeathDurations)
         {
             deathDurations = bakedDeathDurations;
             mesh = bakedMesh;
             material = bakedMaterial;
+            nearMesh = bakedNearMesh;
+            nearMaterial = bakedNearMaterial;
             cycleDistance = bakedCycleDistance;
             clipLength = bakedClipLength;
             frameCount = bakedFrameCount;

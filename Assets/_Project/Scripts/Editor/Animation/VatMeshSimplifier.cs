@@ -114,8 +114,21 @@ namespace GranVia.EditorTools.Animation
             var remap = new int[positions.Length];
             double inverseCellSize = 1.0 / cellSize;
 
+            // Solo cuentan los vértices que usa algún triángulo: los de piel tapada por la ropa
+            // (ya quitados) no deben entrar en la media de su grupo, o tirarían de la ropa hacia dentro.
+            var used = new bool[positions.Length];
+            foreach (int index in triangles)
+            {
+                used[index] = true;
+            }
+
             for (int v = 0; v < positions.Length; v++)
             {
+                if (!used[v])
+                {
+                    continue;
+                }
+
                 Vector3 p = positions[v];
                 var key = ((long)Math.Floor(p.x * inverseCellSize), (long)Math.Floor(p.y * inverseCellSize),
                     (long)Math.Floor(p.z * inverseCellSize), clusterKeys[v]);

@@ -21,7 +21,13 @@ namespace GranVia.Crowd
             var renderDescription = new RenderMeshDescription(
                 shadowCastingMode: renderConfig.ShadowCasting,
                 receiveShadows: renderConfig.ReceiveShadows);
-            var renderMeshArray = new RenderMeshArray(new[] { material }, new[] { mesh });
+            // Índice 0: malla de la multitud (lejos). Índice 1, si existe: malla detallada para los
+            // peatones cerca de la cámara (CrowdDetailLevelSystem cambia entre ambas).
+            var renderMeshArray = renderConfig.UsesNearDetail
+                ? new RenderMeshArray(
+                    new[] { material, renderConfig.AnimationProfile.NearMaterial },
+                    new[] { mesh, renderConfig.AnimationProfile.NearMesh })
+                : new RenderMeshArray(new[] { material }, new[] { mesh });
 
             RenderMeshUtility.AddComponents(
                 prototype,

@@ -45,8 +45,11 @@ namespace GranVia.EditorTools.Animation
             settings.framesPerSecond = EditorGUILayout.IntSlider("Fotogramas por segundo", settings.framesPerSecond, 10, 60);
             settings.targetHeight = EditorGUILayout.Slider("Altura (m)", settings.targetHeight, 1.2f, 2.2f);
             settings.targetTriangles = EditorGUILayout.IntSlider(
-                new GUIContent("Triángulos máx.", "Con decenas de miles de peatones, 1.500–4.000 es un buen rango."),
+                new GUIContent("Triángulos lejos", "Malla de la mayoría de la multitud (lejos de la cámara). 3.000–6.000 es un buen rango."),
                 settings.targetTriangles, 300, 20000);
+            settings.nearTargetTriangles = EditorGUILayout.IntSlider(
+                new GUIContent("Triángulos cerca", "Malla de los peatones cercanos a la cámara. 0 = sin nivel cercano."),
+                settings.nearTargetTriangles, 0, 100000);
             settings.baseColor = EditorGUILayout.ColorField("Color", settings.baseColor);
             settings.outputFolder = EditorGUILayout.TextField("Carpeta de salida", settings.outputFolder);
             assignToRenderConfig = EditorGUILayout.Toggle("Asignar a CrowdRenderConfig", assignToRenderConfig);

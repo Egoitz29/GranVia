@@ -24,5 +24,7 @@ MonoBehaviour:
   ragdollPush: 1.5
   ragdollRestSpeed: 0.15
   ragdollMaxSimulationTime: 6
+  nearDetailDistance: 25
+  nearDetailHysteresis: 3
   shadowCasting: 1
   receiveShadows: 1
