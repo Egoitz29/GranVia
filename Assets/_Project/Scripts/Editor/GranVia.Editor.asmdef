@@ -1,0 +1,23 @@
+{
+    "name": "GranVia.Editor",
+    "rootNamespace": "GranVia.EditorTools",
+    "references": [
+        "GranVia.Core",
+        "GranVia.Crowd",
+        "GranVia.Environment",
+        "GranVia.CameraControl",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

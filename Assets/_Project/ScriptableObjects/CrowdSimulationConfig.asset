@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c94d98bfe69e1474182637e832a5516d, type: 3}
+  m_Name: CrowdSimulationConfig
+  m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdSimulationConfig
+  agentCount: 20000
+  randomSeed: 1234
+  radiusRange: {x: 0.22, y: 0.28}
+  preferredSpeedRange: {x: 1, y: 1.6}
+  maxSpeedFactor: 1.35
+  relaxationTime: 0.5
+  maxAcceleration: 8
+  slopeSpeedPenalty: 2
+  turnSharpness: 10
+  wanderAngleDegrees: 6
+  wanderFrequency: 0.6
+  neighborRadius: 2.5
+  maxNeighbors: 24
+  avoidanceStrength: 1.5
+  avoidanceTimeHorizon: 2.5
+  avoidanceMaxTime: 5
+  maxAvoidanceForce: 12
+  sidePassingBias: 1.2
+  headOnAngleDegrees: 50
+  personalSpace: 0.25
+  separationStrength: 6
+  contactResolution: 0.8
+  maxCorrectionPerStep: 0.1
+  wallInfluenceDistance: 1
+  wallStrength: 10
+  recycleMode: 0
+  maxDeltaTime: 0.033333335

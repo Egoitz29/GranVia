@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b29ad123c2b75b41a95360d260b887d, type: 3}
+  m_Name: StreetEnvironmentConfig
+  m_EditorClassIdentifier: GranVia.Environment::GranVia.Environment.StreetEnvironmentConfig
+  streetLength: 240
+  streetWidth: 60
+  surroundingMargin: 60
+  longitudinalRise: 3
+  elevationFeatures:
+  - name: Paso elevado (rampa de subida y bajada a todo el ancho)
+    normalizedCenter: {x: 0.45, y: 0.5}
+    normalizedPlateauSize: {x: 0.08, y: 2}
+    height: 2.5
+    rampLength: {x: 18, y: 0}
+  - name: Plaza hundida
+    normalizedCenter: {x: 0.84, y: 0.5}
+    normalizedPlateauSize: {x: 0.06, y: 0.4}
+    height: -1.6
+    rampLength: {x: 10, y: 8}
+  - name: "Mont\xEDculo lateral"
+    normalizedCenter: {x: 0.15, y: 0.25}
+    normalizedPlateauSize: {x: 0.05, y: 0.2}
+    height: 1.2
+    rampLength: {x: 8, y: 6}
+  groundMeshResolution: 1
+  generateBuildings: 1
+  buildingHeightRange: {x: 18, y: 34}
+  buildingBlockLengthRange: {x: 14, y: 32}
+  buildingDepth: 20
+  buildingSetback: 1
+  sideStreetPositions:
+  - 0.3
+  - 0.7
+  sideStreetWidth: 12
+  buildingRandomSeed: 7
+  heightFieldCellSize: 0.5
+  walkableLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  bakeRayHeight: 200
+  groundMaterial: {fileID: 2100000, guid: dcd9911706bda5f40b270dd4bf143458, type: 2}
+  buildingMaterial: {fileID: 2100000, guid: 72727be44411664488e137849e75818a, type: 2}
