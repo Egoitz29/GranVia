@@ -26,7 +26,11 @@ namespace GranVia.EditorTools.Animation
 
         [Min(1)] public int framesPerSecond = 30;
         [Min(0.1f)] public float targetHeight = 1.75f;
-        [Min(50)] public int targetTriangles = 2500;
+        [Tooltip("Triángulos de la malla lejana (la mayoría de la multitud).")]
+        [Min(50)] public int targetTriangles = 4000;
+
+        [Tooltip("Triángulos de la malla cercana a la cámara. 0 o menos que la lejana = sin nivel cercano.")]
+        [Min(0)] public int nearTargetTriangles = 100000;
         public Color baseColor = new Color(0.93f, 0.93f, 0.94f);
         public string outputFolder = "Assets/_Project/Art/Baked";
     }
@@ -62,7 +66,7 @@ namespace GranVia.EditorTools.Animation
 
             int walkFrameCount = Mathf.Max(2, Mathf.RoundToInt(settings.clip.length * settings.framesPerSecond));
             SampleAnimation(settings, settings.clip, walkFrameCount, true,
-                out Vector3[][] walkFrames, out int[] triangles, out int[] clusterKeys);
+                out Vector3[][] walkFrames, out int[] triangles, out int[] clusterKeys, out int[] vertexOwners);
 
             // Los clips de muerte van uno tras otro a continuación del de andar, en la misma textura.
             List<AnimationClip> deathClips = settings.ValidDeathClips;
@@ -74,7 +78,7 @@ namespace GranVia.EditorTools.Animation
             {
                 AnimationClip deathClip = deathClips[d];
                 int deathFrameCount = Mathf.Max(2, Mathf.RoundToInt(deathClip.length * settings.framesPerSecond));
-                SampleAnimation(settings, deathClip, deathFrameCount, false, out Vector3[][] deathFrames, out _, out _);
+                SampleAnimation(settings, deathClip, deathFrameCount, false, out Vector3[][] deathFrames, out _, out _, out _);
                 deathStartFrames[d] = allFrames.Count;
                 deathFrameCounts[d] = deathFrameCount;
                 deathDurations[d] = deathClip.length;
@@ -90,46 +94,46 @@ namespace GranVia.EditorTools.Animation
             // Solo el andar debe ser en el sitio; la muerte conserva su desplazamiento (cae hacia atrás, de lado...).
             float rootMotionDistance = RemoveRootMotion(walkFrames, settings.targetHeight);
 
-            VatMeshSimplifier.Result simplified = VatMeshSimplifier.Simplify(
-                framePositions[0], triangles, clusterKeys, settings.targetTriangles);
+            triangles = RemoveCoveredTriangles(walkFrames, triangles, vertexOwners, settings.targetHeight);
 
-            int vertexCount = simplified.VertexCount;
-            var positions = new Vector3[frameCount][];
-            var normals = new Vector3[frameCount][];
-            for (int f = 0; f < frameCount; f++)
+            string folder = EnsureOutputFolder(settings);
+            string baseName = settings.model.name;
+            var level = new LevelInput
             {
-                positions[f] = simplified.Gather(framePositions[f]);
-                normals[f] = ComputeNormals(positions[f], simplified.Triangles);
+                Settings = settings,
+                FramePositions = framePositions,
+                Triangles = triangles,
+                ClusterKeys = clusterKeys,
+                WalkFrameCount = walkFrameCount,
+                DeathClipCount = deathClips.Count,
+                DeathStartFrames = deathStartFrames,
+                DeathFrameCounts = deathFrameCounts,
+                Folder = folder,
+            };
+
+            // Dos niveles de detalle con la misma animación: lejos, malla reducida (decenas de miles en
+            // pantalla); cerca de la cámara, casi la malla original.
+            LevelOutput far = BakeLevel(level, baseName, settings.targetTriangles);
+            // En la malla cercana cada malla (piel, camiseta, pantalón...) se simplifica por separado: con
+            // celdas pequeñas, mezclar piel y ropa junto a los bordes abría grietas en mangas y bajos.
+            // En la lejana sí se mezclan, porque con celdas grandes separarlas haría que se atravesaran.
+            LevelOutput near = default;
+            if (settings.nearTargetTriangles > settings.targetTriangles)
+            {
+                LevelInput nearLevel = level;
+                nearLevel.ClusterKeys = new int[clusterKeys.Length];
+                for (int v = 0; v < clusterKeys.Length; v++)
+                {
+                    nearLevel.ClusterKeys[v] = unchecked(clusterKeys[v] * 31 + vertexOwners[v]);
+                }
+
+                near = BakeLevel(nearLevel, baseName + "_Near", settings.nearTargetTriangles);
             }
 
             // Si el clip traía desplazamiento, lo que avanzaba en un ciclo es justo la zancada.
             float cycleDistance = rootMotionDistance > 0f
                 ? rootMotionDistance
-                : EstimateCycleDistance(positions.Take(walkFrameCount).ToArray(), settings.targetHeight, settings.clip.length);
-
-            string folder = EnsureOutputFolder(settings);
-            string baseName = settings.model.name;
-
-            Texture2D positionTexture = CreateVatTexture(positions, out int textureWidth, out int rowsPerFrame);
-            Texture2D normalTexture = CreateVatTexture(normals, out _, out _);
-            positionTexture.name = baseName + "_VatPositions";
-            normalTexture.name = baseName + "_VatNormals";
-            positionTexture = SaveAsset(positionTexture, $"{folder}/{positionTexture.name}.asset");
-            normalTexture = SaveAsset(normalTexture, $"{folder}/{normalTexture.name}.asset");
-
-            Mesh mesh = SaveAsset(BuildMesh(baseName, positions, normals[0], simplified.Triangles), $"{folder}/{baseName}_Crowd.asset");
-
-            var material = new Material(Shader.Find(ShaderName)) { name = baseName + "_Crowd" };
-            material.SetColor("_BaseColor", settings.baseColor);
-            material.SetTexture("_VatPositionTex", positionTexture);
-            material.SetTexture("_VatNormalTex", normalTexture);
-            material.SetFloat("_VatFrameCount", walkFrameCount);
-            material.SetFloat("_VatDeathClipCount", deathClips.Count);
-            material.SetVector("_VatDeathStartFrames", deathStartFrames);
-            material.SetVector("_VatDeathFrameCounts", deathFrameCounts);
-            material.SetFloat("_VatTextureWidth", textureWidth);
-            material.SetFloat("_VatRowsPerFrame", rowsPerFrame);
-            material = SaveAsset(material, $"{folder}/{material.name}.mat");
+                : EstimateCycleDistance(far.Positions.Take(walkFrameCount).ToArray(), settings.targetHeight, settings.clip.length);
 
             string profilePath = $"{folder}/{baseName}_AnimationProfile.asset";
             var profile = AssetDatabase.LoadAssetAtPath<CrowdAnimationProfile>(profilePath);
@@ -138,20 +142,92 @@ namespace GranVia.EditorTools.Animation
                 profile = SaveAsset(ScriptableObject.CreateInstance<CrowdAnimationProfile>(), profilePath);
             }
 
-            profile.EditorAssign(mesh, material, cycleDistance, settings.clip.length, walkFrameCount, deathDurations);
+            profile.EditorAssign(far.Mesh, far.Material, near.Mesh, near.Material,
+                cycleDistance, settings.clip.length, walkFrameCount, deathDurations);
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
 
-            Debug.Log($"VAT horneado: {vertexCount} vértices, {simplified.TriangleCount} triángulos, " +
-                      $"{walkFrameCount} fotogramas de andar, {deathClips.Count} muertes ({frameCount - walkFrameCount} fotogramas), zancada {cycleDistance:0.00} m/ciclo → {profilePath}", profile);
+            Debug.Log($"VAT horneado: lejos {far.TriangleCount} triángulos" +
+                      (near.Mesh != null ? $", cerca {near.TriangleCount} triángulos" : "") +
+                      $", {walkFrameCount} fotogramas de andar, {deathClips.Count} muertes ({frameCount - walkFrameCount} fotogramas), zancada {cycleDistance:0.00} m/ciclo → {profilePath}", profile);
             return profile;
+        }
+
+        private struct LevelInput
+        {
+            public CrowdVatBakeSettings Settings;
+            public Vector3[][] FramePositions;
+            public int[] Triangles;
+            public int[] ClusterKeys;
+            public int WalkFrameCount;
+            public int DeathClipCount;
+            public Vector4 DeathStartFrames;
+            public Vector4 DeathFrameCounts;
+            public string Folder;
+        }
+
+        private struct LevelOutput
+        {
+            public Mesh Mesh;
+            public Material Material;
+            public Vector3[][] Positions;
+            public int TriangleCount;
+        }
+
+        /// <summary>Simplifica a <paramref name="targetTriangles"/> y guarda malla, texturas VAT y material con ese nombre base.</summary>
+        private static LevelOutput BakeLevel(in LevelInput input, string name, int targetTriangles)
+        {
+            Vector3[][] framePositions = input.FramePositions;
+            int frameCount = framePositions.Length;
+            VatMeshSimplifier.Result simplified = VatMeshSimplifier.Simplify(
+                framePositions[0], input.Triangles, input.ClusterKeys, targetTriangles);
+
+            var positions = new Vector3[frameCount][];
+            var normals = new Vector3[frameCount][];
+            for (int f = 0; f < frameCount; f++)
+            {
+                positions[f] = simplified.Gather(framePositions[f]);
+                normals[f] = SmoothNormals(
+                    simplified.Gather(ComputeNormals(framePositions[f], input.Triangles)),
+                    ComputeNormals(positions[f], simplified.Triangles));
+            }
+
+            string folder = input.Folder;
+            Texture2D positionTexture = CreateVatTexture(positions, out int textureWidth, out int rowsPerFrame);
+            Texture2D normalTexture = CreateVatTexture(normals, out _, out _);
+            positionTexture.name = name + "_VatPositions";
+            normalTexture.name = name + "_VatNormals";
+            positionTexture = SaveAsset(positionTexture, $"{folder}/{positionTexture.name}.asset");
+            normalTexture = SaveAsset(normalTexture, $"{folder}/{normalTexture.name}.asset");
+
+            Mesh mesh = SaveAsset(BuildMesh(name, positions, normals[0], simplified.Triangles), $"{folder}/{name}_Crowd.asset");
+
+            var material = new Material(Shader.Find(ShaderName)) { name = name + "_Crowd" };
+            material.SetColor("_BaseColor", input.Settings.baseColor);
+            material.SetTexture("_VatPositionTex", positionTexture);
+            material.SetTexture("_VatNormalTex", normalTexture);
+            material.SetFloat("_VatFrameCount", input.WalkFrameCount);
+            material.SetFloat("_VatDeathClipCount", input.DeathClipCount);
+            material.SetVector("_VatDeathStartFrames", input.DeathStartFrames);
+            material.SetVector("_VatDeathFrameCounts", input.DeathFrameCounts);
+            material.SetFloat("_VatTextureWidth", textureWidth);
+            material.SetFloat("_VatRowsPerFrame", rowsPerFrame);
+            material = SaveAsset(material, $"{folder}/{material.name}.mat");
+
+            return new LevelOutput
+            {
+                Mesh = mesh,
+                Material = material,
+                Positions = positions,
+                TriangleCount = simplified.TriangleCount,
+            };
         }
 
         // ---------------------------------------------------------------- Muestreo
 
         private static void SampleAnimation(
             CrowdVatBakeSettings settings, AnimationClip clip, int frameCount, bool loop,
-            out Vector3[][] framePositions, out int[] triangles, out int[] clusterKeys)
+            out Vector3[][] framePositions, out int[] triangles, out int[] clusterKeys, out int[] vertexOwners)
         {
             GameObject instance = Object.Instantiate(settings.model);
             instance.hideFlags = HideFlags.HideAndDontSave;
@@ -167,7 +243,7 @@ namespace GranVia.EditorTools.Animation
                     throw new InvalidOperationException($"'{settings.model.name}' no tiene ningún SkinnedMeshRenderer.");
                 }
 
-                BuildTopology(renderers, out triangles, out clusterKeys, out int totalVertices);
+                BuildTopology(renderers, out triangles, out clusterKeys, out vertexOwners, out int totalVertices);
 
                 framePositions = new Vector3[frameCount][];
                 var vertexBuffer = new List<Vector3>();
@@ -214,10 +290,11 @@ namespace GranVia.EditorTools.Animation
         /// debajo se simplifican juntos y no se atraviesan.
         /// </summary>
         private static void BuildTopology(
-            SkinnedMeshRenderer[] renderers, out int[] triangles, out int[] clusterKeys, out int totalVertices)
+            SkinnedMeshRenderer[] renderers, out int[] triangles, out int[] clusterKeys, out int[] vertexOwners, out int totalVertices)
         {
             var allTriangles = new List<int>();
             var keys = new List<int>();
+            var owners = new List<int>();
             int offset = 0;
 
             for (int r = 0; r < renderers.Length; r++)
@@ -230,6 +307,15 @@ namespace GranVia.EditorTools.Animation
                     int dominantBone = weights.Length == source.vertexCount ? weights[v].boneIndex0 : -1;
                     Transform bone = dominantBone >= 0 && dominantBone < bones.Length ? bones[dominantBone] : null;
                     keys.Add(bone != null ? StableHash(bone.name) : r * BoneKeyStride + dominantBone);
+                    owners.Add(r);
+                }
+
+                // Las pestañas son tarjetas finas que al simplificar solo dejan pinchos: sus vértices se
+                // conservan (para no descuadrar los índices) pero sin triángulos.
+                if (IsSkippedMesh(renderers[r]))
+                {
+                    offset += source.vertexCount;
+                    continue;
                 }
 
                 for (int s = 0; s < source.subMeshCount; s++)
@@ -245,7 +331,202 @@ namespace GranVia.EditorTools.Animation
 
             triangles = allTriangles.ToArray();
             clusterKeys = keys.ToArray();
+            vertexOwners = owners.ToArray();
             totalVertices = offset;
+        }
+
+        private static bool IsSkippedMesh(SkinnedMeshRenderer skinnedRenderer)
+        {
+            string name = skinnedRenderer.name.ToLowerInvariant();
+            return name.Contains("eyelash") || (skinnedRenderer.sharedMesh != null && skinnedRenderer.sharedMesh.name.ToLowerInvariant().Contains("eyelash"));
+        }
+
+        // ---------------------------------------------------------------- Piel tapada por la ropa
+
+        /// <summary>Rayos por triángulo: la normal y cuatro inclinados hacia los lados.</summary>
+        private const int CoverRayCount = 5;
+
+        /// <summary>Inclinación de los rayos laterales (tan del ángulo con la normal; 0.6 ≈ 31°).</summary>
+        private const float CoverRayTilt = 0.6f;
+
+        private static Vector3 CoverRayOffset(int ray, Vector3 tangent, Vector3 bitangent)
+        {
+            switch (ray)
+            {
+                case 1: return tangent;
+                case 2: return -tangent;
+                case 3: return bitangent;
+                default: return -bitangent;
+            }
+        }
+
+        /// <summary>¿El rayo choca con una superficie de otra malla orientada como <paramref name="normal"/>?</summary>
+        private static bool CastAgainstOtherMeshes(
+            Vector3 origin, Vector3 direction, float length, Vector3 normal, int owner,
+            Vector3[] p, int[] triangles, int[] vertexOwners, Dictionary<Vector3Int, List<int>> grid, float inverseCell,
+            HashSet<int> tested)
+        {
+            Vector3 end = origin + direction * length;
+            Vector3Int min = Vector3Int.FloorToInt(Vector3.Min(origin, end) * inverseCell);
+            Vector3Int max = Vector3Int.FloorToInt(Vector3.Max(origin, end) * inverseCell);
+            tested.Clear();
+            for (int x = min.x; x <= max.x; x++)
+            for (int y = min.y; y <= max.y; y++)
+            for (int z = min.z; z <= max.z; z++)
+            {
+                if (!grid.TryGetValue(new Vector3Int(x, y, z), out List<int> list))
+                {
+                    continue;
+                }
+
+                foreach (int other in list)
+                {
+                    if (vertexOwners[triangles[3 * other]] == owner || !tested.Add(other))
+                    {
+                        continue;
+                    }
+
+                    Vector3 oa = p[triangles[3 * other]], ob = p[triangles[3 * other + 1]], oc = p[triangles[3 * other + 2]];
+                    Vector3 otherNormal = Vector3.Cross(ob - oa, oc - oa);
+                    if (Vector3.Dot(otherNormal, normal) <= 0.3f * otherNormal.magnitude)
+                    {
+                        continue; // Superficie que no mira hacia el mismo lado: no es ropa encima.
+                    }
+
+                    if (RayHitsTriangle(origin, direction, length, oa, ob, oc))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Distancia máxima, en fracción de la altura, entre la piel y la ropa que la tapa.</summary>
+        private const float CoverDistanceFraction = 0.05f;
+
+        /// <summary>
+        /// Quita los triángulos tapados por otra malla del personaje (la piel bajo la camiseta, los pies
+        /// dentro de los zapatos...). Un triángulo está tapado si, siguiendo su normal, a poca distancia hay
+        /// una superficie de otra malla orientada hacia el mismo lado, y eso pasa en todos los fotogramas
+        /// de muestra. Sin esto, al simplificar, la piel de debajo se mezcla con la ropa y asoma en manchas.
+        /// </summary>
+        private static int[] RemoveCoveredTriangles(Vector3[][] frames, int[] triangles, int[] vertexOwners, float height)
+        {
+            int triangleCount = triangles.Length / 3;
+            var covered = new bool[triangleCount];
+            for (int t = 0; t < triangleCount; t++)
+            {
+                covered[t] = true;
+            }
+
+            float maxDistance = CoverDistanceFraction * height;
+            int[] sampleFrames = { 0, frames.Length / 4, frames.Length / 2, 3 * frames.Length / 4 };
+            foreach (int f in sampleFrames.Distinct())
+            {
+                Vector3[] p = frames[f];
+                var grid = new Dictionary<Vector3Int, List<int>>();
+                float inverseCell = 1f / maxDistance;
+                for (int t = 0; t < triangleCount; t++)
+                {
+                    Vector3 a = p[triangles[3 * t]], b = p[triangles[3 * t + 1]], c = p[triangles[3 * t + 2]];
+                    Vector3Int min = Vector3Int.FloorToInt(Vector3.Min(a, Vector3.Min(b, c)) * inverseCell);
+                    Vector3Int max = Vector3Int.FloorToInt(Vector3.Max(a, Vector3.Max(b, c)) * inverseCell);
+                    for (int x = min.x; x <= max.x; x++)
+                    for (int y = min.y; y <= max.y; y++)
+                    for (int z = min.z; z <= max.z; z++)
+                    {
+                        var cell = new Vector3Int(x, y, z);
+                        if (!grid.TryGetValue(cell, out List<int> list))
+                        {
+                            grid.Add(cell, list = new List<int>());
+                        }
+
+                        list.Add(t);
+                    }
+                }
+
+                var tested = new HashSet<int>();
+                for (int t = 0; t < triangleCount; t++)
+                {
+                    if (!covered[t])
+                    {
+                        continue;
+                    }
+
+                    Vector3 a = p[triangles[3 * t]], b = p[triangles[3 * t + 1]], c = p[triangles[3 * t + 2]];
+                    Vector3 normal = Vector3.Cross(b - a, c - a);
+                    if (normal.sqrMagnitude < 1e-14f)
+                    {
+                        continue; // Degenerado: no se decide aquí, lo descartará el simplificador.
+                    }
+
+                    normal.Normalize();
+                    Vector3 origin = (a + b + c) / 3f + normal * (1e-4f * height);
+                    int owner = vertexOwners[triangles[3 * t]];
+
+                    // Tapado solo si la ropa lo cubre en la normal y también en rayos inclinados hacia
+                    // los lados: así se conserva la piel junto a los bordes (bajo de la camiseta, mangas),
+                    // que se ve de reojo por el hueco; si se quitara, quedaría una raya oscura.
+                    Vector3 tangent = Vector3.Cross(normal, Mathf.Abs(normal.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+                    Vector3 bitangent = Vector3.Cross(normal, tangent);
+                    bool hit = true;
+                    for (int r = 0; r < CoverRayCount && hit; r++)
+                    {
+                        Vector3 direction = r == 0 ? normal : (normal + CoverRayTilt * CoverRayOffset(r, tangent, bitangent)).normalized;
+                        float rayLength = maxDistance / Vector3.Dot(direction, normal);
+                        hit = CastAgainstOtherMeshes(origin, direction, rayLength, normal, owner, p, triangles, vertexOwners, grid, inverseCell, tested);
+                    }
+
+                    covered[t] = hit;
+                }
+            }
+
+            var kept = new List<int>(triangles.Length);
+            for (int t = 0; t < triangleCount; t++)
+            {
+                if (!covered[t])
+                {
+                    kept.Add(triangles[3 * t]);
+                    kept.Add(triangles[3 * t + 1]);
+                    kept.Add(triangles[3 * t + 2]);
+                }
+            }
+
+            Debug.Log($"VAT: quitados {triangleCount - kept.Count / 3} de {triangleCount} triángulos tapados por la ropa.");
+            return kept.ToArray();
+        }
+
+        /// <summary>Intersección rayo-triángulo (Möller–Trumbore), por ambas caras, hasta <paramref name="maxDistance"/>.</summary>
+        private static bool RayHitsTriangle(Vector3 origin, Vector3 direction, float maxDistance, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 edge1 = b - a;
+            Vector3 edge2 = c - a;
+            Vector3 pvec = Vector3.Cross(direction, edge2);
+            float det = Vector3.Dot(edge1, pvec);
+            if (Mathf.Abs(det) < 1e-12f)
+            {
+                return false;
+            }
+
+            float inverseDet = 1f / det;
+            Vector3 tvec = origin - a;
+            float u = Vector3.Dot(tvec, pvec) * inverseDet;
+            if (u < 0f || u > 1f)
+            {
+                return false;
+            }
+
+            Vector3 qvec = Vector3.Cross(tvec, edge1);
+            float v = Vector3.Dot(direction, qvec) * inverseDet;
+            if (v < 0f || u + v > 1f)
+            {
+                return false;
+            }
+
+            float distance = Vector3.Dot(edge2, qvec) * inverseDet;
+            return distance > 0f && distance <= maxDistance;
         }
 
         /// <summary>Escala a la altura objetivo, apoya los pies en y = 0 y centra en XZ (mismo ajuste en todos los fotogramas).</summary>
@@ -447,6 +728,24 @@ namespace GranVia.EditorTools.Animation
             bounds.Expand(0.05f);
             mesh.bounds = bounds;
             return mesh;
+        }
+
+        /// <summary>
+        /// Normales de la malla reducida tomadas de la malla original: cada vértice nuevo usa la media
+        /// de las normales originales de los vértices que agrupa. Así la superficie se ve tan suave como
+        /// la del modelo completo; con las normales de la malla reducida salía grumosa y con manchas.
+        /// Si la media se anula (p. ej. dos caras opuestas de una prenda fina), usa la de la malla reducida.
+        /// </summary>
+        private static Vector3[] SmoothNormals(Vector3[] averagedOriginal, Vector3[] simplifiedFallback)
+        {
+            var result = new Vector3[averagedOriginal.Length];
+            for (int i = 0; i < result.Length; i++)
+            {
+                Vector3 n = averagedOriginal[i];
+                result[i] = n.sqrMagnitude > 0.04f ? n.normalized : simplifiedFallback[i];
+            }
+
+            return result;
         }
 
         private static Vector3[] ComputeNormals(Vector3[] positions, int[] triangles)
