@@ -33,6 +33,7 @@ namespace GranVia.Crowd
             _agentQuery = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, AgentLocomotion, AgentNavigation>()
                 .WithAllRW<AgentVelocity, LocalTransform>()
+                .WithPresent<AgentDeath>() // Vivos y muertos: los muertos siguen siendo obstáculos.
                 .Build(ref state);
 
             state.RequireForUpdate<CrowdSimulationSettings>();
@@ -147,8 +148,16 @@ namespace GranVia.Crowd
             ref LocalTransform transform,
             ref AgentVelocity velocity,
             in AgentLocomotion locomotion,
-            in AgentNavigation navigation)
+            in AgentNavigation navigation,
+            EnabledRefRO<AgentDeath> isDying)
         {
+            if (isDying.ValueRO)
+            {
+                // Un muerto se queda quieto donde cayó (los vivos lo esquivan como a un obstáculo).
+                velocity.Value = float2.zero;
+                return;
+            }
+
             ref WalkableHeightField surface = ref HeightField.Value;
 
             AgentSnapshot self = Snapshots[agentIndex];

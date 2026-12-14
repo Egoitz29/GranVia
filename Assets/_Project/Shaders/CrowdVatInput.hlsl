@@ -23,6 +23,9 @@ CBUFFER_START(UnityPerMaterial)
     float _VatFrameCount;
     float _VatTextureWidth;
     float _VatRowsPerFrame;
+    float _VatDeathClipCount;
+    float4 _VatDeathStartFrames;
+    float4 _VatDeathFrameCounts;
     float _AnimPhase;
     float _Fade;
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
@@ -118,11 +121,34 @@ int2 VatTexel(uint vertexIndex, uint frame)
 void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout float3 normalOS)
 {
     uint vertexIndex = (uint)(vatCoordinates.x + 0.5);
-    uint frameCount = (uint)max(_VatFrameCount, 1.0);
-    float framePosition = frac(_AnimPhase) * frameCount;
-    uint frame0 = (uint)framePosition % frameCount;
-    uint frame1 = (frame0 + 1) % frameCount;
-    float blend = frac(framePosition);
+    uint frame0;
+    uint frame1;
+    float blend;
+    if (_AnimPhase >= 1.0 && _VatDeathClipCount >= 1.0)
+    {
+        // Muerte: _AnimPhase = 1 + 2 * clip + progreso (0..1). Se reproduce una sola vez y
+        // se queda en el último fotograma (tumbado).
+        float deathValue = _AnimPhase - 1.0;
+        uint deathClipIndex = (uint)min(floor(deathValue * 0.5), _VatDeathClipCount - 1.0);
+        float progress = saturate(deathValue - 2.0 * deathClipIndex);
+        float4 selector = float4(deathClipIndex == 0, deathClipIndex == 1, deathClipIndex == 2, deathClipIndex == 3);
+        float deathStart = dot(_VatDeathStartFrames, selector);
+        float deathLast = max(dot(_VatDeathFrameCounts, selector) - 1.0, 1.0);
+        float deathPosition = progress * deathLast;
+        uint deathFrame = (uint)min(floor(deathPosition), deathLast - 1.0);
+        frame0 = (uint)deathStart + deathFrame;
+        frame1 = frame0 + 1;
+        blend = saturate(deathPosition - deathFrame);
+    }
+    else
+    {
+        // Andar: ciclo en bucle.
+        uint frameCount = (uint)max(_VatFrameCount, 1.0);
+        float framePosition = frac(_AnimPhase) * frameCount;
+        frame0 = (uint)framePosition % frameCount;
+        frame1 = (frame0 + 1) % frameCount;
+        blend = frac(framePosition);
+    }
 
     float3 position0 = LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, frame0), 0).xyz;
     float3 position1 = LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, frame1), 0).xyz;

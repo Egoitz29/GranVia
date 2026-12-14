@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using GranVia.Crowd;
 using UnityEditor;
 using UnityEngine;
@@ -15,6 +16,14 @@ namespace GranVia.EditorTools.Animation
     {
         public GameObject model;
         public AnimationClip clip;
+
+        [Tooltip("Opcional: clips de muerte (hasta 4). Cada peatón usa uno al azar: se reproduce una vez y se queda tumbado.")]
+        public List<AnimationClip> deathClips = new List<AnimationClip>();
+
+        /// <summary>Clips de muerte válidos, sin huecos ni repetidos, como mucho <see cref="CrowdVatBaker.MaxDeathClips"/>.</summary>
+        public List<AnimationClip> ValidDeathClips =>
+            (deathClips ?? new List<AnimationClip>()).Where(clip => clip != null).Distinct().Take(CrowdVatBaker.MaxDeathClips).ToList();
+
         [Min(1)] public int framesPerSecond = 30;
         [Min(0.1f)] public float targetHeight = 1.75f;
         [Min(50)] public int targetTriangles = 2500;
@@ -32,6 +41,9 @@ namespace GranVia.EditorTools.Animation
     public static class CrowdVatBaker
     {
         private const string ShaderName = "GranVia/Crowd Vertex Animation";
+
+        /// <summary>Máximo de animaciones de muerte por modelo (el shader las guarda en un float4).</summary>
+        public const int MaxDeathClips = 4;
         private const int MaxTextureWidth = 2048;
         private const int MaxTextureHeight = 16384;
         private const int BoneKeyStride = 100000;
@@ -48,31 +60,52 @@ namespace GranVia.EditorTools.Animation
         {
             Validate(settings);
 
-            Vector3[][] framePositions;
-            int[] triangles;
-            int[] clusterKeys;
-            int frameCount = Mathf.Max(2, Mathf.RoundToInt(settings.clip.length * settings.framesPerSecond));
-            SampleAnimation(settings, frameCount, out framePositions, out triangles, out clusterKeys);
+            int walkFrameCount = Mathf.Max(2, Mathf.RoundToInt(settings.clip.length * settings.framesPerSecond));
+            SampleAnimation(settings, settings.clip, walkFrameCount, true,
+                out Vector3[][] walkFrames, out int[] triangles, out int[] clusterKeys);
 
-            NormalizeToFeet(framePositions, settings.targetHeight);
-            float rootMotionDistance = RemoveRootMotion(framePositions, settings.targetHeight);
+            // Los clips de muerte van uno tras otro a continuación del de andar, en la misma textura.
+            List<AnimationClip> deathClips = settings.ValidDeathClips;
+            var deathStartFrames = new Vector4();
+            var deathFrameCounts = new Vector4();
+            var deathDurations = new float[deathClips.Count];
+            var allFrames = new List<Vector3[]>(walkFrames);
+            for (int d = 0; d < deathClips.Count; d++)
+            {
+                AnimationClip deathClip = deathClips[d];
+                int deathFrameCount = Mathf.Max(2, Mathf.RoundToInt(deathClip.length * settings.framesPerSecond));
+                SampleAnimation(settings, deathClip, deathFrameCount, false, out Vector3[][] deathFrames, out _, out _);
+                deathStartFrames[d] = allFrames.Count;
+                deathFrameCounts[d] = deathFrameCount;
+                deathDurations[d] = deathClip.length;
+                allFrames.AddRange(deathFrames);
+            }
+
+            Vector3[][] framePositions = allFrames.ToArray();
+
+            int frameCount = framePositions.Length;
+            // La altura se mide solo con el andar: las muertes pueden levantar los brazos o acabar más abajo.
+            NormalizeToFeet(framePositions, walkFrames, settings.targetHeight);
+
+            // Solo el andar debe ser en el sitio; la muerte conserva su desplazamiento (cae hacia atrás, de lado...).
+            float rootMotionDistance = RemoveRootMotion(walkFrames, settings.targetHeight);
 
             VatMeshSimplifier.Result simplified = VatMeshSimplifier.Simplify(
                 framePositions[0], triangles, clusterKeys, settings.targetTriangles);
 
-            int vertexCount = simplified.RepresentativeVertices.Length;
+            int vertexCount = simplified.VertexCount;
             var positions = new Vector3[frameCount][];
             var normals = new Vector3[frameCount][];
             for (int f = 0; f < frameCount; f++)
             {
-                positions[f] = Gather(framePositions[f], simplified.RepresentativeVertices);
+                positions[f] = simplified.Gather(framePositions[f]);
                 normals[f] = ComputeNormals(positions[f], simplified.Triangles);
             }
 
             // Si el clip traía desplazamiento, lo que avanzaba en un ciclo es justo la zancada.
             float cycleDistance = rootMotionDistance > 0f
                 ? rootMotionDistance
-                : EstimateCycleDistance(positions, settings.targetHeight, settings.clip.length);
+                : EstimateCycleDistance(positions.Take(walkFrameCount).ToArray(), settings.targetHeight, settings.clip.length);
 
             string folder = EnsureOutputFolder(settings);
             string baseName = settings.model.name;
@@ -90,7 +123,10 @@ namespace GranVia.EditorTools.Animation
             material.SetColor("_BaseColor", settings.baseColor);
             material.SetTexture("_VatPositionTex", positionTexture);
             material.SetTexture("_VatNormalTex", normalTexture);
-            material.SetFloat("_VatFrameCount", frameCount);
+            material.SetFloat("_VatFrameCount", walkFrameCount);
+            material.SetFloat("_VatDeathClipCount", deathClips.Count);
+            material.SetVector("_VatDeathStartFrames", deathStartFrames);
+            material.SetVector("_VatDeathFrameCounts", deathFrameCounts);
             material.SetFloat("_VatTextureWidth", textureWidth);
             material.SetFloat("_VatRowsPerFrame", rowsPerFrame);
             material = SaveAsset(material, $"{folder}/{material.name}.mat");
@@ -102,19 +138,19 @@ namespace GranVia.EditorTools.Animation
                 profile = SaveAsset(ScriptableObject.CreateInstance<CrowdAnimationProfile>(), profilePath);
             }
 
-            profile.EditorAssign(mesh, material, cycleDistance, settings.clip.length, frameCount);
+            profile.EditorAssign(mesh, material, cycleDistance, settings.clip.length, walkFrameCount, deathDurations);
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
 
             Debug.Log($"VAT horneado: {vertexCount} vértices, {simplified.TriangleCount} triángulos, " +
-                      $"{frameCount} fotogramas, zancada {cycleDistance:0.00} m/ciclo → {profilePath}", profile);
+                      $"{walkFrameCount} fotogramas de andar, {deathClips.Count} muertes ({frameCount - walkFrameCount} fotogramas), zancada {cycleDistance:0.00} m/ciclo → {profilePath}", profile);
             return profile;
         }
 
         // ---------------------------------------------------------------- Muestreo
 
         private static void SampleAnimation(
-            CrowdVatBakeSettings settings, int frameCount,
+            CrowdVatBakeSettings settings, AnimationClip clip, int frameCount, bool loop,
             out Vector3[][] framePositions, out int[] triangles, out int[] clusterKeys)
         {
             GameObject instance = Object.Instantiate(settings.model);
@@ -137,10 +173,12 @@ namespace GranVia.EditorTools.Animation
                 var vertexBuffer = new List<Vector3>();
                 for (int f = 0; f < frameCount; f++)
                 {
-                    // El último fotograma no se repite: el bucle vuelve al primero.
-                    float time = settings.clip.length * f / frameCount;
+                    // En bucle el último fotograma no se repite (vuelve al primero); sin bucle se incluye el final.
+                    float time = loop
+                        ? clip.length * f / frameCount
+                        : clip.length * f / Mathf.Max(frameCount - 1, 1);
                     AnimationMode.BeginSampling();
-                    AnimationMode.SampleAnimationClip(instance, settings.clip, time);
+                    AnimationMode.SampleAnimationClip(instance, clip, time);
                     AnimationMode.EndSampling();
 
                     var positions = new Vector3[totalVertices];
@@ -170,7 +208,11 @@ namespace GranVia.EditorTools.Animation
             }
         }
 
-        /// <summary>Une los triángulos de todas las mallas y calcula la clave de agrupamiento (malla + hueso dominante).</summary>
+        /// <summary>
+        /// Une los triángulos de todas las mallas y calcula la clave de agrupamiento: el hueso dominante
+        /// por su nombre, común a todas las mallas (cuerpo, ropa, pelo...). Así la ropa y el cuerpo de
+        /// debajo se simplifican juntos y no se atraviesan.
+        /// </summary>
         private static void BuildTopology(
             SkinnedMeshRenderer[] renderers, out int[] triangles, out int[] clusterKeys, out int totalVertices)
         {
@@ -181,11 +223,13 @@ namespace GranVia.EditorTools.Animation
             for (int r = 0; r < renderers.Length; r++)
             {
                 Mesh source = renderers[r].sharedMesh;
+                Transform[] bones = renderers[r].bones;
                 BoneWeight[] weights = source.boneWeights;
                 for (int v = 0; v < source.vertexCount; v++)
                 {
-                    int dominantBone = weights.Length == source.vertexCount ? weights[v].boneIndex0 : 0;
-                    keys.Add(r * BoneKeyStride + dominantBone);
+                    int dominantBone = weights.Length == source.vertexCount ? weights[v].boneIndex0 : -1;
+                    Transform bone = dominantBone >= 0 && dominantBone < bones.Length ? bones[dominantBone] : null;
+                    keys.Add(bone != null ? StableHash(bone.name) : r * BoneKeyStride + dominantBone);
                 }
 
                 for (int s = 0; s < source.subMeshCount; s++)
@@ -205,11 +249,11 @@ namespace GranVia.EditorTools.Animation
         }
 
         /// <summary>Escala a la altura objetivo, apoya los pies en y = 0 y centra en XZ (mismo ajuste en todos los fotogramas).</summary>
-        private static void NormalizeToFeet(Vector3[][] framePositions, float targetHeight)
+        private static void NormalizeToFeet(Vector3[][] framePositions, Vector3[][] referenceFrames, float targetHeight)
         {
             float minY = float.MaxValue;
             float maxY = float.MinValue;
-            foreach (Vector3[] frame in framePositions)
+            foreach (Vector3[] frame in referenceFrames)
             {
                 foreach (Vector3 p in frame)
                 {
@@ -434,15 +478,19 @@ namespace GranVia.EditorTools.Animation
             }
         }
 
-        private static Vector3[] Gather(Vector3[] source, int[] indices)
+        /// <summary>Hash de texto estable entre sesiones (string.GetHashCode no lo es).</summary>
+        private static int StableHash(string text)
         {
-            var result = new Vector3[indices.Length];
-            for (int i = 0; i < indices.Length; i++)
+            unchecked
             {
-                result[i] = source[indices[i]];
-            }
+                int hash = (int)2166136261;
+                foreach (char c in text)
+                {
+                    hash = (hash ^ c) * 16777619;
+                }
 
-            return result;
+                return hash;
+            }
         }
 
         private static Bounds BoundsOf(Vector3[] points)
@@ -457,9 +505,46 @@ namespace GranVia.EditorTools.Animation
         }
 
         /// <summary>Crea o reemplaza el asset en la ruta y devuelve la instancia persistida.</summary>
+        private static void CopyMesh(Mesh source, Mesh target)
+        {
+            var uvs = new List<Vector2>();
+            source.GetUVs(0, uvs);
+            target.Clear();
+            target.name = source.name;
+            target.indexFormat = source.indexFormat;
+            target.SetVertices(source.vertices);
+            target.SetNormals(source.normals);
+            target.SetUVs(0, uvs);
+            target.SetTriangles(source.triangles, 0, false);
+            target.bounds = source.bounds;
+        }
+
         private static T SaveAsset<T>(T asset, string path) where T : Object
         {
             T existing = AssetDatabase.LoadAssetAtPath<T>(path);
+            // Malla y texturas se actualizan con su propia API: CopySerialized cambia el asset pero no lo
+            // que ya está cargado en la GPU, y el shader leería la malla nueva con la animación vieja
+            // (o al revés): peatones rotos, con pinchos, hasta reiniciar Unity.
+            if (existing is Mesh targetMesh && asset is Mesh sourceMesh)
+            {
+                CopyMesh(sourceMesh, targetMesh);
+                Object.DestroyImmediate(asset);
+                EditorUtility.SetDirty(existing);
+                return existing;
+            }
+
+            if (existing is Texture2D targetTexture && asset is Texture2D sourceTexture)
+            {
+                targetTexture.Reinitialize(sourceTexture.width, sourceTexture.height, sourceTexture.format, false);
+                targetTexture.SetPixelData(sourceTexture.GetRawTextureData<byte>(), 0);
+                targetTexture.filterMode = sourceTexture.filterMode;
+                targetTexture.wrapMode = sourceTexture.wrapMode;
+                targetTexture.Apply(false, false);
+                Object.DestroyImmediate(asset);
+                EditorUtility.SetDirty(existing);
+                return existing;
+            }
+
             if (existing != null && !(existing is ScriptableObject))
             {
                 EditorUtility.CopySerialized(asset, existing);

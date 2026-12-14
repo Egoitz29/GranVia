@@ -60,6 +60,12 @@ namespace GranVia.Crowd
         // Navegación y tiempo
         public CrowdRecycleMode RecycleMode;
         public float RecycleFadeDuration;
+
+        // Muerte
+        public float DeathFadeDuration;
+        public float DeathFallDuration;
+        public bool KeepBodies;
+        public float4 DeathTint;
         public float MaxDeltaTime;
     }
 

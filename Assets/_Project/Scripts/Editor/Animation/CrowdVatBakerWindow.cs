@@ -41,6 +41,7 @@ namespace GranVia.EditorTools.Animation
             }
 
             settings.clip = (AnimationClip)EditorGUILayout.ObjectField("Clip de andar", settings.clip, typeof(AnimationClip), false);
+            DrawDeathClips();
             settings.framesPerSecond = EditorGUILayout.IntSlider("Fotogramas por segundo", settings.framesPerSecond, 10, 60);
             settings.targetHeight = EditorGUILayout.Slider("Altura (m)", settings.targetHeight, 1.2f, 2.2f);
             settings.targetTriangles = EditorGUILayout.IntSlider(
@@ -58,6 +59,65 @@ namespace GranVia.EditorTools.Animation
                     BakeAndAssign();
                 }
             }
+        }
+
+        private void DrawDeathClips()
+        {
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField(
+                new GUIContent($"Clips de muerte (hasta {CrowdVatBaker.MaxDeathClips})",
+                    "Cada peatón usa uno al azar al morir. Deben ser del mismo esqueleto (mismo personaje de Mixamo)."),
+                EditorStyles.boldLabel);
+
+            settings.deathClips ??= new System.Collections.Generic.List<AnimationClip>();
+            while (settings.deathClips.Count < CrowdVatBaker.MaxDeathClips)
+            {
+                settings.deathClips.Add(null);
+            }
+
+            for (int i = 0; i < CrowdVatBaker.MaxDeathClips; i++)
+            {
+                settings.deathClips[i] = (AnimationClip)EditorGUILayout.ObjectField(
+                    $"Muerte {i + 1}", settings.deathClips[i], typeof(AnimationClip), false);
+            }
+
+            using (new EditorGUI.DisabledScope(settings.model == null))
+            {
+                if (GUILayout.Button(new GUIContent("Buscar muertes en la carpeta del modelo",
+                        "Rellena los huecos con los clips de los FBX de esa carpeta cuyo nombre contenga 'death', 'dying' o 'muerte'.")))
+                {
+                    FillDeathClipsFromModelFolder();
+                }
+            }
+        }
+
+        private void FillDeathClipsFromModelFolder()
+        {
+            string folder = System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(settings.model))?.Replace('\\', '/');
+            if (string.IsNullOrEmpty(folder))
+            {
+                return;
+            }
+
+            AnimationClip[] found = FindDeathClipsInFolder(folder);
+
+            var clips = settings.deathClips.Where(clip => clip != null).ToList();
+            clips.AddRange(found.Where(clip => !clips.Contains(clip)));
+            settings.deathClips = clips.Take(CrowdVatBaker.MaxDeathClips).ToList();
+            Debug.Log($"Clips de muerte: {string.Join(", ", settings.deathClips.Select(c => AssetDatabase.GetAssetPath(c)))}");
+        }
+
+        /// <summary>Clips de los FBX de la carpeta cuyo nombre contiene "death", "dying", "muerte" o "die", por orden alfabético.</summary>
+        internal static AnimationClip[] FindDeathClipsInFolder(string folder)
+        {
+            string[] keywords = { "death", "dying", "muerte", "die" };
+            return AssetDatabase.FindAssets("t:Model", new[] { folder })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(path => keywords.Any(k => System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant().Contains(k)))
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .Select(path => FindClip(AssetDatabase.LoadAssetAtPath<GameObject>(path)))
+                .Where(clip => clip != null)
+                .ToArray();
         }
 
         private void BakeAndAssign()
@@ -86,7 +146,7 @@ namespace GranVia.EditorTools.Animation
             }
         }
 
-        private static void AssignToRenderConfig(CrowdAnimationProfile profile)
+        internal static void AssignToRenderConfig(CrowdAnimationProfile profile)
         {
             var renderConfig = AssetDatabase.LoadAssetAtPath<CrowdRenderConfig>(RenderConfigPath);
             if (renderConfig == null)
@@ -111,7 +171,7 @@ namespace GranVia.EditorTools.Animation
             }
         }
 
-        private static AnimationClip FindClip(GameObject model)
+        internal static AnimationClip FindClip(GameObject model)
         {
             if (model == null)
             {

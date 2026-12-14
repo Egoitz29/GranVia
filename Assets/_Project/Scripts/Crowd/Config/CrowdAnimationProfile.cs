@@ -25,16 +25,24 @@ namespace GranVia.Crowd
         [Tooltip("Fotogramas horneados. Solo informativo.")]
         [SerializeField] private int frameCount;
 
+        [Tooltip("Duración (s) de cada clip de muerte horneado. Vacío = sin animación de muerte (el cuerpo cae rígido).")]
+        [SerializeField] private float[] deathDurations = new float[0];
+
         public Mesh Mesh => mesh;
         public Material Material => material;
         public float CycleDistance => cycleDistance;
+        public int DeathClipCount => deathDurations?.Length ?? 0;
+        public float DeathDuration(int clip) => deathDurations[clip];
 
         public bool IsValid => mesh != null && material != null;
 
 #if UNITY_EDITOR
         /// <summary>Usado por el horneador del editor.</summary>
-        public void EditorAssign(Mesh bakedMesh, Material bakedMaterial, float bakedCycleDistance, float bakedClipLength, int bakedFrameCount)
+        public void EditorAssign(
+            Mesh bakedMesh, Material bakedMaterial, float bakedCycleDistance, float bakedClipLength, int bakedFrameCount,
+            float[] bakedDeathDurations)
         {
+            deathDurations = bakedDeathDurations;
             mesh = bakedMesh;
             material = bakedMaterial;
             cycleDistance = bakedCycleDistance;

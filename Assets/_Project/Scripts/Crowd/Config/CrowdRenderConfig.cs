@@ -32,6 +32,22 @@ namespace GranVia.Crowd
         [Tooltip("Anillos por cada semiesfera.")]
         [SerializeField, Range(1, 8)] private int capsuleHemisphereRings = 3;
 
+        [Header("Ragdoll (muertes con física)")]
+        [Tooltip("Prefab generado con Tools > Gran Vía > Crear ragdoll del peatón. Asignado = todas las muertes caen como ragdoll. Vacío = animación de muerte VAT.")]
+        [SerializeField] private CrowdRagdoll ragdollPrefab;
+
+        [Tooltip("Cuerpos con ragdoll a la vez, incluidos los que ya están quietos en el suelo. Al llegar al máximo desaparece el cuerpo en el suelo más lejano a la cámara.")]
+        [SerializeField, Range(8, 512)] private int maxRagdolls = 128;
+
+        [Tooltip("Empujón (m/s) en el pecho hacia el lado donde cae.")]
+        [SerializeField, Range(0f, 10f)] private float ragdollPush = 1.5f;
+
+        [Tooltip("Por debajo de esta velocidad (m/s) el cuerpo se da por parado y se congela.")]
+        [SerializeField, Range(0.01f, 1f)] private float ragdollRestSpeed = 0.15f;
+
+        [Tooltip("Segundos máximos de física por cuerpo antes de congelarlo aunque se siga moviendo.")]
+        [SerializeField, Range(1f, 20f)] private float ragdollMaxSimulationTime = 6f;
+
         [Header("Sombras")]
         [SerializeField] private ShadowCastingMode shadowCasting = ShadowCastingMode.On;
         [SerializeField] private bool receiveShadows = true;
@@ -44,6 +60,12 @@ namespace GranVia.Crowd
         public float CapsuleHeight => Mathf.Max(capsuleHeight, 2f * capsuleRadius);
         public int CapsuleSegments => capsuleSegments;
         public int CapsuleHemisphereRings => capsuleHemisphereRings;
+        public CrowdRagdoll RagdollPrefab => ragdollPrefab;
+        public bool UsesRagdolls => ragdollPrefab != null;
+        public int MaxRagdolls => maxRagdolls;
+        public float RagdollPush => ragdollPush;
+        public float RagdollRestSpeed => ragdollRestSpeed;
+        public float RagdollMaxSimulationTime => ragdollMaxSimulationTime;
         public ShadowCastingMode ShadowCasting => shadowCasting;
         public bool ReceiveShadows => receiveShadows;
     }

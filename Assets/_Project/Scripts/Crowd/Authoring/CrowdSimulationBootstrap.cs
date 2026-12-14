@@ -67,10 +67,15 @@ namespace GranVia.Crowd
                 BoundsMax = new float2(_walkableBounds.xMax, _walkableBounds.yMax),
             });
             entityManager.AddComponentData(_stateEntity, new CrowdRoutes { Value = _routes });
+            entityManager.AddComponentData(_stateEntity, new CrowdPopulation());
+            entityManager.AddBuffer<CrowdKillCommand>(_stateEntity);
 
             Mesh mesh = ResolveAgentMesh();
             Material material = renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile.Material : renderConfig.AgentMaterial;
             _prototype = CrowdAgentPrototypeFactory.Create(entityManager, mesh, material, renderConfig);
+
+            // Muertes con física cerca de la cámara (si hay prefab de ragdoll).
+            _world.GetExistingSystemManaged<CrowdRagdollSystem>()?.Configure(renderConfig);
 
             _appliedSimulationVersion = simulationConfig.Version;
             _appliedFlowVersion = flowConfig.Version;
@@ -106,6 +111,7 @@ namespace GranVia.Crowd
         {
             if (IsWorldAlive())
             {
+                _world.GetExistingSystemManaged<CrowdRagdollSystem>()?.Shutdown();
                 EntityManager entityManager = _world.EntityManager;
                 entityManager.CompleteAllTrackedJobs();
                 DestroyIfExists(entityManager, _stateEntity);

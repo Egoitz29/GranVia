@@ -40,6 +40,9 @@ namespace GranVia.Crowd
             entityManager.AddComponentData(prototype, new AgentRandom());
             entityManager.AddComponentData(prototype, new AgentFade { Value = 1f });
             entityManager.AddComponentData(prototype, new AgentFadeDirection { Value = 0f });
+            entityManager.AddComponentData(prototype, new AgentTint { Value = LivingTint(material) });
+            entityManager.AddComponentData(prototype, new AgentDeath());
+            entityManager.SetComponentEnabled<AgentDeath>(prototype, false); // Nace vivo.
 
             if (renderConfig.UsesAnimatedModel)
             {
@@ -47,11 +50,37 @@ namespace GranVia.Crowd
                 entityManager.AddComponentData(prototype, new AgentAnimationGait
                 {
                     CyclesPerMeter = 1f / renderConfig.AnimationProfile.CycleDistance,
+                    DeathDurations = DeathDurations(renderConfig.AnimationProfile),
+                    DeathClipCount = math.min(renderConfig.AnimationProfile.DeathClipCount, 4),
                 });
             }
 
             entityManager.AddComponent<Prefab>(prototype);
             return prototype;
+        }
+
+        private static float4 DeathDurations(CrowdAnimationProfile profile)
+        {
+            float4 durations = float4.zero;
+            for (int i = 0; i < math.min(profile.DeathClipCount, 4); i++)
+            {
+                durations[i] = profile.DeathDuration(i);
+            }
+
+            return durations;
+        }
+
+        /// <summary>Color base del material en espacio lineal, que es como lo espera el shader por instancia.</summary>
+        private static float4 LivingTint(Material material)
+        {
+            const string BaseColorProperty = "_BaseColor";
+            if (material == null || !material.HasColor(BaseColorProperty))
+            {
+                return new float4(1f);
+            }
+
+            Color linear = material.GetColor(BaseColorProperty).linear;
+            return new float4(linear.r, linear.g, linear.b, linear.a);
         }
     }
 }

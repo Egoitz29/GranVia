@@ -1,0 +1,21 @@
+{
+    "name": "GranVia.Gameplay",
+    "rootNamespace": "GranVia.Gameplay",
+    "references": [
+        "GranVia.Core",
+        "GranVia.Crowd",
+        "Unity.Entities",
+        "Unity.Mathematics",
+        "Unity.Collections",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

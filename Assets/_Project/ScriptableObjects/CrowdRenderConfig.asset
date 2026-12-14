@@ -19,5 +19,10 @@ MonoBehaviour:
   capsuleHeight: 1.75
   capsuleSegments: 12
   capsuleHemisphereRings: 3
+  ragdollPrefab: {fileID: 2397835253597006639, guid: 91102849067cc4a4b8cd132a2f2bb5f9, type: 3}
+  maxRagdolls: 128
+  ragdollPush: 1.5
+  ragdollRestSpeed: 0.15
+  ragdollMaxSimulationTime: 6
   shadowCasting: 1
   receiveShadows: 1

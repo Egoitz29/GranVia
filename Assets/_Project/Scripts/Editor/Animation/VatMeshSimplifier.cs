@@ -1,52 +1,83 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace GranVia.EditorTools.Animation
 {
     /// <summary>
-    /// Reducción de polígonos por agrupamiento de vértices (vertex clustering): los vértices que
-    /// caen en la misma celda de una rejilla 3D se fusionan en uno representativo. Es simple,
-    /// robusta y encaja con el estilo low-poly; con decenas de miles de peatones en pantalla
-    /// cada triángulo cuenta.
+    /// Reducción de polígonos de la malla VAT. Con decenas de miles de peatones en pantalla cada
+    /// triángulo cuenta, pero la malla tiene que seguir pareciendo una persona al andar.
     ///
-    /// La clave de agrupamiento incluye el hueso dominante de cada vértice, para no fusionar
-    /// partes cercanas que se mueven distinto (p. ej. la mano y el muslo) y deformarían la animación.
+    /// 1. Suelda los vértices duplicados en las costuras de UV (misma posición y mismo hueso): la
+    ///    malla VAT no usa texturas, y sin soldar quedarían aristas duras y grietas en las costuras.
+    /// 2. Agrupa los vértices en una rejilla 3D. Cada grupo pasa a ser un vértice cuya posición, en
+    ///    cada fotograma, es la media de sus miembros (<see cref="Result.Members"/>): con un único
+    ///    representativo salían pinchos y la malla se veía rota.
+    ///
+    /// La clave de agrupamiento es el hueso dominante (por nombre, común a todas las mallas del
+    /// personaje), así que:
+    ///  - nunca se fusionan partes cercanas que se mueven distinto (la mano y el muslo, una pierna y otra),
+    ///    algo que sí hace el generador de Mesh LOD de Unity y que estira la malla al animarla;
+    ///  - la ropa y el cuerpo que hay debajo se fusionan, en vez de simplificarse por separado y
+    ///    atravesarse (agujeros y manchas oscuras).
     /// </summary>
     public static class VatMeshSimplifier
     {
-        private const float MinCellSize = 0.002f;
-        private const float MaxCellSize = 0.3f;
-        private const int SearchIterations = 14;
+        private const float MinCellFraction = 0.0005f;
+        private const float MaxCellFraction = 0.12f;
+        private const int SearchIterations = 16;
 
         public readonly struct Result
         {
-            /// <summary>Para cada vértice nuevo, el índice del vértice original que lo representa.</summary>
-            public readonly int[] RepresentativeVertices;
+            /// <summary>Para cada vértice nuevo, los vértices originales que promedia.</summary>
+            public readonly int[][] Members;
             public readonly int[] Triangles;
 
-            public Result(int[] representativeVertices, int[] triangles)
+            public Result(int[][] members, int[] triangles)
             {
-                RepresentativeVertices = representativeVertices;
+                Members = members;
                 Triangles = triangles;
             }
 
+            public int VertexCount => Members.Length;
             public int TriangleCount => Triangles.Length / 3;
+
+            /// <summary>Posiciones de los vértices nuevos en un fotograma: media de sus miembros.</summary>
+            public Vector3[] Gather(Vector3[] source)
+            {
+                var result = new Vector3[Members.Length];
+                for (int i = 0; i < Members.Length; i++)
+                {
+                    Vector3 sum = Vector3.zero;
+                    foreach (int member in Members[i])
+                    {
+                        sum += source[member];
+                    }
+
+                    result[i] = sum / Members[i].Length;
+                }
+
+                return result;
+            }
         }
 
         /// <summary>
-        /// Busca el tamaño de celda que deja el máximo de triángulos sin superar <paramref name="targetTriangles"/>.
+        /// Simplifica a lo sumo a <paramref name="targetTriangles"/> triángulos. <paramref name="clusterKeys"/>
+        /// identifica el hueso dominante de cada vértice: solo se agrupan vértices con la misma clave.
         /// </summary>
         public static Result Simplify(Vector3[] positions, int[] triangles, int[] clusterKeys, int targetTriangles)
         {
-            if (triangles.Length / 3 <= targetTriangles)
+            float size = SizeOf(positions);
+            Result welded = Cluster(positions, triangles, clusterKeys, size * 1e-5f);
+            if (welded.TriangleCount <= targetTriangles)
             {
-                return Identity(positions.Length, triangles);
+                return welded;
             }
 
-            float low = MinCellSize;
-            float high = MaxCellSize;
+            // Búsqueda binaria del tamaño de celda que deja el máximo de triángulos sin pasarse.
+            float low = size * MinCellFraction;
+            float high = size * MaxCellFraction;
             Result best = Cluster(positions, triangles, clusterKeys, high);
-
             for (int i = 0; i < SearchIterations; i++)
             {
                 float cellSize = 0.5f * (low + high);
@@ -65,24 +96,37 @@ namespace GranVia.EditorTools.Animation
             return best;
         }
 
+        private static float SizeOf(Vector3[] positions)
+        {
+            var bounds = new Bounds(positions.Length > 0 ? positions[0] : Vector3.zero, Vector3.zero);
+            foreach (Vector3 p in positions)
+            {
+                bounds.Encapsulate(p);
+            }
+
+            return Mathf.Max(bounds.size.magnitude, 1e-4f);
+        }
+
         private static Result Cluster(Vector3[] positions, int[] triangles, int[] clusterKeys, float cellSize)
         {
-            var clusters = new Dictionary<(int, int, int, int), int>();
-            var representatives = new List<int>();
+            var clusters = new Dictionary<(long, long, long, int), int>();
+            var members = new List<List<int>>();
             var remap = new int[positions.Length];
-            float inverseCellSize = 1f / cellSize;
+            double inverseCellSize = 1.0 / cellSize;
 
             for (int v = 0; v < positions.Length; v++)
             {
-                Vector3 p = positions[v] * inverseCellSize;
-                var key = (Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), Mathf.FloorToInt(p.z), clusterKeys[v]);
+                Vector3 p = positions[v];
+                var key = ((long)Math.Floor(p.x * inverseCellSize), (long)Math.Floor(p.y * inverseCellSize),
+                    (long)Math.Floor(p.z * inverseCellSize), clusterKeys[v]);
                 if (!clusters.TryGetValue(key, out int cluster))
                 {
-                    cluster = representatives.Count;
+                    cluster = members.Count;
                     clusters.Add(key, cluster);
-                    representatives.Add(v);
+                    members.Add(new List<int>());
                 }
 
+                members[cluster].Add(v);
                 remap[v] = cluster;
             }
 
@@ -108,33 +152,33 @@ namespace GranVia.EditorTools.Animation
                 newTriangles.Add(c);
             }
 
-            return Compact(representatives, newTriangles);
+            return Compact(members, newTriangles);
         }
 
-        /// <summary>Elimina vértices que han quedado sin triángulos.</summary>
-        private static Result Compact(List<int> representatives, List<int> triangles)
+        /// <summary>Elimina los grupos que han quedado sin triángulos y renumera.</summary>
+        private static Result Compact(List<List<int>> members, List<int> triangles)
         {
-            var newIndex = new int[representatives.Count];
+            var newIndex = new int[members.Count];
             for (int i = 0; i < newIndex.Length; i++)
             {
                 newIndex[i] = -1;
             }
 
-            var usedRepresentatives = new List<int>();
+            var used = new List<int[]>();
             var compactTriangles = new int[triangles.Count];
             for (int i = 0; i < triangles.Count; i++)
             {
                 int cluster = triangles[i];
                 if (newIndex[cluster] < 0)
                 {
-                    newIndex[cluster] = usedRepresentatives.Count;
-                    usedRepresentatives.Add(representatives[cluster]);
+                    newIndex[cluster] = used.Count;
+                    used.Add(members[cluster].ToArray());
                 }
 
                 compactTriangles[i] = newIndex[cluster];
             }
 
-            return new Result(usedRepresentatives.ToArray(), compactTriangles);
+            return new Result(used.ToArray(), compactTriangles);
         }
 
         /// <summary>Rota el triángulo para empezar por el índice menor, conservando el sentido de giro.</summary>
@@ -146,17 +190,6 @@ namespace GranVia.EditorTools.Animation
             }
 
             return b <= c ? (b, c, a) : (c, a, b);
-        }
-
-        private static Result Identity(int vertexCount, int[] triangles)
-        {
-            var representatives = new int[vertexCount];
-            for (int i = 0; i < vertexCount; i++)
-            {
-                representatives[i] = i;
-            }
-
-            return new Result(representatives, (int[])triangles.Clone());
         }
     }
 }

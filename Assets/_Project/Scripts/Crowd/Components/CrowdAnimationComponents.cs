@@ -1,4 +1,5 @@
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.Rendering;
 
 namespace GranVia.Crowd
@@ -7,6 +8,8 @@ namespace GranVia.Crowd
     /// Fase del ciclo de animación (0..1). Entities Graphics la sube a la GPU por instancia
     /// como la propiedad de material <c>_AnimPhase</c> del shader VAT.
     /// Un valor negativo indica "sin inicializar" (se le asigna una fase aleatoria).
+    /// A partir de 1 reproduce una animación de muerte, si el modelo las tiene:
+    /// valor = 1 + 2 * clip + progreso (progreso 0 = empieza a caer, 1 = tumbado).
     /// </summary>
     [MaterialProperty("_AnimPhase")]
     public struct AgentAnimationPhase : IComponentData
@@ -40,5 +43,11 @@ namespace GranVia.Crowd
     {
         /// <summary>Ciclos de animación por metro recorrido (inversa de la distancia de un ciclo).</summary>
         public float CyclesPerMeter;
+
+        /// <summary>Duración (s) de cada animación de muerte (hasta 4).</summary>
+        public float4 DeathDurations;
+
+        /// <summary>Animaciones de muerte disponibles; 0 si el modelo no tiene (cae rígido).</summary>
+        public int DeathClipCount;
     }
 }

@@ -29,7 +29,14 @@ namespace GranVia.Crowd
             // Los prototipos llevan la etiqueta Prefab, así que la consulta no los incluye.
             state.EntityManager.DestroyEntity(_agentQuery);
 
-            if (request.Count <= 0 || !state.EntityManager.Exists(request.Prototype))
+            bool canSpawn = request.Count > 0 && state.EntityManager.Exists(request.Prototype);
+            int spawned = canSpawn ? request.Count : 0;
+            if (SystemAPI.TryGetSingletonRW(out RefRW<CrowdPopulation> population))
+            {
+                population.ValueRW = new CrowdPopulation { Spawned = spawned, Alive = spawned };
+            }
+
+            if (!canSpawn)
             {
                 return;
             }

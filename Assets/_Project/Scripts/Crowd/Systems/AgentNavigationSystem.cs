@@ -51,6 +51,7 @@ namespace GranVia.Crowd
 
     [BurstCompile]
     [WithAll(typeof(CrowdAgent))]
+    [WithDisabled(typeof(AgentDeath))] // Los muertos ya no van a ninguna parte.
     public partial struct UpdateAgentNavigationJob : IJobEntity
     {
         /// <summary>Fracción de la velocidad deseada con la que arranca un agente recién colocado.</summary>

@@ -38,6 +38,7 @@ namespace GranVia.Crowd
 
     [BurstCompile]
     [WithAll(typeof(CrowdAgent))]
+    [WithDisabled(typeof(AgentDeath))] // La fase de los muertos la lleva AgentDeathSystem (animación de muerte).
     public partial struct AdvanceAnimationPhaseJob : IJobEntity
     {
         public float DeltaTime;

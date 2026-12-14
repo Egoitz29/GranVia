@@ -96,6 +96,19 @@ namespace GranVia.Crowd
         [Tooltip("Segundos que tarda un agente en desvanecerse al llegar y en aparecer al reaparecer. 0 = instantáneo.")]
         [SerializeField, Range(0f, 3f)] private float recycleFadeDuration = 1.2f;
 
+        [Header("Muerte")]
+        [Tooltip("Si está activo, los muertos caen y se quedan tumbados en el suelo. Si no, se desvanecen y desaparecen.")]
+        [SerializeField] private bool keepBodies = true;
+
+        [Tooltip("Segundos que tarda un cuerpo en caer al suelo.")]
+        [SerializeField, Range(0.2f, 3f)] private float deathFallDuration = 0.7f;
+
+        [Tooltip("Segundos que tarda un muerto en oscurecerse (y, sin cuerpos, en desvanecerse y desaparecer).")]
+        [SerializeField, Range(0.1f, 10f)] private float deathFadeDuration = 1.5f;
+
+        [Tooltip("Color (en gamma) al que se apaga un peatón al morir.")]
+        [SerializeField] private Color deathTint = new Color(0.22f, 0.22f, 0.24f);
+
         [Header("Tiempo")]
         [Tooltip("Paso de tiempo máximo (s). Evita inestabilidad cuando un frame tarda mucho.")]
         [SerializeField, Range(0.005f, 0.1f)] private float maxDeltaTime = 1f / 30f;
@@ -145,6 +158,10 @@ namespace GranVia.Crowd
 
                 RecycleMode = recycleMode,
                 RecycleFadeDuration = recycleFadeDuration,
+                DeathFadeDuration = deathFadeDuration,
+                DeathFallDuration = deathFallDuration,
+                KeepBodies = keepBodies,
+                DeathTint = new float4(deathTint.linear.r, deathTint.linear.g, deathTint.linear.b, 1f),
                 MaxDeltaTime = maxDeltaTime,
             };
         }
