@@ -178,6 +178,22 @@ namespace GranVia.Crowd
             return true;
         }
 
+        /// <summary>Área transitable de la calle (plano XZ). Devuelve false si la multitud aún no existe.</summary>
+        public static bool TryGetWalkableBounds(out Rect bounds, World world = null)
+        {
+            bounds = default;
+            if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity)
+                || !entityManager.HasComponent<CrowdEnvironment>(stateEntity))
+            {
+                return false;
+            }
+
+            CrowdEnvironment environment = entityManager.GetComponentData<CrowdEnvironment>(stateEntity);
+            float2 size = environment.BoundsMax - environment.BoundsMin;
+            bounds = new Rect(environment.BoundsMin.x, environment.BoundsMin.y, size.x, size.y);
+            return size.x > 0f && size.y > 0f;
+        }
+
         private static bool Enqueue(World world, CrowdKillCommand command)
         {
             if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity)

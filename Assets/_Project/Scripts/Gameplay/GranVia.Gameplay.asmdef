@@ -4,6 +4,7 @@
     "references": [
         "GranVia.Core",
         "GranVia.Crowd",
+        "GranVia.CameraControl",
         "Unity.Entities",
         "Unity.Mathematics",
         "Unity.Collections",
