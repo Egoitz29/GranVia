@@ -109,6 +109,19 @@ namespace GranVia.Crowd
         [Tooltip("Color (en gamma) al que se apaga un peatón al morir.")]
         [SerializeField] private Color deathTint = new Color(0.22f, 0.22f, 0.24f);
 
+        [Header("Pasar por encima de los muertos")]
+        [Tooltip("Medio grosor (m) del cuerpo tumbado: a esta distancia de su eje un vivo ya lo está pisando.")]
+        [SerializeField, Range(0.05f, 0.6f)] private float corpseThickness = 0.3f;
+
+        [Tooltip("Altura (m) a la que sube un vivo al pasar justo por encima de un cuerpo.")]
+        [SerializeField, Range(0f, 0.5f)] private float corpseStepHeight = 0.18f;
+
+        [Tooltip("Fracción de velocidad que pierde al pasar por encima (0 = ninguna, 1 = se para).")]
+        [SerializeField, Range(0f, 0.9f)] private float corpseSlowdown = 0.35f;
+
+        [Tooltip("Ganas de rodear el cuerpo si hay sitio (m/s²). Es suave: si no hay hueco, pasa por encima. 0 = lo pisa sin desviarse.")]
+        [SerializeField, Range(0f, 6f)] private float corpseAvoidance = 1.5f;
+
         [Header("Tiempo")]
         [Tooltip("Paso de tiempo máximo (s). Evita inestabilidad cuando un frame tarda mucho.")]
         [SerializeField, Range(0.005f, 0.1f)] private float maxDeltaTime = 1f / 30f;
@@ -162,6 +175,10 @@ namespace GranVia.Crowd
                 DeathFallDuration = deathFallDuration,
                 KeepBodies = keepBodies,
                 DeathTint = new float4(deathTint.linear.r, deathTint.linear.g, deathTint.linear.b, 1f),
+                CorpseThickness = corpseThickness,
+                CorpseStepHeight = corpseStepHeight,
+                CorpseSlowdown = corpseSlowdown,
+                CorpseAvoidance = corpseAvoidance,
                 MaxDeltaTime = maxDeltaTime,
             };
         }

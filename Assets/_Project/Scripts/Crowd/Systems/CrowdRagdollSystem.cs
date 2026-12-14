@@ -196,6 +196,7 @@ namespace GranVia.Crowd
                         slot.Ragdoll.Freeze();
                         slot.State = SlotState.Resting;
                         slot.RestTime = 0f;
+                        StoreBodyPlacement(slot);
                     }
 
                     continue;
@@ -212,6 +213,48 @@ namespace GranVia.Crowd
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Guarda en el peatón dónde ha quedado su cuerpo: el segmento entre las dos piezas del ragdoll
+        /// más alejadas entre sí (cabeza y pie, normalmente), alargado un poco porque las piezas están
+        /// en el centro de cada hueso. Los vivos usan ese segmento para pasar por encima.
+        /// </summary>
+        private void StoreBodyPlacement(Slot slot)
+        {
+            Rigidbody[] bodies = slot.Ragdoll.Bodies;
+            if (bodies == null || bodies.Length < 2 || !EntityManager.HasComponent<AgentDeath>(slot.Agent))
+            {
+                return;
+            }
+
+            float2 a = float2.zero;
+            float2 b = float2.zero;
+            float bestSq = -1f;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                for (int j = i + 1; j < bodies.Length; j++)
+                {
+                    Vector3 pi = bodies[i].position;
+                    Vector3 pj = bodies[j].position;
+                    float2 xi = new float2(pi.x, pi.z);
+                    float2 xj = new float2(pj.x, pj.z);
+                    float sq = math.distancesq(xi, xj);
+                    if (sq > bestSq)
+                    {
+                        bestSq = sq;
+                        a = xi;
+                        b = xj;
+                    }
+                }
+            }
+
+            const float EndExtension = 1.15f;
+            AgentDeath death = EntityManager.GetComponentData<AgentDeath>(slot.Agent);
+            death.HasBodyPlacement = true;
+            death.BodyCenter = 0.5f * (a + b);
+            death.BodyHalfAxis = 0.5f * EndExtension * (b - a);
+            EntityManager.SetComponentData(slot.Agent, death);
         }
 
         private void Release(Slot slot)
