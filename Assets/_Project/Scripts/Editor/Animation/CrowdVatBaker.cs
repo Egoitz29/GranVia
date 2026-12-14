@@ -1,0 +1,432 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using GranVia.Crowd;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace GranVia.EditorTools.Animation
+{
+    /// <summary>Parámetros de un horneado VAT.</summary>
+    [Serializable]
+    public sealed class CrowdVatBakeSettings
+    {
+        public GameObject model;
+        public AnimationClip clip;
+        [Min(1)] public int framesPerSecond = 30;
+        [Min(0.1f)] public float targetHeight = 1.75f;
+        [Min(50)] public int targetTriangles = 2500;
+        public Color baseColor = new Color(0.93f, 0.93f, 0.94f);
+        public string outputFolder = "Assets/_Project/Art/Baked";
+    }
+
+    /// <summary>
+    /// Convierte un personaje con SkinnedMeshRenderer y un clip de animación en cíclico en:
+    ///  - una malla estática reducida (pose de reposo, índice de vértice en la UV0, pivote en los pies),
+    ///  - dos texturas VAT (posiciones y normales por vértice y fotograma),
+    ///  - un material con el shader "GranVia/Crowd Vertex Animation",
+    ///  - un <see cref="CrowdAnimationProfile"/> que lo agrupa todo, con la distancia de zancada medida.
+    /// </summary>
+    public static class CrowdVatBaker
+    {
+        private const string ShaderName = "GranVia/Crowd Vertex Animation";
+        private const int MaxTextureWidth = 2048;
+        private const int MaxTextureHeight = 16384;
+        private const int BoneKeyStride = 100000;
+
+        /// <summary>Por debajo de esta fracción de la altura se considera que un vértice está apoyado en el suelo.</summary>
+        private const float FootContactHeightFraction = 0.04f;
+        private const int MinFootSamplesPerFrame = 3;
+        private const float FallbackWalkSpeed = 1.3f;
+
+        public static CrowdAnimationProfile Bake(CrowdVatBakeSettings settings)
+        {
+            Validate(settings);
+
+            Vector3[][] framePositions;
+            int[] triangles;
+            int[] clusterKeys;
+            int frameCount = Mathf.Max(2, Mathf.RoundToInt(settings.clip.length * settings.framesPerSecond));
+            SampleAnimation(settings, frameCount, out framePositions, out triangles, out clusterKeys);
+
+            NormalizeToFeet(framePositions, settings.targetHeight);
+
+            VatMeshSimplifier.Result simplified = VatMeshSimplifier.Simplify(
+                framePositions[0], triangles, clusterKeys, settings.targetTriangles);
+
+            int vertexCount = simplified.RepresentativeVertices.Length;
+            var positions = new Vector3[frameCount][];
+            var normals = new Vector3[frameCount][];
+            for (int f = 0; f < frameCount; f++)
+            {
+                positions[f] = Gather(framePositions[f], simplified.RepresentativeVertices);
+                normals[f] = ComputeNormals(positions[f], simplified.Triangles);
+            }
+
+            float cycleDistance = EstimateCycleDistance(positions, settings.targetHeight, settings.clip.length);
+
+            string folder = EnsureOutputFolder(settings);
+            string baseName = settings.model.name;
+
+            Texture2D positionTexture = CreateVatTexture(positions, out int textureWidth, out int rowsPerFrame);
+            Texture2D normalTexture = CreateVatTexture(normals, out _, out _);
+            positionTexture.name = baseName + "_VatPositions";
+            normalTexture.name = baseName + "_VatNormals";
+            positionTexture = SaveAsset(positionTexture, $"{folder}/{positionTexture.name}.asset");
+            normalTexture = SaveAsset(normalTexture, $"{folder}/{normalTexture.name}.asset");
+
+            Mesh mesh = SaveAsset(BuildMesh(baseName, positions, normals[0], simplified.Triangles), $"{folder}/{baseName}_Crowd.asset");
+
+            var material = new Material(Shader.Find(ShaderName)) { name = baseName + "_Crowd" };
+            material.SetColor("_BaseColor", settings.baseColor);
+            material.SetTexture("_VatPositionTex", positionTexture);
+            material.SetTexture("_VatNormalTex", normalTexture);
+            material.SetFloat("_VatFrameCount", frameCount);
+            material.SetFloat("_VatTextureWidth", textureWidth);
+            material.SetFloat("_VatRowsPerFrame", rowsPerFrame);
+            material = SaveAsset(material, $"{folder}/{material.name}.mat");
+
+            string profilePath = $"{folder}/{baseName}_AnimationProfile.asset";
+            var profile = AssetDatabase.LoadAssetAtPath<CrowdAnimationProfile>(profilePath);
+            if (profile == null)
+            {
+                profile = SaveAsset(ScriptableObject.CreateInstance<CrowdAnimationProfile>(), profilePath);
+            }
+
+            profile.EditorAssign(mesh, material, cycleDistance, settings.clip.length, frameCount);
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+
+            Debug.Log($"VAT horneado: {vertexCount} vértices, {simplified.TriangleCount} triángulos, " +
+                      $"{frameCount} fotogramas, zancada {cycleDistance:0.00} m/ciclo → {profilePath}", profile);
+            return profile;
+        }
+
+        // ---------------------------------------------------------------- Muestreo
+
+        private static void SampleAnimation(
+            CrowdVatBakeSettings settings, int frameCount,
+            out Vector3[][] framePositions, out int[] triangles, out int[] clusterKeys)
+        {
+            GameObject instance = Object.Instantiate(settings.model);
+            instance.hideFlags = HideFlags.HideAndDontSave;
+            instance.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+
+            var bakedMesh = new Mesh();
+            AnimationMode.StartAnimationMode();
+            try
+            {
+                SkinnedMeshRenderer[] renderers = instance.GetComponentsInChildren<SkinnedMeshRenderer>();
+                if (renderers.Length == 0)
+                {
+                    throw new InvalidOperationException($"'{settings.model.name}' no tiene ningún SkinnedMeshRenderer.");
+                }
+
+                BuildTopology(renderers, out triangles, out clusterKeys, out int totalVertices);
+
+                framePositions = new Vector3[frameCount][];
+                var vertexBuffer = new List<Vector3>();
+                for (int f = 0; f < frameCount; f++)
+                {
+                    // El último fotograma no se repite: el bucle vuelve al primero.
+                    float time = settings.clip.length * f / frameCount;
+                    AnimationMode.BeginSampling();
+                    AnimationMode.SampleAnimationClip(instance, settings.clip, time);
+                    AnimationMode.EndSampling();
+
+                    var positions = new Vector3[totalVertices];
+                    int offset = 0;
+                    foreach (SkinnedMeshRenderer skinnedRenderer in renderers)
+                    {
+                        skinnedRenderer.BakeMesh(bakedMesh, true);
+                        bakedMesh.GetVertices(vertexBuffer);
+                        Matrix4x4 toWorld = Matrix4x4.TRS(
+                            skinnedRenderer.transform.position, skinnedRenderer.transform.rotation, Vector3.one);
+                        for (int v = 0; v < vertexBuffer.Count; v++)
+                        {
+                            positions[offset + v] = toWorld.MultiplyPoint3x4(vertexBuffer[v]);
+                        }
+
+                        offset += vertexBuffer.Count;
+                    }
+
+                    framePositions[f] = positions;
+                }
+            }
+            finally
+            {
+                AnimationMode.StopAnimationMode();
+                Object.DestroyImmediate(bakedMesh);
+                Object.DestroyImmediate(instance);
+            }
+        }
+
+        /// <summary>Une los triángulos de todas las mallas y calcula la clave de agrupamiento (malla + hueso dominante).</summary>
+        private static void BuildTopology(
+            SkinnedMeshRenderer[] renderers, out int[] triangles, out int[] clusterKeys, out int totalVertices)
+        {
+            var allTriangles = new List<int>();
+            var keys = new List<int>();
+            int offset = 0;
+
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Mesh source = renderers[r].sharedMesh;
+                BoneWeight[] weights = source.boneWeights;
+                for (int v = 0; v < source.vertexCount; v++)
+                {
+                    int dominantBone = weights.Length == source.vertexCount ? weights[v].boneIndex0 : 0;
+                    keys.Add(r * BoneKeyStride + dominantBone);
+                }
+
+                for (int s = 0; s < source.subMeshCount; s++)
+                {
+                    foreach (int index in source.GetTriangles(s))
+                    {
+                        allTriangles.Add(offset + index);
+                    }
+                }
+
+                offset += source.vertexCount;
+            }
+
+            triangles = allTriangles.ToArray();
+            clusterKeys = keys.ToArray();
+            totalVertices = offset;
+        }
+
+        /// <summary>Escala a la altura objetivo, apoya los pies en y = 0 y centra en XZ (mismo ajuste en todos los fotogramas).</summary>
+        private static void NormalizeToFeet(Vector3[][] framePositions, float targetHeight)
+        {
+            float minY = float.MaxValue;
+            float maxY = float.MinValue;
+            foreach (Vector3[] frame in framePositions)
+            {
+                foreach (Vector3 p in frame)
+                {
+                    minY = Mathf.Min(minY, p.y);
+                    maxY = Mathf.Max(maxY, p.y);
+                }
+            }
+
+            Bounds restBounds = BoundsOf(framePositions[0]);
+            float scale = targetHeight / Mathf.Max(maxY - minY, 1e-4f);
+            var origin = new Vector3(restBounds.center.x, minY, restBounds.center.z);
+
+            foreach (Vector3[] frame in framePositions)
+            {
+                for (int i = 0; i < frame.Length; i++)
+                {
+                    frame[i] = (frame[i] - origin) * scale;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Mide cuánto "avanzaría" el personaje en un ciclo: en una animación en el sitio, el pie
+        /// apoyado se desliza hacia atrás a la velocidad de la marcha. Así los pasos encajan con la
+        /// velocidad simulada y no patinan.
+        /// </summary>
+        private static float EstimateCycleDistance(Vector3[][] positions, float height, float clipLength)
+        {
+            float contactHeight = height * FootContactHeightFraction;
+            int frameCount = positions.Length;
+            float total = 0f;
+            int framesWithContact = 0;
+            var displacements = new List<float>();
+
+            for (int f = 0; f < frameCount; f++)
+            {
+                Vector3[] current = positions[f];
+                Vector3[] next = positions[(f + 1) % frameCount];
+                displacements.Clear();
+                for (int v = 0; v < current.Length; v++)
+                {
+                    if (current[v].y < contactHeight && next[v].y < contactHeight)
+                    {
+                        displacements.Add(next[v].z - current[v].z);
+                    }
+                }
+
+                if (displacements.Count >= MinFootSamplesPerFrame)
+                {
+                    displacements.Sort();
+                    total += Mathf.Abs(displacements[displacements.Count / 2]);
+                    framesWithContact++;
+                }
+            }
+
+            float fallback = FallbackWalkSpeed * clipLength;
+            if (framesWithContact < frameCount / 2)
+            {
+                Debug.LogWarning($"No se pudo medir la zancada; se usa {fallback:0.00} m/ciclo. Ajústala en el perfil si los pies patinan.");
+                return fallback;
+            }
+
+            // Escala los fotogramas medidos al ciclo completo.
+            return total * frameCount / framesWithContact;
+        }
+
+        // ---------------------------------------------------------------- Salida
+
+        private static Texture2D CreateVatTexture(Vector3[][] frames, out int width, out int rowsPerFrame)
+        {
+            int vertexCount = frames[0].Length;
+            width = Mathf.Min(vertexCount, MaxTextureWidth);
+            rowsPerFrame = Mathf.CeilToInt((float)vertexCount / width);
+            int height = frames.Length * rowsPerFrame;
+            if (height > MaxTextureHeight)
+            {
+                throw new InvalidOperationException(
+                    $"La textura VAT necesita {height} filas (máx. {MaxTextureHeight}). Reduce triángulos o fotogramas por segundo.");
+            }
+
+            var pixels = new Color[width * height];
+            for (int f = 0; f < frames.Length; f++)
+            {
+                for (int v = 0; v < vertexCount; v++)
+                {
+                    Vector3 value = frames[f][v];
+                    int x = v % width;
+                    int y = f * rowsPerFrame + v / width;
+                    pixels[y * width + x] = new Color(value.x, value.y, value.z, 1f);
+                }
+            }
+
+            var texture = new Texture2D(width, height, TextureFormat.RGBAHalf, false, true)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+            };
+            texture.SetPixels(pixels);
+            texture.Apply(false, false);
+            return texture;
+        }
+
+        private static Mesh BuildMesh(string baseName, Vector3[][] positions, Vector3[] restNormals, int[] triangles)
+        {
+            int vertexCount = positions[0].Length;
+            var vertexIndices = new Vector2[vertexCount];
+            for (int i = 0; i < vertexCount; i++)
+            {
+                vertexIndices[i] = new Vector2(i, 0f);
+            }
+
+            var mesh = new Mesh
+            {
+                name = baseName + "_Crowd",
+                indexFormat = vertexCount > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16,
+            };
+            mesh.SetVertices(positions[0]);
+            mesh.SetNormals(restNormals);
+            mesh.SetUVs(0, vertexIndices);
+            mesh.SetTriangles(triangles, 0, false);
+
+            // Los límites deben cubrir todos los fotogramas o el culling recortaría brazos y piernas.
+            Bounds bounds = BoundsOf(positions[0]);
+            foreach (Vector3[] frame in positions)
+            {
+                bounds.Encapsulate(BoundsOf(frame));
+            }
+
+            bounds.Expand(0.05f);
+            mesh.bounds = bounds;
+            return mesh;
+        }
+
+        private static Vector3[] ComputeNormals(Vector3[] positions, int[] triangles)
+        {
+            var mesh = new Mesh { indexFormat = positions.Length > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            try
+            {
+                mesh.SetVertices(positions);
+                mesh.SetTriangles(triangles, 0, false);
+                mesh.RecalculateNormals();
+                Vector3[] normals = mesh.normals;
+
+                // Vértices que solo pertenecen a triángulos degenerados quedan con normal nula:
+                // se sustituye por la dirección horizontal desde el eje del cuerpo.
+                for (int i = 0; i < normals.Length; i++)
+                {
+                    if (normals[i].sqrMagnitude < 1e-8f || float.IsNaN(normals[i].x))
+                    {
+                        var outward = new Vector3(positions[i].x, 0f, positions[i].z);
+                        normals[i] = outward.sqrMagnitude > 1e-8f ? outward.normalized : Vector3.up;
+                    }
+                }
+
+                return normals;
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+            }
+        }
+
+        private static Vector3[] Gather(Vector3[] source, int[] indices)
+        {
+            var result = new Vector3[indices.Length];
+            for (int i = 0; i < indices.Length; i++)
+            {
+                result[i] = source[indices[i]];
+            }
+
+            return result;
+        }
+
+        private static Bounds BoundsOf(Vector3[] points)
+        {
+            var bounds = new Bounds(points[0], Vector3.zero);
+            foreach (Vector3 p in points)
+            {
+                bounds.Encapsulate(p);
+            }
+
+            return bounds;
+        }
+
+        /// <summary>Crea o reemplaza el asset en la ruta y devuelve la instancia persistida.</summary>
+        private static T SaveAsset<T>(T asset, string path) where T : Object
+        {
+            T existing = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (existing != null && !(existing is ScriptableObject))
+            {
+                EditorUtility.CopySerialized(asset, existing);
+                Object.DestroyImmediate(asset);
+                EditorUtility.SetDirty(existing);
+                return existing;
+            }
+
+            AssetDatabase.CreateAsset(asset, path);
+            return AssetDatabase.LoadAssetAtPath<T>(path);
+        }
+
+        private static string EnsureOutputFolder(CrowdVatBakeSettings settings)
+        {
+            string folder = $"{settings.outputFolder.TrimEnd('/')}/{settings.model.name}";
+            Directory.CreateDirectory(folder);
+            AssetDatabase.Refresh();
+            return folder;
+        }
+
+        private static void Validate(CrowdVatBakeSettings settings)
+        {
+            if (settings.model == null)
+            {
+                throw new ArgumentException("Falta el modelo.");
+            }
+
+            if (settings.clip == null)
+            {
+                throw new ArgumentException("Falta el clip de animación.");
+            }
+
+            if (Shader.Find(ShaderName) == null)
+            {
+                throw new InvalidOperationException($"No se encuentra el shader '{ShaderName}'.");
+            }
+        }
+    }
+}

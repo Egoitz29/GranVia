@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b673f6164264a543b74caf7528fa4ac, type: 3}
+  m_Name: Walking_AnimationProfile
+  m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdAnimationProfile
+  mesh: {fileID: 4300000, guid: bfbba9bcafd4d8e4d915dec11948c182, type: 2}
+  material: {fileID: 2100000, guid: c062a87af00f19748aeac4bd6d6d8e70, type: 2}
+  cycleDistance: 1.7914407
+  clipLength: 1.0333334
+  frameCount: 31

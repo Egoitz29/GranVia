@@ -93,6 +93,8 @@ namespace GranVia.Crowd
         [Header("Navegación")]
         [Tooltip("Qué hace un agente al llegar a su destino.")]
         [SerializeField] private CrowdRecycleMode recycleMode = CrowdRecycleMode.RespawnAtOrigin;
+        [Tooltip("Segundos que tarda un agente en desvanecerse al llegar y en aparecer al reaparecer. 0 = instantáneo.")]
+        [SerializeField, Range(0f, 3f)] private float recycleFadeDuration = 1.2f;
 
         [Header("Tiempo")]
         [Tooltip("Paso de tiempo máximo (s). Evita inestabilidad cuando un frame tarda mucho.")]
@@ -142,6 +144,7 @@ namespace GranVia.Crowd
                 WallStrength = wallStrength,
 
                 RecycleMode = recycleMode,
+                RecycleFadeDuration = recycleFadeDuration,
                 MaxDeltaTime = maxDeltaTime,
             };
         }

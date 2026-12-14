@@ -38,6 +38,16 @@ namespace GranVia.Crowd
             entityManager.AddComponentData(prototype, new AgentLocomotion());
             entityManager.AddComponentData(prototype, new AgentNavigation { RouteIndex = AgentNavigation.Unassigned });
             entityManager.AddComponentData(prototype, new AgentRandom());
+            entityManager.AddComponentData(prototype, new AgentFade { Value = 1f });
+
+            if (renderConfig.UsesAnimatedModel)
+            {
+                entityManager.AddComponentData(prototype, new AgentAnimationPhase { Value = AgentAnimationPhase.Uninitialized });
+                entityManager.AddComponentData(prototype, new AgentAnimationGait
+                {
+                    CyclesPerMeter = 1f / renderConfig.AnimationProfile.CycleDistance,
+                });
+            }
 
             entityManager.AddComponent<Prefab>(prototype);
             return prototype;

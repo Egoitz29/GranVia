@@ -44,6 +44,7 @@ namespace GranVia.Crowd
                 BoundsMax = environment.BoundsMax,
                 Settings = SystemAPI.GetSingleton<CrowdSimulationSettings>(),
                 ElapsedTime = (float)SystemAPI.Time.ElapsedTime,
+                DeltaTime = SystemAPI.Time.DeltaTime,
             }.ScheduleParallel(state.Dependency);
         }
     }
@@ -61,6 +62,10 @@ namespace GranVia.Crowd
         public float2 BoundsMax;
         public CrowdSimulationSettings Settings;
         public float ElapsedTime;
+        public float DeltaTime;
+
+        /// <summary>Distancia a la que se prolonga el objetivo mientras se desvanece, para que siga andando.</summary>
+        private const float ExitWalkDistance = 6f;
 
         private void Execute(
             Entity entity,
@@ -68,14 +73,39 @@ namespace GranVia.Crowd
             ref AgentLocomotion locomotion,
             ref AgentRandom random,
             ref AgentVelocity velocity,
-            ref LocalTransform transform)
+            ref LocalTransform transform,
+            ref AgentFade fade)
         {
             ref BlobArray<CrowdRoute> routes = ref Routes.Value.Routes;
 
             if (navigation.RouteIndex == AgentNavigation.Unassigned)
             {
                 InitializeAgent(entity, ref navigation, ref locomotion, ref random, ref velocity, ref transform, ref routes);
+                fade = new AgentFade { Value = 1f };
                 return;
+            }
+
+            float fadeStep = Settings.RecycleFadeDuration > 0f ? DeltaTime / Settings.RecycleFadeDuration : 1f;
+            if (fade.Direction < 0f)
+            {
+                // Desapareciendo tras llegar: sigue andando hasta volverse invisible y entonces se recicla.
+                fade.Value = math.max(0f, fade.Value - fadeStep);
+                if (fade.Value <= 0f)
+                {
+                    Recycle(ref navigation, ref locomotion, ref random, ref velocity, ref transform, ref routes);
+                    fade.Direction = 1f;
+                }
+
+                return;
+            }
+
+            if (fade.Direction > 0f)
+            {
+                fade.Value = math.min(1f, fade.Value + fadeStep);
+                if (fade.Value >= 1f)
+                {
+                    fade.Direction = 0f;
+                }
             }
 
             bool routeStillExists = navigation.RouteIndex < routes.Length;
@@ -88,7 +118,29 @@ namespace GranVia.Crowd
                 }
             }
 
-            // Ha llegado (o su ruta ya no existe tras editar la configuración): nueva ruta.
+            // Ha llegado (o su ruta ya no existe tras editar la configuración).
+            if (Settings.RecycleMode == CrowdRecycleMode.RespawnAtOrigin && Settings.RecycleFadeDuration > 0f && routeStillExists)
+            {
+                // En vez de saltar ya al origen, se desvanece mientras sigue de frente.
+                float2 forward = math.normalizesafe(velocity.Value, math.normalizesafe(navigation.Target - transform.Position.xz));
+                navigation.Target = transform.Position.xz + forward * ExitWalkDistance;
+                fade.Direction = -1f;
+                return;
+            }
+
+            Recycle(ref navigation, ref locomotion, ref random, ref velocity, ref transform, ref routes);
+            fade.Value = 1f;
+            fade.Direction = 0f;
+        }
+
+        private void Recycle(
+            ref AgentNavigation navigation,
+            ref AgentLocomotion locomotion,
+            ref AgentRandom random,
+            ref AgentVelocity velocity,
+            ref LocalTransform transform,
+            ref BlobArray<CrowdRoute> routes)
+        {
             int routeIndex = CrowdRouteUtility.PickRoute(ref routes, ElapsedTime, ref random.Value);
             ref CrowdRoute next = ref routes[routeIndex];
             navigation.RouteIndex = routeIndex;

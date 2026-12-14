@@ -69,7 +69,8 @@ namespace GranVia.Crowd
             entityManager.AddComponentData(_stateEntity, new CrowdRoutes { Value = _routes });
 
             Mesh mesh = ResolveAgentMesh();
-            _prototype = CrowdAgentPrototypeFactory.Create(entityManager, mesh, renderConfig.AgentMaterial, renderConfig);
+            Material material = renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile.Material : renderConfig.AgentMaterial;
+            _prototype = CrowdAgentPrototypeFactory.Create(entityManager, mesh, material, renderConfig);
 
             _appliedSimulationVersion = simulationConfig.Version;
             _appliedFlowVersion = flowConfig.Version;
@@ -159,6 +160,11 @@ namespace GranVia.Crowd
 
         private Mesh ResolveAgentMesh()
         {
+            if (renderConfig.UsesAnimatedModel)
+            {
+                return renderConfig.AnimationProfile.Mesh;
+            }
+
             if (renderConfig.AgentMeshOverride != null)
             {
                 return renderConfig.AgentMeshOverride;
@@ -182,7 +188,7 @@ namespace GranVia.Crowd
                 Debug.LogError($"{nameof(CrowdSimulationBootstrap)}: faltan ScriptableObjects de configuración.", this);
                 valid = false;
             }
-            else if (renderConfig.AgentMaterial == null)
+            else if (!renderConfig.UsesAnimatedModel && renderConfig.AgentMaterial == null)
             {
                 Debug.LogError($"{nameof(CrowdRenderConfig)}: falta el material del agente.", renderConfig);
                 valid = false;

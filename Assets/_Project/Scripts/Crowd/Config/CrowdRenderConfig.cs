@@ -13,6 +13,9 @@ namespace GranVia.Crowd
         [Tooltip("Material del agente. Debe ser compatible con Entities Graphics (p. ej. URP/Lit).")]
         [SerializeField] private Material agentMaterial;
 
+        [Tooltip("Personaje animado horneado (VAT). Si está asignado, sustituye a la cápsula y al material de arriba.")]
+        [SerializeField] private CrowdAnimationProfile animationProfile;
+
         [Tooltip("Malla opcional. Si está vacía se genera una cápsula con las medidas de abajo. El pivote debe estar en los pies.")]
         [SerializeField] private Mesh agentMeshOverride;
 
@@ -34,6 +37,8 @@ namespace GranVia.Crowd
         [SerializeField] private bool receiveShadows = true;
 
         public Material AgentMaterial => agentMaterial;
+        public CrowdAnimationProfile AnimationProfile => animationProfile;
+        public bool UsesAnimatedModel => animationProfile != null && animationProfile.IsValid;
         public Mesh AgentMeshOverride => agentMeshOverride;
         public float CapsuleRadius => capsuleRadius;
         public float CapsuleHeight => Mathf.Max(capsuleHeight, 2f * capsuleRadius);

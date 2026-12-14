@@ -59,6 +59,7 @@ namespace GranVia.Crowd
 
         // Navegación y tiempo
         public CrowdRecycleMode RecycleMode;
+        public float RecycleFadeDuration;
         public float MaxDeltaTime;
     }
 

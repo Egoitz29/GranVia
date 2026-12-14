@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: CrowdRenderConfig
   m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdRenderConfig
   agentMaterial: {fileID: 2100000, guid: 5f8e6ede485ab6d42a65cfe87ecf716c, type: 2}
+  animationProfile: {fileID: 11400000, guid: 3b79cc658a24e2b40b7500fc35f85346, type: 2}
   agentMeshOverride: {fileID: 0}
   capsuleRadius: 0.25
   capsuleHeight: 1.75
