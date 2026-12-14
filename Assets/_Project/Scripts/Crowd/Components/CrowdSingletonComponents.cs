@@ -66,6 +66,13 @@ namespace GranVia.Crowd
         public float DeathFallDuration;
         public bool KeepBodies;
         public float4 DeathTint;
+
+        // Pasar por encima de los muertos
+        public float CorpseThickness;
+        public float CorpseStepHeight;
+        public float CorpseSlowdown;
+        public float CorpseAvoidance;
+
         public float MaxDeltaTime;
     }
 

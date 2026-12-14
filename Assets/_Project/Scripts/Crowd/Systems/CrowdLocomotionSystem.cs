@@ -33,7 +33,7 @@ namespace GranVia.Crowd
             _agentQuery = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, AgentLocomotion, AgentNavigation>()
                 .WithAllRW<AgentVelocity, LocalTransform>()
-                .WithPresent<AgentDeath>() // Vivos y muertos: los muertos siguen siendo obstáculos.
+                .WithPresent<AgentDeath>() // Vivos y muertos: a los muertos se les pasa por encima.
                 .Build(ref state);
 
             state.RequireForUpdate<CrowdSimulationSettings>();
@@ -74,6 +74,7 @@ namespace GranVia.Crowd
                 Snapshots = _grid.Snapshots,
                 AgentCells = _grid.AgentCells,
                 Layout = _grid.Layout,
+                DeathLookup = SystemAPI.GetComponentLookup<AgentDeath>(true),
             }.ScheduleParallel(_agentQuery, state.Dependency);
 
             var buildHandle = _grid.ScheduleBuild(agentCount, gatherHandle);
@@ -101,22 +102,49 @@ namespace GranVia.Crowd
         [NativeDisableParallelForRestriction] public NativeArray<AgentSnapshot> Snapshots;
         [NativeDisableParallelForRestriction] public NativeArray<int> AgentCells;
         public SpatialGridLayout Layout;
+        [ReadOnly] public ComponentLookup<AgentDeath> DeathLookup;
+
+        /// <summary>Estimación del cuerpo mientras no se sabe dónde ha quedado: cae de los pies hacia delante.</summary>
+        private const float EstimatedBodyCenter = 0.85f;
+        private const float EstimatedBodyHalfLength = 0.75f;
 
         private void Execute(
+            Entity entity,
             [EntityIndexInQuery] int agentIndex,
             in LocalTransform transform,
             in AgentVelocity velocity,
             in AgentLocomotion locomotion)
         {
             float2 position = transform.Position.xz;
-            Snapshots[agentIndex] = new AgentSnapshot
+            var snapshot = new AgentSnapshot
             {
                 Position = position,
                 Velocity = velocity.Value,
                 Radius = locomotion.Radius,
                 AgentIndex = agentIndex,
             };
-            AgentCells[agentIndex] = Layout.CellIndex(position);
+
+            if (DeathLookup.IsComponentEnabled(entity))
+            {
+                // Un muerto cuenta como su cuerpo tumbado: centro y eje de pies a cabeza.
+                AgentDeath death = DeathLookup[entity];
+                snapshot.IsCorpse = true;
+                snapshot.Velocity = float2.zero;
+                if (death.HasBodyPlacement)
+                {
+                    snapshot.Position = death.BodyCenter;
+                    snapshot.CorpseHalfAxis = death.BodyHalfAxis;
+                }
+                else
+                {
+                    float2 fallDirection = math.normalizesafe(math.cross(death.FallAxis, new float3(0f, 1f, 0f)).xz);
+                    snapshot.Position = position + fallDirection * (EstimatedBodyCenter * transform.Scale);
+                    snapshot.CorpseHalfAxis = fallDirection * (EstimatedBodyHalfLength * transform.Scale);
+                }
+            }
+
+            Snapshots[agentIndex] = snapshot;
+            AgentCells[agentIndex] = Layout.CellIndex(snapshot.Position);
         }
     }
 
@@ -153,7 +181,7 @@ namespace GranVia.Crowd
         {
             if (isDying.ValueRO)
             {
-                // Un muerto se queda quieto donde cayó (los vivos lo esquivan como a un obstáculo).
+                // Un muerto se queda quieto donde cayó (los vivos le pasan por encima, ver AccumulateCorpse).
                 velocity.Value = float2.zero;
                 return;
             }
@@ -174,6 +202,8 @@ namespace GranVia.Crowd
 
             // 2. Vecinos: solo las celdas que solapan el radio de percepción.
             float2 contactCorrection = float2.zero;
+            float corpseLift = 0f;     // Altura extra por ir pisando un cuerpo.
+            float corpseOverlap = 0f;  // 0 = no pisa ninguno, 1 = justo encima del eje de uno.
             float neighborRadiusSquared = Settings.NeighborRadius * Settings.NeighborRadius;
             int2 minCell = Layout.CellCoordinates(position - Settings.NeighborRadius);
             int2 maxCell = Layout.CellCoordinates(position + Settings.NeighborRadius);
@@ -191,6 +221,14 @@ namespace GranVia.Crowd
                         AgentSnapshot other = SortedSnapshots[slot];
                         if (other.AgentIndex == agentIndex)
                         {
+                            continue;
+                        }
+
+                        if (other.IsCorpse)
+                        {
+                            // Un cuerpo en el suelo no bloquea: se pisa. Solo hay unas ligeras ganas de
+                            // rodearlo; si no hay hueco, se pasa por encima subiendo un poco y más despacio.
+                            AccumulateCorpse(position, self.Radius, other, ref acceleration, ref corpseLift, ref corpseOverlap);
                             continue;
                         }
 
@@ -238,7 +276,8 @@ namespace GranVia.Crowd
             // 4. Integración (Euler semi-implícito) con límites de aceleración y velocidad.
             acceleration = CrowdSteering.ClampLength(acceleration, Settings.MaxAcceleration);
             float2 newVelocity = currentVelocity + acceleration * DeltaTime;
-            newVelocity = CrowdSteering.ClampLength(newVelocity, locomotion.PreferredSpeed * Settings.MaxSpeedFactor);
+            float trampleSpeedFactor = 1f - Settings.CorpseSlowdown * corpseOverlap;
+            newVelocity = CrowdSteering.ClampLength(newVelocity, locomotion.PreferredSpeed * Settings.MaxSpeedFactor * trampleSpeedFactor);
 
             contactCorrection = CrowdSteering.ClampLength(
                 contactCorrection * Settings.ContactResolution, Settings.MaxCorrectionPerStep);
@@ -262,7 +301,7 @@ namespace GranVia.Crowd
 
             // 5. Escribir resultado: posición sobre el relieve y orientación suavizada.
             velocity.Value = newVelocity;
-            transform.Position = new float3(newPosition.x, surface.SampleHeight(newPosition), newPosition.y);
+            transform.Position = new float3(newPosition.x, surface.SampleHeight(newPosition) + corpseLift, newPosition.y);
 
             if (math.lengthsq(newVelocity) > MinSpeedToTurn * MinSpeedToTurn)
             {
@@ -273,6 +312,40 @@ namespace GranVia.Crowd
                 float turnRate = Settings.TurnSharpness * math.saturate((speed - MinSpeedToTurn) / (FullTurnSpeed - MinSpeedToTurn));
                 float blend = 1f - math.exp(-turnRate * DeltaTime);
                 transform.Rotation = math.slerp(transform.Rotation, targetRotation, blend);
+            }
+        }
+
+        /// <summary>
+        /// Efecto de un cuerpo tumbado cercano: un empuje suave para rodearlo (si hay sitio) y, si
+        /// se está encima, cuánto subir y cuánto frenar. Todo varía de forma continua con la
+        /// distancia al eje del cuerpo, así que no da saltos al empezar o dejar de pisarlo.
+        /// </summary>
+        private void AccumulateCorpse(
+            float2 position, float selfRadius, in AgentSnapshot corpse,
+            ref float2 acceleration, ref float lift, ref float overlap)
+        {
+            // Punto más cercano del eje del cuerpo (segmento de los pies a la cabeza).
+            float2 axisStart = corpse.Position - corpse.CorpseHalfAxis;
+            float2 axis = 2f * corpse.CorpseHalfAxis;
+            float axisLengthSquared = math.lengthsq(axis);
+            float along = axisLengthSquared > MinDistance ? math.saturate(math.dot(position - axisStart, axis) / axisLengthSquared) : 0.5f;
+            float2 fromBody = position - (axisStart + along * axis);
+            float distance = math.length(fromBody);
+
+            // Ganas de rodearlo: suaves y solo cerca, sin corrección de contacto (nunca bloquea).
+            float influence = Settings.CorpseThickness + selfRadius + Settings.PersonalSpace;
+            if (distance < influence && distance > MinDistance)
+            {
+                acceleration += fromBody / distance * (Settings.CorpseAvoidance * (1f - distance / influence));
+            }
+
+            // Encima del cuerpo: sube hasta CorpseStepHeight sobre el eje, con transición suave.
+            float footprint = Settings.CorpseThickness + 0.5f * selfRadius;
+            if (distance < footprint)
+            {
+                float t = math.smoothstep(0f, 1f, 1f - distance / footprint);
+                lift = math.max(lift, Settings.CorpseStepHeight * t);
+                overlap = math.max(overlap, t);
             }
         }
 

@@ -32,6 +32,15 @@ namespace GranVia.Crowd
 
         /// <summary>Fase del ciclo de andar (0..1) en el momento de morir. El ragdoll arranca desde esa pose.</summary>
         public float WalkPhase;
+
+        /// <summary>
+        /// Dónde ha quedado el cuerpo (plano XZ): centro y semieje de pies a cabeza. Lo escribe
+        /// <see cref="CrowdRagdollSystem"/> cuando el ragdoll se para. Mientras no, se estima a partir
+        /// del sitio donde murió y la dirección de caída.
+        /// </summary>
+        public bool HasBodyPlacement;
+        public float2 BodyCenter;
+        public float2 BodyHalfAxis;
     }
 
     /// <summary>

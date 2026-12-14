@@ -7,7 +7,7 @@ using Unity.Mathematics;
 
 namespace GranVia.Crowd
 {
-    /// <summary>Copia compacta de un agente para consultas de vecindad (16 + 8 bytes, amigable con la caché).</summary>
+    /// <summary>Copia compacta de un agente para consultas de vecindad (amigable con la caché).</summary>
     public struct AgentSnapshot
     {
         public float2 Position;
@@ -16,6 +16,13 @@ namespace GranVia.Crowd
 
         /// <summary>Índice del agente dentro de la consulta de agentes (no el Entity).</summary>
         public int AgentIndex;
+
+        /// <summary>
+        /// Muerto en el suelo: no es un obstáculo sólido sino un bulto que se pisa. Su cuerpo es el
+        /// segmento <see cref="Position"/> ± <see cref="CorpseHalfAxis"/> (de los pies a la cabeza).
+        /// </summary>
+        public bool IsCorpse;
+        public float2 CorpseHalfAxis;
     }
 
     /// <summary>Geometría de una rejilla uniforme acotada en el plano XZ.</summary>
