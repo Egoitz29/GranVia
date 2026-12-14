@@ -20,7 +20,6 @@ Shader "GranVia/Crowd Vertex Animation"
         // Requeridos por los pases de Simple Lit.
         [HideInInspector] _BaseMap("Base Map", 2D) = "white" {}
         [HideInInspector] _Cutoff("Alpha Cutoff", Float) = 0.5
-        [HideInInspector] _Surface("Surface", Float) = 0
         [HideInInspector] _EmissionColor("Emission", Color) = (0, 0, 0, 1)
         [HideInInspector] _Cull("Cull", Float) = 2
     }

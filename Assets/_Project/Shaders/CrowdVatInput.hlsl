@@ -11,6 +11,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceInput.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/DebugMipmapStreamingMacros.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/SurfaceType.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
@@ -19,7 +20,6 @@ CBUFFER_START(UnityPerMaterial)
     half4 _SpecColor;
     half4 _EmissionColor;
     half _Cutoff;
-    half _Surface;
     float _VatFrameCount;
     float _VatTextureWidth;
     float _VatRowsPerFrame;
@@ -34,7 +34,6 @@ UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float4, _SpecColor)
     UNITY_DOTS_INSTANCED_PROP(float4, _EmissionColor)
     UNITY_DOTS_INSTANCED_PROP(float , _Cutoff)
-    UNITY_DOTS_INSTANCED_PROP(float , _Surface)
     UNITY_DOTS_INSTANCED_PROP(float , _AnimPhase)
     UNITY_DOTS_INSTANCED_PROP(float , _Fade)
 UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
@@ -43,7 +42,6 @@ static float4 unity_DOTS_Sampled_BaseColor;
 static float4 unity_DOTS_Sampled_SpecColor;
 static float4 unity_DOTS_Sampled_EmissionColor;
 static float  unity_DOTS_Sampled_Cutoff;
-static float  unity_DOTS_Sampled_Surface;
 static float  unity_DOTS_Sampled_AnimPhase;
 static float  unity_DOTS_Sampled_Fade;
 
@@ -53,7 +51,6 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
     unity_DOTS_Sampled_SpecColor     = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _SpecColor);
     unity_DOTS_Sampled_EmissionColor = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _EmissionColor);
     unity_DOTS_Sampled_Cutoff        = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Cutoff);
-    unity_DOTS_Sampled_Surface       = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Surface);
     unity_DOTS_Sampled_AnimPhase     = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _AnimPhase);
     unity_DOTS_Sampled_Fade          = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Fade);
 }
@@ -65,7 +62,6 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
 #define _SpecColor          unity_DOTS_Sampled_SpecColor
 #define _EmissionColor      unity_DOTS_Sampled_EmissionColor
 #define _Cutoff             unity_DOTS_Sampled_Cutoff
-#define _Surface            unity_DOTS_Sampled_Surface
 #define _AnimPhase          unity_DOTS_Sampled_AnimPhase
 #define _Fade               unity_DOTS_Sampled_Fade
 #endif
