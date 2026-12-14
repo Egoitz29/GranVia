@@ -13,10 +13,10 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
 
 ## Fase 0 — Base jugable
 
-- [ ] **T1. Vivos y muertos en la simulación.** Componente de estado por peatón. Un muerto se
+- [x] **T1. Vivos y muertos en la simulación.** Componente de estado por peatón. Un muerto se
   detiene, cae o se apaga, se desvanece y desaparece; ya no reaparece en otra ruta. Contador
   de vivos / total. *Prueba:* una tecla de depuración mata a 100 al azar y el contador baja.
-- [ ] **T2. Jugador en primera persona.** Caminar por la calle siguiendo el relieve (WASD + ratón),
+- [x] **T2. Jugador en primera persona.** Caminar por la calle siguiendo el relieve (WASD + ratón),
   con la cámara libre actual disponible como modo de depuración.
 - [ ] **T3. Segar.** Clic izquierdo: mueren los peatones dentro de un radio donde apuntas.
   Recarga entre golpes y un efecto visual sencillo. *Prueba:* se abre un hueco en la multitud.
