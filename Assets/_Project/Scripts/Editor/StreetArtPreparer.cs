@@ -29,7 +29,6 @@ namespace GranVia.EditorTools
             { "TreeA", new[] { 0.35f, 0.12f, 0.012f } },
             { "TreeB", new[] { 0.35f, 0.12f, 0.012f } },
             { "TreeC", new[] { 0.35f, 0.12f, 0.012f } },
-            { "StreetLamp", new[] { 0.3f, 0.1f, 0.008f } },
         };
 
         private static double _nextPoll;
@@ -88,18 +87,21 @@ namespace GranVia.EditorTools
             Dictionary<string, Material> slots = PropMaterials();
 
             kit.trees = new[] { Prefab("TreeA", slots), Prefab("TreeB", slots), Prefab("TreeC", slots) };
-            kit.planter = Prefab("Planter", slots);
-            kit.streetLamp = Prefab("StreetLamp", slots);
-            kit.bench = Prefab("Bench", slots);
-            kit.bollard = Prefab("Bollard", slots);
-            kit.litterBin = Prefab("LitterBin", slots);
-            kit.utilityBox = Prefab("UtilityBox", slots);
             kit.kiosk = Prefab("Kiosk", slots);
             kit.busStop = Prefab("BusStop", slots);
             kit.metroEntrance = Prefab("MetroEntrance", slots);
-            kit.coffeeCart = Prefab("CoffeeCart", slots);
-            kit.terraceSet = Prefab("TerraceSet", slots);
-            kit.parasol = Prefab("Parasol", slots);
+
+            // Mobiliario pequeño (tarea B4): modelos de Tools/Blender/City/props.py, con el material de la paleta.
+            Material lampGlass = LampGlass();
+            kit.planter = StylePrefab("Jardinera", lampGlass);
+            kit.streetLamp = StylePrefab("Farola", lampGlass);
+            kit.bench = StylePrefab("Banco", lampGlass);
+            kit.bollard = StylePrefab("Bolardo", lampGlass);
+            kit.litterBin = StylePrefab("Papelera", lampGlass);
+            kit.utilityBox = StylePrefab("CajaServicios", lampGlass);
+            kit.coffeeCart = StylePrefab("CarritoCafe", lampGlass);
+            kit.terraceSet = StylePrefab("Terraza", lampGlass);
+            kit.parasol = StylePrefab("Sombrilla", lampGlass);
             kit.fountain = Prefab("Fountain", slots);
             kit.horseMonument = Prefab("HorseMonument", slots);
 
@@ -230,12 +232,7 @@ namespace GranVia.EditorTools
         private static Dictionary<string, Material> PropMaterials()
         {
             var slots = new Dictionary<string, Material>();
-            foreach (string scan in new[]
-                     {
-                         "gothic_statue", "horse_statue_01", "outdoor_table_chair_set_01_chair", "outdoor_table_chair_set_01_table",
-                         "planter_box_01", "street_lamp_01", "utility_box_02", "modular_street_seating_armrests",
-                         "modular_street_seating_supports", "modular_street_seating_timber", "CoffeeCart_01_cart", "CoffeeCart_01_props",
-                     })
+            foreach (string scan in new[] { "gothic_statue", "horse_statue_01" })
             {
                 slots[scan] = Scan(scan, scan, Vector2.one, Color.white);
             }
@@ -243,7 +240,18 @@ namespace GranVia.EditorTools
             // Piezas propias: la uv va en metros.
             slots["Stone"] = Scan("Stone", "marble_01", Vector2.one * 0.5f, new Color(0.86f, 0.82f, 0.75f));
             slots["Bark"] = Scan("Bark", "jacaranda_tree_trunk", new Vector2(1f, 1f), new Color(0.85f, 0.8f, 0.75f));
-            slots["Wood"] = Scan("Wood", "modular_street_seating_timber", Vector2.one, Color.white);
+            slots["Wood"] = Plain("Wood", new Color(0.66f, 0.46f, 0.29f), 0f, 0.15f);
+            foreach (string map in new[] { "_BaseMap", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap" })
+            {
+                slots["Wood"].SetTexture(map, null); // Antes llevaba la madera escaneada del banco viejo.
+            }
+
+            foreach (string keyword in new[] { "_NORMALMAP", "_METALLICSPECGLOSSMAP", "_OCCLUSIONMAP" })
+            {
+                slots["Wood"].DisableKeyword(keyword);
+            }
+
+            slots["Wood"].SetFloat("_Smoothness", 0.15f);
             slots["Brass"] = Plain("Brass", new Color(0.72f, 0.52f, 0.22f), 0.8f, 0.6f);
             slots["Iron"] = Plain("Iron", new Color(0.12f, 0.13f, 0.14f), 0.4f, 0.45f);
             slots["IronGreen"] = Plain("IronGreen", new Color(0.07f, 0.2f, 0.15f), 0.25f, 0.5f);
@@ -253,10 +261,8 @@ namespace GranVia.EditorTools
             slots["Paper"] = Plain("Paper", new Color(0.85f, 0.82f, 0.74f), 0f, 0.2f);
             slots["Canvas"] = Plain("Canvas", new Color(0.82f, 0.22f, 0.14f), 0f, 0.1f);
             slots["Water"] = Plain("Water", new Color(0.06f, 0.2f, 0.24f), 0f, 0.95f);
-            slots["CoffeeCart_01_mugs"] = Plain("Mugs", new Color(0.9f, 0.88f, 0.84f), 0f, 0.7f);
             slots["Glass"] = Glass();
             slots["Leaves"] = Leaves("Leaves", 0.3f, 0.85f, new Color(0.95f, 1f, 0.85f));
-            slots["Hedge"] = Leaves("Hedge", 0.08f, 0f, new Color(0.75f, 0.9f, 0.7f));
             slots["LampGlow"] = Glow("LampGlow", null, new Vector4(1f, 1f, 0f, 0f), 0.05f, 7f);
 
             // Carteles: fila de ocho en el atlas de rótulos (de 1024 a 1536 px desde arriba).
@@ -348,7 +354,77 @@ namespace GranVia.EditorTools
             return material;
         }
 
+        /// <summary>
+        /// El cristal de las farolas hechas con estilo.py: toma el color de la paleta y se enciende de noche y se
+        /// funde con la ciudad como las luces de CityLights (shader Glow).
+        /// </summary>
+        private static Material LampGlass()
+        {
+            Material material = LoadOrCreate("FarolaLuz", "GranVia/City/Glow");
+            material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(EstiloModelImporter.PalettePath));
+            material.SetTextureScale("_BaseMap", Vector2.one);
+            material.SetTextureOffset("_BaseMap", Vector2.zero);
+            material.SetColor("_BaseColor", Color.white);
+            material.SetColor("_GlowColor", new Color(1f, 0.72f, 0.42f));
+            material.SetFloat("_DayGlow", 0.04f);
+            material.SetFloat("_NightGlow", 6f);
+            return material;
+        }
+
         // ---------------------------------------------------------------- Prefabs
+
+        /// <summary>
+        /// Prefab de una pieza hecha con estilo.py (Tools/Blender/City/props.py y los scripts que lo siguen). El
+        /// importador (EstiloModelImporter) ya le ha puesto el material de la paleta y el LODGroup con los cortes
+        /// de la guía: aquí el LODGroup pasa a la raíz del prefab y las mallas «…Luz…» llevan el cristal de farola.
+        /// </summary>
+        private static GameObject StylePrefab(string name, Material lampGlass)
+        {
+            string modelPath = $"{Models}/{name}.fbx";
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+            if (asset == null)
+            {
+                Debug.LogWarning($"Arte de la calle: falta el modelo {name} (Tools/Blender/City/props.py).");
+                return null;
+            }
+
+            var root = new GameObject(name);
+            try
+            {
+                var model = (GameObject)Object.Instantiate(asset, root.transform, false);
+                model.name = "Model";
+                LODGroup imported = model.GetComponent<LODGroup>();
+                LOD[] lods = imported != null ? imported.GetLODs() : null;
+                if (imported != null)
+                {
+                    Object.DestroyImmediate(imported);
+                }
+
+                foreach (MeshRenderer renderer in model.GetComponentsInChildren<MeshRenderer>())
+                {
+                    renderer.lightProbeUsage = LightProbeUsage.Off;
+                    if (renderer.name.Contains("Luz"))
+                    {
+                        renderer.sharedMaterial = lampGlass;
+                        renderer.shadowCastingMode = ShadowCastingMode.Off;
+                    }
+                }
+
+                if (lods != null && lods.Length > 0)
+                {
+                    var group = root.AddComponent<LODGroup>();
+                    group.fadeMode = LODFadeMode.None;
+                    group.SetLODs(lods);
+                    group.RecalculateBounds();
+                }
+
+                return PrefabUtility.SaveAsPrefabAsset(root, $"{Prefabs}/{name}.prefab");
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
 
         private static GameObject Prefab(string name, Dictionary<string, Material> slots)
         {
@@ -359,7 +435,6 @@ namespace GranVia.EditorTools
                 return null;
             }
 
-            bool tree = name.StartsWith("Tree") || name == "Planter";
             if (importer.importAnimation || importer.importNormals != ModelImporterNormals.Import || importer.isReadable)
             {
                 importer.importAnimation = false;
@@ -390,11 +465,6 @@ namespace GranVia.EditorTools
                     for (int i = 0; i < materials.Length; i++)
                     {
                         string slot = materials[i] != null ? materials[i].name.Split('.')[0].Replace(" (Instance)", "") : "";
-                        if (slot == "Leaves" && name == "Planter")
-                        {
-                            slot = "Hedge";
-                        }
-
                         if (slots.TryGetValue(slot, out Material mapped))
                         {
                             materials[i] = mapped;

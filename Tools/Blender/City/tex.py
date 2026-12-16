@@ -16,7 +16,7 @@ for f in sorted(os.listdir(dl+'/tex')):
     if n.endswith('_arm'): pack(f'{dl}/tex/{f}',f'{T}/{n[:-4]}_Mask.png')
     elif n.endswith('_Diffuse'): shutil.copy(f'{dl}/tex/{f}',f'{T}/{n[:-8]}_Color.jpg')
     elif n.endswith('_nor_gl'): shutil.copy(f'{dl}/tex/{f}',f'{T}/{n[:-7]}_Normal.jpg')
-use=['gothic_statue','horse_statue_01','outdoor_table_chair_set_01','planter_box_01','street_lamp_01','utility_box_02','modular_street_seating','water_manhole_cover','CoffeeCart_01','jacaranda_tree']
+use=['gothic_statue','horse_statue_01','jacaranda_tree']  # El mobiliario pequeño ya no usa texturas: es propio (props.py).
 for m in use:
     for f in sorted(os.listdir(f'{dl}/{m}/textures')):
         if 'connectors' in f or 'leaves' in f or 'branches' in f: continue

@@ -1,4 +1,5 @@
-# Modelos de la calle: los CC0 de Poly Haven aligerados y con LOD, y piezas propias (arboles, quiosco, marquesina...).
+# Modelos de la calle que quedan por rehacer (tarea B5): fuente y monumento de Poly Haven, quiosco, marquesina, boca de metro y arboles.
+# El mobiliario pequeño ya sale de props.py (tarea B4) y este script desaparece con B5.
 import bpy,bmesh,sys,os,math,random
 from mathutils import Vector,Matrix,Quaternion
 a=sys.argv[sys.argv.index('--')+1:]; dl,out=a[0],a[1]; only=a[2:] 
@@ -90,30 +91,6 @@ class B:
         return obj(name,me)
 COL=dict(IronGreen=(0.03,0.12,0.08),Iron=(0.05,0.05,0.06),Stone=(0.7,0.65,0.55),Glass=(0.5,0.7,0.8),LampGlow=(1,0.8,0.4),Paper=(0.9,0.88,0.8),PosterA=(0.8,0.2,0.15),PosterB=(0.1,0.3,0.6),Brass=(0.8,0.6,0.2),Canvas=(0.85,0.82,0.74),CanvasRed=(0.5,0.08,0.07),Water=(0.2,0.45,0.5),Bark=(0.45,0.4,0.33),Leaves=(0.25,0.45,0.12),Metal=(0.6,0.62,0.65),Wood=(0.5,0.3,0.15),Zinc=(0.35,0.4,0.42),MetroRed=(0.75,0.08,0.06))
 # ------------------------------------------------------------------ Poly Haven
-def ph_lamp():
-    reset(); o=join(imp('street_lamp_01'),'StreetLamp'); rename(o,{'street_lamp_01':'street_lamp_01','street_lamp_01_glass':'Glass','street_lamp_01_bulb':'LampGlow'})
-    o.scale=(1.35,)*3; join([o],'full'); export('StreetLamp',[lod(o,'StreetLamp_LOD0',7000),lod(o,'StreetLamp_LOD1',1300),lod(o,'StreetLamp_LOD2',350)])
-def ph_bench():
-    reset(); objs={o.name.split('.')[0]:o for o in imp('modular_street_seating')}
-    P=[]
-    def put(n,x=0,y=0,z=0,keep=False):
-        o=objs[n]; c=o.copy(); c.data=o.data.copy(); bpy.context.scene.collection.objects.link(c); c.location=o.location+Vector((x,y,z)); P.append(c)
-    for n in('seat','seat_back','back_support_l','back_support_r','legs_single','arm_rest_01','crossbar','suspended_support_01'): put(n)
-    put('legs_single',2.32); put('arm_rest_01',2.32)
-    for o in objs.values(): bpy.data.objects.remove(o)
-    for p in P: p.location.x+=1.16
-    o=join(P,'full')
-    for s in o.material_slots: s.material=mat(s.material.name.split('.')[0])
-    export('Bench',[lod(o,'Bench_LOD0',5000),lod(o,'Bench_LOD1',900)])
-def ph_terrace():
-    reset(); L=imp('outdoor_table_chair_set_01'); n={o.name:o for o in L}
-    print({k:list(v.location) for k,v in n.items()})
-    ch1=n['outdoor_table_chair_set_01_chair_01']; ch2=n['outdoor_table_chair_set_01_chair_02']; t=n['outdoor_table_chair_set_01_table']
-    o=join([ch1,ch2,t],'full'); export('TerraceSet',[lod(o,'TerraceSet_LOD0',7000),lod(o,'TerraceSet_LOD1',1300)])
-def ph_simple(src,name,targets,scale=1):
-    reset(); L=imp(src); o=join(L,'full'); o.scale=(scale,)*3; join([o],'full')
-    for s in o.material_slots: s.material=mat(s.material.name.split('.')[0])
-    export(name,[lod(o,f'{name}_LOD{i}',t) for i,t in enumerate(targets)])
 def fountain():
     reset(); s=join(imp('gothic_statue'),'st'); s.scale=(2.3,)*3; s.location=(0,0,0)
     bpy.context.view_layer.update(); join([s],'st'); zmin=min(v.co.z for v in s.data.vertices); cx=sum(v.co.x for v in s.data.vertices)/len(s.data.vertices); cy=sum(v.co.y for v in s.data.vertices)/len(s.data.vertices)
@@ -140,16 +117,6 @@ def horse():
         b.box((0,-0.895,1.85),(1.2,0.04,0.8),'Brass'); b.box((0,0,-0.25),(4.6,3.68,0.5),'Stone'); return b
     export('HorseMonument',[join([base().done('b'),s1],'HorseMonument_LOD0'),join([base().done('b2'),s2],'HorseMonument_LOD1')])
 # ------------------------------------------------------------------ propios
-def parasol():
-    reset(); R=[]
-    for l,n in enumerate((8,8)):
-        b=B(); b.tube((0,0,0),(0,0,2.65),0.025,'Wood',6); b.box((0,0,0.04),(0.55,0.55,0.08),'Stone')
-        prof=[(1.55,2.12),(1.55,2.22),(1.5,2.26),(0.8,2.5),(0.04,2.68)] ; b.lathe(prof,'Canvas',n,smooth=False)
-        b.lathe([(0.04,2.6),(0.8,2.44),(1.5,2.2),(1.55,2.12)][::-1][::-1],'Canvas',n,smooth=False); b.sphere((0,0,2.72),0.05,'Wood',8)
-        if l==0:
-            for i in range(8): t=2*math.pi*i/8; b.tube((0,0,2.2),(0.8*math.cos(t),0.8*math.sin(t),2.42),0.012,'Wood',4)
-        R.append(b.done(f'Parasol_LOD{l}'))
-    export('Parasol',R)
 def kiosk():
     reset(); b=B(); n=8; rot=math.pi/8
     b.lathe([(1.75,-0.3),(1.75,0.18),(1.6,0.2),(1.6,0.95),(1.66,0.98),(1.66,1.08),(1.55,1.1)],'IronGreen',n,smooth=False,rot=rot)
@@ -194,11 +161,6 @@ def metro():
     c=(-L/2-0.1,-W/2-0.45,3.6)
     b.box(c,(0.12,1.5,0.5),'MetroRed'); b.box((c[0],c[1],c[2]),(0.135,1.56,0.06),'Paper')
     o=b.done('MetroEntrance_LOD0'); export('MetroEntrance',[o])
-def bollard():
-    reset(); b=B(); b.lathe([(0.11,-0.1),(0.11,0.08),(0.08,0.12),(0.07,0.62),(0.1,0.66),(0.1,0.7),(0.06,0.74),(0.09,0.84),(0.05,0.93),(0.001,0.96)],'Iron',12); o=b.done('Bollard_LOD0'); export('Bollard',[o,lod(o,'Bollard_LOD1',90)])
-def litter():
-    reset(); b=B(); b.tube((0,0,0),(0,0,1.15),0.035,'Iron',8); b.lathe([(0.17,0.42),(0.2,0.45),(0.23,0.98),(0.25,1.0),(0.25,1.03),(0.2,1.03),(0.19,0.9),(0.01,0.9)],'IronGreen',14,(0.27,0,0)); b.box((0.1,0,0.8),(0.2,0.04,0.04),'Iron'); b.lathe([(0.12,0),(0.12,0.03),(0.04,0.06)],'Iron',10); export('LitterBin',[b.done('LitterBin_LOD0')])
-def cards(verts_fn,me_list): pass
 def leafmesh(name,cards):
     """cards: (centro, normal, giro, tam, centro_copa, viento). Normales esfericas para que la copa se ilumine como un volumen."""
     me=bpy.data.meshes.new(name); V=[];F=[];UV=[];N=[];C=[]
@@ -252,18 +214,7 @@ def tree(name,seed,H,spread):
         r2=random.Random(9); cs=[(c,n,g,s*sc,q,w) for c,n,g,s,q,w in base if r2.random()<frac]
         o=join([trunk(lv),leafmesh('lf',cs)],f'{name}_LOD{lv}'); R.append(o)
     export(name,R)
-def planter():
-    reset(); L=imp('planter_box_01'); o=join(L,'full'); o.scale=(1.9,1.7,1.35); join([o],'full')
-    for s in o.material_slots: s.material=mat('planter_box_01')
-    r=random.Random(4); cs=[]
-    for x in(-0.55,0,0.55):
-        cc=Vector((x,0,0.72))
-        for k in range(26):
-            v=Vector((r.gauss(0,1),r.gauss(0,1),r.gauss(0,1))).normalized(); v.z=abs(v.z)*1.0-0.15; c=cc+Vector((v.x*0.34,v.y*0.28,v.z*0.4)); cs.append((c,(v+Vector((0,0,0.2))).normalized(),r.uniform(0,6),r.uniform(0.32,0.5),cc,0.25))
-    def mk(t,f,n):
-        rr=random.Random(1); body=lod(o,'bd',t); ca=body.data.color_attributes.new('Col','FLOAT_COLOR','POINT'); return join([body,leafmesh('l',[(c,nn,g,s*(1 if f==1 else 1.5),q,w) for c,nn,g,s,q,w in cs if rr.random()<f])],n)
-    A=mk(2200,1,'Planter_LOD0'); C=mk(300,0.4,'Planter_LOD1'); export('Planter',[A,C])
-J=dict(lamp=ph_lamp,bench=ph_bench,terrace=ph_terrace,utility=lambda:ph_simple('utility_box_02','UtilityBox',(2500,400)),cart=lambda:ph_simple('CoffeeCart_01','CoffeeCart',(9000,1500)),fountain=fountain,horse=horse,parasol=parasol,kiosk=kiosk,busstop=busstop,metro=metro,bollard=bollard,litter=litter,planter=planter,
+J=dict(fountain=fountain,horse=horse,kiosk=kiosk,busstop=busstop,metro=metro,
  treeA=lambda:tree('TreeA',11,9.5,0.85),treeB=lambda:tree('TreeB',23,8.2,1.0),treeC=lambda:tree('TreeC',37,10.5,0.75))
 os.makedirs(out+'/../prev',exist_ok=True)
 for k,f in J.items():

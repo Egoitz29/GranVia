@@ -26,6 +26,7 @@ namespace GranVia.Gameplay
     ///   oscuridad 0..1 (-1 = la real) · fps etiqueta
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
     ///   pasos [SEGUNDOS] [RADIO] (pies que patinan y saltos del ciclo de andar) · asustar RADIO (huyen los cercanos)
+    ///   muestrario DX DY DZ GIRO CABECEO (la cámara a esa distancia del centro del muestrario)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
     ///   andar SEGUNDOS (anda hacia delante sin esperar) · tocar (el toque de la mano desnuda)
     /// </summary>
@@ -384,8 +385,16 @@ namespace GranVia.Gameplay
                         break;
                     }
 
-                    float distance = parts.Length > 1 ? Number(parts[1]) : 2.6f;
                     Vector3 center = StyleShowcase.Instance.Center;
+                    if (parts.Length > 5)
+                    {
+                        // muestrario DX DY DZ GIRO CABECEO : la cámara a esa distancia del centro del muestrario.
+                        FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(
+                            center + new Vector3(Number(parts[1]), Number(parts[2]), Number(parts[3])), Number(parts[4]), Number(parts[5]));
+                        break;
+                    }
+
+                    float distance = parts.Length > 1 ? Number(parts[1]) : 2.6f;
                     FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(
                         center + new Vector3(-distance, 0.55f + 0.12f * distance, 0f), 90f, 12f);
                     break;
