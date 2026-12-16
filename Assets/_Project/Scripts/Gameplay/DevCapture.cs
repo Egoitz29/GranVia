@@ -23,6 +23,7 @@ namespace GranVia.Gameplay
     ///   souls N · levels id=nivel id=nivel… · all N · kill N · open · close · wait S
     ///   hover id|root|none · buy id · point X Y (fracción de pantalla) · view X Y ZOOM · fit · shot nombre
     ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · oscuridad 0..1 (-1 = la real) · fps etiqueta
+    ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
@@ -331,6 +332,27 @@ namespace GranVia.Gameplay
                     FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(
                         new Vector3(Number(parts[1]), Number(parts[2]), Number(parts[3])), Number(parts[4]), Number(parts[5]));
                     break;
+
+                case "muestrario": // muestrario [DISTANCIA] : la cámara delante del muestrario de estilo (StyleShowcase).
+                {
+                    float wait = Time.realtimeSinceStartup + 5f;
+                    while ((StyleShowcase.Instance == null || !StyleShowcase.Instance.Placed) && Time.realtimeSinceStartup < wait)
+                    {
+                        yield return null;
+                    }
+
+                    if (StyleShowcase.Instance == null || !StyleShowcase.Instance.Placed)
+                    {
+                        Log("muestrario: no hay muestrario en la escena");
+                        break;
+                    }
+
+                    float distance = parts.Length > 1 ? Number(parts[1]) : 2.6f;
+                    Vector3 center = StyleShowcase.Instance.Center;
+                    FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(
+                        center + new Vector3(-distance, 0.55f + 0.12f * distance, 0f), 90f, 12f);
+                    break;
+                }
 
                 case "oscuridad":
                     CityAtmosphere.Instance.DebugDarkness(Number(parts[1]));

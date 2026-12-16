@@ -127,13 +127,25 @@ namespace GranVia.Gameplay
         // cero salta y sale como luna por la izquierda (el salto no se ve porque en ese instante no alumbra).
         private static readonly LightKey[] LightKeys =
         {
-            new LightKey { At = 0f, Pitch = 47f, Yaw = 322f, Color = C(1f, 0.96f, 0.89f), Intensity = 1.9f },
-            new LightKey { At = 0.25f, Pitch = 27f, Yaw = 303f, Color = C(1f, 0.82f, 0.58f), Intensity = 1.9f },
-            new LightKey { At = 0.5f, Pitch = 6.5f, Yaw = 279f, Color = C(1f, 0.50f, 0.22f), Intensity = 1.6f },
+            new LightKey { At = 0f, Pitch = 47f, Yaw = 322f, Color = C(1f, 0.93f, 0.82f), Intensity = 1.6f },
+            new LightKey { At = 0.25f, Pitch = 27f, Yaw = 303f, Color = C(1f, 0.80f, 0.56f), Intensity = 1.6f },
+            new LightKey { At = 0.5f, Pitch = 6.5f, Yaw = 279f, Color = C(1f, 0.50f, 0.22f), Intensity = 1.4f },
             new LightKey { At = 0.58f, Pitch = 0.5f, Yaw = 276f, Color = C(0.9f, 0.35f, 0.2f), Intensity = 0f },
             new LightKey { At = 0.5801f, Pitch = 16f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0f },
             new LightKey { At = 0.68f, Pitch = 21f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0.35f },
             new LightKey { At = 1f, Pitch = 31f, Yaw = 238f, Color = C(0.58f, 0.68f, 1f), Intensity = 0.5f },
+        };
+
+        // Estilo de la luz (Docs/GuiaDeEstilo.md, «Luz»): el tinte de la parte en sombra va de un lila claro de
+        // día a la tinta violeta de medianoche, y el paso de luz a sombra se ablanda al caer la noche.
+        private static readonly (float at, Color shadowTint, float softness)[] StyleKeys =
+        {
+            (0f, C(0.86f, 0.82f, 0.97f), 0.12f),
+            (0.25f, C(0.88f, 0.78f, 0.92f), 0.12f),
+            (0.5f, C(0.80f, 0.66f, 0.86f), 0.14f),
+            (0.64f, C(0.66f, 0.62f, 0.90f), 0.16f),
+            (0.82f, C(0.55f, 0.52f, 0.82f), 0.18f),
+            (1f, C(0.45f, 0.42f, 0.70f), 0.2f),
         };
 
         [Tooltip("Lo rápido que la calle alcanza la oscuridad que le toca (1/s). Más bajo = transición más lenta y visible.")]
@@ -243,11 +255,19 @@ namespace GranVia.Gameplay
             _colorAdjustments.colorFilter.overrideState = true;
             _vignette = _profile.Add<Vignette>();
             _vignette.intensity.overrideState = true;
+            _vignette.color.Override(new Color(0.09f, 0.065f, 0.07f)); // Tinta (#171112), no negro.
+            _vignette.smoothness.Override(0.35f);
             _bloom = _profile.Add<Bloom>();
             _bloom.intensity.overrideState = true;
             _bloom.threshold.Override(1.05f);
             _bloom.scatter.Override(0.68f);
             _profile.Add<Tonemapping>().mode.Override(TonemappingMode.Neutral);
+
+            // Virado: sombras hacia la tinta violeta, luces hacia el oro cálido (guía, «Postproceso»).
+            var toning = _profile.Add<SplitToning>();
+            toning.shadows.Override(new Color(0.42f, 0.38f, 0.58f));
+            toning.highlights.Override(new Color(0.62f, 0.55f, 0.44f));
+            toning.balance.Override(-15f);
 
             var volume = gameObject.AddComponent<Volume>();
             volume.isGlobal = true;
@@ -349,6 +369,7 @@ namespace GranVia.Gameplay
             // El reflejo por defecto es el del cielo de día: baja con la luz.
             RenderSettings.reflectionIntensity = Mathf.Clamp(horizon.linear.grayscale * 1.2f, 0.03f, 1f);
             CityState.SetLight(Blend(a.Lights, b.Lights), Blend(a.Wet, b.Wet), top, horizon);
+            ApplyStyle(darkness);
 
             if (_sky != null)
             {
@@ -384,6 +405,20 @@ namespace GranVia.Gameplay
                 _sky.SetFloat("_Moon", Mathf.InverseLerp(0.5801f, 0.66f, darkness));
                 _sky.SetVector("_MoonDirection", -(Quaternion.Euler(key.Pitch, key.Yaw, 0f) * Vector3.forward));
             }
+        }
+
+        private static void ApplyStyle(float darkness)
+        {
+            int i = 1;
+            while (i < StyleKeys.Length - 1 && darkness > StyleKeys[i].at)
+            {
+                i++;
+            }
+
+            var a = StyleKeys[i - 1];
+            var b = StyleKeys[i];
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a.at, b.at, darkness));
+            CityState.SetStyle(Color.Lerp(a.shadowTint, b.shadowTint, k), Mathf.Lerp(a.softness, b.softness, k), darkness);
         }
 
         private static LightKey SampleLight(float t)

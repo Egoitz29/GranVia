@@ -1,4 +1,5 @@
-// Base común de los shaders de la calle: estructuras, ruido e iluminación PBR de URP (Forward+).
+// Base común de los shaders de la calle: estructuras, ruido e iluminación estilizada (Forward+).
+// El estilo (luz en dos tonos con paso suave, sombras teñidas de tinta) se explica en Docs/GuiaDeEstilo.md.
 // Orden en cada shader: CityCore.hlsl, funciones propias (y CITY_VERTEX / CITY_CLIP si hacen falta), CityPasses.hlsl.
 #ifndef GRANVIA_CITY_CORE_INCLUDED
 #define GRANVIA_CITY_CORE_INCLUDED
@@ -12,6 +13,14 @@ float _CityWet;         // 0 = seco, 1 = mojado.
 float _CityClock;       // 0 = las doce del mediodía, 1 = medianoche.
 float4 _CitySkyTop;     // Cielo que se refleja en los cristales y en los charcos.
 float4 _CitySkyHorizon;
+
+// Estilo (lo pone CityAtmosphere). Sin poner (en el editor, fuera de Play) valen los de día.
+float4 _CityShadowTint;   // rgb: tinte de la parte en sombra; a = 1 si está puesto.
+float _CityRampSoftness;  // Ancho del paso de luz a sombra: 0,04 = duro, 0,3 = muy suave.
+float _CityInk;           // 0 = ciudad viva, 1 = toda tinta: refuerza el borde de tinta de los objetos.
+
+#define CITY_DEFAULT_SHADOW_TINT float3(0.71, 0.64, 0.93) // #DBD1F7 en lineal: el de día.
+#define CITY_INK_COLOR float3(0.0080, 0.0056, 0.0060) // #171112 en lineal.
 
 struct CityAttributes
 {
@@ -77,22 +86,82 @@ float3 CitySkyReflection(float3 direction)
     return lerp(_CitySkyHorizon.rgb, _CitySkyTop.rgb, pow(saturate(direction.y), 0.55));
 }
 
+// Paso de luz a sombra: suave pero claro, no el degradado continuo de Lambert.
+float CityRamp(float x, float softness)
+{
+    return smoothstep(-softness, softness, x);
+}
+
+// Sombreado de la ciudad. inkRim: cuánto se oscurece el borde de la silueta hacia la tinta (0 = nada). Se usa
+// en objetos sueltos; en el suelo y las fachadas no, que de lejos se verían negros.
+float4 CityShadeStyled(CityVaryings input, float3 normalWS, SurfaceData surface, float inkRim)
+{
+    InputData inputData = (InputData)0;
+    inputData.positionWS = input.positionWS;
+    inputData.positionCS = input.positionCS;
+    inputData.normalWS = normalWS;
+    inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+    inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
+    inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
+    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+    // Ambiente algo aplanado hacia arriba: las caras de un mismo objeto no se ensucian entre sí.
+    inputData.bakedGI = lerp(SampleSH(normalWS), SampleSH(float3(0, 1, 0)), 0.3);
+    inputData.shadowMask = half4(1, 1, 1, 1);
+
+    float3 tint = _CityShadowTint.a > 0 ? _CityShadowTint.rgb : CITY_DEFAULT_SHADOW_TINT;
+    float softness = _CityRampSoftness > 0 ? _CityRampSoftness : 0.12;
+
+    BRDFData brdf;
+    InitializeBRDFData(surface, brdf);
+    AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(inputData, surface);
+    Light sun = GetMainLight(inputData, inputData.shadowMask, ao);
+    float3 V = inputData.viewDirectionWS;
+
+    // Sol en dos tonos; la sombra arrojada también se escalona para que no quede borrosa.
+    float shadow = smoothstep(0.3, 0.7, sun.shadowAttenuation) * sun.distanceAttenuation;
+    float lit = CityRamp(dot(normalWS, sun.direction) - 0.04, softness) * shadow;
+    // Una franja cálida en el terminador, como la luz de tarde.
+    float band = saturate(4.0 * lit * (1.0 - lit));
+    float3 color = brdf.diffuse * sun.color * lit * lerp(1.0, float3(1.10, 0.97, 0.86), band);
+
+    // Brillo recortado: una mancha limpia, no un degradado.
+    float spec = min(DirectBRDFSpecular(brdf, normalWS, sun.direction, V), 8.0);
+    color += brdf.specular * sun.color * lit * spec * smoothstep(0.4, 1.0, spec);
+
+    // Ambiente y reflejos; en la parte en sombra, teñidos de tinta.
+    float3 gi = GlobalIllumination(brdf, inputData.bakedGI, ao.indirectAmbientOcclusion, inputData.positionWS, normalWS, V);
+    color += gi * lerp(tint, 1.0, lit);
+
+#if defined(_ADDITIONAL_LIGHTS)
+    // Farolas y escaparates: charcos de luz con el paso el doble de suave que el del sol.
+    uint lightCount = GetAdditionalLightsCount();
+    #if USE_CLUSTER_LIGHT_LOOP
+    [loop] for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
+    {
+        CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+        Light light = GetAdditionalLight(lightIndex, inputData, inputData.shadowMask, ao);
+        color += brdf.diffuse * light.color * CityRamp(dot(normalWS, light.direction), softness * 2.0) * light.distanceAttenuation * light.shadowAttenuation;
+    }
+    #endif
+    LIGHT_LOOP_BEGIN(lightCount)
+        Light light = GetAdditionalLight(lightIndex, inputData, inputData.shadowMask, ao);
+        color += brdf.diffuse * light.color * CityRamp(dot(normalWS, light.direction), softness * 2.0) * light.distanceAttenuation * light.shadowAttenuation;
+    LIGHT_LOOP_END
+#endif
+
+    color += surface.emission;
+
+    // Borde de tinta: más marcado cuanto más apagada está la ciudad.
+    float rim = pow(1.0 - saturate(dot(normalWS, V)), 3.0) * inkRim * (0.45 + 0.55 * _CityInk);
+    color = lerp(color, CITY_INK_COLOR, saturate(rim));
+
+    color = MixFog(color, inputData.fogCoord);
+    return float4(color, 1);
+}
+
 float4 CityShade(CityVaryings input, float3 normalWS, SurfaceData surface)
 {
-    InputData data = (InputData)0;
-    data.positionWS = input.positionWS;
-    data.positionCS = input.positionCS;
-    data.normalWS = normalWS;
-    data.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-    data.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
-    data.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
-    data.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
-    data.bakedGI = SampleSH(normalWS);
-    data.shadowMask = half4(1, 1, 1, 1);
-    float4 color = UniversalFragmentPBR(data, surface);
-    color.rgb = MixFog(color.rgb, data.fogCoord);
-    color.a = 1;
-    return color;
+    return CityShadeStyled(input, normalWS, surface, 0);
 }
 
 #endif
