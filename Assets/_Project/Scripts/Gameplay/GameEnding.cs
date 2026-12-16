@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using GranVia.Crowd;
 using GranVia.Gameplay.Upgrades;
+using GranVia.Gameplay.Upgrades.Tree;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
@@ -45,12 +46,6 @@ namespace GranVia.Gameplay
         private float _black;
         private CrowdBloodEventSystem _events;
         private string[] _summaryLines;
-        private GUIStyle _bigStyle;
-        private GUIStyle _lineStyle;
-        private GUIStyle _statStyle;
-        private GUIStyle _buttonStyle;
-        private GUIStyle _hintStyle;
-        private Texture2D _black1x1;
 
         public static GameEnding Instance { get; private set; }
 
@@ -68,9 +63,6 @@ namespace GranVia.Gameplay
         private void Awake()
         {
             Instance = this;
-            _black1x1 = new Texture2D(1, 1);
-            _black1x1.SetPixel(0, 0, Color.black);
-            _black1x1.Apply();
             ResetStats();
         }
 
@@ -82,7 +74,6 @@ namespace GranVia.Gameplay
             }
 
             GameInput.Cinematic = false;
-            Destroy(_black1x1);
         }
 
         /// <summary>Datos de la partida para guardarlos.</summary>
@@ -369,27 +360,15 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Pantalla
 
-        private float _width;
-        private float _height;
-
         private void OnGUI()
         {
-            // Todo está medido para 900 de alto y crece con la pantalla.
-            float scale = Mathf.Max(Screen.height / 900f, 0.5f);
-            _width = Screen.width / scale;
-            _height = Screen.height / scale;
-            Matrix4x4 unscaled = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            DrawEnding();
-            GUI.matrix = unscaled;
-        }
-
-        private void DrawEnding()
-        {
-            if (_phase == Phase.Wandering)
+            // Todo en píxeles de pantalla, medido para 1080 de alto (HudPainter.Unit).
+            bool repaint = Event.current.type == EventType.Repaint;
+            float u = HudPainter.Unit;
+            if (_phase == Phase.Wandering && repaint)
             {
-                EnsureStyles();
-                GUI.Label(new Rect(0f, _height - 64f, _width, 24f), "[Intro] volver a empezar", _hintStyle);
+                HudPainter.Text(new Rect(0f, Screen.height - 76f * u, Screen.width, 26f * u), "[Intro] volver a empezar", 17f, TextAnchor.MiddleCenter,
+                    HudPainter.WithAlpha(HudPainter.Bone, 0.6f), FontStyle.Italic);
             }
 
             if (_black <= 0f && _phase != Phase.Sequence && _phase != Phase.Summary)
@@ -398,97 +377,145 @@ namespace GranVia.Gameplay
             }
 
             GUI.depth = -100;
-            EnsureStyles();
-            Color previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, _black);
-            GUI.DrawTexture(new Rect(0f, 0f, _width, _height), _black1x1);
-            GUI.color = previous;
+            if (_phase == Phase.Summary)
+            {
+                DrawSummary(Fade(_phaseTime, 1f), repaint);
+                return;
+            }
+
+            if (!repaint)
+            {
+                return;
+            }
+
+            if (HudPainter.Begin())
+            {
+                HudPainter.Fill(new Rect(0f, 0f, Screen.width, Screen.height), HudPainter.WithAlpha(HudPainter.Ink, _black));
+                if (_phase == Phase.Sequence)
+                {
+                    float start = fadeToBlackTime * 0.7f;
+                    float first = Fade(_phaseTime - start, 1.2f);
+                    float y = Screen.height * 0.4f;
+                    var skull = new Vector2(0.5f * Screen.width, y - 70f * u);
+                    HudPainter.Glow(skull, Vector2.one * 150f * u, HudPainter.WithAlpha(HudPainter.Ember, 0.12f * first), 1f);
+                    HudPainter.Glyph(UpgradeGlyph.Skull, skull, 74f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.9f * first));
+                    HudPainter.Ornament(new Vector2(0.5f * Screen.width, y + 46f * u), 220f * u, HudPainter.WithAlpha(HudPainter.Gold, 0.5f * first));
+                }
+
+                HudPainter.End();
+            }
 
             if (_phase == Phase.Sequence)
             {
                 float start = fadeToBlackTime * 0.7f;
-                DrawLine("La Gran Vía duerme.", _height * 0.4f, Fade(_phaseTime - start, 1.2f), _bigStyle);
+                float y = Screen.height * 0.4f;
+                HudPainter.Text(new Rect(0f, y - 30f * u, Screen.width, 60f * u), "La Gran Vía duerme.", 54f, TextAnchor.MiddleCenter,
+                    HudPainter.WithAlpha(HudPainter.BoneWarm, Fade(_phaseTime - start, 1.2f)), FontStyle.Bold, 0f);
                 CrowdCommands.TryGetPopulation(out CrowdPopulation population);
-                DrawLine($"{population.Spawned.ToString("N0", Spanish)} almas. Ni una sola queda en pie.",
-                    _height * 0.4f + 60f, Fade(_phaseTime - start - 2f, 1.2f), _lineStyle);
-            }
-            else if (_phase == Phase.Summary)
-            {
-                DrawSummary(Fade(_phaseTime, 1f));
+                HudPainter.Text(new Rect(0f, y + 64f * u, Screen.width, 34f * u), $"{population.Spawned.ToString("N0", Spanish)} almas. Ni una sola queda en pie.",
+                    25f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.8f * Fade(_phaseTime - start - 2f, 1.2f)), FontStyle.Italic, 0f);
             }
         }
 
-        private void DrawSummary(float alpha)
+        /// <summary>El resumen: humo de tinta como el del árbol, la lista de datos y dos botones (pergamino y tinta).</summary>
+        private void DrawSummary(float alpha, bool repaint)
         {
-            Color previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, alpha);
+            float u = HudPainter.Unit;
+            float middle = 0.5f * Screen.width;
+            float titleY = Mathf.Max(48f * u, Screen.height * 0.1f);
+            float rowsTop = titleY + 104f * u;
+            float rowStep = 34f * u;
+            float buttonsTop = rowsTop + _summaryLines.Length * rowStep + 30f * u;
+            var restart = new Rect(middle - 290f * u, buttonsTop, 270f * u, 54f * u);
+            var wander = new Rect(middle + 20f * u, buttonsTop, 270f * u, 54f * u);
+            bool active = alpha > 0.6f;
+            Vector2 mouse = Event.current.mousePosition;
+            float restartHover = active && restart.Contains(mouse) ? 1f : 0f;
+            float wanderHover = active && wander.Contains(mouse) ? 1f : 0f;
 
-            float y = Mathf.Max(40f, _height * 0.12f);
-            GUI.Label(new Rect(0f, y, _width, 50f), "La Gran Vía duerme", _bigStyle);
-            y += 80f;
-
-            const float columnWidth = 260f;
-            float x = 0.5f * _width;
-            foreach (string line in _summaryLines)
+            if (repaint)
             {
-                int split = line.IndexOf('|');
-                _statStyle.alignment = TextAnchor.MiddleRight;
-                _statStyle.normal.textColor = new Color(1f, 1f, 1f, 0.6f);
-                GUI.Label(new Rect(x - columnWidth - 16f, y, columnWidth, 28f), line.Substring(0, split), _statStyle);
-                _statStyle.alignment = TextAnchor.MiddleLeft;
-                _statStyle.normal.textColor = new Color(0.82f, 0.9f, 1f);
-                GUI.Label(new Rect(x + 16f, y, columnWidth + 80f, 28f), line.Substring(split + 1), _statStyle);
-                y += 30f;
+                if (HudPainter.Begin())
+                {
+                    var screen = new Rect(0f, 0f, Screen.width, Screen.height);
+                    HudPainter.Fill(screen, HudPainter.WithAlpha(HudPainter.Ink, _black));
+                    float now = Time.unscaledTime;
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float t = now * (0.012f + 0.004f * i) + i * 1.7f;
+                        var center = new Vector2(Screen.width * (0.5f + 0.55f * Mathf.Sin(t + i)), Screen.height * (0.5f + 0.45f * Mathf.Cos(t * 0.8f + i * 2.1f)));
+                        HudPainter.Sprite(i % 2 == 0 ? TreeSprite.Smoke : TreeSprite.Smoke2, center, Screen.height * (0.7f + 0.12f * i),
+                            HudPainter.WithAlpha(HudPainter.Ink, 0.4f * alpha), now * (i % 2 == 0 ? 2f : -1.5f) + i * 40f);
+                    }
+
+                    HudPainter.Sprite(TreeSprite.Vignette, screen.center, screen.size * 1.05f, HudPainter.WithAlpha(HudPainter.Ink, 0.8f * alpha));
+                    var skull = new Vector2(middle, titleY - 6f * u);
+                    HudPainter.Sprite(TreeSprite.RuneRing, skull + new Vector2(0f, 30f * u), 300f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.06f * alpha), now * 3f);
+                    HudPainter.Ornament(new Vector2(middle, titleY + 66f * u), 260f * u, HudPainter.WithAlpha(HudPainter.Gold, 0.5f * alpha));
+                    for (int i = 0; i < _summaryLines.Length; i++)
+                    {
+                        HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(middle, rowsTop + (i + 0.5f) * rowStep), 7f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.35f * alpha));
+                    }
+
+                    // Volver a empezar: pergamino, como la ficha del árbol.
+                    Rect lifted = new Rect(restart.x, restart.y - 2f * u * restartHover, restart.width, restart.height);
+                    HudPainter.Glow(lifted.center + new Vector2(0f, 8f * u), new Vector2(lifted.width * 1.4f, lifted.height * 2f), HudPainter.WithAlpha(Color.black, 0.5f * alpha));
+                    if (restartHover > 0f)
+                    {
+                        HudPainter.Glow(lifted.center, new Vector2(lifted.width * 1.6f, lifted.height * 2.6f), HudPainter.WithAlpha(HudPainter.Gold, 0.22f * alpha), 1f);
+                    }
+
+                    HudPainter.NineSlice(TreeSprite.Parchment, lifted, 26f, 18f * u, HudPainter.WithAlpha(Color.Lerp(HudPainter.Parchment, Color.white, 0.25f * restartHover), alpha));
+
+                    // Seguir paseando: tinta con filo de hueso.
+                    Rect liftedWander = new Rect(wander.x, wander.y - 2f * u * wanderHover, wander.width, wander.height);
+                    HudPainter.Glow(liftedWander.center + new Vector2(0f, 8f * u), new Vector2(liftedWander.width * 1.4f, liftedWander.height * 2f), HudPainter.WithAlpha(Color.black, 0.5f * alpha));
+                    HudPainter.NineSlice(TreeSprite.Badge, liftedWander, 40f, 0.5f * liftedWander.height, HudPainter.WithAlpha(HudPainter.MedalFace, 0.95f * alpha));
+                    float inset = 0.5f * liftedWander.height;
+                    HudPainter.Line(new Vector2(liftedWander.xMin + inset, liftedWander.yMax - 1f * u), new Vector2(liftedWander.xMax - inset, liftedWander.yMax - 1f * u), 1.4f * u,
+                        HudPainter.WithAlpha(HudPainter.Bone, (0.4f + 0.4f * wanderHover) * alpha));
+                    HudPainter.Line(new Vector2(liftedWander.xMin + inset, liftedWander.yMin + 1f * u), new Vector2(liftedWander.xMax - inset, liftedWander.yMin + 1f * u), 1f * u,
+                        HudPainter.WithAlpha(HudPainter.Bone, (0.2f + 0.3f * wanderHover) * alpha));
+                    HudPainter.End();
+                }
+
+                HudPainter.Text(new Rect(0f, titleY, Screen.width, 60f * u), "La Gran Vía duerme", 54f, TextAnchor.MiddleCenter,
+                    HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Bold, 0f);
+                float columnWidth = 380f * u;
+                for (int i = 0; i < _summaryLines.Length; i++)
+                {
+                    string line = _summaryLines[i];
+                    int split = line.IndexOf('|');
+                    float y = rowsTop + i * rowStep;
+                    HudPainter.Text(new Rect(middle - 22f * u - columnWidth, y, columnWidth, rowStep), line.Substring(0, split), 21f, TextAnchor.MiddleRight,
+                        HudPainter.WithAlpha(HudPainter.Bone, 0.62f * alpha), FontStyle.Italic, 0f);
+                    HudPainter.Text(new Rect(middle + 22f * u, y, columnWidth + 80f * u, rowStep), line.Substring(split + 1), 22f, TextAnchor.MiddleLeft,
+                        HudPainter.WithAlpha(HudPainter.Gold, alpha), FontStyle.Bold, 0f);
+                }
+
+                HudPainter.Text(new Rect(restart.x, restart.y - 2f * u * restartHover, restart.width, restart.height), "Volver a empezar", 21f, TextAnchor.MiddleCenter,
+                    HudPainter.WithAlpha(HudPainter.PenInk, alpha), FontStyle.Bold, 0f);
+                HudPainter.Text(new Rect(wander.x, wander.y - 2f * u * wanderHover, wander.width, wander.height), "Seguir paseando", 21f, TextAnchor.MiddleCenter,
+                    HudPainter.WithAlpha(Color.Lerp(HudPainter.Bone, HudPainter.BoneWarm, wanderHover), alpha), FontStyle.Bold, 0f);
+                HudPainter.Text(new Rect(0f, buttonsTop + 72f * u, Screen.width, 24f * u), "Si sigues paseando, la calle se queda vacía y a oscuras. [Intro] para volver a empezar.",
+                    16f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.5f * alpha), FontStyle.Italic, 0f);
             }
 
-            y += 30f;
-            GUI.enabled = alpha > 0.6f;
-            if (GUI.Button(new Rect(x - 250f, y, 230f, 44f), "Volver a empezar", _buttonStyle))
+            // Los botones de verdad son invisibles: el dibujo va arriba.
+            GUI.enabled = active;
+            if (GUI.Button(restart, GUIContent.none, GUIStyle.none))
             {
                 Restart();
             }
 
-            if (GUI.Button(new Rect(x + 20f, y, 230f, 44f), "Seguir paseando", _buttonStyle))
+            if (GUI.Button(wander, GUIContent.none, GUIStyle.none))
             {
                 KeepWandering();
             }
 
             GUI.enabled = true;
-            GUI.Label(new Rect(0f, y + 56f, _width, 24f), "Si sigues paseando, la calle se queda vacía y a oscuras. [Intro] para volver a empezar.", _hintStyle);
-            GUI.color = previous;
         }
 
         private static float Fade(float time, float duration) => Mathf.Clamp01(time / duration);
-
-        private void DrawLine(string text, float y, float alpha, GUIStyle style)
-        {
-            if (alpha <= 0f)
-            {
-                return;
-            }
-
-            Color previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, alpha);
-            GUI.Label(new Rect(0f, y, _width, 50f), text, style);
-            GUI.color = previous;
-        }
-
-        private void EnsureStyles()
-        {
-            if (_bigStyle != null)
-            {
-                return;
-            }
-
-            Font serif = GameFonts.Serif;
-            _bigStyle = new GUIStyle(GUI.skin.label) { font = serif, fontSize = 46, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            _bigStyle.normal.textColor = new Color(0.92f, 0.9f, 0.88f);
-            _lineStyle = new GUIStyle(GUI.skin.label) { font = serif, fontSize = 22, alignment = TextAnchor.MiddleCenter };
-            _lineStyle.normal.textColor = new Color(0.75f, 0.75f, 0.78f);
-            _statStyle = new GUIStyle(GUI.skin.label) { font = serif, fontSize = 19 };
-            _buttonStyle = new GUIStyle(GUI.skin.button) { font = serif, fontSize = 18 };
-            _hintStyle = new GUIStyle(GUI.skin.label) { font = serif, fontSize = 14, alignment = TextAnchor.MiddleCenter };
-            _hintStyle.normal.textColor = new Color(1f, 1f, 1f, 0.45f);
-        }
     }
 }

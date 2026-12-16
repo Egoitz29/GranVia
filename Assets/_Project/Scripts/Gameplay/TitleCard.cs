@@ -1,4 +1,5 @@
 using GranVia.Crowd;
+using GranVia.Gameplay.Upgrades.Tree;
 using UnityEngine;
 
 namespace GranVia.Gameplay
@@ -13,7 +14,6 @@ namespace GranVia.Gameplay
 
         private float _time = -1f;
         private string _line;
-        private GUIStyle _style;
 
         public static TitleCard Instance { get; private set; }
 
@@ -76,33 +76,36 @@ namespace GranVia.Gameplay
             }
 
             GUI.depth = -50;
+            float u = HudPainter.Unit;
             float black = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_time - 0.3f) / 2.2f));
-            GUI.color = new Color(0f, 0f, 0f, black);
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-
-            _style ??= new GUIStyle(GUI.skin.label) { font = GameFonts.Serif, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Overflow };
-
-            float unit = Screen.height / 900f;
             float alpha = Mathf.Min(Mathf.Clamp01(_time / 1.2f), Mathf.Clamp01((Duration - _time) / 1.5f));
-            float y = Screen.height * 0.24f;
-            Draw("GRAN VÍA", y, 96f * unit, FontStyle.Bold, new Color(1f, 0.95f, 0.86f, alpha));
             float second = alpha * Mathf.Clamp01((_time - 1.2f) / 0.8f);
-            Draw("ERES LA MUERTE", y + 132f * unit, 24f * unit, FontStyle.Bold, new Color(0.95f, 0.80f, 0.55f, second));
             float third = alpha * Mathf.Clamp01((_time - 2.2f) / 0.8f);
-            Draw(_line, y + 174f * unit, 21f * unit, FontStyle.Italic, new Color(1f, 1f, 1f, 0.92f * third));
-        }
+            float middle = 0.5f * Screen.width;
+            float y = Screen.height * 0.24f;
+            float grow = 1f + 0.05f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_time / 3f))); // El título se asienta despacio.
+            float titleWidth = HudPainter.Measure("GRAN VÍA", 112f, FontStyle.Bold).x;
 
-        private void Draw(string text, float y, float size, FontStyle fontStyle, Color color)
-        {
-            _style.fontSize = Mathf.RoundToInt(size);
-            _style.fontStyle = fontStyle;
-            var rect = new Rect(0f, y, Screen.width, size * 1.4f);
-            float offset = Mathf.Max(1.5f, size * 0.035f);
-            _style.normal.textColor = new Color(0f, 0f, 0f, 0.6f * color.a);
-            GUI.Label(new Rect(rect.x + offset, rect.y + offset, rect.width, rect.height), text, _style);
-            _style.normal.textColor = color;
-            GUI.Label(rect, text, _style);
+            if (HudPainter.Begin())
+            {
+                // La calle sale de la tinta, no del negro.
+                HudPainter.Fill(new Rect(0f, 0f, Screen.width, Screen.height), HudPainter.WithAlpha(HudPainter.Ink, black));
+                var center = new Vector2(middle, y + 120f * u);
+                HudPainter.Glow(center, new Vector2(titleWidth * 2.2f + 300f * u, 560f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.6f * alpha));
+                HudPainter.Sprite(TreeSprite.RuneRing, new Vector2(middle, y + 70f * u), 520f * u * grow, HudPainter.WithAlpha(HudPainter.Bone, 0.12f * alpha), _time * 3f);
+                HudPainter.Sprite(TreeSprite.RuneRing, new Vector2(middle, y + 70f * u), 430f * u * grow, HudPainter.WithAlpha(HudPainter.Bone, 0.07f * alpha), -_time * 5f);
+                HudPainter.Ornament(new Vector2(middle, y + 150f * u), 230f * u, HudPainter.WithAlpha(HudPainter.Gold, 0.55f * second));
+                HudPainter.End();
+            }
+
+            Matrix4x4 straight = GUI.matrix;
+            GUIUtility.ScaleAroundPivot(new Vector2(grow, grow), new Vector2(middle, y + 70f * u));
+            HudPainter.Text(new Rect(0f, y, Screen.width, 140f * u), "GRAN VÍA", 112f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Bold, 1.4f);
+            GUI.matrix = straight;
+            HudPainter.Text(new Rect(0f, y + 164f * u, Screen.width, 36f * u), GameFonts.Spaced("ERES LA MUERTE"), 27f, TextAnchor.MiddleCenter,
+                HudPainter.WithAlpha(HudPainter.Gold, second), FontStyle.Bold);
+            HudPainter.Text(new Rect(0f, y + 214f * u, Screen.width, 32f * u), _line, 24f, TextAnchor.MiddleCenter,
+                HudPainter.WithAlpha(HudPainter.Bone, 0.95f * third), FontStyle.Italic);
         }
     }
 }
