@@ -125,7 +125,6 @@ namespace GranVia.EditorTools
                     string name = Path.GetFileNameWithoutExtension(path);
                     bool normal = name.EndsWith("_Normal");
                     bool mask = name.EndsWith("_Mask");
-                    bool leaves = name == "Leaves_Color";
                     TextureImporterType type = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
                     if (importer.textureType == type && importer.sRGBTexture == !(normal || mask) && importer.anisoLevel == 8)
                     {
@@ -138,10 +137,10 @@ namespace GranVia.EditorTools
                     importer.anisoLevel = 8;
                     importer.maxTextureSize = 2048;
                     importer.textureCompression = TextureImporterCompression.CompressedHQ;
-                    importer.alphaIsTransparency = leaves;
-                    importer.mipMapsPreserveCoverage = leaves;
+                    importer.alphaIsTransparency = false;
+                    importer.mipMapsPreserveCoverage = false;
                     importer.alphaTestReferenceValue = 0.42f;
-                    importer.wrapMode = leaves || name == "Signs_Color" ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+                    importer.wrapMode = name == "Signs_Color" ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
                     importer.SaveAndReimport();
                 }
             }
