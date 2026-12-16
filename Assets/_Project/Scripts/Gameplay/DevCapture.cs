@@ -24,6 +24,7 @@ namespace GranVia.Gameplay
     ///   hover id|root|none · buy id · point X Y (fracción de pantalla) · view X Y ZOOM · fit · shot nombre
     ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · oscuridad 0..1 (-1 = la real) · fps etiqueta
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
+    ///   muestrario DX DY DZ GIRO CABECEO (la cámara a esa distancia del centro del muestrario)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
@@ -347,8 +348,16 @@ namespace GranVia.Gameplay
                         break;
                     }
 
-                    float distance = parts.Length > 1 ? Number(parts[1]) : 2.6f;
                     Vector3 center = StyleShowcase.Instance.Center;
+                    if (parts.Length > 5)
+                    {
+                        // muestrario DX DY DZ GIRO CABECEO : la cámara a esa distancia del centro del muestrario.
+                        FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(
+                            center + new Vector3(Number(parts[1]), Number(parts[2]), Number(parts[3])), Number(parts[4]), Number(parts[5]));
+                        break;
+                    }
+
+                    float distance = parts.Length > 1 ? Number(parts[1]) : 2.6f;
                     FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(
                         center + new Vector3(-distance, 0.55f + 0.12f * distance, 0f), 90f, 12f);
                     break;
