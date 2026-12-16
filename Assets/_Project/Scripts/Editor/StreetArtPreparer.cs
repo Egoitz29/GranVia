@@ -282,6 +282,7 @@ namespace GranVia.EditorTools
         {
             Material material = LoadOrCreate("Copa", "GranVia/City/Foliage");
             material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(EstiloModelImporter.PalettePath));
+            material.SetColor("_Tint", new Color(0.92f, 0.94f, 0.9f)); // El verde de la paleta, algo menos chillón al sol.
             material.SetFloat("_Wind", 0.3f);
             material.SetFloat("_Shed", 0.85f);
             return material;
