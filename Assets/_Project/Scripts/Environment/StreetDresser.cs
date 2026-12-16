@@ -136,7 +136,7 @@ namespace GranVia.Environment
                 {
                     float shifted = x + side * 12f;
                     float z = side * 33.2f;
-                    if (Place(_kit.busStop, shifted, z, side > 0 ? 0f : 180f) != null)
+                    if (Place(_kit.busStop, shifted, z, side > 0 ? 180f : 0f) != null) // El lado abierto, a la calzada.
                     {
                         Spot("La parada del autobús", shifted, z);
                         for (int i = -2; i <= 2; i++)

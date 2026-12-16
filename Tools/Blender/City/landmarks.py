@@ -278,11 +278,11 @@ def quiosco(d):
     if d == 0:
         cuerpo = [(1.70, 0.0, 'granito_oscuro'), (1.70, 0.10, 'granito_oscuro'), (1.66, 0.14, V), (1.56, 0.16, V),
                   (1.52, 0.22, V), (1.50, 0.88, VL), (1.64, 0.92, VL), (1.64, 1.00, V), (1.50, 1.04, 'tinta_parda'),
-                  (1.42, 1.06, 'tinta_parda'), (1.42, 2.30, V), (1.56, 2.33, 'toldo_crema'), (1.56, 2.62, L),
+                  (1.42, 1.06, V), (1.42, 2.30, V), (1.56, 2.33, 'toldo_crema'), (1.56, 2.62, L),
                   (1.62, 2.66, L), (1.62, 2.72, V), (0.0, 2.74, V)]
     elif d == 1:
         cuerpo = [(1.70, 0.0, 'granito_oscuro'), (1.70, 0.12, V), (1.52, 0.16, V), (1.50, 0.88, VL), (1.64, 0.92, V),
-                  (1.64, 1.0, 'tinta_parda'), (1.42, 1.06, 'pergamino'), (1.42, 2.30, V), (1.56, 2.33, 'toldo_crema'),
+                  (1.64, 1.0, V), (1.42, 1.06, V), (1.42, 2.30, V), (1.56, 2.33, 'toldo_crema'),
                   (1.56, 2.66, L), (1.62, 2.72, V), (0.0, 2.74, V)]
     else:
         cuerpo = [(1.70, 0.0, V), (1.6, 0.95, 'pergamino'), (1.45, 1.05, 'pergamino'), (1.45, 2.30, 'toldo_crema'),
@@ -503,7 +503,7 @@ def boca_metro_luz(d):
     partes = []
     for x in (-W / 2, W / 2):
         if d < 2:
-            partes.append(C.bola('Globo', (x, y0 + 0.23, 1.92), (0.17, 0.17, 0.17), 'toldo_crema', subdiv=(3, 2)[d]))
+            partes.append(C.bola('Globo', (x, y0 + 0.23, 1.92), (0.17, 0.17, 0.17), 'toldo_crema', subdiv=(2, 1)[d]))
         else:
             partes.append(C.caja_en('Globo', (0.26, 0.26, 0.28), (x, y0 + 0.23, 1.9), 'toldo_crema', bisel=0))
     px, py = W / 2 - 0.05, y0 - 0.3
@@ -513,12 +513,188 @@ def boca_metro_luz(d):
     return C.terminar(o, 0, 1)
 
 
+# ================================================================================================ Fuente
+CHORROS = 12          # CityLife.JetCount: a (k + 0,5)·30° y 5,1 m del centro, 0,75 m de alto
+AGUA = 0.55           # altura del agua del vaso
+
+
+def rana(d):
+    """Rana de bronce que escupe el chorro, mirando a +X (hacia el centro, al colocarla)."""
+    P, PL = 'verde_forja', 'verde_forja_luz'
+    partes = [C.bola('Cuerpo', (0, 0, 0.08), (0.2, 0.16, 0.12), PL, subdiv=(2, 1)[d], semilla=3),
+              C.bola('Cabeza', (0.13, 0, 0.17), (0.11, 0.12, 0.08), PL, subdiv=(2, 1)[d], semilla=4)]
+    if d == 0:
+        for y in (-0.07, 0.07):
+            partes.append(C.bola('Ojo', (0.15, y, 0.25), (0.04, 0.04, 0.04), P, subdiv=1))
+            partes.append(C.bola('Pata', (-0.02, y * 2.1, 0.03), (0.1, 0.05, 0.05), P, subdiv=1))
+    return C.unir(partes, 'Rana')
+
+
+def fuente(d):
+    """Fuente de la plaza: vaso redondo de piedra con borde ancho de cornisa y agua, doce ranas de bronce en
+    el borde (de ellas salen los chorros de CityLife), y en medio un pedestal con volutas y dos tazas
+    superpuestas con su agua, rematado por una piña de latón."""
+    lados = (24, 16, 10)[d]
+    G, GO, CR, CO, A = 'granito', 'granito_oscuro', 'crema', 'cornisa', 'agua'
+    if d < 2:
+        vaso = [(6.25, 0.0, GO), (6.25, 0.1, GO), (6.05, 0.13, CR), (6.0, 0.70, CR), (6.12, 0.74, CO), (6.14, 0.86, CO),
+                (6.06, 0.92, CO), (5.60, 0.92, CO), (5.52, 0.86, G), (5.50, AGUA, A), (0.0, AGUA, A)]
+    else:
+        vaso = [(6.25, 0.0, CR), (6.1, 0.9, CO), (5.5, 0.9, A), (5.5, AGUA, A), (0.0, AGUA, A)]
+    partes = [E.torno('Vaso', vaso, lados=lados, desfase=PI / lados)]
+    # Pedestal central y dos tazas.
+    if d == 0:
+        centro = [(1.5, 0.3, GO), (1.5, 0.9, G), (1.6, 0.95, CO), (1.6, 1.05, CO), (1.0, 1.12, CR), (0.55, 1.3, CR),
+                  (0.42, 1.6, CR), (0.5, 1.75, CO), (0.5, 1.82, CO), (0.36, 1.9, CR), (0.3, 2.15, CR),
+                  # taza baja
+                  (0.6, 2.25, CR), (1.5, 2.45, CR), (1.95, 2.6, CO), (1.95, 2.72, CO), (1.82, 2.76, A), (0.0, 2.7, A)]
+        alta = [(0.26, 2.7, CR), (0.2, 3.0, CR), (0.28, 3.15, CO), (0.22, 3.25, CR), (0.18, 3.45, CR),
+                (0.4, 3.55, CR), (0.92, 3.72, CO), (1.0, 3.8, CO), (0.9, 3.84, A), (0.0, 3.8, A)]
+        pina = [(0.16, 3.8, CR), (0.12, 3.95, CR), (0.2, 4.05, L), (0.24, 4.2, L), (0.2, 4.4, L), (0.12, 4.55, L),
+                (0.04, 4.65, L), (0.0, 4.75, L)]
+    elif d == 1:
+        centro = [(1.5, 0.3, G), (1.6, 1.0, CO), (0.5, 1.3, CR), (0.42, 1.8, CR), (0.3, 2.15, CR), (1.5, 2.45, CR),
+                  (1.95, 2.72, CO), (0.0, 2.7, A)]
+        alta = [(0.24, 2.7, CR), (0.18, 3.45, CR), (0.92, 3.72, CO), (1.0, 3.82, A), (0.0, 3.8, A)]
+        pina = [(0.18, 3.8, L), (0.22, 4.25, L), (0.0, 4.75, L)]
+    else:
+        centro = [(1.5, 0.3, G), (1.5, 1.0, CR), (0.4, 1.3, CR), (0.3, 2.2, CR), (1.95, 2.6, CO), (1.95, 2.72, A), (0.0, 2.72, A)]
+        alta = [(0.22, 2.7, CR), (0.95, 3.75, CO), (0.0, 3.82, A)]
+        pina = [(0.2, 3.8, L), (0.0, 4.75, L)]
+    partes.append(E.torno('Centro', centro, lados=(16, 12, 8)[d]))
+    partes.append(E.torno('Alta', alta, lados=(12, 10, 6)[d]))
+    partes.append(E.torno('Pina', pina, lados=(8, 6, 4)[d]))
+    if d < 2:
+        # Volutas en cruz alrededor del pie: perfil de ese curvado, de canto.
+        voluta = [(0.3, 1.05), (0.95, 1.05), (1.05, 1.15), (1.0, 1.28), (0.85, 1.3), (0.75, 1.22), (0.55, 1.4), (0.42, 1.9),
+                  (0.3, 1.95)] if d == 0 else [(0.3, 1.05), (1.0, 1.05), (0.95, 1.3), (0.4, 1.95)]
+        for k in range(4):
+            v = C.prisma('Voluta', voluta, 0.18, CO, 'Y', bisel=biselado(d))
+            partes.append(C.girar_z(v, PI / 4 + k * PI / 2))
+        # Ranas en el borde interior, mirando al centro, con la boca a 5,1 m del eje.
+        for k in range(CHORROS):
+            a = (k + 0.5) * 2 * PI / CHORROS + PI
+            r = C.transformar(rana(d), (0, 0, 0), (0, 0, PI))  # mira a -X, y luego hacia el centro
+            partes.append(C.transformar(r, polar(5.38, a, 0.66), (0, 0, a)))
+    return C.terminar(C.unir(partes, 'Fuente'), 0.12, 0.7)
+
+
+# ======================================================================================= Monumento ecuestre
+Z0 = 2.92   # alto del pedestal: el caballo pisa aquí
+BR, BRL = 'verde_forja', 'verde_forja_luz'     # bronce con pátina
+
+
+def pedestal(d):
+    """Gradas y pedestal de piedra con molduras, placa de latón delante (-Y) y guirnaldas en los costados."""
+    b = biselado(d)
+    G, GO, CR, CO = 'granito', 'granito_oscuro', 'arena', 'cornisa'
+    partes = [C.caja_en('Grada', (4.0, 3.2, 0.18), (0, 0, 0.09), GO, bisel=b),
+              C.caja_en('Grada', (3.5, 2.7, 0.18), (0, 0, 0.27), G, bisel=b),
+              C.caja_en('Grada', (3.0, 2.2, 0.18), (0, 0, 0.45), G, bisel=b)]
+    if d < 2:
+        partes += [C.caja_en('Basa', (2.5, 1.7, 0.22), (0, 0, 0.65), GO, bisel=b),
+                   C.caja_en('Basa', (2.34, 1.54, 0.1), (0, 0, 0.81), CO, bisel=b),
+                   C.caja_en('Dado', (2.2, 1.4, 1.75), (0, 0, 1.735), CR, bisel=b),
+                   C.caja_en('Cornisa', (2.4, 1.6, 0.1), (0, 0, 2.66), CO, bisel=b),
+                   C.caja_en('Cornisa', (2.55, 1.75, 0.14), (0, 0, 2.78), CO, bisel=b),
+                   C.caja_en('Losa', (2.35, 1.55, 0.07), (0, 0, 2.885), G, bisel=b),
+                   C.caja_en('Placa', (1.1, 0.05, 0.55), (0, -0.72, 1.85), L, bisel=b)]
+        if d == 0:
+            partes.append(C.caja_en('Marco', (1.2, 0.03, 0.65), (0, -0.705, 1.85), 'fundicion', bisel=0))
+            for y in (-1, 1):  # corona de laurel en los costados
+                corona = C.anillo('Corona', 0.32, 0.24, 0.05, BRL, 12, bisel=0.01)
+                partes.append(C.transformar(corona, (1.125 * y, 0, 1.85), (0, PI / 2, 0)))
+                cinta = C.caja_en('Cinta', (0.05, 0.12, 0.34), (1.12 * y, 0.0, 1.46), BR, bisel=0)
+                partes.append(cinta)
+            for x in (-1.0, 1.0):  # pilastras en las esquinas del dado
+                for y in (-0.6, 0.6):
+                    partes.append(C.caja_en('Pilastra', (0.2, 0.2, 1.75), (x, y, 1.735), CO, bisel=b))
+    else:
+        partes += [C.caja_en('Dado', (2.4, 1.6, 2.35), (0, 0, 1.715), CR, bisel=0),
+                   C.caja_en('Cornisa', (2.55, 1.75, 0.2), (0, 0, 2.82), CO, bisel=0)]
+    return partes
+
+
+def pieza(p, q, r1, r2, color, lados):
+    return C.tubo('Bronce', p, q, r1, color, lados=lados, radio2=r2)
+
+
+def caballo(d):
+    """Caballo al paso, con la mano izquierda alzada, y su jinete con capa señalando adelante con el bastón.
+    Formas engordadas de bronce, facetadas; el frente mira a -Y."""
+    z = Z0
+    s = (3, 2, 1)[d]       # subdivisión de los volúmenes
+    t = (8, 6, 4)[d]       # lados de los tubos
+    partes = [C.bola('Barril', (0, 0.1, z + 1.42), (0.44, 0.95, 0.47), BRL, subdiv=s, semilla=1),
+              C.bola('Pecho', (0, -0.68, z + 1.5), (0.42, 0.42, 0.5), BRL, subdiv=s, semilla=2),
+              C.bola('Grupa', (0, 0.8, z + 1.55), (0.47, 0.5, 0.5), BRL, subdiv=s, semilla=3)]
+    # Cuello y cabeza (mirando algo hacia abajo).
+    partes.append(pieza((0, -0.78, z + 1.7), (0, -1.18, z + 2.4), 0.3, 0.19, BRL, t))
+    partes.append(C.bola('Cabeza', (0, -1.38, z + 2.36), (0.17, 0.33, 0.17), BRL, subdiv=max(1, s - 1), semilla=4))
+    partes.append(pieza((0, -1.48, z + 2.33), (0, -1.66, z + 2.1), 0.14, 0.11, BRL, t))
+    if d < 2:
+        crin = [(-0.73, 1.95), (-1.15, 2.62), (-1.28, 2.58), (-1.0, 2.2), (-0.68, 1.85)]
+        partes.append(C.prisma('Crin', crin, 0.1, BR, 'X', bisel=0))
+        for x in (-0.08, 0.08):
+            partes.append(C.tubo('Oreja', (x, -1.2, z + 2.5), (x * 1.3, -1.17, z + 2.68), 0.045, BR, lados=4, radio2=0.01))
+    # Patas: (cadera, rodilla, casco).
+    patas = [((0.22, -0.7, 1.3), (0.24, -0.75, 0.75), (0.24, -0.72, 0.06)),          # mano derecha, apoyada
+             ((-0.22, -0.7, 1.3), (-0.24, -1.15, 1.0), (-0.24, -1.05, 0.62)),        # mano izquierda, alzada
+             ((0.24, 0.85, 1.35), (0.26, 1.05, 0.78), (0.24, 0.95, 0.06)),           # pie derecho
+             ((-0.24, 0.85, 1.35), (-0.26, 0.75, 0.75), (-0.24, 0.55, 0.06))]        # pie izquierdo, adelantado
+    for cadera, rodilla, casco in patas:
+        a, b, c = (Vector((p[0], p[1], z + p[2])) for p in (cadera, rodilla, casco))
+        partes.append(pieza(a, b, 0.17, 0.1, BRL, t))
+        partes.append(pieza(b, c, 0.09, 0.075, BRL, t))
+        if d < 2:
+            partes.append(C.tubo('Casco', c - Vector((0, 0, 0.06)), c + Vector((0, 0, 0.06)), 0.1, BR, lados=t, radio2=0.085))
+    # Cola.
+    partes.append(pieza((0, 1.22, z + 1.7), (0, 1.5, z + 1.2), 0.11, 0.13, BR, t))
+    if d < 2:
+        partes.append(pieza((0, 1.5, z + 1.2), (0, 1.45, z + 0.7), 0.13, 0.05, BR, t))
+    # Jinete: manta, piernas, torso, cabeza con sombrero, capa y brazos.
+    if d < 2:
+        partes.append(C.caja_en('Manta', (0.98, 0.8, 0.06), (0, 0.05, z + 1.86), BR, (0.05, 0, 0), bisel=0))
+    for x in (-1, 1):
+        cad, rod, pie = Vector((0.2 * x, 0.08, z + 2.05)), Vector((0.42 * x, -0.32, z + 1.8)), Vector((0.4 * x, -0.15, z + 1.3))
+        partes.append(pieza(cad, rod, 0.13, 0.1, BRL, t))
+        partes.append(pieza(rod, pie, 0.09, 0.075, BRL, t))
+        if d < 2:
+            partes.append(C.caja_en('Bota', (0.13, 0.26, 0.1), (pie.x, pie.y - 0.05, pie.z - 0.02), BR, bisel=0))
+    partes.append(pieza((0, 0.08, z + 2.0), (0, 0.0, z + 2.72), 0.24, 0.27, BRL, t))
+    partes.append(C.bola('Hombros', (0, 0.0, z + 2.68), (0.32, 0.2, 0.12), BRL, subdiv=max(1, s - 1), semilla=5))
+    partes.append(C.bola('CabezaJinete', (0, -0.02, z + 2.98), (0.14, 0.15, 0.17), BRL, subdiv=max(1, s - 1), semilla=6))
+    # Sombrero de ala ancha con copa.
+    partes.append(C.transformar(E.torno('Sombrero', [(0.0, 3.07, BR), (0.3, 3.07, BR), (0.3, 3.11, BR), (0.14, 3.13, BR),
+                                                     (0.13, 3.3, BR), (0.0, 3.32, BR)], lados=t), (0, -0.02, z - 0.0)))
+    # Capa al viento por la espalda.
+    capa = [(0.05, 2.75), (0.2, 2.7), (0.75, 2.05), (0.95, 1.95), (0.55, 1.95), (0.15, 2.2)]
+    partes.append(C.prisma('Capa', [(y, z + h) for y, h in capa], 0.5, BR, 'X', bisel=0))
+    # Brazo derecho alzado con el bastón; el izquierdo, a las riendas.
+    hom, codo, mano = Vector((0.3, 0.0, z + 2.66)), Vector((0.52, -0.3, z + 2.88)), Vector((0.55, -0.6, z + 3.2))
+    partes.append(pieza(hom, codo, 0.09, 0.08, BRL, t))
+    partes.append(pieza(codo, mano, 0.08, 0.065, BRL, t))
+    partes.append(pieza(mano, Vector((0.6, -1.0, z + 3.62)), 0.035, 0.03, L, t))
+    hom, codo, mano = Vector((-0.3, 0.0, z + 2.66)), Vector((-0.38, -0.2, z + 2.3)), Vector((-0.15, -0.5, z + 2.2))
+    partes.append(pieza(hom, codo, 0.09, 0.08, BRL, t))
+    partes.append(pieza(codo, mano, 0.08, 0.065, BRL, t))
+    if d < 2:
+        partes.append(pieza(mano, Vector((0, -1.35, z + 2.2)), 0.02, 0.02, BR, 4))  # riendas
+    return partes
+
+
+def monumento(d):
+    return C.terminar(C.unir(pedestal(d) + caballo(d), 'Monumento'), 0.12, 0.7)
+
+
 # ============================================================================================== Piezas
 PIEZAS = {
     'Quiosco': lambda: E.lods('Quiosco', quiosco, 'grande'),
     'Marquesina': lambda: (E.lods('Marquesina', marquesina, 'grande') + E.lods('MarquesinaCristal', marquesina_cristal, 'pequeno')
                            + E.lods('MarquesinaLuz', marquesina_luz, 'pequeno')),
     'BocaMetro': lambda: E.lods('BocaMetro', boca_metro, 'grande') + E.lods('BocaMetroLuz', boca_metro_luz, 'pequeno'),
+    'Fuente': lambda: E.lods('Fuente', fuente, 'hito'),
+    'Monumento': lambda: E.lods('Monumento', monumento, 'hito'),
     'ArbolA': arbol('ArbolA'),
     'ArbolB': arbol('ArbolB'),
     'ArbolC': arbol('ArbolC'),
