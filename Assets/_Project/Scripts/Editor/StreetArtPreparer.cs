@@ -76,14 +76,13 @@ namespace GranVia.EditorTools
             kit.ground = GroundMaterial();
             kit.facade = FacadeMaterialAsset();
             kit.sky = LoadOrCreate("Sky", "GranVia/City/Sky");
+            // Aves y hojas: el color va en los vértices (la malla de la paloma, la partícula de cada hoja).
             kit.bird = LoadOrCreate("Bird", "GranVia/City/Bird");
-            kit.leafParticle = Plain("LeafParticle", Color.white, 0f, 0.15f);
-            kit.leafParticle.shader = Shader.Find("Universal Render Pipeline/Particles/Simple Lit");
-            kit.leafParticle.SetFloat("_Cull", (float)CullMode.Off);
-            kit.leafParticle.SetColor("_SpecColor", Color.black); // Sin brillos blancos junto a las farolas.
-            kit.leafParticle.SetFloat("_SpecularHighlights", 0f);
-            kit.leafParticle.DisableKeyword("_SPECGLOSSMAP");
-            kit.leafParticle.DisableKeyword("_SPECULAR_COLOR");
+            kit.bird.SetColor("_BaseColor", Color.white);
+            kit.leafParticle = LoadOrCreate("LeafParticle", "GranVia/City/Bird");
+            kit.leafParticle.SetColor("_BaseColor", Color.white);
+            kit.leafParticle.SetFloat("_InkRim", 0.25f);
+            kit.leafParticle.shaderKeywords = new string[0];
             kit.softParticle = SoftParticle();
             Dictionary<string, Material> slots = PropMaterials();
 
