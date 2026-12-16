@@ -25,6 +25,7 @@ namespace GranVia.Gameplay
     ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · oscuridad 0..1 (-1 = la real) · fps etiqueta
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
+    ///   andar SEGUNDOS (mantiene W sin esperar: para capturar la mano y el arma andando)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
     {
@@ -272,6 +273,15 @@ namespace GranVia.Gameplay
                     FindAnyObjectByType<ScytheAttack>().StartSwing(Arsenal.Instance.View);
                     break;
 
+                case "andar": // andar SEGUNDOS : mantiene W pulsada sin esperar, para capturar la mano y el arma andando
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    var keyboard = UnityEngine.InputSystem.Keyboard.current;
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.W));
+                    StartCoroutine(ReleaseKeysAfter(Number(parts[1])));
+                    break;
+                }
+
                 case "cuerpos": // Velocidad y separación de los muñecos: para ver si algo sale disparado.
                     ReportBodies();
                     break;
@@ -431,6 +441,12 @@ namespace GranVia.Gameplay
         }
 
         private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
+
+        private static IEnumerator ReleaseKeysAfter(float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(UnityEngine.InputSystem.Keyboard.current, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+        }
 
         private void Log(string message)
         {
