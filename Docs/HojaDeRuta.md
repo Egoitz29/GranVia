@@ -265,7 +265,10 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
     Para cambiar de estilo: «Gran Vía/Cambiar mobiliario (low poly o realista)» (o `lowPolyProps` en `Resources/StreetKit`).
     152 FPS en el paseo a 1600×900 en el editor, de día y con todos vivos. Los demás sitios y la noche, sin medir enchufado (con batería
     la gráfica limita a 30); el tiempo de gráfica sale igual que con el realista.
-  - Falta pasar al mismo estilo el cielo.
+  - **El cielo** también: nubes de bolas facetadas, sol y luna de pocos lados y estrellas en rombo, con los mismos colores según la hora.
+    Shader: `Tools/Shaders/City/CitySkyToon.shader` (se copia a Assets con `mkshaders.sh`); material `SkyToon`.
+    Para cambiar de estilo: «Gran Vía/Cambiar cielo (low poly o realista)» (o `lowPolySky` en `Resources/StreetKit`).
+    De noche y mirando arriba, la gráfica tarda lo mismo que con el realista (medido con batería: los FPS, con el portátil enchufado, sin medir).
 - [x] **T14b. La Gran Vía de verdad (arte de la calle).** Edificios, mobiliario, cielo y vida.
   - **Edificios:** `CityBlocks` y `BuildingGenerator` levantan por código las dos aceras (fachadas,
     balcones, cornisas, tiendas con toldo y rótulos inventados, mansardas, cúpulas), las calles laterales

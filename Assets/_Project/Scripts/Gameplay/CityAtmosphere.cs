@@ -203,9 +203,9 @@ namespace GranVia.Gameplay
             // Copia del cielo para no modificar el material del proyecto.
             _originalSky = RenderSettings.skybox;
             var kit = Resources.Load<StreetKit>(StreetKit.ResourcePath);
-            if (kit != null && kit.sky != null)
+            if (kit != null && kit.Sky != null)
             {
-                _sky = new Material(kit.sky);
+                _sky = new Material(kit.Sky);
                 RenderSettings.skybox = _sky;
             }
 

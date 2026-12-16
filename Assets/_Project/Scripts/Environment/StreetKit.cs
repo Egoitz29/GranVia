@@ -20,6 +20,10 @@ namespace GranVia.Environment
         public Material groundToon;
         public Material facadeToon;
 
+        [Tooltip("Cielo low poly en vez del detallado. Se lee al arrancar.")]
+        public bool lowPolySky = true;
+        public Material skyToon;
+
         [Header("Arbolado")]
         public GameObject[] trees;
         public GameObject planter;
@@ -65,6 +69,9 @@ namespace GranVia.Environment
 
         /// <summary>La fachada del estilo que esté puesto.</summary>
         public Material Facade => LowPolyBuildings ? facadeToon : facade;
+
+        /// <summary>El cielo del estilo que esté puesto.</summary>
+        public Material Sky => lowPolySky && skyToon != null ? skyToon : sky;
 
         /// <summary>Los árboles del estilo que esté puesto.</summary>
         public GameObject[] Trees => lowPolyTrees && treesToon != null && treesToon.Length > 0 ? treesToon : trees;

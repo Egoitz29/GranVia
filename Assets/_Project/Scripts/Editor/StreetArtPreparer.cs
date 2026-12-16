@@ -13,7 +13,7 @@ namespace GranVia.EditorTools
     /// <see cref="StreetKit"/> que carga el juego. Se puede repetir las veces que haga falta: conserva los
     /// identificadores de los assets. También se lanza solo si aparece Temp/PrepararArte.txt (con el texto
     /// "low poly" dentro, solo los árboles low poly; con "calle low poly", solo el suelo y las fachadas;
-    /// con "mobiliario low poly", solo el mobiliario).
+    /// con "mobiliario low poly", solo el mobiliario; con "cielo low poly", solo el cielo).
     /// </summary>
     public static class StreetArtPreparer
     {
@@ -74,6 +74,10 @@ namespace GranVia.EditorTools
             {
                 PrepareLowPolyProps();
             }
+            else if (request == "cielo low poly")
+            {
+                PrepareLowPolySky();
+            }
             else
             {
                 Prepare();
@@ -128,6 +132,7 @@ namespace GranVia.EditorTools
             FillLowPolyTrees(kit);
             FillLowPolyStreet(kit);
             FillLowPolyProps(kit, slots);
+            kit.skyToon = LoadOrCreate("SkyToon", "GranVia/City/Sky Toon");
 
             EditorUtility.SetDirty(kit);
             AssetDatabase.SaveAssets();
@@ -229,6 +234,41 @@ namespace GranVia.EditorTools
             EditorUtility.SetDirty(kit);
             AssetDatabase.SaveAssets();
             Debug.Log(kit.lowPolyProps ? "Mobiliario: low poly." : "Mobiliario: realista.");
+        }
+
+        /// <summary>Solo el material del cielo low poly, sin tocar lo demás.</summary>
+        [MenuItem("Gran Vía/Preparar el cielo low poly")]
+        public static void PrepareLowPolySky()
+        {
+            AssetDatabase.Refresh();
+            var kit = AssetDatabase.LoadAssetAtPath<StreetKit>(KitPath);
+            if (kit == null)
+            {
+                Debug.LogError("Arte de la calle: falta el StreetKit; usa antes \"Preparar el arte de la calle\".");
+                return;
+            }
+
+            kit.skyToon = LoadOrCreate("SkyToon", "GranVia/City/Sky Toon");
+            EditorUtility.SetDirty(kit);
+            AssetDatabase.SaveAssets();
+            File.WriteAllText("Temp/PrepararArte.hecho.txt", System.DateTime.Now.ToString("HH:mm:ss"));
+            Debug.Log("Cielo low poly preparado.");
+        }
+
+        /// <summary>Cambia el cielo entre low poly y detallado (se ve al volver a darle a Play).</summary>
+        [MenuItem("Gran Vía/Cambiar cielo (low poly o realista)")]
+        public static void ToggleLowPolySky()
+        {
+            var kit = AssetDatabase.LoadAssetAtPath<StreetKit>(KitPath);
+            if (kit == null)
+            {
+                return;
+            }
+
+            kit.lowPolySky = !kit.lowPolySky;
+            EditorUtility.SetDirty(kit);
+            AssetDatabase.SaveAssets();
+            Debug.Log(kit.lowPolySky ? "Cielo: low poly." : "Cielo: realista.");
         }
 
         private static void FillLowPolyProps(StreetKit kit, Dictionary<string, Material> slots)

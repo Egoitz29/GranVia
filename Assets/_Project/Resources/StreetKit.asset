@@ -18,6 +18,8 @@ MonoBehaviour:
   lowPolyStreet: 1
   groundToon: {fileID: 2100000, guid: 97e697ffda401e047892161d65a3e383, type: 2}
   facadeToon: {fileID: 2100000, guid: 2783cfa7173960e42a0fb4cccde94637, type: 2}
+  lowPolySky: 1
+  skyToon: {fileID: 2100000, guid: 36ed801c75f2528438c38b7519020ce9, type: 2}
   trees:
   - {fileID: 6560902590742756470, guid: 4b30a09b1f85132419a558ade45a3f63, type: 3}
   - {fileID: 7124277876593043635, guid: 418845111f9983249a1c92fdbfbcfb7b, type: 3}
