@@ -23,7 +23,8 @@ namespace GranVia.Gameplay
     ///   souls N · levels id=nivel id=nivel… · all N · kill N · open · close · wait S
     ///   hover id|root|none · buy id · point X Y (fracción de pantalla) · view X Y ZOOM · fit · shot nombre
     ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · relativa DX DY DZ GIRO CABECEO (respecto al jugador)
-    ///   oscuridad 0..1 (-1 = la real) · fps etiqueta · contar [N] (renderers activos y vistos, por malla)
+    ///   oscuridad 0..1 (-1 = la real) · fps etiqueta · contar [N] (renderers activos y vistos, por malla) · ocultar TEXTO
+    ///   sitio TEXTO [DISTANCIA] [ALTURA] [GIRO] (la cámara libre ante un sitio de la calle: fuente, quiosco, carrito…)
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
     ///   pasos [SEGUNDOS] [RADIO] (pies que patinan y saltos del ciclo de andar) · asustar RADIO (huyen los cercanos)
     ///   muestrario DX DY DZ GIRO CABECEO (la cámara a esa distancia del centro del muestrario)
@@ -473,6 +474,37 @@ namespace GranVia.Gameplay
                     }
 
                     break;
+
+                case "sitio": // sitio TEXTO [DISTANCIA] [ALTURA] [GIRO] : la cámara libre mirando al sitio de la calle cuyo nombre lleva TEXTO
+                {
+                    var street = FindAnyObjectByType<GranVia.Environment.StreetEnvironment>();
+                    bool found = false;
+                    foreach ((string name, Vector3 position) in street != null && street.Dresser != null
+                                 ? street.Dresser.Spots : new System.Collections.Generic.List<(string, Vector3)>())
+                    {
+                        if (name.IndexOf(parts[1], StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            continue;
+                        }
+
+                        float distance = parts.Length > 2 ? Number(parts[2]) : 9f;
+                        float height = parts.Length > 3 ? Number(parts[3]) : 2.2f;
+                        float yaw = parts.Length > 4 ? Number(parts[4]) : 60f;
+                        Vector3 eye = position - Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * distance + Vector3.up * height;
+                        Vector3 look = (position + Vector3.up * 1.6f - eye).normalized;
+                        FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                        Log($"sitio: {name} en {position.x:0.0} {position.z:0.0}");
+                        found = true;
+                        break;
+                    }
+
+                    if (!found)
+                    {
+                        Log($"sitio: no hay ninguno con «{parts[1]}»");
+                    }
+
+                    break;
+                }
 
                 case "contar": // contar [N] : renderers activos (y vistos por la cámara) agrupados por malla, los que más pesan primero.
                     Log(CountRenderers(parts.Length > 1 ? (int)Number(parts[1]) : 25));

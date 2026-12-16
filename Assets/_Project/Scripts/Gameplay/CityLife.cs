@@ -46,8 +46,8 @@ namespace GranVia.Gameplay
         private readonly Flock[] _flocks = new Flock[Flocks];
         private StreetEnvironment _street;
         private Mesh _birdMesh;
-        private Material _softMaterial;
-        private Texture2D _softTexture;
+        private Material _waterMaterial;
+        private Material _steamMaterial;
         private MaterialPropertyBlock _block;
         private ParticleSystem _leaves;
         private ParticleSystem _water;
@@ -69,15 +69,17 @@ namespace GranVia.Gameplay
         {
             _street = FindAnyObjectByType<StreetEnvironment>();
             StreetKit kit = _street != null ? _street.Kit : null;
-            if (kit == null || _street.Dresser == null || kit.bird == null || kit.softParticle == null || kit.leafParticle == null)
+            if (kit == null || _street.Dresser == null || kit.bird == null || kit.leafParticle == null)
             {
                 enabled = false;
                 return;
             }
 
             _block = new MaterialPropertyBlock();
-            _softTexture = SoftDot(64);
-            _softMaterial = new Material(kit.softParticle) { mainTexture = _softTexture };
+            // Agua y vapor de la misma familia que los efectos de la Muerte (InkFx, Docs/GuiaDeEstilo.md): goterones
+            // pintados que se comen desde el borde y bocanadas de humo con sombra lila y filo de tinta parda.
+            _waterMaterial = InkFx.Painted("Chorros", InkFx.Drop, 1f, 1f);
+            _steamMaterial = InkFx.PaintedSmoke("Vapor", InkFx.Hex(0xC4B8E0), 0.35f, InkFx.InkBrown);
             CreateBirds(kit.bird);
             CreateLeaves(kit.leafParticle);
             CreateWater();
@@ -88,8 +90,8 @@ namespace GranVia.Gameplay
         private void OnDestroy()
         {
             Destroy(_birdMesh);
-            Destroy(_softMaterial);
-            Destroy(_softTexture);
+            Destroy(_waterMaterial);
+            Destroy(_steamMaterial);
         }
 
         private void Update()
@@ -468,7 +470,7 @@ namespace GranVia.Gameplay
 
         private void CreateWater()
         {
-            _water = NewSystem("Chorros", _softMaterial, 2600);
+            _water = NewSystem("Chorros", _waterMaterial, 2600);
             ParticleSystem.MainModule main = _water.main;
             main.startLifetime = 1.1f;
             main.gravityModifier = 1f;
@@ -501,7 +503,8 @@ namespace GranVia.Gameplay
             }
 
             _waterDebt = Mathf.Min(_waterDebt + 1500f * strength * Time.deltaTime, 120f);
-            float light = Mathf.Lerp(0.95f, 0.5f, CityState.Night);
+            // Agua de la paleta (#4FA3B8) aclarada hacia la crema: el material toma la luz de la escena, que la apaga de noche.
+            Color water = InkFx.Hex(0x9FCFDA);
             while (_waterDebt >= 1f)
             {
                 _waterDebt -= 1f;
@@ -513,7 +516,7 @@ namespace GranVia.Gameplay
                     velocity = (Vector3.up * 4.6f - outward * 2.7f) * Mathf.Sqrt(strength) + Random.insideUnitSphere * 0.22f,
                     startSize = Random.Range(0.05f, 0.11f),
                     startLifetime = 0.95f * Mathf.Sqrt(strength),
-                    startColor = new Color(light, light, light * 1.05f, 0.6f),
+                    startColor = water,
                 };
                 _water.Emit(emit, 1);
             }
@@ -524,15 +527,17 @@ namespace GranVia.Gameplay
             _steam = new ParticleSystem[_street.Dresser.Carts.Count];
             for (int i = 0; i < _steam.Length; i++)
             {
-                ParticleSystem steam = NewSystem("Vapor", _softMaterial, 60);
+                ParticleSystem steam = NewSystem("Vapor", _steamMaterial, 30);
                 steam.transform.position = _street.Dresser.Carts[i] + Vector3.up * 1.55f;
                 ParticleSystem.MainModule main = steam.main;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 2.8f);
+                main.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 2.6f);
                 main.startSpeed = 0f;
-                main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.35f);
-                main.startColor = new Color(1f, 1f, 1f, 0.2f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.24f);
+                main.startRotation = new ParticleSystem.MinMaxCurve(0f, 2f * Mathf.PI);
+                main.startColor = InkFx.Cornice; // Bocanadas pintadas (no transparentes): pocas, que se comen desde el borde.
+                InkFx.UsePuffSheet(steam);
                 ParticleSystem.EmissionModule emission = steam.emission;
-                emission.rateOverTime = 14f;
+                emission.rateOverTime = 6f;
                 ParticleSystem.VelocityOverLifetimeModule velocity = steam.velocityOverLifetime;
                 velocity.enabled = true;
                 velocity.x = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
@@ -540,7 +545,7 @@ namespace GranVia.Gameplay
                 velocity.z = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
                 ParticleSystem.SizeOverLifetimeModule size = steam.sizeOverLifetime;
                 size.enabled = true;
-                size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.5f, 1f, 2.6f));
+                size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.6f, 1f, 2.4f));
                 ParticleSystem.ColorOverLifetimeModule color = steam.colorOverLifetime;
                 color.enabled = true;
                 color.color = Fade(0.2f, 0.35f);
@@ -576,25 +581,6 @@ namespace GranVia.Gameplay
                 new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
                 new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, rise), new GradientAlphaKey(1f, fall), new GradientAlphaKey(0f, 1f) });
             return new ParticleSystem.MinMaxGradient(gradient);
-        }
-
-        private static Texture2D SoftDot(int size)
-        {
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Punto suave", wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float r = new Vector2((x + 0.5f) / size * 2f - 1f, (y + 0.5f) / size * 2f - 1f).magnitude;
-                    float a = Mathf.Clamp01(1f - r);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, a * a * (3f - 2f * a));
-                }
-            }
-
-            texture.SetPixels32(pixels);
-            texture.Apply(false, true);
-            return texture;
         }
     }
 }

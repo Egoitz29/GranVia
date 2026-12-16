@@ -35,7 +35,6 @@ namespace GranVia.Environment
         [Header("Vida")]
         public Material bird;
         public Material leafParticle;
-        public Material softParticle;
 
         [Header("Monumentos")]
         public GameObject fountain;

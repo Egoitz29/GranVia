@@ -30,7 +30,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Facets: 0.75
-    - _InkRim: 0.3
+    - _InkRim: 0.18
     - _Shed: 0.85
     - _Wind: 0.3
     m_Colors:

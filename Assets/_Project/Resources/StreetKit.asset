@@ -33,6 +33,5 @@ MonoBehaviour:
   parasol: {fileID: 13517609844092876, guid: b0f3cdf3312decc469031b97db8e196c, type: 3}
   bird: {fileID: 2100000, guid: 3acedf0387562c34fb1c37f4f41c6661, type: 2}
   leafParticle: {fileID: 2100000, guid: 4e67f98d08a6d2a4b851a09146a69b90, type: 2}
-  softParticle: {fileID: 2100000, guid: 0a4e9d1e14c2d1e4db8b6a3673e36c21, type: 2}
   fountain: {fileID: 2736777020702161815, guid: feba61fd95f7d5949a34f27d2b26e255, type: 3}
   horseMonument: {fileID: 8626058125929710525, guid: 2b42c17d52ac20648baf3c348f60a8a9, type: 3}

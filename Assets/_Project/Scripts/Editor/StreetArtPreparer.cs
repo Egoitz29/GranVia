@@ -74,7 +74,7 @@ namespace GranVia.EditorTools
             kit.leafParticle.SetColor("_BaseColor", Color.white);
             kit.leafParticle.SetFloat("_InkRim", 0.25f);
             kit.leafParticle.shaderKeywords = new string[0];
-            kit.softParticle = SoftParticle();
+            // El agua de la fuente y el vapor de los carritos los pinta CityLife con InkFx (sin material del kit).
             // Todo el mobiliario sale de estilo.py, con el material de la paleta: el pequeño, de
             // Tools/Blender/City/props.py (B4); las piezas grandes y los árboles, de landmarks.py (B5).
             Material lampGlass = LampGlass();
@@ -229,19 +229,6 @@ namespace GranVia.EditorTools
             return material;
         }
 
-        private static Material SoftParticle()
-        {
-            Material material = LoadOrCreate("SoftParticle", "Universal Render Pipeline/Particles/Unlit");
-            material.SetFloat("_Surface", 1f);
-            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-            material.SetFloat("_ZWrite", 0f);
-            material.SetOverrideTag("RenderType", "Transparent");
-            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            material.renderQueue = (int)RenderQueue.Transparent;
-            return material;
-        }
-
         /// <summary>
         /// El cristal de las farolas hechas con estilo.py: toma el color de la paleta y se enciende de noche y se
         /// funde con la ciudad como las luces de CityLights (shader Glow).
@@ -269,6 +256,7 @@ namespace GranVia.EditorTools
             material.SetColor("_Tint", new Color(0.92f, 0.94f, 0.9f)); // El verde de la paleta, algo menos chillón al sol.
             material.SetFloat("_Wind", 0.3f);
             material.SetFloat("_Shed", 0.85f);
+            material.SetFloat("_InkRim", 0.18f); // Copas grandes y redondas: con más, a contraluz se quedaban negras (C9).
             return material;
         }
 

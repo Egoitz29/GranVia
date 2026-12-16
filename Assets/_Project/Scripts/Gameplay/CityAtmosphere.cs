@@ -132,8 +132,8 @@ namespace GranVia.Gameplay
             new LightKey { At = 0.5f, Pitch = 6.5f, Yaw = 279f, Color = C(1f, 0.50f, 0.22f), Intensity = 1.4f },
             new LightKey { At = 0.58f, Pitch = 0.5f, Yaw = 276f, Color = C(0.9f, 0.35f, 0.2f), Intensity = 0f },
             new LightKey { At = 0.5801f, Pitch = 16f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0f },
-            new LightKey { At = 0.68f, Pitch = 21f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0.35f },
-            new LightKey { At = 1f, Pitch = 31f, Yaw = 238f, Color = C(0.58f, 0.68f, 1f), Intensity = 0.5f },
+            new LightKey { At = 0.68f, Pitch = 21f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0.3f },
+            new LightKey { At = 1f, Pitch = 31f, Yaw = 238f, Color = C(0.58f, 0.68f, 1f), Intensity = 0.42f },
         };
 
         // Estilo de la luz (Docs/GuiaDeEstilo.md, «Luz»): el tinte de la parte en sombra va de un lila claro de
