@@ -1,22 +1,20 @@
 using System.Globalization;
 using GranVia.Crowd;
+using GranVia.Gameplay.Upgrades.Tree;
 using UnityEngine;
 
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// HUD (T4), arriba a la izquierda:
-    ///  - almas disponibles, con un "+N" que aparece al ganarlas y se desvanece,
+    /// HUD (T4), arriba a la izquierda, sobre una pincelada de tinta:
+    ///  - almas disponibles en un medallón de hueso, con un "+N" dorado que aparece al ganarlas y se desvanece,
     ///  - vivos / población,
-    ///  - % de la ciudad apagada (muertos / población) con una barra.
-    /// Se oculta en la cámara libre de depuración. Se crea sola al cargar la escena.
+    ///  - % de la ciudad apagada (muertos / población) con una barra y el reloj de la torre.
+    /// Se dibuja como el árbol de mejoras (<see cref="HudPainter"/>). Se oculta en la cámara libre de
+    /// depuración. Se crea sola al cargar la escena.
     /// </summary>
     public sealed class GameHud : MonoBehaviour
     {
-        private const float Margin = 18f;
-        private const float BarWidth = 220f;
-        private const float BarHeight = 4f;
-
         /// <summary>Segundos que se siguen sumando ganancias en el mismo "+N".</summary>
         private const float GainWindow = 0.6f;
 
@@ -24,9 +22,6 @@ namespace GranVia.Gameplay
         private const float GainFadeTime = 1.2f;
 
         private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
-        private static readonly Color SoulColor = new Color(0.82f, 0.9f, 1f);
-        private static readonly Color DimText = new Color(1f, 1f, 1f, 0.75f);
-        private static readonly Color ShadowColor = new Color(0f, 0f, 0f, 0.6f);
 
         private SoulBank _bank;
         private SoulCollectFx _fx;
@@ -34,11 +29,6 @@ namespace GranVia.Gameplay
         private FirstPersonPlayer _player;
         private double _recentGain;
         private float _lastGainTime = float.NegativeInfinity;
-        private GUIStyle _titleStyle;
-        private GUIStyle _soulsStyle;
-        private GUIStyle _gainStyle;
-        private GUIStyle _lineStyle;
-        private Texture2D _backing;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
@@ -146,6 +136,11 @@ namespace GranVia.Gameplay
 
         private void OnGUI()
         {
+            if (Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
             if (_player != null && !_player.IsFirstPerson)
             {
                 return; // En la cámara libre manda la interfaz de depuración.
@@ -161,129 +156,102 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            EnsureStyles();
-            Matrix4x4 unscaled = GUI.matrix;
-            float scale = Mathf.Max(1f, Screen.height / 900f); // Que en pantallas grandes no se quede diminuto.
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            float y = Margin;
-            DrawBacking();
-
-            // Almas.
-            DrawLabel(new Rect(Margin, y, 300f, 20f), "ALMAS", _titleStyle, DimText);
-            y += 18f;
+            float u = HudPainter.Unit;
             double shownSouls = _fx != null ? _fx.ShownSouls : _bank != null ? _bank.Souls : 0;
             string souls = FormatAmount(shownSouls);
-
-            // Al llegar un alma el número da un salto y destella.
-            float bump = _fx != null ? _fx.Bump : 0f;
-            float soulsHeight = _soulsStyle.CalcSize(new GUIContent(souls)).y;
-            Matrix4x4 previousMatrix = GUI.matrix;
-            if (bump > 0f)
-            {
-                float jump = 1f + 0.22f * bump * bump;
-                var pivot = new Vector3(Margin, y + 0.5f * soulsHeight, 0f);
-                GUI.matrix = previousMatrix * Matrix4x4.Translate(pivot) * Matrix4x4.Scale(new Vector3(jump, jump, 1f)) * Matrix4x4.Translate(-pivot);
-            }
-
-            DrawLabel(new Rect(Margin, y, 300f, 44f), souls, _soulsStyle, Color.Lerp(SoulColor, Color.white, bump));
-            GUI.matrix = previousMatrix;
-
-            float sinceGain = Time.time - _lastGainTime;
-            if (_recentGain > 0 && sinceGain < GainFadeTime)
-            {
-                float soulsWidth = _soulsStyle.CalcSize(new GUIContent(souls)).x;
-                Color gainColor = SoulColor;
-                gainColor.a = 1f - sinceGain / GainFadeTime;
-                // Sube un poco mientras se desvanece.
-                float rise = 8f * sinceGain / GainFadeTime;
-                DrawLabel(new Rect(Margin + soulsWidth + 10f, y + 12f - rise, 200f, 28f),
-                    "+" + FormatAmount(_recentGain), _gainStyle, gainColor);
-            }
-
-            y += 48f;
-
-            // Vivos.
-            DrawLabel(new Rect(Margin, y, 400f, 22f),
-                $"Vivos  {population.Alive.ToString("N0", Spanish)} / {population.Spawned.ToString("N0", Spanish)}",
-                _lineStyle, Color.white);
-            y += 26f;
-
-            // Ciudad apagada.
+            float bump = _fx != null ? _fx.Bump : 0f; // Al llegar un alma el número da un salto y destella.
             float faded = Mathf.Clamp01((float)population.Dead / population.Spawned);
-            DrawLabel(new Rect(Margin, y, 400f, 22f),
-                $"Ciudad apagada  {(100f * faded).ToString("0.0", Spanish)} %",
-                _lineStyle, Color.white);
-            // La hora de la torre: de las doce del mediodía a medianoche.
-            int minutes = Mathf.Min(Mathf.FloorToInt(faded * 720f), 720);
-            DrawLabel(new Rect(Margin + BarWidth + 10f, y + 9f, 60f, 22f), $"{(12 + minutes / 60) % 24:00}:{minutes % 60:00}", _lineStyle, SoulColor);
-            y += 26f;
+            int minutes = Mathf.Min(Mathf.FloorToInt(faded * 720f), 720); // La hora de la torre: de mediodía a medianoche.
 
-            Color previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, 0.2f);
-            GUI.DrawTexture(new Rect(Margin, y, BarWidth, BarHeight), Texture2D.whiteTexture);
-            GUI.color = SoulColor;
-            GUI.DrawTexture(new Rect(Margin, y, BarWidth * faded, BarHeight), Texture2D.whiteTexture);
-            GUI.color = previous;
-            GUI.matrix = unscaled;
-        }
+            var medal = new Vector2(70f, 70f) * u;
+            float medalSize = 86f * u * (1f + 0.07f * bump * bump);
+            float textX = 126f * u;
+            var crowdIcon = new Vector2(48f, 151f) * u;
+            var hourIcon = new Vector2(48f, 184f) * u;
+            var clock = new Vector2(372f, 172f) * u;
 
-        /// <summary>Sombra suave en la esquina: sobre las fachadas claras el marcador no se leía.</summary>
-        private void DrawBacking()
-        {
-            if (_backing == null)
-            {
-                const int Size = 64;
-                _backing = new Texture2D(Size, Size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-                var pixels = new Color32[Size * Size];
-                for (int py = 0; py < Size; py++)
-                {
-                    for (int px = 0; px < Size; px++)
-                    {
-                        // La fila 0 de la textura es la de abajo: lo oscuro va arriba a la izquierda.
-                        float dx = px / (Size - 1f);
-                        float dy = 1f - py / (Size - 1f);
-                        float falloff = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
-                        pixels[py * Size + px] = new Color32(8, 10, 18, (byte)(255f * falloff * falloff * (3f - 2f * falloff)));
-                    }
-                }
-
-                _backing.SetPixels32(pixels);
-                _backing.Apply(false, true);
-            }
-
-            Color previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, 0.72f);
-            GUI.DrawTexture(new Rect(0f, 0f, 470f, 250f), _backing);
-            GUI.color = previous;
-        }
-
-        private void OnDestroy()
-        {
-            Destroy(_backing);
-        }
-
-        private void EnsureStyles()
-        {
-            if (_titleStyle != null)
+            if (!HudPainter.Begin())
             {
                 return;
             }
 
-            _titleStyle = new GUIStyle(GUI.skin.label) { font = GameFonts.Serif, fontSize = 13, fontStyle = FontStyle.Bold };
-            _soulsStyle = new GUIStyle(GUI.skin.label) { font = GameFonts.Serif, fontSize = 36, fontStyle = FontStyle.Bold };
-            _gainStyle = new GUIStyle(GUI.skin.label) { font = GameFonts.Serif, fontSize = 20, fontStyle = FontStyle.Bold };
-            _lineStyle = new GUIStyle(GUI.skin.label) { font = GameFonts.Serif, fontSize = 16 };
+            HudPainter.InkBacking(new Vector2(190f, 118f) * u, new Vector2(620f, 340f) * u, 0.85f, Vector2.zero);
+
+            // Medallón del alma, como la calavera del árbol.
+            HudPainter.Glow(medal + new Vector2(0f, 6f * u), Vector2.one * medalSize * 1.75f, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
+            if (bump > 0f)
+            {
+                HudPainter.Glow(medal, Vector2.one * medalSize * (1.9f + 0.7f * bump), HudPainter.WithAlpha(HudPainter.Gold, 0.4f * bump), 1f);
+            }
+
+            HudPainter.Sprite(TreeSprite.RuneRing, medal, medalSize * 1.32f, HudPainter.WithAlpha(HudPainter.Bone, 0.22f), Time.unscaledTime * 5f);
+            HudPainter.Medal(medal, medalSize, HudPainter.MedalFace, HudPainter.WithAlpha(HudPainter.Bone, 0.88f));
+            HudPainter.Glyph(UpgradeGlyph.Soul, medal, medalSize * 0.56f, Color.Lerp(HudPainter.Bone, HudPainter.BoneWarm, bump));
+
+            // Filas: gente y hora.
+            HudPainter.Glyph(UpgradeGlyph.Crowd, crowdIcon, 28f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.8f));
+            HudPainter.Glyph(UpgradeGlyph.Hourglass, hourIcon, 26f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.8f));
+            HudPainter.Bar(new Vector2(36f * u, 218f * u), 272f * u, faded, 3.2f * u, HudPainter.Gold, 1f);
+            DrawClock(clock, 76f * u, minutes, faded);
+            HudPainter.End();
+
+            // Número de almas (con su salto).
+            float numberSize = 46f;
+            Vector2 numberExtent = HudPainter.Measure(souls, numberSize, FontStyle.Bold);
+            var numberRect = new Rect(textX, 26f * u, numberExtent.x + 8f * u, 56f * u);
+            Matrix4x4 straight = GUI.matrix;
+            if (bump > 0f)
+            {
+                float jump = 1f + 0.2f * bump * bump;
+                GUIUtility.ScaleAroundPivot(new Vector2(jump, jump), new Vector2(textX, numberRect.center.y));
+            }
+
+            HudPainter.Text(numberRect, souls, numberSize, TextAnchor.MiddleLeft, Color.Lerp(HudPainter.Bone, Color.white, 0.6f * bump), FontStyle.Bold);
+            GUI.matrix = straight;
+            HudPainter.Text(new Rect(textX + 2f * u, 82f * u, 300f * u, 24f * u), "almas", 18f, TextAnchor.MiddleLeft,
+                HudPainter.WithAlpha(HudPainter.Bone, 0.7f), FontStyle.Italic);
+
+            float sinceGain = Time.time - _lastGainTime;
+            if (_recentGain > 0 && sinceGain < GainFadeTime)
+            {
+                // Sube un poco mientras se desvanece.
+                float t = sinceGain / GainFadeTime;
+                HudPainter.Text(new Rect(textX + numberExtent.x * (1f + 0.2f * bump * bump) + 16f * u, 36f * u - 10f * u * t, 260f * u, 34f * u),
+                    "+" + FormatAmount(_recentGain), 27f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Gold, 1f - t * t), FontStyle.Bold);
+            }
+
+            HudPainter.Text(new Rect(crowdIcon.x + 24f * u, crowdIcon.y - 13f * u, 300f * u, 26f * u),
+                $"Vivos  {population.Alive.ToString("N0", Spanish)} / {population.Spawned.ToString("N0", Spanish)}",
+                19f, TextAnchor.MiddleLeft, HudPainter.Bone);
+            HudPainter.Text(new Rect(hourIcon.x + 24f * u, hourIcon.y - 13f * u, 300f * u, 26f * u),
+                $"Ciudad apagada  {(100f * faded).ToString("0.0", Spanish)} %", 19f, TextAnchor.MiddleLeft, HudPainter.Bone);
+            HudPainter.Text(new Rect(clock.x - 60f * u, clock.y + 40f * u, 120f * u, 24f * u), $"{(12 + minutes / 60) % 24:00}:{minutes % 60:00}",
+                18f, TextAnchor.MiddleCenter, HudPainter.Gold, FontStyle.Bold);
         }
 
-        /// <summary>Texto con una sombra suave detrás, para leerse sobre el cielo y sobre la calle.</summary>
-        private static void DrawLabel(Rect rect, string text, GUIStyle style, Color color)
+        /// <summary>El reloj de la torre: esfera de hueso que se apaga con la ciudad, marcas y agujas de tinta.</summary>
+        private static void DrawClock(Vector2 center, float size, int minutes, float faded)
         {
-            Color shadow = ShadowColor;
-            shadow.a *= color.a;
-            style.normal.textColor = shadow;
-            GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), text, style);
-            style.normal.textColor = color;
-            GUI.Label(rect, text, style);
+            float u = HudPainter.Unit;
+            HudPainter.Glow(center + new Vector2(0f, 5f * u), Vector2.one * size * 1.7f, HudPainter.WithAlpha(HudPainter.Ink, 0.55f));
+            Color face = Color.Lerp(HudPainter.Bone, HudPainter.BoneDim, 0.6f * faded);
+            HudPainter.Medal(center, size, face, HudPainter.WithAlpha(HudPainter.OldGold, 0.95f));
+            Color ink = HudPainter.PenInk;
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = i * 30f * Mathf.Deg2Rad;
+                var direction = new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle));
+                bool major = i % 3 == 0;
+                HudPainter.Line(center + direction * size * (major ? 0.27f : 0.31f), center + direction * size * 0.37f,
+                    (major ? 2.4f : 1.4f) * u, HudPainter.WithAlpha(ink, major ? 0.85f : 0.55f));
+            }
+
+            float hours = minutes / 60f;
+            float hourAngle = hours % 12f / 12f * 2f * Mathf.PI;
+            float minuteAngle = minutes % 60 / 60f * 2f * Mathf.PI;
+            HudPainter.Line(center, center + new Vector2(Mathf.Sin(hourAngle), -Mathf.Cos(hourAngle)) * size * 0.2f, 3.4f * u, ink);
+            HudPainter.Line(center, center + new Vector2(Mathf.Sin(minuteAngle), -Mathf.Cos(minuteAngle)) * size * 0.3f, 2.2f * u, ink);
+            HudPainter.Sprite(TreeSprite.Medallion, center, 7f * u, HudPainter.RedInk);
         }
     }
 }

@@ -85,7 +85,8 @@ namespace GranVia.EditorTools
                     return EditorApplication.ExecuteMenuItem(argument) ? "ok" : "no existe esa opción";
                 case "info":
                     return Describe(argument);
-                case "escena": // abre una escena (un editor recién abierto empieza sin ninguna)
+                case "escena":
+                    // Un worktree recién abierto empieza con una escena vacía: así se abre la del juego sin tocar el editor.
                     UnityEditor.SceneManagement.EditorSceneManager.OpenScene(argument);
                     return "ok";
                 default:

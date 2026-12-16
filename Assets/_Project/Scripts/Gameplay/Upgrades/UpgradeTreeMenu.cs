@@ -2008,8 +2008,7 @@ namespace GranVia.Gameplay.Upgrades
         {
             if (_serif == null)
             {
-                _serif = Font.CreateDynamicFontFromOSFont(
-                    new[] { "Palatino Linotype", "Book Antiqua", "Georgia", "Constantia", "Cambria", "Times New Roman" }, 16);
+                _serif = GameFonts.Serif; // La misma letra en toda la interfaz.
             }
 
             if (Mathf.Abs(_stylesUi - _ui) < 0.01f && _soulsStyle != null)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using GranVia.Crowd;
 using GranVia.Environment;
+using GranVia.Gameplay.Upgrades.Tree;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -81,8 +82,6 @@ namespace GranVia.Gameplay
             "las DIEZ", "las ONCE", "las DOCE",
         };
 
-        private static readonly Color Ink = new Color(0.16f, 0.11f, 0.08f);
-        private static readonly Color RedInk = new Color(0.62f, 0.08f, 0.07f);
         private static readonly Color SoulBlue = new Color(0.62f, 0.85f, 1f);
         private static readonly Color Gold = new Color(1f, 0.78f, 0.36f);
 
@@ -123,10 +122,9 @@ namespace GranVia.Gameplay
         private LineRenderer _beam;
         private LineRenderer _ring;
         private Material _lineMaterial;
-        private Texture2D _paper;
-        private GUIStyle _style;
         private string _banner;
         private string _bannerDetail;
+        private UpgradeGlyph _bannerGlyph;
         private float _bannerTime = -100f;
 
         public static DeathList Instance { get; private set; }
@@ -153,7 +151,6 @@ namespace GranVia.Gameplay
             Instance = this;
             _sounds = new StreetSounds(gameObject);
             StartCoroutine(_sounds.Build());
-            _paper = PaintPaper(330, 150);
             _lineMaterial = new Material(Shader.Find("Sprites/Default")) { name = "Haz de la Lista" };
             _beam = Line("Haz", false);
             _ring = Line("Círculo", true);
@@ -166,7 +163,6 @@ namespace GranVia.Gameplay
                 Instance = null;
             }
 
-            Destroy(_paper);
             Destroy(_lineMaterial);
         }
 
@@ -346,13 +342,14 @@ namespace GranVia.Gameplay
             _hour = hour;
             Seals++;
             StartCoroutine(_sounds.Strike(hour));
-            Announce($"La torre da {Hours[Mathf.Clamp(hour, 1, 12) - 1]}", $"Un sello más: +{Seals * SealBonus * 100:0} % de almas por muerte");
+            Announce($"La torre da {Hours[Mathf.Clamp(hour, 1, 12) - 1]}", $"Un sello más: +{Seals * SealBonus * 100:0} % de almas por muerte", UpgradeGlyph.Bell);
         }
 
-        private void Announce(string text, string detail)
+        private void Announce(string text, string detail, UpgradeGlyph glyph)
         {
             _banner = text;
             _bannerDetail = detail;
+            _bannerGlyph = glyph;
             _bannerTime = Time.time;
         }
 
@@ -570,7 +567,7 @@ namespace GranVia.Gameplay
             if (_streak % FrenzyEvery == 0)
             {
                 _frenzyUntil = Time.time + FrenzySeconds;
-                Announce("FRENESÍ", $"Almas dobles durante {FrenzySeconds:0} segundos");
+                Announce("FRENESÍ", $"Almas dobles durante {FrenzySeconds:0} segundos", UpgradeGlyph.Soul);
             }
         }
 
@@ -634,95 +631,149 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            _style ??= new GUIStyle(GUI.skin.label) { font = GameFonts.Serif, wordWrap = false, clipping = TextClipping.Overflow, padding = new RectOffset() };
-
-            float scale = Mathf.Max(0.6f, Screen.height / 900f);
-            Matrix4x4 previous = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            float width = Screen.width / scale;
-            float height = Screen.height / scale;
-
-            DrawPointer(width, height, scale);
-            DrawCard(width);
-            DrawBanner(width, height);
-            GUI.matrix = previous;
-            GUI.color = Color.white;
+            // Todo en píxeles de pantalla, medido para 1080 de alto (HudPainter.Unit).
+            DrawPointer();
+            DrawSeals();
+            DrawCard();
+            DrawBanner();
         }
 
-        private void DrawCard(float width)
+        private float CardWidth => 400f * HudPainter.Unit;
+
+        /// <summary>Arriba a la derecha: un sello de lacre con los sellos ganados (o el Frenesí, en oro).</summary>
+        private void DrawSeals()
         {
-            if (Seals > 0 || _started)
+            if (Seals <= 0 && !_started)
             {
-                string seals = Seals == 1 ? "1 sello" : $"{Seals.ToString("N0", Spanish)} sellos";
-                string text = InFrenzy
-                    ? $"FRENESÍ ×2 · {Mathf.CeilToInt(_frenzyUntil - Time.time)} s"
-                    : $"{seals} · +{(Seals * SealBonus * 100).ToString("0", Spanish)} % de almas";
-                Shadowed(new Rect(width - 352f, 14f, 330f, 20f), text, 15, TextAnchor.MiddleRight, InFrenzy ? Gold : new Color(1f, 1f, 1f, 0.8f), FontStyle.Bold);
+                return;
             }
 
+            float u = HudPainter.Unit;
+            string seals = Seals == 1 ? "1 sello" : $"{Seals.ToString("N0", Spanish)} sellos";
+            bool frenzy = InFrenzy;
+            string text = frenzy
+                ? $"FRENESÍ ×2 · {Mathf.CeilToInt(_frenzyUntil - Time.time)} s"
+                : $"{seals} · +{(Seals * SealBonus * 100).ToString("0", Spanish)} % de almas";
+            var wax = new Vector2(Screen.width - 26f * u - 17f * u, 30f * u);
+            float textWidth = HudPainter.Measure(text, 17f, FontStyle.Bold).x;
+            if (HudPainter.Begin())
+            {
+                HudPainter.Glow(new Vector2(wax.x - 0.5f * textWidth, wax.y), new Vector2(textWidth * 1.7f + 120f * u, 90f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.5f));
+                if (frenzy)
+                {
+                    float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 6f);
+                    HudPainter.Glow(wax, Vector2.one * 90f * u, HudPainter.WithAlpha(HudPainter.Gold, 0.45f * pulse), 1f);
+                }
+
+                HudPainter.Glow(wax + new Vector2(0f, 3f * u), Vector2.one * 58f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
+                HudPainter.Medal(wax, 34f * u, frenzy ? HudPainter.OldGold : HudPainter.Crimson * 0.72f + new Color(0f, 0f, 0f, 0.28f), HudPainter.WithAlpha(HudPainter.Gold, 0.85f));
+                HudPainter.Glyph(UpgradeGlyph.Skull, wax, 18f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.9f));
+                HudPainter.End();
+            }
+
+            HudPainter.Text(new Rect(wax.x - 26f * u - 600f * u, wax.y - 12f * u, 600f * u, 24f * u), text, 17f, TextAnchor.MiddleRight,
+                frenzy ? HudPainter.Gold : HudPainter.WithAlpha(HudPainter.Bone, 0.9f), FontStyle.Bold);
+        }
+
+        /// <summary>La ficha del encargo: pergamino como la del árbol, reloj de arena de tinta y el sello al acabar.</summary>
+        private void DrawCard()
+        {
             if (_state == State.Idle)
             {
                 return;
             }
 
+            float u = HudPainter.Unit;
+            float width = CardWidth;
+            float height = 188f * u;
+
             // Entra desde la derecha y se va por donde vino.
             float enter = _state == State.Active ? Mathf.Clamp01(_stateTime / 0.45f) : 1f;
             float leave = _state == State.Active ? 0f : Mathf.Clamp01((_stateTime - 2.0f) / 0.55f);
             float slide = Mathf.Pow(1f - enter, 3f) + leave * leave;
-            var card = new Rect(width - 352f + slide * 380f, 42f, 330f, 150f);
-            GUI.color = new Color(0f, 0f, 0f, 0.35f);
-            GUI.DrawTexture(new Rect(card.x + 5f, card.y + 6f, card.width, card.height), _paper);
-            GUI.color = Color.white;
-            GUI.DrawTexture(card, _paper);
-
-            float x = card.x + 20f;
-            float inner = card.width - 40f;
-            string header = _streak > 0 ? $"LA LISTA · {_streak} seguidos" : "LA LISTA";
-            Label(new Rect(x, card.y + 12f, inner, 16f), header, 12, TextAnchor.MiddleLeft, new Color(Ink.r, Ink.g, Ink.b, 0.65f), FontStyle.Bold);
-            Label(new Rect(x, card.y + 12f, inner, 16f), $"{GameHud.FormatAmount(_reward)} almas", 13, TextAnchor.MiddleRight, RedInk, FontStyle.Bold);
-            int titleSize = _title.Length > 22 ? 20 : 25;
-            Label(new Rect(x, card.y + 30f, inner, 32f), _title, titleSize, TextAnchor.MiddleLeft, Ink, FontStyle.Bold);
-            Label(new Rect(x, card.y + 61f, inner, 18f), _detail, 14, TextAnchor.MiddleLeft, new Color(Ink.r, Ink.g, Ink.b, 0.8f), FontStyle.Italic);
-            Label(new Rect(x, card.y + 86f, inner, 18f), _state == State.Active ? _order : _closing, 14, TextAnchor.MiddleLeft, Ink, FontStyle.Normal);
-
-            // Reloj de arena: la tinta se consume.
+            var card = new Rect(Screen.width - 26f * u - width + slide * (width + 50f * u), 56f * u, width, height);
+            float x = card.x + 26f * u;
+            float inner = card.width - 52f * u;
+            float barY = card.y + 152f * u;
             float left = Mathf.Clamp01(1f - _stateTime / Mathf.Max(_limit, 0.1f));
+            bool hurry = left < 0.25f;
+            Color bar = hurry ? Color.Lerp(HudPainter.RedInk, HudPainter.PenInk, 0.5f + 0.5f * Mathf.Sin(Time.time * 10f)) : HudPainter.PenInk;
+            string reward = $"{GameHud.FormatAmount(_reward)} almas";
+            float rewardWidth = HudPainter.Measure(reward, 15f, FontStyle.Bold).x;
+            bool done = _state == State.Done;
+            float fall = Mathf.Clamp01(_stateTime / 0.16f);
+            float stampScale = Mathf.Lerp(2.4f, 1f, fall * fall);
+            var stampCenter = new Vector2(card.xMax - 118f * u, card.y + 136f * u);
+            Color stamp = done ? HudPainter.RedInk : new Color(0.3f, 0.29f, 0.32f);
+            stamp.a = 0.9f * fall;
+
+            if (HudPainter.Begin())
+            {
+                HudPainter.Glow(card.center + new Vector2(0f, 12f * u), new Vector2(card.width * 1.3f, card.height * 1.5f), HudPainter.WithAlpha(HudPainter.Ink, 0.62f));
+                HudPainter.NineSlice(TreeSprite.Parchment, card, 26f, 22f * u, HudPainter.Parchment);
+                HudPainter.Glyph(UpgradeGlyph.Soul, new Vector2(card.xMax - 26f * u - rewardWidth - 12f * u, card.y + 26f * u), 18f * u, HudPainter.RedInk);
+                Color rule = HudPainter.WithAlpha(HudPainter.PenInk, 0.32f);
+                float ruleY = card.y + 46f * u;
+                HudPainter.Line(new Vector2(x, ruleY), new Vector2(card.center.x - 9f * u, ruleY), 1.2f * u, rule);
+                HudPainter.Line(new Vector2(card.center.x + 9f * u, ruleY), new Vector2(x + inner, ruleY), 1.2f * u, rule);
+                HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(card.center.x, ruleY), 10f * u, new Color(0.35f, 0.25f, 0.2f, 0.8f));
+
+                if (_state == State.Active)
+                {
+                    // Reloj de arena: la tinta se consume.
+                    HudPainter.Glyph(UpgradeGlyph.Hourglass, new Vector2(x + 10f * u, barY), 24f * u, bar);
+                    float barX = x + 30f * u;
+                    float barLength = inner - 30f * u - 84f * u;
+                    HudPainter.Line(new Vector2(barX, barY), new Vector2(barX + barLength, barY), 6f * u, HudPainter.WithAlpha(HudPainter.PenInk, 0.16f));
+                    if (left > 0f)
+                    {
+                        HudPainter.Line(new Vector2(barX, barY), new Vector2(barX + barLength * left, barY), 6f * u, bar);
+                    }
+
+                    if (_goal > 1 && _progress > 0)
+                    {
+                        float done01 = Mathf.Clamp01((float)_progress / _goal);
+                        HudPainter.Line(new Vector2(barX, barY + 9f * u), new Vector2(barX + barLength * done01, barY + 9f * u), 3f * u, HudPainter.RedInk);
+                    }
+                }
+                else
+                {
+                    // El sello cae de golpe y la tinta se corre un poco.
+                    HudPainter.Sprite(TreeSprite.InkBlot, stampCenter, 150f * u * stampScale, HudPainter.WithAlpha(stamp, 0.1f * fall), 20f);
+                    var half = new Vector2(90f, 24f) * u * stampScale;
+                    HudPainter.Frame(stampCenter, half, -11f, 3f * u * stampScale, stamp);
+                    HudPainter.Frame(stampCenter, half - new Vector2(6f, 6f) * u * stampScale, -11f, 1.2f * u * stampScale, stamp);
+                }
+
+                HudPainter.End();
+            }
+
+            string header = _streak > 0 ? $"{GameFonts.Spaced("LA LISTA")}   ·   {_streak} seguidos" : GameFonts.Spaced("LA LISTA");
+            HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), header, 13f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.PenInk, 0.65f), FontStyle.Bold, 0f);
+            HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), reward, 15f, TextAnchor.MiddleRight, HudPainter.RedInk, FontStyle.Bold, 0f);
+            float titleSize = _title.Length > 22 ? 24f : 30f;
+            HudPainter.Text(new Rect(x, card.y + 52f * u, inner, 38f * u), _title, titleSize, TextAnchor.MiddleLeft, HudPainter.PenInk, FontStyle.Bold, 0f);
+            HudPainter.Text(new Rect(x, card.y + 90f * u, inner, 22f * u), _detail, 17f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.PenInk, 0.8f), FontStyle.Italic, 0f);
+            HudPainter.Text(new Rect(x, card.y + 114f * u, inner, 22f * u), _state == State.Active ? _order : _closing, 17f, TextAnchor.MiddleLeft,
+                HudPainter.PenInk, FontStyle.Normal, 0f);
+
             if (_state == State.Active)
             {
-                bool hurry = left < 0.25f;
-                Color bar = hurry ? Color.Lerp(RedInk, Ink, 0.5f + 0.5f * Mathf.Sin(Time.time * 10f)) : Ink;
-                Fill(new Rect(x, card.y + 121f, inner - 64f, 5f), new Color(Ink.r, Ink.g, Ink.b, 0.18f));
-                Fill(new Rect(x, card.y + 121f, (inner - 64f) * left, 5f), bar);
                 string count = _goal > 1
                     ? $"{Mathf.Min(_progress, _goal).ToString("N0", Spanish)} / {_goal.ToString("N0", Spanish)}"
                     : $"{Mathf.CeilToInt(_limit - _stateTime)} s";
-                Label(new Rect(x, card.y + 113f, inner, 20f), count, 15, TextAnchor.MiddleRight, bar, FontStyle.Bold);
-                if (_goal > 1)
-                {
-                    Fill(new Rect(x, card.y + 129f, (inner - 64f) * Mathf.Clamp01((float)_progress / _goal), 3f), RedInk);
-                }
-
+                HudPainter.Text(new Rect(x, barY - 12f * u, inner, 24f * u), count, 18f, TextAnchor.MiddleRight, bar, FontStyle.Bold, 0f);
                 return;
             }
 
-            // El sello cae de golpe.
-            float fall = Mathf.Clamp01(_stateTime / 0.16f);
-            float size = Mathf.Lerp(2.4f, 1f, fall * fall);
             Matrix4x4 matrix = GUI.matrix;
-            var center = new Vector2(card.xMax - 98f, card.y + 108f);
-            GUI.matrix = matrix * Matrix4x4.TRS(center, Quaternion.Euler(0f, 0f, -11f), new Vector3(size, size, 1f));
-            bool done = _state == State.Done;
-            Color stamp = done ? RedInk : new Color(0.3f, 0.3f, 0.34f);
-            stamp.a = 0.88f * fall;
-            var box = new Rect(-74f, -19f, 148f, 38f);
-            Frame(box, 2.5f, stamp);
-            Frame(new Rect(box.x + 4f, box.y + 4f, box.width - 8f, box.height - 8f), 1f, stamp);
-            Label(box, done ? "CUMPLIDO" : "PERDIDO", 22, TextAnchor.MiddleCenter, stamp, FontStyle.Bold);
+            GUI.matrix = matrix * Matrix4x4.TRS(stampCenter, Quaternion.Euler(0f, 0f, -11f), new Vector3(stampScale, stampScale, 1f));
+            HudPainter.Text(new Rect(-90f * u, -24f * u, 180f * u, 48f * u), GameFonts.Spaced(done ? "CUMPLIDO" : "PERDIDO"), 22f, TextAnchor.MiddleCenter, stamp, FontStyle.Bold, 0f);
             GUI.matrix = matrix;
         }
 
-        /// <summary>Rombo sobre la cabeza de quien toca (o flecha en el borde si no está a la vista), con la distancia.</summary>
-        private void DrawPointer(float width, float height, float scale)
+        /// <summary>Rombo sobre la cabeza de quien toca (o en el borde si no está a la vista), con la distancia.</summary>
+        private void DrawPointer()
         {
             Camera view = Camera.main;
             if (_state != State.Active || view == null || (_kind != Kind.Name && _kind != Kind.Place))
@@ -730,6 +781,9 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            float u = HudPainter.Unit;
+            float width = Screen.width;
+            float height = Screen.height;
             Vector3 world = _kind == Kind.Place ? _place + Vector3.up * 4f : _targetPosition + Vector3.up * 2.15f;
             float distance = Vector3.Distance(_player.transform.position, _kind == Kind.Place ? _place : _targetPosition);
             if (_kind == Kind.Place && distance < PlaceRadius)
@@ -738,10 +792,11 @@ namespace GranVia.Gameplay
             }
 
             Vector3 screen = view.WorldToScreenPoint(world);
-            var point = new Vector2(screen.x / scale, height - screen.y / scale);
-            bool visible = screen.z > 0f && point.x > 30f && point.x < width - 30f && point.y > 30f && point.y < height - 30f;
+            var point = new Vector2(screen.x, height - screen.y);
+            float margin = 36f * u;
+            bool visible = screen.z > 0f && point.x > margin && point.x < width - margin && point.y > margin && point.y < height - margin;
             Color color = _kind == Kind.Place ? Gold : SoulBlue;
-            float bob = 3f * Mathf.Sin(Time.time * 4f);
+            float bob = 3.5f * u * Mathf.Sin(Time.time * 4f);
             if (!visible)
             {
                 var middle = new Vector2(width * 0.5f, height * 0.5f);
@@ -752,30 +807,37 @@ namespace GranVia.Gameplay
                 }
 
                 direction = direction.sqrMagnitude < 1f ? Vector2.down : direction.normalized;
-                float reach = Mathf.Min((width * 0.5f - 50f) / Mathf.Max(Mathf.Abs(direction.x), 0.001f), (height * 0.5f - 60f) / Mathf.Max(Mathf.Abs(direction.y), 0.001f));
+                float reach = Mathf.Min((width * 0.5f - 60f * u) / Mathf.Max(Mathf.Abs(direction.x), 0.001f), (height * 0.5f - 72f * u) / Mathf.Max(Mathf.Abs(direction.y), 0.001f));
                 point = middle + direction * (reach + bob);
                 bob = 0f;
             }
 
-            if (point.x > width - 400f && point.y < 250f)
+            if (point.x > width - CardWidth - 80f * u && point.y < 300f * u)
             {
-                point.y = 250f; // Que no se monte en la tarjeta.
+                point.y = 300f * u; // Que no se monte en la tarjeta.
             }
 
-            if (point.x < 300f && point.y < 165f)
+            if (point.x < 600f * u && point.y < 270f * u)
             {
-                point.y = 165f; // Ni en el marcador de almas.
+                point.y = 270f * u; // Ni en el marcador de almas.
             }
 
-            Matrix4x4 matrix = GUI.matrix;
-            GUI.matrix = matrix * Matrix4x4.TRS(new Vector3(point.x, point.y - 14f + bob, 0f), Quaternion.Euler(0f, 0f, 45f), Vector3.one);
-            Fill(new Rect(-7.5f, -7.5f, 15f, 15f), new Color(0f, 0f, 0f, 0.55f));
-            Fill(new Rect(-5.5f, -5.5f, 11f, 11f), color);
-            GUI.matrix = matrix;
-            Shadowed(new Rect(point.x - 60f, point.y - 46f + bob, 120f, 20f), $"{distance:0} m", 14, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+            var diamond = new Vector2(point.x, point.y - 16f * u + bob);
+            if (HudPainter.Begin())
+            {
+                float pulse = 0.8f + 0.2f * Mathf.Sin(Time.time * 3f);
+                HudPainter.Glow(diamond, Vector2.one * 52f * u, HudPainter.WithAlpha(color, 0.35f * pulse), 1f);
+                HudPainter.Glow(diamond + new Vector2(0f, 3f * u), Vector2.one * 40f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.55f));
+                HudPainter.Sprite(TreeSprite.DiamondFace, diamond, 26f * u, color);
+                HudPainter.Sprite(TreeSprite.DiamondBorder, diamond, 26f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.85f));
+                HudPainter.End();
+            }
+
+            HudPainter.Text(new Rect(point.x - 70f * u, diamond.y - 40f * u, 140f * u, 24f * u), $"{distance:0} m", 17f, TextAnchor.MiddleCenter, HudPainter.Bone, FontStyle.Bold);
         }
 
-        private void DrawBanner(float width, float height)
+        /// <summary>Rótulo grande (la campanada de la torre, el Frenesí): icono, letra de hueso y filete.</summary>
+        private void DrawBanner()
         {
             float age = Time.time - _bannerTime;
             const float duration = 4.2f;
@@ -784,70 +846,28 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            float u = HudPainter.Unit;
             float alpha = Mathf.Min(Mathf.Clamp01(age / 0.5f), Mathf.Clamp01((duration - age) / 1f));
-            float y = height * 0.17f - 8f * (1f - Mathf.Clamp01(age / 0.5f));
-            Shadowed(new Rect(0f, y, width, 44f), _banner, 36, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.72f, alpha), FontStyle.Bold);
-            Shadowed(new Rect(0f, y + 44f, width, 24f), _bannerDetail, 17, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.85f * alpha), FontStyle.Italic);
-        }
-
-        private void Shadowed(Rect rect, string text, int size, TextAnchor anchor, Color color, FontStyle font)
-        {
-            Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), text, size, anchor, new Color(0f, 0f, 0f, 0.65f * color.a), font);
-            Label(rect, text, size, anchor, color, font);
-        }
-
-        private void Label(Rect rect, string text, int size, TextAnchor anchor, Color color, FontStyle font)
-        {
-            _style.fontSize = size;
-            _style.alignment = anchor;
-            _style.fontStyle = font;
-            _style.normal.textColor = color;
-            GUI.color = Color.white;
-            GUI.Label(rect, text, _style);
-        }
-
-        private static void Fill(Rect rect, Color color)
-        {
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = Color.white;
-        }
-
-        private static void Frame(Rect rect, float thickness, Color color)
-        {
-            Fill(new Rect(rect.x, rect.y, rect.width, thickness), color);
-            Fill(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), color);
-            Fill(new Rect(rect.x, rect.y, thickness, rect.height), color);
-            Fill(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
-        }
-
-        /// <summary>Papel viejo: fibras, manchas, bordes tostados y algo mordidos.</summary>
-        private static Texture2D PaintPaper(int width, int height)
-        {
-            width *= 2;
-            height *= 2;
-            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { name = "Papel", wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color32[width * height];
-            for (int y = 0; y < height; y++)
+            float y = Screen.height * 0.17f - 10f * u * (1f - Mathf.Clamp01(age / 0.5f));
+            float middle = 0.5f * Screen.width;
+            float titleWidth = HudPainter.Measure(_banner, 44f, FontStyle.Bold).x;
+            if (HudPainter.Begin())
             {
-                for (int x = 0; x < width; x++)
+                HudPainter.Glow(new Vector2(middle, y + 34f * u), new Vector2(titleWidth * 1.6f + 400f * u, 280f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.55f * alpha));
+                if (_bannerGlyph != UpgradeGlyph.None)
                 {
-                    float edge = Mathf.Min(Mathf.Min(x, width - 1 - x), Mathf.Min(y, height - 1 - y));
-                    float bite = 5f * Mathf.PerlinNoise(x * 0.045f + 3f, y * 0.045f) + 2.5f * Mathf.PerlinNoise(x * 0.21f, y * 0.21f + 9f);
-                    float alpha = Mathf.Clamp01((edge - bite) * 0.8f);
-                    float burn = Mathf.Clamp01((edge - bite) / 42f);
-                    float stain = Mathf.PerlinNoise(x * 0.008f + 20f, y * 0.011f);
-                    float fiber = Mathf.PerlinNoise(x * 0.5f, y * 0.06f) * 0.05f + Mathf.PerlinNoise(x * 0.9f, y * 0.9f) * 0.04f;
-                    Color paper = Color.Lerp(new Color(0.62f, 0.47f, 0.29f), new Color(0.93f, 0.87f, 0.73f), Mathf.Sqrt(burn));
-                    paper *= 0.93f + 0.1f * stain - fiber;
-                    paper.a = alpha * 0.97f;
-                    pixels[y * width + x] = paper;
+                    var icon = new Vector2(middle, y - 34f * u);
+                    float ring = 1f + 0.4f * (1f - Mathf.Clamp01(age / 0.8f));
+                    HudPainter.Glow(icon, Vector2.one * 90f * u * ring, HudPainter.WithAlpha(HudPainter.Gold, 0.3f * alpha), 1f);
+                    HudPainter.Glyph(_bannerGlyph, icon, 40f * u, HudPainter.WithAlpha(HudPainter.BoneWarm, alpha));
                 }
+
+                HudPainter.Ornament(new Vector2(middle, y + 52f * u), Mathf.Max(160f * u, 0.5f * titleWidth), HudPainter.WithAlpha(HudPainter.Bone, 0.45f * alpha));
+                HudPainter.End();
             }
 
-            texture.SetPixels32(pixels);
-            texture.Apply(false, true);
-            return texture;
+            HudPainter.Text(new Rect(0f, y - 4f * u, Screen.width, 52f * u), _banner, 44f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Bold);
+            HudPainter.Text(new Rect(0f, y + 62f * u, Screen.width, 26f * u), _bannerDetail, 20f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.9f * alpha), FontStyle.Italic);
         }
     }
 }

@@ -1,22 +1,36 @@
+using GranVia.Gameplay.Upgrades.Tree;
 using UnityEngine;
 
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Marcador de las armas, abajo a la derecha (arma, balas, granadas y teclas), la mira que se abre al
-    /// disparar y la cruz que avisa de un acierto. Solo aparece cuando ya se tiene alguna.
+    /// Marcador de las armas, abajo a la derecha sobre una pincelada de tinta: una ficha de hueso por arma
+    /// (como las mejoras del árbol) con su tecla, las granadas, la munición en marcas, la mira que se abre al
+    /// disparar y la cruz que avisa de un acierto. Solo aparece cuando ya se tiene alguna. Se dibuja con
+    /// <see cref="HudPainter"/>.
     /// </summary>
     internal sealed class ArsenalHud : MonoBehaviour
     {
-        private static readonly Color Bone = new Color(0.93f, 0.9f, 0.82f);
-        private static readonly Color Dim = new Color(1f, 1f, 1f, 0.62f);
-        private static readonly Color Ember = new Color(1f, 0.42f, 0.28f);
+        private const float TileSize = 58f;
+        private const float TileGap = 14f;
+
+        private static ScytheAttack _scythe;
 
         private Arsenal _arsenal;
         private FirstPersonPlayer _player;
-        private GUIStyle _name;
-        private GUIStyle _ammo;
-        private GUIStyle _small;
+
+        private struct Slot
+        {
+            public string Key;
+            public string Name;
+            public UpgradeGlyph Glyph;
+            public bool Selected;
+            public bool Dim;
+            public Vector2 Center;
+        }
+
+        private readonly Slot[] _slots = new Slot[4];
+        private int _slotCount;
 
         private void Awake()
         {
@@ -40,31 +54,183 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            EnsureStyles();
-            Matrix4x4 previous = GUI.matrix;
-            float scale = Mathf.Max(1f, Screen.height / 900f);
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            float width = Screen.width / scale;
-            float height = Screen.height / scale;
-            if (_arsenal.UsingGun)
+            float u = HudPainter.Unit;
+            float right = Screen.width - 34f * u;
+            float bottom = Screen.height - 34f * u;
+            BuildSlots(right, bottom - 0.5f * TileSize * u);
+
+            bool gun = _arsenal.UsingGun;
+            (string gunName, int ammo, int magazine) = gun ? _arsenal.GunInfo : (string.Empty, 0, 0);
+            float grenadeRow = bottom - TileSize * u - 26f * u;
+            float infoBottom = _arsenal.GrenadeCapacity > 0 ? grenadeRow - 24f * u : bottom - TileSize * u - 16f * u;
+
+            if (!HudPainter.Begin())
             {
-                DrawCrosshair(width * 0.5f, height * 0.5f, height);
+                return;
             }
 
-            DrawPanel(width - 24f, height - 22f);
-            GUI.matrix = previous;
+            if (gun)
+            {
+                DrawCrosshair(new Vector2(0.5f * Screen.width, 0.5f * Screen.height), u);
+            }
+
+            HudPainter.InkBacking(new Vector2(Screen.width - 210f * u, Screen.height - 130f * u), new Vector2(620f * u, 400f * u), 0.85f,
+                new Vector2(Screen.width, Screen.height));
+            for (int i = 0; i < _slotCount; i++)
+            {
+                DrawSlot(_slots[i], u);
+            }
+
+            DrawGrenades(right, grenadeRow, u);
+            if (gun)
+            {
+                DrawMagazine(right, infoBottom - 8f * u, ammo, magazine, u);
+            }
+
+            HudPainter.End();
+
+            // Texto: teclas, nombre y munición.
+            for (int i = 0; i < _slotCount; i++)
+            {
+                Slot slot = _slots[i];
+                Vector2 key = KeyCenter(slot, u);
+                HudPainter.Text(new Rect(key.x - 15f * u, key.y - 11f * u, 30f * u, 22f * u), slot.Key, 14f, TextAnchor.MiddleCenter,
+                    HudPainter.WithAlpha(HudPainter.Bone, slot.Dim ? 0.45f : 0.95f), FontStyle.Bold, 0f);
+            }
+
+            if (gun)
+            {
+                bool low = ammo <= magazine / 5;
+                string total = $" / {magazine}";
+                float totalWidth = HudPainter.Measure(total, 22f).x;
+                float numberTop = infoBottom - 32f * u - 60f * u;
+                HudPainter.Text(new Rect(right - totalWidth, numberTop + 22f * u, totalWidth + 4f * u, 34f * u), total, 22f, TextAnchor.MiddleLeft,
+                    HudPainter.WithAlpha(HudPainter.Bone, 0.6f));
+                HudPainter.Text(new Rect(right - totalWidth - 300f * u, numberTop, 300f * u, 60f * u), ammo.ToString(), 52f, TextAnchor.MiddleRight,
+                    low ? HudPainter.Ember : HudPainter.Bone, FontStyle.Bold);
+                HudPainter.Text(new Rect(right - 400f * u, numberTop - 16f * u, 400f * u, 22f * u), GameFonts.Spaced(gunName.ToUpperInvariant()), 14f,
+                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Gold, 0.95f), FontStyle.Bold);
+            }
+            else
+            {
+                Slot selected = _slots[_slotCount - 1];
+                HudPainter.Text(new Rect(right - 400f * u, infoBottom - 30f * u, 400f * u, 24f * u), GameFonts.Spaced(selected.Name.ToUpperInvariant()), 15f,
+                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Gold, 0.9f), FontStyle.Bold);
+            }
         }
 
-        private void DrawCrosshair(float x, float y, float height)
+        /// <summary>Las fichas, de derecha a izquierda: granada, metralleta, pistola y la mano (o la guadaña).</summary>
+        private void BuildSlots(float right, float y)
+        {
+            float u = HudPainter.Unit;
+            float x = right - 0.5f * TileSize * u;
+            _slotCount = 0;
+            if (_arsenal.GrenadeCapacity > 0)
+            {
+                Add("G", "Granada", UpgradeGlyph.Grenade, false, _arsenal.Grenades <= 0, ref x, y);
+            }
+
+            if (_arsenal.IsUnlocked(WeaponId.Smg))
+            {
+                Add("3", "Metralleta", UpgradeGlyph.Smg, _arsenal.Current == WeaponId.Smg, false, ref x, y);
+            }
+
+            if (_arsenal.IsUnlocked(WeaponId.Pistol))
+            {
+                Add("2", "Pistola", UpgradeGlyph.Pistol, _arsenal.Current == WeaponId.Pistol, false, ref x, y);
+            }
+
+            bool scythe = _arsenal.View.ScythePower > 0f || ScytheOwned();
+            Add("1", scythe ? "Guadaña" : "Mano", scythe ? UpgradeGlyph.Scythe : UpgradeGlyph.Hand, _arsenal.Current == WeaponId.Scythe, false, ref x, y);
+        }
+
+        private void Add(string key, string name, UpgradeGlyph glyph, bool selected, bool dim, ref float x, float y)
+        {
+            _slots[_slotCount++] = new Slot { Key = key, Name = name, Glyph = glyph, Selected = selected, Dim = dim, Center = new Vector2(x, y) };
+            x -= (TileSize + TileGap) * HudPainter.Unit;
+        }
+
+        private static Vector2 KeyCenter(Slot slot, float u) =>
+            slot.Center + new Vector2(-0.42f, -0.42f) * TileSize * u * (slot.Selected ? 1.08f : 1f) + (slot.Selected ? new Vector2(0f, -5f * u) : Vector2.zero);
+
+        private static void DrawSlot(Slot slot, float u)
+        {
+            float size = TileSize * u * (slot.Selected ? 1.08f : 1f);
+            Vector2 center = slot.Center + (slot.Selected ? new Vector2(0f, -5f * u) : Vector2.zero);
+            HudPainter.Glow(center + new Vector2(0f, 5f * u), Vector2.one * size * 1.6f, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
+            if (slot.Selected)
+            {
+                HudPainter.Glow(center, Vector2.one * size * 2.1f, HudPainter.WithAlpha(HudPainter.Gold, 0.16f), 1f);
+                HudPainter.Tile(center, size, HudPainter.Bone, HudPainter.WithAlpha(HudPainter.Gold, 0.95f));
+                HudPainter.Glyph(slot.Glyph, center, size * 0.58f, HudPainter.PenInk);
+            }
+            else
+            {
+                HudPainter.Tile(center, size, HudPainter.WithAlpha(HudPainter.DarkFace, 0.94f), HudPainter.WithAlpha(HudPainter.Bone, slot.Dim ? 0.18f : 0.38f));
+                HudPainter.Glyph(slot.Glyph, center, size * 0.58f, HudPainter.WithAlpha(HudPainter.Bone, slot.Dim ? 0.28f : 0.72f));
+            }
+
+            Vector2 key = KeyCenter(slot, u);
+            HudPainter.Medal(key, 24f * u, HudPainter.MedalFace, HudPainter.WithAlpha(slot.Selected ? HudPainter.Gold : HudPainter.Bone, slot.Dim ? 0.3f : 0.7f));
+        }
+
+        /// <summary>Una granada por cada hueco; la que se está recargando lleva debajo su mecha de brasa.</summary>
+        private void DrawGrenades(float right, float y, float u)
+        {
+            float step = 30f * u;
+            for (int i = 0; i < _arsenal.GrenadeCapacity; i++)
+            {
+                var center = new Vector2(right - 13f * u - i * step, y);
+                bool ready = i < _arsenal.Grenades;
+                HudPainter.Glyph(UpgradeGlyph.Grenade, center, 27f * u, HudPainter.WithAlpha(HudPainter.Bone, ready ? 0.95f : 0.2f));
+                if (i == _arsenal.Grenades)
+                {
+                    var from = new Vector2(center.x - 11f * u, center.y + 17f * u);
+                    HudPainter.Line(from, from + new Vector2(22f * u, 0f), 2.4f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.15f));
+                    HudPainter.Line(from, from + new Vector2(22f * u * _arsenal.GrenadeProgress, 0f), 2.4f * u, HudPainter.Ember);
+                }
+            }
+        }
+
+        /// <summary>El cargador en marcas (las que quedan, a la derecha), con la recarga encima.</summary>
+        private void DrawMagazine(float right, float y, int ammo, int magazine, float u)
+        {
+            if (magazine <= 0)
+            {
+                return;
+            }
+
+            float step = Mathf.Min(7f * u, 250f * u / magazine);
+            float width = Mathf.Max(1.6f * u, 0.5f * step);
+            bool low = ammo <= magazine / 5;
+            for (int i = 0; i < magazine; i++)
+            {
+                float x = right - (magazine - i - 0.5f) * step;
+                bool full = i >= magazine - ammo;
+                Color color = full ? (low ? HudPainter.Ember : HudPainter.Bone) : HudPainter.WithAlpha(HudPainter.Bone, 0.16f);
+                HudPainter.Line(new Vector2(x, y - 6f * u), new Vector2(x, y + 6f * u), width, color);
+            }
+
+            if (_arsenal.View.IsReloading)
+            {
+                float length = magazine * step;
+                HudPainter.Bar(new Vector2(right - length, y + 15f * u), length, _arsenal.View.ReloadProgress, 2.6f * u, HudPainter.Gold, 1f);
+            }
+        }
+
+        private void DrawCrosshair(Vector2 center, float u)
         {
             // La mira se abre justo lo que se puede desviar la bala.
             float fov = Camera.main != null ? Camera.main.fieldOfView : 60f;
-            float gap = 5f + height * 0.5f * Mathf.Tan(_arsenal.Spread * Mathf.Deg2Rad) / Mathf.Tan(0.5f * fov * Mathf.Deg2Rad);
-            var line = new Color(1f, 1f, 1f, 0.8f);
-            Box(x - gap - 8f, y - 1f, 8f, 2f, line);
-            Box(x + gap, y - 1f, 8f, 2f, line);
-            Box(x - 1f, y - gap - 8f, 2f, 8f, line);
-            Box(x - 1f, y + gap, 2f, 8f, line);
+            float gap = 6f * u + Screen.height * 0.5f * Mathf.Tan(_arsenal.Spread * Mathf.Deg2Rad) / Mathf.Tan(0.5f * fov * Mathf.Deg2Rad);
+            float length = 14f * u;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector2 direction = i == 0 ? Vector2.right : i == 1 ? Vector2.left : i == 2 ? Vector2.up : Vector2.down;
+                Vector2 a = center + direction * gap, b = center + direction * (gap + length);
+                HudPainter.Line(a, b, 7.5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.65f));
+                HudPainter.Line(a, b, 2.8f * u, HudPainter.Bone);
+            }
 
             float hit = _arsenal.HitMarker;
             if (hit <= 0f)
@@ -72,165 +238,22 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            Matrix4x4 straight = GUI.matrix;
-            GUI.matrix = straight * Matrix4x4.TRS(new Vector3(x, y, 0f), Quaternion.Euler(0f, 0f, 45f), Vector3.one);
-            Color color = Ember;
-            color.a = hit;
-            float far = 9f + 5f * hit;
-            Box(far, -1f, 8f, 2f, color);
-            Box(-far - 8f, -1f, 8f, 2f, color);
-            Box(-1f, far, 2f, 8f, color);
-            Box(-1f, -far - 8f, 2f, 8f, color);
-            GUI.matrix = straight;
-        }
-
-        private void DrawPanel(float right, float bottom)
-        {
-            GUI.color = new Color(1f, 1f, 1f, 0.6f);
-            GUI.DrawTexture(new Rect(right + 24f - 520f, bottom + 22f - 190f, 520f, 190f), Backing());
-            GUI.color = Color.white;
-
-            // Teclas: lo que se tiene, con lo elegido encendido.
-            float x = right;
-            float y = bottom - 20f;
-            if (_arsenal.GrenadeCapacity > 0)
+            float far = 10f * u + 6f * u * hit;
+            HudPainter.Sprite(TreeSprite.Spark, center, 30f * u * hit, HudPainter.WithAlpha(HudPainter.Ember, 0.55f * hit), 45f, 1f);
+            for (int i = 0; i < 4; i++)
             {
-                x = Slot(x, y, "G", "Granada", false);
-            }
-
-            if (_arsenal.IsUnlocked(WeaponId.Smg))
-            {
-                x = Slot(x, y, "3", "Metralleta", _arsenal.Current == WeaponId.Smg);
-            }
-
-            if (_arsenal.IsUnlocked(WeaponId.Pistol))
-            {
-                x = Slot(x, y, "2", "Pistola", _arsenal.Current == WeaponId.Pistol);
-            }
-
-            Slot(x, y, "1", _arsenal.View.ScythePower > 0f || ScytheOwned() ? "Guadaña" : "Mano", _arsenal.Current == WeaponId.Scythe);
-            y -= 12f;
-
-            // Granadas: una calaverita por cada una; la que se está recargando se va llenando.
-            for (int i = 0; i < _arsenal.GrenadeCapacity; i++)
-            {
-                float left = right - 14f - i * 20f;
-                bool ready = i < _arsenal.Grenades;
-                DrawSkull(left, y - 16f, ready ? Bone : new Color(1f, 1f, 1f, 0.2f));
-                if (i == _arsenal.Grenades)
-                {
-                    Box(left, y + 1f, 14f * _arsenal.GrenadeProgress, 2f, Ember);
-                }
-            }
-
-            if (!_arsenal.UsingGun)
-            {
-                return;
-            }
-
-            (string gun, int ammo, int magazine) = _arsenal.GunInfo;
-            float top = _arsenal.GrenadeCapacity > 0 ? y - 74f : y - 52f;
-            Text(new Rect(right - 300f, top - 14f, 300f, 22f), gun, _name, Bone);
-            string total = $" / {magazine}";
-            float totalWidth = _small.CalcSize(new GUIContent(total)).x;
-            Text(new Rect(right - totalWidth, top + 20f, totalWidth + 4f, 24f), total, _small, Dim);
-            Text(new Rect(right - 300f, top + 2f, 300f - totalWidth, 48f), ammo.ToString(), _ammo, ammo <= magazine / 5 ? Ember : Bone);
-            if (_arsenal.View.IsReloading)
-            {
-                Box(right - 110f, top + 49f, 110f, 2f, new Color(1f, 1f, 1f, 0.2f));
-                Box(right - 110f, top + 49f, 110f * _arsenal.View.ReloadProgress, 2f, Bone);
+                float angle = (45f + 90f * i) * Mathf.Deg2Rad;
+                var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                Vector2 a = center + direction * far, b = center + direction * (far + 9f * u);
+                HudPainter.Line(a, b, 5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.5f * hit));
+                HudPainter.Line(a, b, 2.6f * u, HudPainter.WithAlpha(HudPainter.Ember, hit));
             }
         }
-
-        private static Texture2D _backing;
-
-        /// <summary>Sombra suave en la esquina, para leerse sobre la acera clara.</summary>
-        private static Texture2D Backing()
-        {
-            if (_backing != null)
-            {
-                return _backing;
-            }
-
-            const int Size = 64;
-            _backing = new Texture2D(Size, Size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-            for (int y = 0; y < Size; y++)
-            {
-                for (int x = 0; x < Size; x++)
-                {
-                    float dx = 1f - x / (Size - 1f);
-                    float dy = y / (Size - 1f);
-                    float falloff = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
-                    _backing.SetPixel(x, y, new Color(0.03f, 0.04f, 0.07f, falloff * falloff * (3f - 2f * falloff)));
-                }
-            }
-
-            _backing.Apply(false, true);
-            return _backing;
-        }
-
-        private static ScytheAttack _scythe;
 
         private static bool ScytheOwned()
         {
             _scythe = _scythe != null ? _scythe : FindAnyObjectByType<ScytheAttack>();
             return _scythe != null && _scythe.HasScythe;
-        }
-
-        private float Slot(float right, float y, string key, string label, bool selected)
-        {
-            string text = $"[{key}] {label}";
-            float width = _small.CalcSize(new GUIContent(text)).x;
-            Text(new Rect(right - width, y, width + 4f, 22f), text, _small, selected ? Bone : Dim);
-            if (selected)
-            {
-                Box(right - width, y + 21f, width, 1.5f, Ember);
-            }
-
-            return right - width - 16f;
-        }
-
-        private static void DrawSkull(float x, float y, Color color)
-        {
-            Box(x + 2f, y, 10f, 2f, color);
-            Box(x, y + 2f, 14f, 3f, color);
-            Box(x, y + 5f, 2f, 4f, color);
-            Box(x + 6f, y + 5f, 2f, 4f, color);
-            Box(x + 12f, y + 5f, 2f, 4f, color);
-            Box(x + 1f, y + 9f, 12f, 2f, color);
-            Box(x + 3f, y + 11f, 2f, 3f, color);
-            Box(x + 6f, y + 11f, 2f, 3f, color);
-            Box(x + 9f, y + 11f, 2f, 3f, color);
-        }
-
-        private static void Box(float x, float y, float width, float height, Color color)
-        {
-            Color previous = GUI.color;
-            GUI.color = new Color(0f, 0f, 0f, 0.35f * color.a);
-            GUI.DrawTexture(new Rect(x + 1f, y + 1f, width, height), Texture2D.whiteTexture);
-            GUI.color = color;
-            GUI.DrawTexture(new Rect(x, y, width, height), Texture2D.whiteTexture);
-            GUI.color = previous;
-        }
-
-        private static void Text(Rect rect, string text, GUIStyle style, Color color)
-        {
-            style.normal.textColor = new Color(0.02f, 0.03f, 0.06f, 0.75f * color.a);
-            GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), text, style);
-            style.normal.textColor = color;
-            GUI.Label(rect, text, style);
-        }
-
-        private void EnsureStyles()
-        {
-            if (_name != null)
-            {
-                return;
-            }
-
-            _name = new GUIStyle(GUI.skin.label) { font = GameFonts.Serif, fontSize = 16, alignment = TextAnchor.UpperRight };
-            _ammo = new GUIStyle(GUI.skin.label) { font = GameFonts.Serif, fontSize = 36, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperRight };
-            _small = new GUIStyle(GUI.skin.label) { font = GameFonts.Serif, fontSize = 15, wordWrap = false };
         }
     }
 }

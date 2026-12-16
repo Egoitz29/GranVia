@@ -40,6 +40,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
         Magazine = 32,
         Explosion = 33,
         CursedBullet = 34,
+        Hand = 35,
     }
 
     /// <summary>
@@ -49,7 +50,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
     /// </summary>
     public static class TreeGlyphs
     {
-        public const int Count = 35;
+        public const int Count = 36;
 
         private const float Pi = (float)Math.PI;
 
@@ -91,6 +92,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 case UpgradeGlyph.Magazine: Magazine(c); break;
                 case UpgradeGlyph.Explosion: Explosion(c); break;
                 case UpgradeGlyph.CursedBullet: CursedBullet(c); break;
+                case UpgradeGlyph.Hand: Hand(c); break;
             }
         }
 
@@ -179,6 +181,37 @@ namespace GranVia.Gameplay.Upgrades.Tree
             c.Erase(G.Poly(-0.34f, 0.28f, 0.34f, 0.28f, 0.1f, 0.88f, -0.1f, 0.88f));
             BulletShape(c);
             c.Pop();
+        }
+
+        private static void Hand(GlyphCanvas c)
+        {
+            // La mano de la Muerte, abierta y de frente: palma, cuatro dedos de falanges marcadas y el pulgar.
+            c.Paint(G.Box(0.02f, -0.36f, 0.36f, 0.3f, 0.16f));
+            c.Paint(G.Taper(0.02f, -0.62f, 0.02f, -0.95f, 0.34f, 0.26f));
+            float[] fingerX = { -0.27f, -0.08f, 0.12f, 0.31f };
+            float[] fingerTop = { 0.42f, 0.66f, 0.62f, 0.38f };
+            for (int i = 0; i < 4; i++)
+            {
+                float lean = (i - 1.5f) * 0.05f;
+                float x0 = fingerX[i], y0 = -0.12f;
+                float x1 = fingerX[i] + lean, y1 = fingerTop[i];
+                c.Paint(G.Taper(x0, y0, x1, y1, 0.15f, 0.11f));
+
+                // Nudillos: dos cortes finos que separan las falanges.
+                for (int k = 1; k <= 2; k++)
+                {
+                    float t = k / 3f + 0.04f;
+                    float kx = x0 + (x1 - x0) * t, ky = y0 + (y1 - y0) * t;
+                    c.Erase(G.Line(kx - 0.09f, ky, kx + 0.09f, ky, 0.032f));
+                }
+            }
+
+            c.Paint(G.Curve(-0.3f, -0.42f, -0.56f, -0.36f, -0.7f, -0.12f, -0.72f, 0.1f, 0.17f, 0.11f));
+            c.Erase(G.Line(-0.72f, -0.18f, -0.54f, -0.24f, 0.032f));
+
+            // Huecos entre los huesos de la palma.
+            c.Erase(G.Line(-0.1f, -0.5f, -0.06f, -0.2f, 0.035f));
+            c.Erase(G.Line(0.12f, -0.5f, 0.14f, -0.2f, 0.035f));
         }
 
         private static void Skull(GlyphCanvas c)

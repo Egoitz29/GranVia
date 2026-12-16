@@ -179,3 +179,19 @@ tonemapping Neutral, viñeta **color tinta** (no negra), virado de color (sombra
 - `referencia_arbol.jpg`: el árbol de habilidades, la referencia de hueso, tinta, oro y brasa.
 - La tinta de `SoulCollectFx` vuela en menos de un segundo y DevCapture no la pilla en vuelo (`segar` espera
   a que caiga el cuerpo); su forma está descrita en el código.
+
+## 13. Interfaz (HUD y textos)
+
+- La referencia es el árbol de habilidades: todo se dibuja en `OnGUI` con el atlas de `TreeAtlasPainter` en un
+  solo lote GL. El resto de la interfaz lo hace igual a través de `HudPainter` (Gameplay): paleta de §2 como
+  constantes, `Unit` (medidas pensadas para 1080 px de alto), `Begin`/`End` del lote y piezas ya hechas
+  (`Medal`, `Tile`, `Bar`, `Ornament`, `Frame`, `InkBacking`, `NineSlice` de pergamino o de pastilla).
+- Formas solo en `EventType.Repaint`; el texto (`HudPainter.Text`) va después del lote y lleva un halo de tinta
+  y una sombra, así se lee sobre la calle sin cajas negras. Una sola letra en todo el juego: `GameFonts.Serif`
+  (Palatino o la serif clásica que haya); los rótulos pequeños, espaciados en versalitas (`GameFonts.Spaced`).
+- Hueso para lo que se lee, oro para lo que importa (almas, arma elegida, cifras del final), brasa para avisos
+  (cargador bajo, impacto), tinta parda y roja solo sobre pergamino (la Lista). Nunca negro puro ni blanco puro.
+- Los fondos son manchas de tinta suaves (`InkBacking`), no rectángulos. Los iconos son glifos del atlas
+  (`UpgradeGlyph`); si falta uno, se añade a `TreeGlyphs` con las mismas formas SDF.
+- Capturas de referencia en `Docs/Estilo/hud/` (portada, marcador con la Lista, armas, mira, sello de
+  «cumplido», aviso de la torre, final).
