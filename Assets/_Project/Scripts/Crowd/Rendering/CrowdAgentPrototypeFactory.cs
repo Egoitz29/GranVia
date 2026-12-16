@@ -21,13 +21,24 @@ namespace GranVia.Crowd
             var renderDescription = new RenderMeshDescription(
                 shadowCastingMode: renderConfig.ShadowCasting,
                 receiveShadows: renderConfig.ReceiveShadows);
-            // Índice 0: malla de la multitud (lejos). Índice 1, si existe: malla detallada para los
-            // peatones cerca de la cámara (CrowdDetailLevelSystem cambia entre ambas).
-            var renderMeshArray = renderConfig.UsesNearDetail
-                ? new RenderMeshArray(
-                    new[] { material, renderConfig.AnimationProfile.NearMaterial },
-                    new[] { mesh, renderConfig.AnimationProfile.NearMesh })
-                : new RenderMeshArray(new[] { material }, new[] { mesh });
+            // Índice 0: malla de media distancia. Después, si existen, la detallada (cerca de la cámara)
+            // y la mínima (lejos); CrowdDetailLevelSystem elige entre ellas (ver GetLevelIndices).
+            var materials = new System.Collections.Generic.List<Material> { material };
+            var meshes = new System.Collections.Generic.List<Mesh> { mesh };
+            GetLevelIndices(renderConfig, out int nearIndex, out int lowIndex);
+            if (nearIndex >= 0)
+            {
+                materials.Add(renderConfig.AnimationProfile.NearMaterial);
+                meshes.Add(renderConfig.AnimationProfile.NearMesh);
+            }
+
+            if (lowIndex >= 0)
+            {
+                materials.Add(renderConfig.AnimationProfile.LowMaterial);
+                meshes.Add(renderConfig.AnimationProfile.LowMesh);
+            }
+
+            var renderMeshArray = new RenderMeshArray(materials.ToArray(), meshes.ToArray());
 
             RenderMeshUtility.AddComponents(
                 prototype,
@@ -49,6 +60,9 @@ namespace GranVia.Crowd
             entityManager.AddComponentData(prototype, new AgentTint { Value = LivingTint(material) });
             entityManager.AddComponentData(prototype, new AgentDeath());
             entityManager.SetComponentEnabled<AgentDeath>(prototype, false); // Nace vivo.
+            entityManager.AddComponentData(prototype, new AgentMark());
+            entityManager.SetComponentEnabled<AgentMark>(prototype, false); // Y sin marcar.
+            entityManager.AddComponentData(prototype, new AgentFear());
 
             if (renderConfig.UsesAnimatedModel)
             {
@@ -63,6 +77,17 @@ namespace GranVia.Crowd
 
             entityManager.AddComponent<Prefab>(prototype);
             return prototype;
+        }
+
+        /// <summary>Índice de la malla de media distancia en el <see cref="RenderMeshArray"/> del prototipo.</summary>
+        public const int MidIndex = 0;
+
+        /// <summary>Índices de las mallas cercana y mínima en el <see cref="RenderMeshArray"/>, o -1 si no hay.</summary>
+        public static void GetLevelIndices(CrowdRenderConfig renderConfig, out int nearIndex, out int lowIndex)
+        {
+            int next = MidIndex + 1;
+            nearIndex = renderConfig.UsesNearDetail ? next++ : -1;
+            lowIndex = renderConfig.UsesLowDetail ? next : -1;
         }
 
         private static float4 DeathDurations(CrowdAnimationProfile profile)

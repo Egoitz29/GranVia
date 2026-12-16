@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GranVia.Core;
 using Unity.Collections;
 using Unity.Entities;
@@ -17,7 +18,8 @@ namespace GranVia.Environment
         private const int RaycastsPerJob = 256;
 
         public static BlobAssetReference<WalkableHeightField> Bake(
-            Rect bounds, float cellSize, LayerMask walkableLayers, float rayStartHeight, float fallbackHeight)
+            Rect bounds, float cellSize, LayerMask walkableLayers, float rayStartHeight, float fallbackHeight,
+            IReadOnlyList<Vector3> obstacles = null)
         {
             // Una celda extra por lado para que el muestreo bilineal en el borde sea correcto.
             float2 origin = new float2(bounds.xMin - cellSize, bounds.yMin - cellSize);
@@ -52,7 +54,13 @@ namespace GranVia.Environment
                     heights[i] = hit.collider != null ? hit.point.y : fallbackHeight;
                 }
 
-                return WalkableHeightField.Create(origin, cellSize, resolution, heights);
+                var circles = new NativeArray<float3>(obstacles?.Count ?? 0, Allocator.Temp);
+                for (int i = 0; i < circles.Length; i++)
+                {
+                    circles[i] = obstacles[i];
+                }
+
+                return WalkableHeightField.Create(origin, cellSize, resolution, heights, circles);
             }
             finally
             {

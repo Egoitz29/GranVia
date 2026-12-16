@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_Grenades
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: grenades
+  displayName: "Memento"
+  description: "Granadas con forma de calavera (tecla G). Se recargan solas. Cada nivel deja llevar una más."
+  icon: {fileID: 0}
+  branch: 5
+  nodePosition: {x: -2.5, y: -0.45}
+  glyph: 30
+  keystone: 0
+  flavor: "Recuerda que vas a morir. Ya."
+  baseCost: 350
+  costGrowth: 1.9
+  maxLevel: 5
+  stat: 21
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 1
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 337739d8a8da596b8b8dd010f9bdce1d, type: 2}
+    minLevel: 1

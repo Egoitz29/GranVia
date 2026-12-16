@@ -1,0 +1,251 @@
+using Unity.Burst;
+using Unity.Burst.Intrinsics;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Jobs;
+using Unity.Mathematics;
+using Unity.Transforms;
+
+namespace GranVia.Crowd
+{
+    /// <summary>
+    /// Miedo (T13). Quien ve caer a alguien a menos de <see cref="CrowdSimulationSettings.FearWitnessRadius"/>
+    /// se asusta y huye corriendo en dirección contraria; quien tiene cerca a la Muerte se aparta un
+    /// poco (sin correr, para que se pueda seguir tocando a la gente). El miedo baja solo con el tiempo.
+    /// La huida la aplica <see cref="CrowdLocomotionSystem"/> con <see cref="AgentFear"/>.
+    ///
+    /// Igual que el contagio: se recogen los muertos nuevos del frame (pocos) y cada vivo se compara
+    /// con ellos. Con siegas masivas se reparten en varios frames (<see cref="MaxSourcesPerFrame"/>).
+    /// </summary>
+    [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
+    [UpdateAfter(typeof(AgentContagionSystem))]
+    [BurstCompile]
+    public partial struct AgentFearSystem : ISystem
+    {
+        private const int MaxSourcesPerFrame = 256;
+
+        private EntityQuery _dyingQuery;
+        private EntityQuery _aliveQuery;
+        private EntityQuery _settingsQuery;
+        private EntityQuery _playerQuery;
+        private NativeList<float2> _sources;
+        private EntityQuery _scareQuery;
+        private NativeList<CrowdScare> _scares;
+
+        [BurstCompile]
+        public void OnCreate(ref SystemState state)
+        {
+            _dyingQuery = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent>()
+                .WithAllRW<AgentDeath>()
+                .WithAll<LocalTransform>()
+                .Build(ref state);
+
+            _aliveQuery = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform>()
+                .WithAllRW<AgentFear>()
+                .WithDisabled<AgentDeath>()
+                .Build(ref state);
+
+            _settingsQuery = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdSimulationSettings>()
+                .Build(ref state);
+
+            _playerQuery = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdPlayerObstacle>()
+                .Build(ref state);
+
+            _scareQuery = new EntityQueryBuilder(Allocator.Temp)
+                .WithAllRW<CrowdScare>()
+                .Build(ref state);
+
+            _sources = new NativeList<float2>(64, Allocator.Persistent);
+            _scares = new NativeList<CrowdScare>(8, Allocator.Persistent);
+            state.RequireForUpdate(_settingsQuery);
+        }
+
+        [BurstCompile]
+        public void OnDestroy(ref SystemState state)
+        {
+            state.Dependency.Complete();
+            if (_scares.IsCreated)
+            {
+                _scares.Dispose();
+            }
+
+            if (_sources.IsCreated)
+            {
+                _sources.Dispose();
+            }
+        }
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            CrowdSimulationSettings settings = _settingsQuery.GetSingleton<CrowdSimulationSettings>();
+            CrowdPlayerObstacle player = default;
+            if (!_playerQuery.IsEmptyIgnoreFilter)
+            {
+                player = _playerQuery.GetSingleton<CrowdPlayerObstacle>();
+            }
+
+            // Los sustos del frame anterior los puede estar leyendo aún su job: se espera solo si hay nuevos que copiar.
+            bool hasScares = !_scareQuery.IsEmptyIgnoreFilter && _scareQuery.GetSingletonBuffer<CrowdScare>().Length > 0;
+            if (hasScares || _scares.Length > 0)
+            {
+                state.Dependency.Complete();
+                _scares.Clear();
+                if (hasScares)
+                {
+                    DynamicBuffer<CrowdScare> pending = _scareQuery.GetSingletonBuffer<CrowdScare>();
+                    _scares.AddRange(pending.AsNativeArray());
+                    pending.Clear();
+                }
+            }
+
+            state.Dependency = new ClearFearSourcesJob { Sources = _sources }.Schedule(state.Dependency);
+            state.Dependency = new CollectFearSourcesJob
+            {
+                Sources = _sources,
+                DeathHandle = state.GetComponentTypeHandle<AgentDeath>(),
+                TransformHandle = state.GetComponentTypeHandle<LocalTransform>(true),
+                MaxSources = settings.FearEnabled ? MaxSourcesPerFrame : 0,
+                Enabled = settings.FearEnabled,
+            }.Schedule(_dyingQuery, state.Dependency);
+
+            state.Dependency = new UpdateFearJob
+            {
+                Sources = _sources.AsDeferredJobArray(),
+                Scares = _scares.AsArray(),
+                Settings = settings,
+                Player = player,
+                DeltaTime = math.min(SystemAPI.Time.DeltaTime, settings.MaxDeltaTime),
+            }.ScheduleParallel(_aliveQuery, state.Dependency);
+        }
+    }
+
+    [BurstCompile]
+    public struct ClearFearSourcesJob : IJob
+    {
+        public NativeList<float2> Sources;
+
+        public void Execute() => Sources.Clear();
+    }
+
+    /// <summary>Muertos que aún no han asustado a nadie (y se dan por vistos).</summary>
+    [BurstCompile]
+    public struct CollectFearSourcesJob : IJobChunk
+    {
+        public NativeList<float2> Sources;
+        public ComponentTypeHandle<AgentDeath> DeathHandle;
+        [ReadOnly] public ComponentTypeHandle<LocalTransform> TransformHandle;
+        public int MaxSources;
+        public bool Enabled;
+
+        public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
+        {
+            NativeArray<AgentDeath> deaths = chunk.GetNativeArray(ref DeathHandle);
+            NativeArray<LocalTransform> transforms = chunk.GetNativeArray(ref TransformHandle);
+            var enumerator = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
+            while (enumerator.NextEntityIndex(out int i))
+            {
+                AgentDeath death = deaths[i];
+                if (death.FearSpread)
+                {
+                    continue;
+                }
+
+                if (Enabled)
+                {
+                    if (Sources.Length >= MaxSources)
+                    {
+                        continue; // El frame siguiente.
+                    }
+
+                    Sources.Add(transforms[i].Position.xz);
+                }
+
+                death.FearSpread = true;
+                deaths[i] = death;
+            }
+        }
+    }
+
+    /// <summary>Sube el miedo de los vivos que han visto caer a alguien o tienen cerca a la Muerte; si no, lo baja.</summary>
+    [BurstCompile]
+    public partial struct UpdateFearJob : IJobEntity
+    {
+        [ReadOnly] public NativeArray<float2> Sources;
+        [ReadOnly] public NativeArray<CrowdScare> Scares;
+        public CrowdSimulationSettings Settings;
+        public CrowdPlayerObstacle Player;
+        public float DeltaTime;
+
+        private void Execute(ref AgentFear fear, in LocalTransform transform)
+        {
+            fear.Value = math.max(0f, fear.Value - Settings.FearDecay * DeltaTime);
+            if (!Settings.FearEnabled)
+            {
+                fear.Value = 0f;
+                return;
+            }
+
+            float2 position = transform.Position.xz;
+
+            // Disparos y explosiones: todos los que los oyen cerca echan a correr.
+            for (int s = 0; s < Scares.Length; s++)
+            {
+                float2 offset = position - Scares[s].Center;
+                float distance = math.length(offset);
+                if (distance < Scares[s].Radius)
+                {
+                    float intensity = 1f - 0.35f * distance / Scares[s].Radius;
+                    if (intensity > fear.Value)
+                    {
+                        fear.Value = intensity;
+                        fear.Away = math.normalizesafe(offset, fear.Away);
+                    }
+                }
+            }
+
+            // Ver caer a alguien: más miedo cuanto más cerca.
+            float witnessRadius = Settings.FearWitnessRadius;
+            if (witnessRadius > 0f)
+            {
+                float radiusSq = witnessRadius * witnessRadius;
+                for (int s = 0; s < Sources.Length; s++)
+                {
+                    float2 offset = position - Sources[s];
+                    float distanceSq = math.lengthsq(offset);
+                    if (distanceSq > radiusSq)
+                    {
+                        continue;
+                    }
+
+                    float intensity = 1f - 0.6f * math.sqrt(distanceSq) / witnessRadius;
+                    if (intensity > fear.Value)
+                    {
+                        fear.Value = intensity;
+                        fear.Away = math.normalizesafe(offset, fear.Away);
+                    }
+                }
+            }
+
+            // La Muerte cerca: incomoda, no aterra.
+            if (Player.Active && Settings.FearPlayerRadius > 0f)
+            {
+                float2 offset = position - Player.Position;
+                float distance = math.length(offset);
+                if (distance < Settings.FearPlayerRadius)
+                {
+                    float intensity = Settings.FearPlayerMax * (1f - distance / Settings.FearPlayerRadius);
+                    if (intensity >= fear.Value)
+                    {
+                        fear.Value = intensity;
+                        fear.Away = math.normalizesafe(offset, fear.Away);
+                    }
+                }
+            }
+        }
+    }
+}

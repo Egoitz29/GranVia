@@ -1,0 +1,179 @@
+using System;
+using UnityEngine;
+using Random = System.Random;
+
+namespace GranVia.Gameplay
+{
+    /// <summary>Sonidos de las armas, hechos por código (sin archivos).</summary>
+    internal sealed class WeaponSounds
+    {
+        private const int Rate = 44100;
+
+        private readonly AudioSource _source;
+        private readonly AudioClip _pistol;
+        private readonly AudioClip _smg;
+        private readonly AudioClip _explosion;
+        private readonly AudioClip _swing;
+        private readonly AudioClip _cut;
+        private readonly AudioClip _empty;
+        private readonly AudioClip _magOut;
+        private readonly AudioClip _magIn;
+        private readonly AudioClip _pin;
+        private readonly AudioClip _bounce;
+
+        public WeaponSounds(GameObject host)
+        {
+            _source = host.AddComponent<AudioSource>();
+            _source.playOnAwake = false;
+            _source.spatialBlend = 0f;
+            _source.priority = 16;
+
+            _pistol = Shot("Pistola", 0.55f, 46f, 190f, 1f, 1);
+            _smg = Shot("Metralleta", 0.32f, 70f, 230f, 0.7f, 2);
+            _explosion = Explosion();
+            _swing = Swing();
+            _cut = Cut();
+            _empty = Clicks("Vacía", 0.08f, (0f, 2600f, 0.6f));
+            _magOut = Clicks("Cargador fuera", 0.22f, (0f, 1500f, 0.7f), (0.05f, 900f, 0.5f));
+            _magIn = Clicks("Cargador dentro", 0.34f, (0f, 1100f, 0.9f), (0.16f, 2100f, 0.7f), (0.21f, 1600f, 0.8f));
+            _pin = Clicks("Anilla", 0.5f, (0f, 4100f, 0.4f), (0.02f, 5300f, 0.5f));
+            _bounce = Clicks("Rebote", 0.16f, (0f, 620f, 0.9f), (0.004f, 1480f, 0.4f));
+        }
+
+        public void Shoot(bool automatic) => Play(automatic ? _smg : _pistol, automatic ? 0.34f : 0.5f, 0.06f);
+
+        public void Explode(float distance) => Play(_explosion, Mathf.Clamp(1.15f - distance / 70f, 0.15f, 1f), 0.08f);
+
+        public void SwingBlade() => Play(_swing, 0.4f, 0.1f);
+
+        public void CutBody() => Play(_cut, 0.35f, 0.12f);
+
+        public void Empty() => Play(_empty, 0.3f, 0.02f);
+
+        public void MagazineOut() => Play(_magOut, 0.35f, 0.04f);
+
+        public void MagazineIn() => Play(_magIn, 0.4f, 0.04f);
+
+        public void Pin() => Play(_pin, 0.25f, 0.03f);
+
+        public void Bounce(float strength) => Play(_bounce, 0.35f * Mathf.Clamp01(strength), 0.15f);
+
+        private void Play(AudioClip clip, float volume, float pitchJitter)
+        {
+            _source.pitch = 1f + UnityEngine.Random.Range(-pitchJitter, pitchJitter);
+            _source.PlayOneShot(clip, volume);
+        }
+
+        private static AudioClip Make(string name, float seconds, Func<float, float> sample)
+        {
+            var samples = new float[(int)(Rate * seconds)];
+            float peak = 1e-4f;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] = sample((float)i / Rate);
+                peak = Mathf.Max(peak, Mathf.Abs(samples[i]));
+            }
+
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] *= 0.92f / peak * Mathf.Clamp01((samples.Length - i) / 900f);
+            }
+
+            AudioClip clip = AudioClip.Create(name, samples.Length, 1, Rate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        /// <summary>Filtro paso bajo de un polo.</summary>
+        private static float Low(ref float state, float input, float hz)
+        {
+            state += (1f - Mathf.Exp(-2f * Mathf.PI * hz / Rate)) * (input - state);
+            return state;
+        }
+
+        private static float Noise(Random random) => (float)(random.NextDouble() * 2 - 1);
+
+        /// <summary>Detonación: chasquido, golpe grave y la calle devolviendo el eco.</summary>
+        private static AudioClip Shot(string name, float seconds, float decay, float thump, float tail, int seed)
+        {
+            var random = new Random(seed);
+            float body = 0f, room = 0f;
+            return Make(name, seconds, t =>
+            {
+                float noise = Noise(random);
+                float crack = noise * Mathf.Exp(-t * 420f) * 1.3f;
+                float blast = Low(ref body, noise, 3400f) * Mathf.Exp(-t * decay) * 2.2f;
+                float low = Mathf.Sin(2f * Mathf.PI * (thump * t - thump * 0.9f * t * t)) * Mathf.Exp(-t * decay * 0.6f) * 0.9f;
+                float echo = Low(ref room, noise, 900f) * tail
+                             * (Mathf.Exp(-t * 9f) * Mathf.Clamp01(t * 40f) + 0.5f * Mathf.Exp(-Mathf.Abs(t - 0.13f) * 30f));
+                return (float)Math.Tanh(1.6f * (crack + blast + low) + echo * 1.4f);
+            });
+        }
+
+        private static AudioClip Explosion()
+        {
+            var random = new Random(5);
+            float a = 0f, b = 0f, c = 0f;
+            return Make("Explosión", 2.6f, t =>
+            {
+                float noise = Noise(random);
+                float crack = noise * Mathf.Exp(-t * 60f);
+                float body = Low(ref a, noise, Mathf.Lerp(2200f, 240f, Mathf.Clamp01(t * 2.2f))) * Mathf.Exp(-t * 4.2f) * 5f;
+                float rumble = Low(ref b, Low(ref c, noise, 170f), 170f) * Mathf.Exp(-t * 1.7f) * 22f;
+                float sub = Mathf.Sin(2f * Mathf.PI * (62f * t - 11f * t * t)) * Mathf.Exp(-t * 3.6f) * 1.5f;
+                return (float)Math.Tanh(crack + body + rumble + sub);
+            });
+        }
+
+        private static AudioClip Swing()
+        {
+            var random = new Random(9);
+            float a = 0f, b = 0f;
+            return Make("Guadaña", 0.42f, t =>
+            {
+                float p = t / 0.42f;
+                float shape = Mathf.Pow(Mathf.Max(Mathf.Sin(Mathf.PI * Mathf.Pow(p, 0.75f)), 0f), 2.2f);
+                float high = Low(ref a, Noise(random), 700f + 2600f * shape);
+                float ring = Mathf.Sin(2f * Mathf.PI * 2350f * t) * 0.05f * Mathf.Exp(-Mathf.Abs(p - 0.5f) * 8f);
+                return (high - Low(ref b, high, 420f)) * shape + ring;
+            });
+        }
+
+        private static AudioClip Cut()
+        {
+            var random = new Random(13);
+            float a = 0f, b = 0f;
+            return Make("Corte", 0.26f, t =>
+            {
+                float noise = Noise(random);
+                float slice = (noise - Low(ref a, noise, 2600f)) * Mathf.Exp(-t * 34f) * 0.5f;
+                float thud = Low(ref b, noise, 420f) * Mathf.Exp(-t * 22f) * 3f + Mathf.Sin(2f * Mathf.PI * 92f * t) * Mathf.Exp(-t * 20f);
+                return slice + thud;
+            });
+        }
+
+        /// <summary>Golpecitos metálicos: (instante, tono, fuerza).</summary>
+        private static AudioClip Clicks(string name, float seconds, params (float time, float hz, float gain)[] hits)
+        {
+            var random = new Random(name.Length);
+            return Make(name, seconds, t =>
+            {
+                float sum = 0f;
+                foreach ((float time, float hz, float gain) in hits)
+                {
+                    float local = t - time;
+                    if (local < 0f)
+                    {
+                        continue;
+                    }
+
+                    float decay = Mathf.Exp(-local * (hz > 3500f ? 12f : 70f));
+                    sum += gain * decay * (Mathf.Sin(2f * Mathf.PI * hz * local) + 0.5f * Mathf.Sin(2f * Mathf.PI * hz * 1.51f * local))
+                           + gain * Mathf.Exp(-local * 400f) * Noise(random);
+                }
+
+                return sum;
+            });
+        }
+    }
+}

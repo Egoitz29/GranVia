@@ -4,11 +4,14 @@
     "references": [
         "GranVia.Core",
         "GranVia.Crowd",
+        "GranVia.Environment",
         "GranVia.CameraControl",
         "Unity.Entities",
         "Unity.Mathematics",
         "Unity.Collections",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

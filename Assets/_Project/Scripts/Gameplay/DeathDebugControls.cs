@@ -71,16 +71,22 @@ namespace GranVia.Gameplay
 
         private void OnGUI()
         {
+            if (GameInput.MenuOpen || DevCapture.Active)
+            {
+                return;
+            }
+
             if (!CrowdCommands.TryGetPopulation(out CrowdPopulation population))
             {
                 return;
             }
 
-            _labelStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 18 };
-            float alivePercent = population.Spawned > 0 ? 100f * population.Alive / population.Spawned : 0f;
-            string text = $"Vivos: {population.Alive:N0} / {population.Spawned:N0} ({alivePercent:0.0} %)   Muertos: {population.Dead:N0}\n" +
-                          "[Clic] matar a uno   [K] 100 al azar   [Shift+K] 1.000   [J] al del centro de la pantalla";
-            GUI.Label(new Rect(12f, 10f, 900f, 60f), text, _labelStyle);
+            // Arriba a la derecha y en pequeño: arriba a la izquierda va el HUD del juego.
+            _labelStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 13, alignment = TextAnchor.UpperRight };
+            string text = $"Depuración — muertos: {population.Dead:N0}\n" +
+                          "[K] 100 al azar   [Shift+K] 1.000   [J] al del centro   " +
+                          (BloodStains.Instance != null && BloodStains.Instance.BloodEnabled ? "[B] sangre: sí" : "[B] sangre: no");
+            GUI.Label(new Rect(Screen.width - 612f, 10f, 600f, 40f), text, _labelStyle);
         }
     }
 }

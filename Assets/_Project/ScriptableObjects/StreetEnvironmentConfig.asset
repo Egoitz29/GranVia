@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7b29ad123c2b75b41a95360d260b887d, type: 3}
   m_Name: StreetEnvironmentConfig
   m_EditorClassIdentifier: GranVia.Environment::GranVia.Environment.StreetEnvironmentConfig
-  streetLength: 600
-  streetWidth: 60
+  streetLength: 800
+  streetWidth: 100
   surroundingMargin: 60
   longitudinalRise: 3
   elevationFeatures:
@@ -41,7 +41,7 @@ MonoBehaviour:
   sideStreetPositions:
   - 0.3
   - 0.7
-  sideStreetWidth: 12
+  sideStreetWidth: 16
   buildingRandomSeed: 7
   heightFieldCellSize: 0.5
   walkableLayers:

@@ -1,5 +1,6 @@
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace GranVia.Crowd
 {
@@ -41,8 +42,7 @@ namespace GranVia.Crowd
                 return;
             }
 
-            NativeArray<Entity> agents = state.EntityManager.Instantiate(request.Prototype, request.Count, Allocator.Temp);
-            agents.Dispose();
+            state.EntityManager.Instantiate(request.Prototype, request.Count, Allocator.Temp).Dispose();
         }
     }
 }

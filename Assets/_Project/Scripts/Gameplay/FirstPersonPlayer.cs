@@ -57,7 +57,35 @@ namespace GranVia.Gameplay
         private float _pitch;
         private GUIStyle _hintStyle;
 
+        private float _speedMultiplier = 1f;
+
+        // Retroceso (grados; una parte se queda y el resto vuelve solo) y sacudida de las explosiones (0..1).
+        private Vector2 _recoil;
+        private float _shake;
+
+        /// <summary>El arma levanta la vista: <paramref name="up"/> y <paramref name="side"/> en grados.</summary>
+        public void AddRecoil(float up, float side)
+        {
+            _recoil += new Vector2(up, side) * 0.75f;
+            _recoil.x = Mathf.Min(_recoil.x, 9f);
+            _pitch = Mathf.Clamp(_pitch - up * 0.16f, -MaxPitch, MaxPitch);
+            _yaw += side * 0.16f;
+        }
+
+        /// <summary>Sacude la vista (una explosión cerca = 1).</summary>
+        public void AddShake(float amount)
+        {
+            _shake = Mathf.Clamp01(_shake + amount);
+        }
+
         public bool IsFirstPerson => _firstPerson;
+
+        /// <summary>Factor sobre la velocidad al andar y al correr (la mejora «Zancada» lo sube).</summary>
+        public float SpeedMultiplier
+        {
+            get => _speedMultiplier;
+            set => _speedMultiplier = Mathf.Max(0.1f, value);
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
@@ -97,6 +125,7 @@ namespace GranVia.Gameplay
         private void OnDisable()
         {
             SetCursorLocked(false);
+            CrowdCommands.SetPlayerObstacle(transform.position, Vector3.zero, radius, false);
         }
 
         private void Update()
@@ -118,7 +147,7 @@ namespace GranVia.Gameplay
                 }
             }
 
-            if (keyboard.fKey.wasPressedThisFrame)
+            if (keyboard.fKey.wasPressedThisFrame && !GameInput.MenuOpen)
             {
                 if (!_firstPerson && keyboard.shiftKey.isPressed)
                 {
@@ -133,13 +162,22 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            HandleCursor(keyboard, mouse);
-            HandleLook(mouse);
+            // Con un menú abierto el ratón es para el menú: ni se mira ni se recaptura el cursor.
+            if (!GameInput.MenuOpen)
+            {
+                HandleCursor(keyboard, mouse);
+                HandleLook(mouse);
+            }
+
             HandleMovement(keyboard, Time.deltaTime);
         }
 
         private void LateUpdate()
         {
+            // Los peatones esquivan al jugador y se apartan a su paso (también en cámara libre:
+            // su cuerpo sigue en la calle).
+            CrowdCommands.SetPlayerObstacle(transform.position, _controller.velocity, radius, _placed && isActiveAndEnabled);
+
             if (!_firstPerson || _camera == null)
             {
                 return;
@@ -147,7 +185,24 @@ namespace GranVia.Gameplay
 
             _camera.transform.SetPositionAndRotation(
                 transform.position + Vector3.up * eyeHeight,
-                Quaternion.Euler(_pitch, _yaw, 0f));
+                Quaternion.Euler(Mathf.Clamp(_pitch - _recoil.x, -89f, 89f), _yaw + _recoil.y, 0f) * ShakeRotation());
+        }
+
+        private Quaternion ShakeRotation()
+        {
+            _recoil *= Mathf.Exp(-9f * Time.deltaTime);
+            _shake = Mathf.MoveTowards(_shake, 0f, Time.deltaTime * 1.6f);
+            if (_shake <= 0f)
+            {
+                return Quaternion.identity;
+            }
+
+            float time = Time.time * 22f;
+            float strength = _shake * _shake * 3.2f;
+            return Quaternion.Euler(
+                (Mathf.PerlinNoise(time, 0.3f) - 0.5f) * 2f * strength,
+                (Mathf.PerlinNoise(time, 5.7f) - 0.5f) * 2f * strength,
+                (Mathf.PerlinNoise(time, 9.1f) - 0.5f) * 2f * strength);
         }
 
         // ------------------------------------------------------------ Modos
@@ -192,6 +247,38 @@ namespace GranVia.Gameplay
             }
 
             _pitch = 0f;
+        }
+
+        /// <summary>Coloca al jugador en un punto de la calle mirando hacia donde se diga (capturas).</summary>
+        public bool DebugPlace(float x, float z, float yaw, float pitch)
+        {
+            if (!TryFindGround(new Vector2(x, z), out Vector3 ground))
+            {
+                return false;
+            }
+
+            Teleport(ground);
+            _placed = true;
+            _yaw = yaw;
+            _pitch = pitch;
+            if (!_firstPerson)
+            {
+                SetFirstPerson(true);
+            }
+
+            return true;
+        }
+
+        /// <summary>Cámara suelta en un punto del aire, quieta (capturas).</summary>
+        public void DebugCamera(Vector3 position, float yaw, float pitch)
+        {
+            SetFirstPerson(false);
+            if (_freeFly != null)
+            {
+                _freeFly.enabled = false;
+            }
+
+            _camera.transform.SetPositionAndRotation(position, Quaternion.Euler(pitch, yaw, 0f));
         }
 
         // ------------------------------------------------------------ Colocación
@@ -285,7 +372,7 @@ namespace GranVia.Gameplay
 
             // Solo cuenta la orientación horizontal: mirar arriba o abajo no cambia hacia dónde se anda.
             Quaternion facing = Quaternion.Euler(0f, _yaw, 0f);
-            float speed = keyboard.shiftKey.isPressed ? runSpeed : walkSpeed;
+            float speed = (keyboard.shiftKey.isPressed ? runSpeed : walkSpeed) * _speedMultiplier;
             Vector3 desired = facing * new Vector3(input.x, 0f, input.y) * speed;
 
             float blend = 1f - Mathf.Exp(-acceleration * deltaTime);
@@ -307,6 +394,11 @@ namespace GranVia.Gameplay
 
         private void OnGUI()
         {
+            if (GameInput.MenuOpen)
+            {
+                return; // El árbol de mejoras tapa la pantalla: ni punto de mira ni ayuda.
+            }
+
             if (!_firstPerson)
             {
                 DrawHint("Cámara libre   [F] volver al jugador   [Shift+F] traer al jugador aquí");
@@ -314,15 +406,23 @@ namespace GranVia.Gameplay
             }
 
             // Punto de mira: el clic y la J apuntan al centro de la pantalla.
-            const float size = 4f;
+            float size = Arsenal.Instance != null && Arsenal.Instance.UsingGun ? 2f : 4f;
             var previous = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, 0.85f);
             GUI.DrawTexture(new Rect(0.5f * (Screen.width - size), 0.5f * (Screen.height - size), size, size), Texture2D.whiteTexture);
             GUI.color = previous;
 
             DrawHint(Cursor.lockState == CursorLockMode.Locked
-                ? "[WASD] andar   [Shift] correr   [Esc] soltar ratón   [F] cámara libre"
+                ? (ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? PrimaryHint() + "[Clic dcho] sombra   " : PrimaryHint())
+                  + (Arsenal.Instance != null && Arsenal.Instance.HasAnyWeapon
+                      ? "[Tab] mejoras   [Esc] soltar ratón"
+                      : "[Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón   [F] cámara libre")
                 : "Clic para mirar con el ratón");
+        }
+
+        private static string PrimaryHint()
+        {
+            return Arsenal.Instance != null && Arsenal.Instance.UsingGun ? "[Clic] disparar   [R] recargar   " : "[Clic] segar   ";
         }
 
         private void DrawHint(string text)

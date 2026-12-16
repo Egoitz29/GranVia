@@ -149,6 +149,7 @@ namespace GranVia.Crowd
 
         private void Execute(
             Entity entity,
+            ref AgentDeath death,
             EnabledRefRW<AgentDeath> isDying,
             in LocalTransform transform)
         {
@@ -175,6 +176,20 @@ namespace GranVia.Crowd
                     case CrowdKillMode.Area:
                         killed = math.distancesq(position, command.Center) <= command.Radius * command.Radius;
                         break;
+                    case CrowdKillMode.Arc:
+                    {
+                        float2 offset = position - command.Center;
+                        float distance = math.length(offset);
+                        // Pegado a la Muerte cae siempre, aunque quede algo de lado.
+                        killed = distance <= command.Radius
+                                 && (distance < 0.7f || math.dot(offset / distance, command.Direction) >= command.MinCos);
+                        break;
+                    }
+                }
+
+                if (killed && command.Impulse > 0f)
+                {
+                    SetImpact(command, transform, new Random(math.hash(new uint3((uint)entity.Index, Seed, 77u)) | 1u), ref death);
                 }
             }
 
@@ -183,6 +198,29 @@ namespace GranVia.Crowd
                 // El resto del estado (tiempo y visibilidad inicial) lo fija AdvanceDyingAgentsJob.
                 isDying.ValueRW = true;
             }
+        }
+
+        private static void SetImpact(in CrowdKillCommand command, in LocalTransform transform, Random random, ref AgentDeath death)
+        {
+            float2 outward = transform.Position.xz - command.Center;
+            float distance = math.length(outward);
+            float2 away = math.normalizesafe(outward, random.NextFloat2Direction());
+            float strength = command.Impulse * random.NextFloat(0.85f, 1.15f);
+            float2 planar;
+            if (command.Mode == CrowdKillMode.Arc)
+            {
+                planar = math.normalizesafe(command.Sweep + 0.45f * away, away);
+            }
+            else
+            {
+                planar = away;
+                strength *= 1f - 0.55f * math.saturate(distance / math.max(command.Radius, 0.01f));
+            }
+
+            float bottom = transform.Position.y;
+            death.HasImpact = true;
+            death.ImpactVelocity = new float3(planar.x, command.Lift * random.NextFloat(0.8f, 1.3f), planar.y) * strength;
+            death.ImpactPoint = new float3(transform.Position.x, math.clamp(command.Height, bottom + 0.3f, bottom + 1.5f * transform.Scale), transform.Position.z);
         }
     }
 
@@ -218,10 +256,14 @@ namespace GranVia.Crowd
         public EntityCommandBuffer.ParallelWriter Commands;
 
         /// <summary>
-        /// Todas las muertes son con ragdoll: solo se prepara al muerto (pose, dirección de caída) y se
-        /// queda quieto, sin animación de muerte, hasta que <see cref="CrowdRagdollSystem"/> le pone su ragdoll.
+        /// Muertes con ragdoll: se prepara al muerto (pose, dirección de caída) y espera a que
+        /// <see cref="CrowdRagdollSystem"/> le ponga el suyo. Si no llega en <see cref="RagdollPatience"/>
+        /// (está lejos o no quedan libres), cae rígido como si no hubiera ragdolls.
         /// </summary>
         public bool RagdollMode;
+
+        /// <summary>Segundos que un muerto espera su ragdoll antes de caer sin él.</summary>
+        private const float RagdollPatience = 0.1f;
 
         /// <summary>Fase de animación (solo modelos animados). Cada agente escribe solo la suya.</summary>
         [NativeDisableParallelForRestriction] public ComponentLookup<AgentAnimationPhase> Phases;
@@ -243,9 +285,16 @@ namespace GranVia.Crowd
                 death.Elapsed = 1e-4f; // Marca de "ya preparado".
             }
 
-            if (RagdollMode)
+            if (RagdollMode && !death.Rigid)
             {
-                return;
+                death.Elapsed += DeltaTime;
+                if (death.Elapsed < RagdollPatience)
+                {
+                    return;
+                }
+
+                death.Rigid = true;
+                death.Elapsed = 1e-4f;
             }
 
             // Con animaciones de muerte horneadas, la caída la hace la animación; si no, cae rígido.
@@ -311,6 +360,10 @@ namespace GranVia.Crowd
             float side = random.NextFloat(-0.6f, 0.6f);
             float2 direction = random.NextBool() ? facing : -facing;
             direction = math.normalizesafe(direction + side * new float2(direction.y, -direction.x), facing);
+            if (death.HasImpact)
+            {
+                direction = math.normalizesafe(death.ImpactVelocity.xz, direction); // Cae hacia donde lo empujan.
+            }
 
             // Girar "arriba" hacia la dirección de caída: eje = arriba × dirección.
             death.FallAxis = math.normalizesafe(math.cross(new float3(0f, 1f, 0f), new float3(direction.x, 0f, direction.y)));

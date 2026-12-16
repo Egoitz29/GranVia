@@ -1,0 +1,104 @@
+namespace GranVia.Gameplay.Upgrades
+{
+    /// <summary>
+    /// Valores del jugador que pueden mejorar. El valor final de cada uno es su base (en
+    /// <see cref="UpgradeCatalog"/>) con los efectos de todas las mejoras compradas aplicados.
+    /// Añadir aquí un valor nuevo no rompe los assets: los enums se guardan por número, así que
+    /// los nuevos van siempre al final.
+    /// </summary>
+    public enum UpgradeStat
+    {
+        /// <summary>Radio de la siega (m). 0 = solo muere el peatón al que apuntas.</summary>
+        ScytheRadius = 0,
+
+        /// <summary>Segundos de recarga entre siegas.</summary>
+        ScytheCooldown = 1,
+
+        /// <summary>Almas que da cada muerte.</summary>
+        SoulsPerDeath = 2,
+
+        /// <summary>Probabilidad (0..1) de golpe crítico al segar.</summary>
+        CritChance = 3,
+
+        /// <summary>1 o más = se puede mantener pulsado para segar sin hacer clic cada vez.</summary>
+        HoldToReap = 4,
+
+        /// <summary>Probabilidad (0..1) de que un muerto marque a cada vivo cercano.</summary>
+        ContagionChance = 5,
+
+        /// <summary>Distancia (m) a la que un muerto puede marcar.</summary>
+        ContagionRadius = 6,
+
+        /// <summary>Factor sobre el tiempo que tarda un marcado en caer (1 = el de la configuración).</summary>
+        ContagionDelayScale = 7,
+
+        /// <summary>Generaciones que contagian: 1 = solo tus víctimas; cada punto más alarga la cadena.</summary>
+        ContagionChain = 8,
+
+        /// <summary>Radio (m) del aura al caminar. 0 = sin aura.</summary>
+        AuraRadius = 9,
+
+        /// <summary>Segundos entre las muertes del aura.</summary>
+        AuraInterval = 10,
+
+        /// <summary>Segundos que siega la sombra lanzable. 0 = bloqueada.</summary>
+        ShadowDuration = 11,
+
+        /// <summary>Radio (m) de la sombra lanzable.</summary>
+        ShadowRadius = 12,
+
+        /// <summary>Recarga (s) de la sombra lanzable.</summary>
+        ShadowCooldown = 13,
+
+        /// <summary>Multiplicador del radio en un golpe crítico (2 = el doble).</summary>
+        CritPower = 14,
+
+        /// <summary>1 o más = cada siega se repite medio segundo después en el mismo sitio (eco).</summary>
+        ReapEcho = 15,
+
+        /// <summary>Segundos entre las muertes de la sombra lanzable.</summary>
+        ShadowKillInterval = 16,
+
+        /// <summary>Víctimas que se cobra el aura en cada pulso.</summary>
+        AuraVictims = 17,
+
+        /// <summary>Factor sobre la velocidad al andar y al correr (1 = normal).</summary>
+        MoveSpeed = 18,
+
+        /// <summary>1 o más = se tiene la pistola.</summary>
+        Pistol = 19,
+
+        /// <summary>1 o más = se tiene la metralleta.</summary>
+        Smg = 20,
+
+        /// <summary>Granadas que se pueden llevar. 0 = ninguna.</summary>
+        Grenades = 21,
+
+        /// <summary>Peatones que atraviesa cada bala además del primero.</summary>
+        BulletPierce = 22,
+
+        /// <summary>Factor sobre el tiempo de recarga de las armas de fuego (1 = normal).</summary>
+        ReloadScale = 23,
+
+        /// <summary>Radio (m) de la explosión de las granadas.</summary>
+        BlastRadius = 24,
+
+        /// <summary>1 o más = cada bala que acierta estalla.</summary>
+        CursedRounds = 25,
+    }
+
+    /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>
+    public enum UpgradeEffectMode
+    {
+        /// <summary>
+        /// Suma: el primer nivel suma <c>firstLevelValue</c> y cada nivel más suma <c>perLevelValue</c>.
+        /// </summary>
+        Add = 0,
+
+        /// <summary>
+        /// Multiplica por <c>firstLevelValue</c> elevado al nivel (p. ej. 0,9 = un 10 % menos por nivel).
+        /// Se aplica después de todas las sumas.
+        /// </summary>
+        Multiply = 1,
+    }
+}

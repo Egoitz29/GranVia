@@ -60,6 +60,7 @@ namespace GranVia.Crowd
             _stateEntity = entityManager.CreateEntity();
             entityManager.SetName(_stateEntity, "CrowdSimulationState");
             entityManager.AddComponentData(_stateEntity, simulationConfig.ToSettings());
+            entityManager.AddComponentData(_stateEntity, simulationConfig.ToContagionSettings());
             entityManager.AddComponentData(_stateEntity, new CrowdEnvironment
             {
                 HeightField = _heightField,
@@ -96,6 +97,7 @@ namespace GranVia.Crowd
             {
                 _appliedSimulationVersion = simulationConfig.Version;
                 _world.EntityManager.SetComponentData(_stateEntity, simulationConfig.ToSettings());
+                _world.EntityManager.SetComponentData(_stateEntity, simulationConfig.ToContagionSettings());
 
                 if (simulationConfig.AgentCount != _spawnedAgentCount)
                 {
@@ -135,6 +137,24 @@ namespace GranVia.Crowd
             if (_generatedMesh != null)
             {
                 Destroy(_generatedMesh);
+            }
+        }
+
+        /// <summary>Vuelve a llenar la calle: borra a todos (vivos y muertos) y crea la población de nuevo.</summary>
+        public void RespawnPopulation()
+        {
+            if (IsWorldAlive())
+            {
+                RequestSpawn(simulationConfig.AgentCount);
+            }
+        }
+
+        /// <summary>Lo mismo con otra cantidad de gente, sin tocar la configuración (para medir).</summary>
+        public void RespawnPopulation(int agentCount)
+        {
+            if (IsWorldAlive())
+            {
+                RequestSpawn(agentCount);
             }
         }
 

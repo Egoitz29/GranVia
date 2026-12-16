@@ -7,72 +7,76 @@ using UnityEngine;
 namespace GranVia.EditorTools.Animation
 {
     /// <summary>
-    /// Horneado VAT desatendido, de un solo uso: si existe el archivo de petición
-    /// <see cref="RequestPath"/>, al terminar de compilar hornea el personaje Walking con todas
-    /// las muertes de su carpeta, lo asigna a CrowdRenderConfig y borra la petición.
-    /// Sirve para lanzar el horneado sin abrir la ventana (p. ej. desde fuera del editor).
-    /// También está en el menú: Tools > Gran Vía > Hornear Walking con todas las muertes.
+    /// Prepara el peatón de principio a fin: ajusta la importación de los FBX de Art/Characters/Peaton
+    /// (hechos con Tools/Blender/Peaton), hornea la multitud (VAT), genera el ragdoll y asigna todo a
+    /// CrowdRenderConfig. Menú: Tools > Gran Vía > Preparar el peatón. También se lanza solo si aparece
+    /// el archivo <see cref="RequestPath"/>, para poder pedirlo desde fuera del editor.
     /// </summary>
-    [InitializeOnLoad]
     public static class CrowdVatAutoBake
     {
         /// <summary>Archivo cuya presencia pide un horneado (relativo a la raíz del proyecto).</summary>
         public const string RequestPath = "Temp/GranViaAutoBake.request";
 
-        private const string ModelPath = "Assets/_Project/Art/Characters/Walking.fbx";
-        private const string ExistingMaterialPath = "Assets/_Project/Art/Baked/Walking/Walking_Crowd.mat";
+        private const string DonePath = "Temp/GranViaAutoBake.hecho.txt";
+        private const string Folder = "Assets/_Project/Art/Characters/Peaton";
+        private const string ModelPath = Folder + "/Peaton.fbx";
+        private const string AtlasPath = Folder + "/Peaton_Color.png";
+        private const string DetailPath = Folder + "/Peaton_Detail.png";
 
-        static CrowdVatAutoBake()
+        private static double _nextPoll;
+
+        [InitializeOnLoadMethod]
+        private static void WatchRequests()
         {
-            if (File.Exists(RequestPath))
-            {
-                EditorApplication.delayCall += RunPendingRequest;
-            }
+            // En update y no en delayCall: este no se llama con el editor en segundo plano.
+            EditorApplication.update += Poll;
         }
 
-        private static void RunPendingRequest()
+        private static void Poll()
         {
-            if (!File.Exists(RequestPath) || EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling)
+            if (EditorApplication.timeSinceStartup < _nextPoll)
+            {
+                return;
+            }
+
+            _nextPoll = EditorApplication.timeSinceStartup + 1.0;
+            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling
+                || EditorApplication.isUpdating || !File.Exists(RequestPath))
             {
                 return;
             }
 
             File.Delete(RequestPath);
-            BakeWalkingWithAllDeaths();
+            PreparePedestrian();
         }
 
-        [MenuItem("Tools/Gran Vía/Hornear Walking con todas las muertes")]
-        public static void BakeWalkingWithAllDeaths()
+        [MenuItem("Tools/Gran Vía/Preparar el peatón")]
+        public static void PreparePedestrian()
         {
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
-            if (model == null)
-            {
-                Debug.LogError($"Horneado automático: no existe {ModelPath}.");
-                return;
-            }
-
-            string folder = Path.GetDirectoryName(ModelPath)?.Replace('\\', '/');
-            var settings = new CrowdVatBakeSettings
-            {
-                model = model,
-                clip = CrowdVatBakerWindow.FindClip(model),
-                deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
-            };
-
-            // Conserva el color del horneado anterior.
-            var previousMaterial = AssetDatabase.LoadAssetAtPath<Material>(ExistingMaterialPath);
-            if (previousMaterial != null && previousMaterial.HasColor("_BaseColor"))
-            {
-                settings.baseColor = previousMaterial.GetColor("_BaseColor");
-            }
-
+            string result = "error";
             try
             {
-                EditorUtility.DisplayProgressBar("Hornear VAT", "Muestreando andar y muertes…", 0.3f);
-                CrowdAnimationProfile profile = CrowdVatBaker.Bake(settings);
+                ImportModels();
+                ImportTexture(AtlasPath, true);
+                ImportTexture(DetailPath, false);
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+                if (model == null)
+                {
+                    Debug.LogError($"Preparar el peatón: no existe {ModelPath}.");
+                    return;
+                }
+
+                EditorUtility.DisplayProgressBar("Preparar el peatón", "Muestreando andar y muertes…", 0.3f);
+                CrowdAnimationProfile profile = CrowdVatBaker.Bake(new CrowdVatBakeSettings
+                {
+                    model = model,
+                    clip = CrowdVatBakerWindow.FindClip(model),
+                    deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(Folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
+                });
                 CrowdVatBakerWindow.AssignToRenderConfig(profile);
-                Debug.Log("Horneado automático terminado. Muertes: " +
-                          string.Join(", ", settings.deathClips.Select(AssetDatabase.GetAssetPath)), profile);
+                EditorUtility.DisplayProgressBar("Preparar el peatón", "Ragdoll…", 0.9f);
+                CrowdRagdollBuilder.Build();
+                result = "bien";
             }
             catch (System.Exception exception)
             {
@@ -81,7 +85,46 @@ namespace GranVia.EditorTools.Animation
             finally
             {
                 EditorUtility.ClearProgressBar();
+                File.WriteAllText(DonePath, result);
             }
+        }
+
+        private static void ImportModels()
+        {
+            foreach (string path in Directory.GetFiles(Folder, "*.fbx").Select(file => file.Replace('\\', '/')))
+            {
+                if (!(AssetImporter.GetAtPath(path) is ModelImporter importer))
+                {
+                    continue;
+                }
+
+                // Con la jerarquía entera, los huesos tienen la misma ruta en el modelo y en las muertes.
+                importer.preserveHierarchy = true;
+                importer.animationType = ModelImporterAnimationType.Generic;
+                importer.avatarSetup = ModelImporterAvatarSetup.NoAvatar;
+                importer.animationCompression = ModelImporterAnimationCompression.Off;
+                importer.materialImportMode = ModelImporterMaterialImportMode.None;
+                importer.meshCompression = ModelImporterMeshCompression.Off;
+                importer.importNormals = ModelImporterNormals.Import;
+                importer.importTangents = ModelImporterTangents.None;
+                importer.importBlendShapes = false;
+                importer.importCameras = false;
+                importer.importLights = false;
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static void ImportTexture(string path, bool isColor)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.sRGBTexture = isColor;
+            importer.alphaSource = isColor ? TextureImporterAlphaSource.None : TextureImporterAlphaSource.FromInput;
+            importer.alphaIsTransparency = false;
+            importer.mipmapEnabled = true;
+            importer.anisoLevel = 4;
+            importer.maxTextureSize = 4096;
+            importer.textureCompression = TextureImporterCompression.CompressedHQ;
+            importer.SaveAndReimport();
         }
     }
 }

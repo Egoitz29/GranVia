@@ -23,3 +23,5 @@ MonoBehaviour:
   - 2.4
   nearMesh: {fileID: 4300000, guid: c2deca96885724446b4a78540182b7a2, type: 2}
   nearMaterial: {fileID: 2100000, guid: 479dfd0d7af8a6d4daa137c148eb637e, type: 2}
+  lowMesh: {fileID: 4300000, guid: c4ee3a3bfeb545244841774964ab7401, type: 2}
+  lowMaterial: {fileID: 2100000, guid: a8b1e2d6f547bd145952141d6f6a464f, type: 2}

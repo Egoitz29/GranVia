@@ -1,10 +1,13 @@
 // Peatón animado en GPU mediante Vertex Animation Textures, compatible con Entities Graphics.
 // Reutiliza los pases de URP Simple Lit (iluminación, sombras, profundidad y normales para SSAO);
-// solo cambia la entrada del material (CrowdVatInput.hlsl) y desplaza los vértices antes de cada pase.
+// La palabra clave _SKINNED lo usa con mallas con huesos (ragdolls), para que se vean igual que los demás.
+// Solo cambia la entrada del material (CrowdVatInput.hlsl) y desplaza los vértices antes de cada pase.
 Shader "GranVia/Crowd Vertex Animation"
 {
     Properties
     {
+        [NoScaleOffset] [MainTexture] _BaseMap("Atlas del peatón", 2D) = "white" {}
+        [NoScaleOffset] _DetailMap("Relieve y brillo (RG normal, B pulido, A fuerza)", 2D) = "gray" {}
         [MainColor] _BaseColor("Base Color", Color) = (0.93, 0.93, 0.94, 1)
         _SpecColor("Specular Color", Color) = (0.2, 0.2, 0.2, 0.3)
 
@@ -21,7 +24,6 @@ Shader "GranVia/Crowd Vertex Animation"
         _Fade("Fade (por instancia)", Range(0, 1)) = 1
 
         // Requeridos por los pases de Simple Lit.
-        [HideInInspector] _BaseMap("Base Map", 2D) = "white" {}
         [HideInInspector] _Cutoff("Alpha Cutoff", Float) = 0.5
         [HideInInspector] _EmissionColor("Emission", Color) = (0, 0, 0, 1)
         [HideInInspector] _Cull("Cull", Float) = 2
@@ -48,10 +50,14 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
+            #pragma shader_feature_local_vertex _SKINNED
             #pragma vertex CrowdVatForwardVertex
             #pragma fragment CrowdVatForwardFragment
 
-            #pragma shader_feature_local_fragment _SPECULAR_COLOR
+            #pragma shader_feature_local_fragment _CROWD_DETAIL
+            #ifdef _CROWD_DETAIL
+                #define _SPECULAR_COLOR 1
+            #endif
 
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
@@ -76,6 +82,9 @@ Shader "GranVia/Crowd Vertex Animation"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyVertexAnimation(input.texcoord, input.positionOS.xyz, input.normalOS);
+            #ifndef _SKINNED
+                input.texcoord = input.staticLightmapUV; // La UV1: coordenadas del atlas.
+            #endif
                 return LitPassVertexSimple(input);
             }
 
@@ -89,11 +98,18 @@ Shader "GranVia/Crowd Vertex Animation"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyCrowdFade(input.positionCS);
+            #ifdef _CROWD_DETAIL
+                input.normalWS = CrowdDetailNormal(input.uv, input.positionWS, input.normalWS);
+            #endif
                 LitPassFragmentSimple(input, outColor
             #ifdef _WRITE_RENDERING_LAYERS
                     , outRenderingLayers
             #endif
                 );
+            #ifdef _CROWD_DETAIL
+                outColor.rgb += CrowdSkyRim(input.uv, input.positionWS, input.normalWS);
+            #endif
+                outColor.rgb += CrowdMoonRim(input.positionWS, normalize(input.normalWS));
             }
             ENDHLSL
         }
@@ -110,6 +126,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
+            #pragma shader_feature_local_vertex _SKINNED
             #pragma vertex CrowdVatShadowVertex
             #pragma fragment CrowdVatShadowFragment
 
@@ -147,6 +164,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
+            #pragma shader_feature_local_vertex _SKINNED
             #pragma vertex CrowdVatDepthVertex
             #pragma fragment CrowdVatDepthFragment
 
@@ -182,6 +200,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
+            #pragma shader_feature_local_vertex _SKINNED
             #pragma vertex CrowdVatDepthNormalsVertex
             #pragma fragment CrowdVatDepthNormalsFragment
 

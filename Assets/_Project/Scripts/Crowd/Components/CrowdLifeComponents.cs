@@ -24,6 +24,12 @@ namespace GranVia.Crowd
         /// <summary>Eje horizontal sobre el que cae, pivotando sobre los pies.</summary>
         public float3 FallAxis;
 
+        /// <summary>
+        /// Cae rígido, sin ragdoll: estaba lejos de la cámara o no quedaban ragdolls libres a tiempo
+        /// (ver <see cref="CrowdRagdollSystem"/>). También los cuerpos que han cedido el suyo.
+        /// </summary>
+        public bool Rigid;
+
         /// <summary>Altura de los pies al morir.</summary>
         public float StartHeight;
 
@@ -41,6 +47,124 @@ namespace GranVia.Crowd
         public bool HasBodyPlacement;
         public float2 BodyCenter;
         public float2 BodyHalfAxis;
+
+        /// <summary>
+        /// Eslabón de la cadena de contagio: 0 = lo mató el jugador (o la depuración), 1 = lo marcó
+        /// un muerto de generación 0, etc. Limita lo larga que puede ser una cadena.
+        /// </summary>
+        public byte ContagionGeneration;
+
+        /// <summary>Ya ha intentado marcar a los que tenía cerca (cada muerto contagia una sola vez).</summary>
+        public bool ContagionSpread;
+
+        /// <summary>Segundos desde la muerte, para la sangre (ver <see cref="CrowdBloodEventSystem"/>).</summary>
+        public float BloodTimer;
+
+        /// <summary>0 = nada aún, 1 = ya salpicó, 2 = ya dejó su mancha.</summary>
+        public byte BloodStage;
+
+        /// <summary>Ya ha asustado a los que lo han visto caer (ver <see cref="AgentFearSystem"/>).</summary>
+        public bool FearSpread;
+
+        /// <summary>Lo mató un golpe con fuerza (bala, tajo, explosión): el cuerpo sale hacia donde lo empujan.</summary>
+        public bool HasImpact;
+
+        /// <summary>Velocidad (m/s) que el golpe da a la parte del cuerpo donde acierta.</summary>
+        public float3 ImpactVelocity;
+
+        /// <summary>Punto del mundo donde le dio.</summary>
+        public float3 ImpactPoint;
+    }
+
+    /// <summary>
+    /// Susto (disparos, explosiones): los vivos a menos de <see cref="Radius"/> de <see cref="Center"/> huyen.
+    /// Se encola en el singleton de estado y lo consume <see cref="AgentFearSystem"/>.
+    /// </summary>
+    [InternalBufferCapacity(4)]
+    public struct CrowdScare : IBufferElementData
+    {
+        public float2 Center;
+        public float Radius;
+    }
+
+    /// <summary>
+    /// Miedo de un peatón (T13). 0 = tranquilo, 1 = huye corriendo. Baja solo con el tiempo.
+    /// Lo sube <see cref="AgentFearSystem"/> y lo usa <see cref="CrowdLocomotionSystem"/>.
+    /// </summary>
+    public struct AgentFear : IComponentData
+    {
+        public float Value;
+
+        /// <summary>Hacia dónde huye (unitario, plano XZ).</summary>
+        public float2 Away;
+    }
+
+    /// <summary>Algo de sangre que dibujar: salpicadura al morir o mancha bajo el cuerpo.</summary>
+    public struct CrowdBloodEvent
+    {
+        public float3 Position;
+        public float Scale;
+
+        /// <summary>true = mancha en el suelo; false = salpicadura (a la altura del pecho).</summary>
+        public bool IsStain;
+
+        /// <summary>Eslabón de contagio de la muerte (0 = la causó el jugador directamente).</summary>
+        public byte Generation;
+    }
+
+    /// <summary>
+    /// Marca de la muerte (contagio, T7). Activable: desactivada = sano. Un marcado se vuelve gris,
+    /// sigue andando y, cuando se le acaba <see cref="TimeLeft"/>, cae muerto (y contagia a su vez,
+    /// según <see cref="CrowdContagionSettings.MaxGeneration"/>).
+    /// </summary>
+    public struct AgentMark : IComponentData, IEnableableComponent
+    {
+        /// <summary>Segundos que le quedan antes de caer.</summary>
+        public float TimeLeft;
+
+        /// <summary>Generación de contagio que tendrá su muerte.</summary>
+        public byte Generation;
+    }
+
+    /// <summary>
+    /// Parámetros del contagio (singleton). Salen de <see cref="CrowdSimulationConfig"/>; las mejoras
+    /// del contagio (T8) los cambiarán en partida.
+    /// </summary>
+    public struct CrowdContagionSettings : IComponentData
+    {
+        /// <summary>Probabilidad (0..1) de que un muerto marque a cada vivo que tiene a menos de <see cref="Radius"/>.</summary>
+        public float Chance;
+
+        /// <summary>Distancia (m) a la que un muerto puede marcar.</summary>
+        public float Radius;
+
+        /// <summary>Segundos (mínimo, máximo) que tarda un marcado en caer.</summary>
+        public float2 Delay;
+
+        /// <summary>Factor sobre <see cref="Delay"/> (lo bajan las mejoras para que caigan antes).</summary>
+        public float DelayScale;
+
+        /// <summary>
+        /// Hasta qué generación contagian los muertos: 1 = solo los que mata el jugador; 2 = también los
+        /// que caen por su marca (una cadena de un eslabón); etc.
+        /// </summary>
+        public int MaxGeneration;
+
+        /// <summary>Color (lineal) de los marcados.</summary>
+        public float4 MarkedTint;
+    }
+
+    /// <summary>
+    /// Valores del contagio que vienen de las mejoras (T8), en el mismo singleton. Si está, manda sobre
+    /// los de <see cref="CrowdContagionSettings"/> (salvo el rango de tiempo y el color, que se escalan
+    /// o se quedan). Va aparte para que editar la configuración en el Inspector no borre lo comprado.
+    /// </summary>
+    public struct CrowdContagionUpgrades : IComponentData
+    {
+        public float Chance;
+        public float Radius;
+        public float DelayScale;
+        public int MaxGeneration;
     }
 
     /// <summary>
@@ -94,6 +218,9 @@ namespace GranVia.Crowd
 
         /// <summary>Mata a todos los vivos dentro de un círculo.</summary>
         Area = 1,
+
+        /// <summary>Mata a los vivos de un sector circular: el barrido de la guadaña.</summary>
+        Arc = 2,
     }
 
     /// <summary>
@@ -107,5 +234,24 @@ namespace GranVia.Crowd
         public int Count;
         public float2 Center;
         public float Radius;
+
+        /// <summary>Hacia dónde mira el sector (unitario) y coseno de su semiángulo. Solo <see cref="CrowdKillMode.Arc"/>.</summary>
+        public float2 Direction;
+        public float MinCos;
+
+        /// <summary>
+        /// Fuerza del golpe (m/s). 0 = caen sin más. En área empuja hacia fuera desde el centro (menos cuanto
+        /// más lejos); en sector, empuja en <see cref="Sweep"/>.
+        /// </summary>
+        public float Impulse;
+
+        /// <summary>Parte de la fuerza que va hacia arriba.</summary>
+        public float Lift;
+
+        /// <summary>Dirección (unitaria, plano XZ) en la que el tajo arrastra los cuerpos.</summary>
+        public float2 Sweep;
+
+        /// <summary>Altura (m) del golpe en el mundo, para saber en qué parte del cuerpo da.</summary>
+        public float Height;
     }
 }

@@ -1,0 +1,14 @@
+namespace GranVia.Gameplay
+{
+    /// <summary>
+    /// Estado de entrada compartido. Mientras hay un menú abierto (p. ej. el árbol de mejoras) el
+    /// ratón es para el menú: no se mira, no se siega y un clic no vuelve a capturar el cursor.
+    /// </summary>
+    public static class GameInput
+    {
+        public static bool MenuOpen { get; set; }
+
+        /// <summary>Secuencia final en pantalla: no se abre el árbol de mejoras.</summary>
+        public static bool Cinematic { get; set; }
+    }
+}

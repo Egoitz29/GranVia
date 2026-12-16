@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_ShadowHunger
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: shadow_hunger
+  displayName: "Sombra hambrienta"
+  description: "La sombra siega un 15 % más deprisa por nivel."
+  icon: {fileID: 0}
+  branch: 1
+  nodePosition: {x: -4.35, y: 2.08}
+  glyph: 11
+  keystone: 0
+  flavor: "Nunca se sacia."
+  baseCost: 200
+  costGrowth: 1.7
+  maxLevel: 8
+  stat: 16
+  mode: 1
+  firstLevelValue: 0.85
+  perLevelValue: 0
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 1faf6650dc414b33864baa65fb2c350b, type: 2}
+    minLevel: 2

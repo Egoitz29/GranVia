@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_ShadowNight
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: shadow_night
+  displayName: "Noche cerrada"
+  description: "La sombra dura el doble."
+  icon: {fileID: 0}
+  branch: 1
+  nodePosition: {x: -3.96, y: 3.06}
+  glyph: 12
+  keystone: 1
+  flavor: "Y la Gran Vía se quedó a oscuras."
+  baseCost: 3000
+  costGrowth: 1
+  maxLevel: 1
+  stat: 11
+  mode: 1
+  firstLevelValue: 2
+  perLevelValue: 0
+  requirements:
+  - upgrade: {fileID: 11400000, guid: b618d17b6f974c5d80a1313ea90ea817, type: 2}
+    minLevel: 3
+  - upgrade: {fileID: 11400000, guid: eda83b2e489d420c7acb0a6e31ed9d9f, type: 2}
+    minLevel: 2

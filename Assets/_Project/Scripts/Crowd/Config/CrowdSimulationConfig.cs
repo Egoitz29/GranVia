@@ -107,7 +107,7 @@ namespace GranVia.Crowd
         [SerializeField, Range(0.1f, 10f)] private float deathFadeDuration = 1.5f;
 
         [Tooltip("Color (en gamma) al que se apaga un peatón al morir.")]
-        [SerializeField] private Color deathTint = new Color(0.22f, 0.22f, 0.24f);
+        [SerializeField] private Color deathTint = new Color(0.56f, 0.56f, 0.60f);
 
         [Header("Pasar por encima de los muertos")]
         [Tooltip("Medio grosor (m) del cuerpo tumbado: a esta distancia de su eje un vivo ya lo está pisando.")]
@@ -121,6 +121,41 @@ namespace GranVia.Crowd
 
         [Tooltip("Ganas de rodear el cuerpo si hay sitio (m/s²). Es suave: si no hay hueco, pasa por encima. 0 = lo pisa sin desviarse.")]
         [SerializeField, Range(0f, 6f)] private float corpseAvoidance = 1.5f;
+
+        [Header("Contagio (marca de la muerte)")]
+        [Tooltip("Probabilidad de que un muerto marque a cada vivo que tiene cerca. Con poca probabilidad las cadenas se apagan solas; las mejoras la subirán.")]
+        [SerializeField, Range(0f, 1f)] private float contagionChance = 0.15f;
+
+        [Tooltip("Distancia (m) a la que un muerto puede marcar.")]
+        [SerializeField, Range(0f, 10f)] private float contagionRadius = 1.6f;
+
+        [Tooltip("Segundos (mínimo y máximo) que tarda un marcado en caer.")]
+        [SerializeField] private Vector2 contagionDelay = new Vector2(3f, 6f);
+
+        [Tooltip("Hasta qué generación contagian: 1 = solo los que matas tú; 2 = también los que caen por la marca (cadena de un eslabón)...")]
+        [SerializeField, Range(0, 20)] private int contagionMaxGeneration = 2;
+
+        [Tooltip("Color (en gamma) de los marcados.")]
+        [SerializeField] private Color markedTint = new Color(0.55f, 0.56f, 0.6f);
+
+        [Header("Miedo (huir de los que caen)")]
+        [Tooltip("Si está activo, la gente huye al ver caer a alguien cerca y se aparta de la Muerte.")]
+        [SerializeField] private bool fearEnabled = true;
+
+        [Tooltip("Distancia (m) a la que ver caer a alguien asusta.")]
+        [SerializeField, Range(0f, 20f)] private float fearWitnessRadius = 6f;
+
+        [Tooltip("Distancia (m) a la que la Muerte incomoda: la gente se aparta un poco, sin echar a correr.")]
+        [SerializeField, Range(0f, 10f)] private float fearPlayerRadius = 3f;
+
+        [Tooltip("Miedo máximo (0..1) que da tener cerca a la Muerte. Bajo, para que se pueda seguir tocando a la gente.")]
+        [SerializeField, Range(0f, 1f)] private float fearPlayerMax = 0.3f;
+
+        [Tooltip("Miedo que se pierde por segundo (1 = de pánico a calma en 1 s).")]
+        [SerializeField, Range(0.02f, 2f)] private float fearDecay = 0.22f;
+
+        [Tooltip("Velocidad con miedo máximo, como múltiplo de la suya (corren).")]
+        [SerializeField, Range(1f, 3f)] private float fearSpeedBoost = 1.9f;
 
         [Header("Tiempo")]
         [Tooltip("Paso de tiempo máximo (s). Evita inestabilidad cuando un frame tarda mucho.")]
@@ -179,7 +214,27 @@ namespace GranVia.Crowd
                 CorpseStepHeight = corpseStepHeight,
                 CorpseSlowdown = corpseSlowdown,
                 CorpseAvoidance = corpseAvoidance,
+                FearEnabled = fearEnabled,
+                FearWitnessRadius = fearWitnessRadius,
+                FearPlayerRadius = fearPlayerRadius,
+                FearPlayerMax = fearPlayerMax,
+                FearDecay = fearDecay,
+                FearSpeedBoost = fearSpeedBoost,
                 MaxDeltaTime = maxDeltaTime,
+            };
+        }
+
+        public CrowdContagionSettings ToContagionSettings()
+        {
+            float minDelay = Mathf.Max(0f, contagionDelay.x);
+            return new CrowdContagionSettings
+            {
+                Chance = contagionChance,
+                Radius = contagionRadius,
+                Delay = new float2(minDelay, Mathf.Max(minDelay, contagionDelay.y)),
+                DelayScale = 1f,
+                MaxGeneration = contagionMaxGeneration,
+                MarkedTint = new float4(markedTint.linear.r, markedTint.linear.g, markedTint.linear.b, 1f),
             };
         }
 

@@ -50,10 +50,16 @@ namespace GranVia.Crowd
 
         [Header("Nivel de detalle")]
         [Tooltip("Distancia (m) a la cámara por debajo de la cual un peatón usa la malla detallada (si el perfil la tiene).")]
-        [SerializeField, Range(2f, 200f)] private float nearDetailDistance = 25f;
+        [SerializeField, Range(2f, 200f)] private float nearDetailDistance = 15f;
 
         [Tooltip("Margen (m) para no alternar de malla en el límite: se pasa a detallada a la distancia de arriba y se vuelve a la reducida a esa distancia más este margen.")]
         [SerializeField, Range(0f, 20f)] private float nearDetailHysteresis = 3f;
+
+        [Tooltip("A partir de esta distancia (m) a la cámara un peatón usa la malla mínima (si el perfil la tiene).")]
+        [SerializeField, Range(10f, 400f)] private float lowDetailDistance = 45f;
+
+        [Tooltip("Más allá de esta distancia (m) a la cámara los peatones no se dibujan (0 = siempre). A esa distancia ocupan uno o dos píxeles.")]
+        [SerializeField, Range(0f, 2000f)] private float maxRenderDistance = 260f;
 
         [Header("Sombras")]
         [SerializeField] private ShadowCastingMode shadowCasting = ShadowCastingMode.On;
@@ -76,6 +82,9 @@ namespace GranVia.Crowd
         public bool UsesNearDetail => UsesAnimatedModel && animationProfile.HasNearLevel;
         public float NearDetailDistance => nearDetailDistance;
         public float NearDetailHysteresis => nearDetailHysteresis;
+        public bool UsesLowDetail => UsesAnimatedModel && animationProfile.HasLowLevel;
+        public float LowDetailDistance => Mathf.Max(lowDetailDistance, nearDetailDistance + nearDetailHysteresis);
+        public float MaxRenderDistance => maxRenderDistance;
         public ShadowCastingMode ShadowCasting => shadowCasting;
         public bool ReceiveShadows => receiveShadows;
     }

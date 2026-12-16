@@ -70,6 +70,7 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
 #endif
 
 TEXTURE2D(_SpecGlossMap);       SAMPLER(sampler_SpecGlossMap);
+TEXTURE2D(_DetailMap);          SAMPLER(sampler_DetailMap);
 TEXTURE2D(_VatPositionTex);
 TEXTURE2D(_VatNormalTex);
 
@@ -89,15 +90,51 @@ half4 SampleSpecularSmoothness(float2 uv, half alpha, half4 specColor, TEXTURE2D
     return specularSmoothness;
 }
 
+// ---------------------------------------------------------------------------- Color
+
+// Color del atlas del peatón. _BaseColor (AgentTint) es blanco en los vivos; al marcar o morir se
+// vuelve gris: la ropa pierde el color y se apaga.
+half3 CrowdAlbedo(float2 uv)
+{
+    half3 tint = _BaseColor.rgb;
+    half3 color = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
+    half alive = saturate(dot(tint, half3(0.2126, 0.7152, 0.0722)));
+    half grey = dot(color, half3(0.2126, 0.7152, 0.0722));
+    color = lerp(grey.xxx, color, saturate(alive * 1.6 - 0.6));
+    return color * tint;
+}
+
+float _CityNight; // 0 = de día, 1 = de noche (lo pone CityAtmosphere).
+
+// Contraluz de luna en el contorno de los vivos: de noche la multitud se sigue leyendo, y quien no lo
+// tiene ya está muerto o marcado.
+half3 CrowdMoonRim(float3 positionWS, half3 normalWS)
+{
+    float3 toCamera = _WorldSpaceCameraPos - positionWS;
+    float distance = length(toCamera);
+    half rim = pow(1.0 - saturate(dot(normalWS, toCamera / max(distance, 1e-3))), 3.0);
+    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.6);
+    half above = saturate(normalWS.y * 0.5 + 0.6); // Viene del cielo.
+    return half3(0.11, 0.17, 0.31) * rim * above * alive * _CityNight * saturate(1.0 - distance / 140.0);
+}
+
 inline void InitializeSimpleLitSurfaceData(float2 uv, out SurfaceData outSurfaceData)
 {
     outSurfaceData = (SurfaceData)0;
 
-    // La UV0 guarda el índice de vértice VAT, no coordenadas de textura: material sin textura.
+    // La UV0 de la malla guarda el índice de vértice VAT; la del atlas va en la UV1 y el vértice del
+    // pase de color la pone en su sitio (ver CrowdVatForwardVertex).
     outSurfaceData.alpha = _BaseColor.a;
-    outSurfaceData.albedo = _BaseColor.rgb;
+    outSurfaceData.albedo = CrowdAlbedo(uv);
 
+#ifdef _CROWD_DETAIL
+    // Brillo propio de cada material (B = pulido, A = fuerza), normalizado: el cuero concentra el reflejo y la tela lo reparte.
+    half2 gloss = SAMPLE_TEXTURE2D(_DetailMap, sampler_DetailMap, uv).ba;
+    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.3);
+    half4 specularSmoothness = half4((gloss.y * (0.25 + gloss.x * gloss.x * 2.2) * alive).xxx, gloss.x * 0.85);
+#else
     half4 specularSmoothness = SampleSpecularSmoothness(uv, outSurfaceData.alpha, _SpecColor, TEXTURE2D_ARGS(_SpecGlossMap, sampler_SpecGlossMap));
+#endif
     outSurfaceData.metallic = 0.0;
     outSurfaceData.specular = specularSmoothness.rgb;
     outSurfaceData.smoothness = specularSmoothness.a;
@@ -105,6 +142,47 @@ inline void InitializeSimpleLitSurfaceData(float2 uv, out SurfaceData outSurface
     outSurfaceData.occlusion = 1.0;
     outSurfaceData.emission = _EmissionColor.rgb;
 }
+
+#ifdef _CROWD_DETAIL
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+// Relieve de cerca: pliegues, costuras, trama y poros. La malla VAT no tiene tangentes; el marco se saca de
+// las derivadas en pantalla de la posición y de la UV del atlas. Se apaga antes de cambiar de nivel de detalle.
+half3 CrowdDetailNormal(float2 uv, float3 positionWS, half3 normalWS)
+{
+    float3 normal = normalize((float3)normalWS);
+    float2 packed = SAMPLE_TEXTURE2D(_DetailMap, sampler_DetailMap, uv).rg * 2.0 - 1.0;
+    float3 dpx = ddx(positionWS);
+    float3 dpy = ddy(positionWS);
+    float2 duvx = ddx(uv);
+    float2 duvy = ddy(uv);
+    float3 dpyPerp = cross(dpy, normal);
+    float3 dpxPerp = cross(normal, dpx);
+    float3 tangent = dpyPerp * duvx.x + dpxPerp * duvy.x;
+    float3 bitangent = dpyPerp * duvx.y + dpxPerp * duvy.y;
+    float lengthSquared = max(dot(tangent, tangent), dot(bitangent, bitangent));
+    if (lengthSquared < 1e-20)
+    {
+        return (half3)normal;
+    }
+
+    // El signo depende de la orientación de la pantalla (y hacia abajo en DX): que la tangente siga a la U.
+    float facing = dot(cross(dpx, dpy), normal) < 0.0 ? -1.0 : 1.0;
+    float strength = facing * rsqrt(lengthSquared) * (1.0 - smoothstep(9.0, 15.0, distance(positionWS, _WorldSpaceCameraPos)));
+    float up = sqrt(saturate(1.0 - dot(packed, packed)));
+    return (half3)normalize((tangent * packed.x + bitangent * packed.y) * strength + normal * up);
+}
+
+// Reflejo del cielo en los bordes: zapatos, ojos y, muy poco, la tela.
+half3 CrowdSkyRim(float2 uv, float3 positionWS, half3 normalWS)
+{
+    half2 gloss = SAMPLE_TEXTURE2D(_DetailMap, sampler_DetailMap, uv).ba;
+    half3 view = (half3)normalize(_WorldSpaceCameraPos - positionWS);
+    half rim = pow(1.0 - saturate(dot(normalWS, view)), 4.0);
+    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.3);
+    return SampleSH(reflect(-view, normalWS)) * gloss.y * (0.04 + 0.6 * rim) * alive;
+}
+#endif
 
 // ---------------------------------------------------------------------------- VAT
 
@@ -118,8 +196,10 @@ int2 VatTexel(uint vertexIndex, uint frame)
 
 // Reemplaza la posición y la normal de reposo por las del fotograma actual,
 // interpolando entre los dos fotogramas más cercanos. _AnimPhase va de 0 a 1 por ciclo.
+// Con _SKINNED (ragdolls) la malla ya llega deformada por sus huesos: no se toca.
 void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout float3 normalOS)
 {
+#ifndef _SKINNED
     uint vertexIndex = (uint)(vatCoordinates.x + 0.5);
     uint frame0;
     uint frame1;
@@ -161,6 +241,7 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
     float3 normal = lerp(normal0, normal1, blend);
     float lengthSquared = dot(normal, normal);
     normalOS = lengthSquared > 1e-8 ? normal * rsqrt(lengthSquared) : float3(0.0, 1.0, 0.0);
+#endif
 }
 
 // Fundido de aparición/desaparición por tramado (dither): sigue siendo geometría opaca,

@@ -19,17 +19,23 @@ namespace GranVia.EditorTools.Animation
     /// </summary>
     public static class CrowdRagdollBuilder
     {
-        private const string ModelPath = "Assets/_Project/Art/Characters/Walking.fbx";
-        private const string VatMaterialPath = "Assets/_Project/Art/Baked/Walking/Walking_Crowd.mat";
+        private const string ModelPath = "Assets/_Project/Art/Characters/Peaton/Peaton.fbx";
+        private const string VatMaterialPath = "Assets/_Project/Art/Baked/Peaton/Peaton_Near_Crowd.mat";
         private const string RenderConfigPath = "Assets/_Project/ScriptableObjects/CrowdRenderConfig.asset";
         private const string OutputFolder = "Assets/_Project/Prefabs";
-        private const string PrefabPath = OutputFolder + "/Walking_Ragdoll.prefab";
-        private const string MaterialPath = OutputFolder + "/Walking_Ragdoll.mat";
+        private const string PrefabPath = OutputFolder + "/Peaton_Ragdoll.prefab";
+        private const string MaterialPath = OutputFolder + "/Peaton_Ragdoll.mat";
 
-        /// <summary>Altura de la malla VAT (la de <see cref="CrowdVatBakeSettings.targetHeight"/>).</summary>
-        private const float VatHeight = 1.75f;
+        private const string ProfilePath = "Assets/_Project/Art/Baked/Peaton/Peaton_AnimationProfile.asset";
 
         private const float TotalMass = 70f;
+
+        // Mallas del modelo para el muerto: el cuerpo con la cabeza descubierta y el sombrero, que se le cae.
+        private const string DeadBodyName = "Muerto";
+        private const string HatName = "Sombrero";
+        private const string HatMeshPath = OutputFolder + "/Peaton_Sombrero.asset";
+        private const string HatHullPath = OutputFolder + "/Peaton_SombreroFisica.asset";
+        private const float HatMass = 0.4f;
 
         // Ejes del personaje en pose T (Mixamo mira a +Z; su izquierda es +X).
         private static readonly Vector3 Right = Vector3.right;
@@ -42,7 +48,7 @@ namespace GranVia.EditorTools.Animation
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
             if (model == null)
             {
-                EditorUtility.DisplayDialog("Ragdoll", $"No existe {ModelPath}.", "OK");
+                Debug.LogError($"Ragdoll: no existe {ModelPath}.");
                 return;
             }
 
@@ -57,7 +63,6 @@ namespace GranVia.EditorTools.Animation
             catch (Exception exception)
             {
                 Debug.LogException(exception);
-                EditorUtility.DisplayDialog("Ragdoll", exception.Message, "OK");
             }
         }
 
@@ -71,6 +76,17 @@ namespace GranVia.EditorTools.Animation
                 instance.transform.localScale = Vector3.one;
                 instance.name = Path.GetFileNameWithoutExtension(PrefabPath);
 
+                // Si el modelo trae niveles de detalle, al ragdoll solo le hace falta el de cerca.
+                foreach (SkinnedMeshRenderer extra in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    bool detached = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(other => other.name == DeadBodyName);
+                    int level = Array.IndexOf(CrowdVatBaker.ReadyLevelNames, extra.name);
+                    if (level > 0 || (level == 0 && detached))
+                    {
+                        extra.gameObject.SetActive(false);
+                    }
+                }
+
                 Bones bones = Bones.Find(instance.transform);
                 SkinnedMeshRenderer[] renderers = instance.GetComponentsInChildren<SkinnedMeshRenderer>();
                 if (renderers.Length == 0)
@@ -80,6 +96,8 @@ namespace GranVia.EditorTools.Animation
 
                 // Altura del personaje en pose de reposo, en metros de mundo.
                 float height = MeasureHeight(renderers);
+                SkinnedMeshRenderer hatSource = renderers.FirstOrDefault(skinned => skinned.name == HatName);
+                renderers = renderers.Where(skinned => skinned != hatSource).ToArray();
                 Rigidbody[] bodies = BuildRagdoll(bones, height, out Rigidbody chest);
                 ConfigureRenderers(renderers);
 
@@ -99,8 +117,23 @@ namespace GranVia.EditorTools.Animation
                     ragdoll = instance.AddComponent<CrowdRagdoll>();
                 }
 
-                ragdoll.EditorAssign(animator, walkClip, bones.Hips, chest, VatHeight / height, bodies,
-                    renderers.Cast<Renderer>().ToArray());
+                // El mismo ajuste que el peatón vivo: si no, el cuerpo aparece desplazado de donde murió.
+                var profile = AssetDatabase.LoadAssetAtPath<CrowdAnimationProfile>(ProfilePath);
+                if (profile == null)
+                {
+                    throw new InvalidOperationException($"No existe {ProfilePath}: hornea antes el peatón.");
+                }
+
+                var allRenderers = new List<Renderer>(renderers);
+                Rigidbody hat = null;
+                if (hatSource != null)
+                {
+                    hat = BuildHat(hatSource, instance.transform);
+                    allRenderers.Add(hat.GetComponent<Renderer>());
+                }
+
+                ragdoll.EditorAssign(animator, walkClip, bones.Hips, chest, profile.ModelScale, bodies,
+                    allRenderers.ToArray(), bones.Head, hat, profile.ModelOrigin, profile.ModelDrift);
 
                 GameObject saved = PrefabUtility.SaveAsPrefabAsset(instance, PrefabPath, out bool success);
                 if (!success)
@@ -114,6 +147,111 @@ namespace GranVia.EditorTools.Animation
             {
                 Object.DestroyImmediate(instance);
             }
+        }
+
+        /// <summary>El sombrero como objeto suelto con su física, colocado donde lo lleva la pose de reposo.</summary>
+        private static Rigidbody BuildHat(SkinnedMeshRenderer source, Transform root)
+        {
+            var baked = new Mesh();
+            source.BakeMesh(baked, true);
+            Matrix4x4 toWorld = Matrix4x4.TRS(source.transform.position, source.transform.rotation, Vector3.one);
+            Vector3[] vertices = baked.vertices.Select(toWorld.MultiplyPoint3x4).ToArray();
+            Object.DestroyImmediate(baked);
+            var bounds = new Bounds(vertices[0], Vector3.zero);
+            foreach (Vector3 vertex in vertices)
+            {
+                bounds.Encapsulate(vertex);
+            }
+
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(HatMeshPath);
+            if (mesh == null)
+            {
+                mesh = new Mesh();
+                AssetDatabase.CreateAsset(mesh, HatMeshPath);
+            }
+
+            mesh.Clear();
+            mesh.name = HatName;
+            mesh.vertices = vertices.Select(vertex => vertex - bounds.center).ToArray();
+            mesh.uv = source.sharedMesh.uv;
+            mesh.normals = source.sharedMesh.normals.Select(normal => source.transform.TransformDirection(normal)).ToArray();
+            mesh.triangles = source.sharedMesh.triangles;
+            mesh.RecalculateBounds();
+            EditorUtility.SetDirty(mesh);
+
+            var hat = new GameObject("Bombin");
+            hat.layer = root.gameObject.layer;
+            hat.transform.SetParent(root, false);
+            hat.transform.position = bounds.center;
+            hat.AddComponent<MeshFilter>().sharedMesh = mesh;
+            hat.AddComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
+            var hatCollider = hat.AddComponent<MeshCollider>();
+            hatCollider.convex = true;
+            hatCollider.sharedMesh = BuildHatHull(mesh);
+            var body = hat.AddComponent<Rigidbody>();
+            body.mass = HatMass;
+            body.isKinematic = true;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+            body.linearDamping = 0.15f;
+            body.angularDamping = 0.35f;
+            Object.DestroyImmediate(source.gameObject);
+            return body;
+        }
+
+        /// <summary>
+        /// Forma sencilla del bombín para las físicas (el ala y la copa, con 12 lados): la malla que se ve tiene
+        /// más caras de las que admite una envolvente convexa, y Unity la recalculaba con un aviso en cada muerte.
+        /// </summary>
+        private static Mesh BuildHatHull(Mesh visible)
+        {
+            const int sides = 12;
+            Bounds bounds = visible.bounds;
+            // (fracción del radio del ala, fracción de la altura)
+            var rings = new[] { new Vector2(1f, 0.06f), new Vector2(1f, 0.2f), new Vector2(0.64f, 0.72f), new Vector2(0.36f, 1f) };
+            var vertices = new List<Vector3>();
+            foreach (Vector2 ring in rings)
+            {
+                for (int i = 0; i < sides; i++)
+                {
+                    float angle = 2f * Mathf.PI * i / sides;
+                    vertices.Add(new Vector3(
+                        bounds.center.x + Mathf.Cos(angle) * bounds.extents.x * ring.x,
+                        bounds.min.y + bounds.size.y * ring.y,
+                        bounds.center.z + Mathf.Sin(angle) * bounds.extents.z * ring.x));
+                }
+            }
+
+            var triangles = new List<int>();
+            for (int r = 0; r < rings.Length - 1; r++)
+            {
+                for (int i = 0; i < sides; i++)
+                {
+                    int a = r * sides + i;
+                    int b = r * sides + (i + 1) % sides;
+                    triangles.AddRange(new[] { a, a + sides, b, b, a + sides, b + sides });
+                }
+            }
+
+            int top = (rings.Length - 1) * sides;
+            for (int i = 1; i < sides - 1; i++)
+            {
+                triangles.AddRange(new[] { 0, i, i + 1, top, top + i + 1, top + i });
+            }
+
+            var hull = AssetDatabase.LoadAssetAtPath<Mesh>(HatHullPath);
+            if (hull == null)
+            {
+                hull = new Mesh();
+                AssetDatabase.CreateAsset(hull, HatHullPath);
+            }
+
+            hull.Clear();
+            hull.name = HatName + "Fisica";
+            hull.SetVertices(vertices);
+            hull.SetTriangles(triangles, 0);
+            hull.RecalculateBounds();
+            EditorUtility.SetDirty(hull);
+            return hull;
         }
 
         // ------------------------------------------------------------ Cuerpos y articulaciones
@@ -263,29 +401,32 @@ namespace GranVia.EditorTools.Animation
             }
         }
 
-        /// <summary>Material liso con el mismo color que la multitud VAT (el tinte por peatón se aplica en tiempo real).</summary>
+        /// <summary>El mismo material que la multitud de cerca, pero para una malla con huesos.</summary>
         private static Material CreateMaterial()
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null)
+            var vatMaterial = AssetDatabase.LoadAssetAtPath<Material>(VatMaterialPath);
+            if (vatMaterial == null)
             {
-                throw new InvalidOperationException("No se encuentra el shader 'Universal Render Pipeline/Lit'.");
+                throw new InvalidOperationException($"No existe {VatMaterialPath}: hornea antes el peatón.");
             }
 
             var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
             if (material == null)
             {
-                material = new Material(shader);
+                material = new Material(vatMaterial.shader);
                 AssetDatabase.CreateAsset(material, MaterialPath);
             }
 
-            material.shader = shader;
-            var vatMaterial = AssetDatabase.LoadAssetAtPath<Material>(VatMaterialPath);
-            Color color = vatMaterial != null && vatMaterial.HasColor("_BaseColor")
-                ? vatMaterial.GetColor("_BaseColor")
-                : new Color(0.93f, 0.93f, 0.94f);
-            material.SetColor("_BaseColor", color);
-            material.SetFloat("_Smoothness", 0.2f);
+            material.shader = vatMaterial.shader;
+            material.SetTexture("_BaseMap", vatMaterial.GetTexture("_BaseMap"));
+            material.SetTexture("_DetailMap", vatMaterial.GetTexture("_DetailMap"));
+            if (vatMaterial.IsKeywordEnabled("_CROWD_DETAIL"))
+            {
+                material.EnableKeyword("_CROWD_DETAIL");
+            }
+
+            material.SetColor("_BaseColor", Color.white);
+            material.EnableKeyword("_SKINNED");
             EditorUtility.SetDirty(material);
             return material;
         }
