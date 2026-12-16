@@ -87,7 +87,7 @@ namespace GranVia.Environment
 
             Layout = new StreetLayout(config, _profile, walkable);
             _kit = Resources.Load<StreetKit>(StreetKit.ResourcePath);
-            bool dressed = _kit != null && _kit.ground != null;
+            bool dressed = _kit != null && _kit.Ground != null;
 
             BuildGround(walkable, dressed);
 
@@ -95,10 +95,10 @@ namespace GranVia.Environment
             {
                 var buildingsRoot = new GameObject("Buildings").transform;
                 buildingsRoot.SetParent(transform, false);
-                if (_kit != null && _kit.facade != null)
+                if (_kit != null && _kit.Facade != null)
                 {
                     buildingsRoot.position = Vector3.zero; // Las mallas ya están en coordenadas de mundo.
-                    _buildingMeshes = new CityBlocks(config, Layout, buildingsRoot, _kit.facade).Build();
+                    _buildingMeshes = new CityBlocks(config, Layout, buildingsRoot, _kit.Facade, _kit.LowPolyBuildings).Build();
                 }
                 else
                 {
@@ -149,7 +149,7 @@ namespace GranVia.Environment
             ground.isStatic = true;
             ground.AddComponent<MeshFilter>().sharedMesh = _groundMesh;
             var meshRenderer = ground.AddComponent<MeshRenderer>();
-            meshRenderer.sharedMaterial = dressed ? _kit.ground : config.GroundMaterial;
+            meshRenderer.sharedMaterial = dressed ? _kit.Ground : config.GroundMaterial;
             ground.AddComponent<MeshCollider>().sharedMesh = _groundMesh;
         }
 

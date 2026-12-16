@@ -12,7 +12,8 @@ namespace GranVia.EditorTools
     /// crea los materiales, monta los prefabs con sus niveles de detalle y rellena el
     /// <see cref="StreetKit"/> que carga el juego. Se puede repetir las veces que haga falta: conserva los
     /// identificadores de los assets. También se lanza solo si aparece Temp/PrepararArte.txt (con el texto
-    /// "low poly" dentro, solo los árboles low poly).
+    /// "low poly" dentro, solo los árboles low poly; con "calle low poly", solo el suelo y las fachadas;
+    /// con "mobiliario low poly", solo el mobiliario).
     /// </summary>
     public static class StreetArtPreparer
     {
@@ -34,6 +35,7 @@ namespace GranVia.EditorTools
             { "TreeToonB", new[] { 0.35f, 0.12f, 0.012f } },
             { "TreeToonC", new[] { 0.35f, 0.12f, 0.012f } },
             { "StreetLamp", new[] { 0.3f, 0.1f, 0.008f } },
+            { "StreetLampToon", new[] { 0.2f, 0.008f } },
         };
 
         private static double _nextPoll;
@@ -58,11 +60,19 @@ namespace GranVia.EditorTools
                 return;
             }
 
-            bool onlyTrees = File.ReadAllText(RequestFile).Trim() == "low poly";
+            string request = File.ReadAllText(RequestFile).Trim();
             File.Delete(RequestFile);
-            if (onlyTrees)
+            if (request == "low poly")
             {
                 PrepareLowPolyTrees();
+            }
+            else if (request == "calle low poly")
+            {
+                PrepareLowPolyStreet();
+            }
+            else if (request == "mobiliario low poly")
+            {
+                PrepareLowPolyProps();
             }
             else
             {
@@ -116,6 +126,8 @@ namespace GranVia.EditorTools
             kit.horseMonument = Prefab("HorseMonument", slots);
 
             FillLowPolyTrees(kit);
+            FillLowPolyStreet(kit);
+            FillLowPolyProps(kit, slots);
 
             EditorUtility.SetDirty(kit);
             AssetDatabase.SaveAssets();
@@ -140,6 +152,111 @@ namespace GranVia.EditorTools
             AssetDatabase.SaveAssets();
             File.WriteAllText("Temp/PrepararArte.hecho.txt", System.DateTime.Now.ToString("HH:mm:ss"));
             Debug.Log("Árboles low poly preparados.");
+        }
+
+        /// <summary>Solo los materiales low poly del suelo y las fachadas, sin tocar lo demás.</summary>
+        [MenuItem("Gran Vía/Preparar el suelo y las fachadas low poly")]
+        public static void PrepareLowPolyStreet()
+        {
+            AssetDatabase.Refresh();
+            var kit = AssetDatabase.LoadAssetAtPath<StreetKit>(KitPath);
+            if (kit == null)
+            {
+                Debug.LogError("Arte de la calle: falta el StreetKit; usa antes \"Preparar el arte de la calle\".");
+                return;
+            }
+
+            FillLowPolyStreet(kit);
+            EditorUtility.SetDirty(kit);
+            AssetDatabase.SaveAssets();
+            File.WriteAllText("Temp/PrepararArte.hecho.txt", System.DateTime.Now.ToString("HH:mm:ss"));
+            Debug.Log("Suelo y fachadas low poly preparados.");
+        }
+
+        /// <summary>Cambia el suelo y los edificios entre low poly y detallados (se ve al volver a darle a Play).</summary>
+        [MenuItem("Gran Vía/Cambiar suelo y fachadas (low poly o realista)")]
+        public static void ToggleLowPolyStreet()
+        {
+            var kit = AssetDatabase.LoadAssetAtPath<StreetKit>(KitPath);
+            if (kit == null)
+            {
+                return;
+            }
+
+            kit.lowPolyStreet = !kit.lowPolyStreet;
+            EditorUtility.SetDirty(kit);
+            AssetDatabase.SaveAssets();
+            Debug.Log(kit.lowPolyStreet ? "Suelo y fachadas: low poly." : "Suelo y fachadas: realistas.");
+        }
+
+        /// <summary>Solo el mobiliario de Tools/Blender/City/props_toon.py, sin tocar lo demás.</summary>
+        [MenuItem("Gran Vía/Preparar el mobiliario low poly")]
+        public static void PrepareLowPolyProps()
+        {
+            AssetDatabase.Refresh();
+            var kit = AssetDatabase.LoadAssetAtPath<StreetKit>(KitPath);
+            if (kit == null)
+            {
+                Debug.LogError("Arte de la calle: falta el StreetKit; usa antes \"Preparar el arte de la calle\".");
+                return;
+            }
+
+            // Los cristales con luz y los carteles son los de siempre.
+            var slots = new Dictionary<string, Material>();
+            foreach (string name in new[] { "LampGlow", "PosterA", "PosterB", "PosterGlow", "Glass", "Metal" })
+            {
+                slots[name] = AssetDatabase.LoadAssetAtPath<Material>($"{Materials}/{name}.mat");
+            }
+
+            FillLowPolyProps(kit, slots);
+            EditorUtility.SetDirty(kit);
+            AssetDatabase.SaveAssets();
+            File.WriteAllText("Temp/PrepararArte.hecho.txt", System.DateTime.Now.ToString("HH:mm:ss"));
+            Debug.Log("Mobiliario low poly preparado.");
+        }
+
+        /// <summary>Cambia el mobiliario y los monumentos entre low poly y detallados (se ve al volver a darle a Play).</summary>
+        [MenuItem("Gran Vía/Cambiar mobiliario (low poly o realista)")]
+        public static void ToggleLowPolyProps()
+        {
+            var kit = AssetDatabase.LoadAssetAtPath<StreetKit>(KitPath);
+            if (kit == null)
+            {
+                return;
+            }
+
+            kit.lowPolyProps = !kit.lowPolyProps;
+            EditorUtility.SetDirty(kit);
+            AssetDatabase.SaveAssets();
+            Debug.Log(kit.lowPolyProps ? "Mobiliario: low poly." : "Mobiliario: realista.");
+        }
+
+        private static void FillLowPolyProps(StreetKit kit, Dictionary<string, Material> slots)
+        {
+            slots["PropToon"] = LoadOrCreate("PropToon", "GranVia/City/Prop Toon");
+            var props = new List<GameObject>();
+            foreach (GameObject detailed in new[]
+                     {
+                         kit.streetLamp, kit.bench, kit.bollard, kit.litterBin, kit.utilityBox, kit.kiosk, kit.busStop,
+                         kit.metroEntrance, kit.coffeeCart, kit.terraceSet, kit.parasol, kit.fountain, kit.horseMonument,
+                     })
+            {
+                GameObject toon = detailed != null ? Prefab(detailed.name + "Toon", slots) : null;
+                if (toon != null)
+                {
+                    props.Add(toon);
+                }
+            }
+
+            kit.propsToon = props.ToArray();
+        }
+
+        /// <summary>Los colores salen de los valores por defecto de los shaders; se pueden retocar en los materiales.</summary>
+        private static void FillLowPolyStreet(StreetKit kit)
+        {
+            kit.groundToon = LoadOrCreate("StreetGroundToon", "GranVia/City/Street Ground Toon");
+            kit.facadeToon = LoadOrCreate("FacadeToon", "GranVia/City/Facade Toon");
+            kit.facadeToon.SetTexture("_Signs", Tex("Signs_Color"));
         }
 
         private static void FillLowPolyTrees(StreetKit kit)

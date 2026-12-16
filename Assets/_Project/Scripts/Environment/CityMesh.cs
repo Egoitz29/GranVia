@@ -56,6 +56,9 @@ namespace GranVia.Environment
 
         public int VertexCount => _vertices.Count;
 
+        /// <summary>Superficies de revolución con pocas caras y cada una con su luz (estilo low poly).</summary>
+        public bool Faceted { get; set; }
+
         /// <summary>Color de vértice: tono en lineal (el shader no lo convierte) y material en el alfa.</summary>
         private static Color32 Pack(Color color, FacadeMaterial material)
         {
@@ -176,6 +179,12 @@ namespace GranVia.Environment
         /// <summary>Superficie de revolución (torreones, cúpulas, agujas). Perfil de abajo arriba: x = radio, y = altura.</summary>
         public void Revolve(Vector3 center, Vector2[] profile, int segments, FacadeMaterial material, Color color)
         {
+            if (Faceted)
+            {
+                RevolveFaceted(center, profile, Mathf.Min(segments, 12), material, color);
+                return;
+            }
+
             Color32 packed = Pack(color, material);
             for (int p = 0; p < profile.Length - 1; p++)
             {
@@ -210,6 +219,33 @@ namespace GranVia.Environment
                     _triangles.Add(i + 3);
                     _triangles.Add(i + 2);
                 }
+            }
+        }
+
+        private void RevolveFaceted(Vector3 center, Vector2[] profile, int segments, FacadeMaterial material, Color color)
+        {
+            for (int p = 0; p < profile.Length - 1; p++)
+            {
+                Vector2 lower = profile[p];
+                Vector2 upper = profile[p + 1];
+                Vector2 slope = (upper - lower).normalized;
+                for (int s = 0; s < segments; s++)
+                {
+                    Vector3 d0 = Direction(s);
+                    Vector3 d1 = Direction(s + 1);
+                    Vector3 normal = ((d0 + d1).normalized * slope.y - Vector3.up * slope.x).normalized;
+
+                    // Vista desde fuera, la derecha es hacia los ángulos mayores.
+                    Quad(center + d0 * lower.x + Vector3.up * lower.y, center + d1 * lower.x + Vector3.up * lower.y,
+                        center + d1 * upper.x + Vector3.up * upper.y, center + d0 * upper.x + Vector3.up * upper.y,
+                        normal, material, color, Vector2.zero, Vector2.one);
+                }
+            }
+
+            Vector3 Direction(int s)
+            {
+                float angle = s * Mathf.PI * 2f / segments;
+                return new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
             }
         }
 

@@ -253,7 +253,19 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   - **Los árboles y las jardineras** también: copas de bolas facetadas que se secan y caen de una en una según muere la ciudad (`FoliageToon.shader`).
     Modelo: `Tools/Blender/City/trees_toon.py`; después, «Gran Vía/Preparar los árboles low poly». Para volver a los detallados: desmarcar `lowPolyTrees` en `Resources/StreetKit`.
     FPS a 1600×900 en el editor, con todos vivos: 126-150 (los detallados, 145-154).
-  - Falta pasar al mismo estilo los edificios, el suelo y el mobiliario (farolas, bancos, quioscos).
+  - **El suelo y los edificios** también: baldosas grandes de color liso, pintura gruesa y charcos de bordes rectos; fachadas de colores vivos con
+    menos ventanas y más grandes, marcos gordos, cristales con brillo de dibujo, ladrillos sueltos y cúpulas facetadas.
+    Shaders: `Tools/Shaders/City/StreetGroundToon.body` y `FacadeToon.body` (ejecutar `mkshaders.sh`). Los colores del suelo y los tejados están en los
+    materiales `StreetGroundToon` y `FacadeToon`; los de las paredes, en `CityBlocks.LowPolyWalls`.
+    Para cambiar de estilo: «Gran Vía/Cambiar suelo y fachadas (low poly o realista)» (o `lowPolyStreet` en `Resources/StreetKit`).
+    FPS a 1600×900 en el editor, con todos vivos: 131 de día y 116-131 de noche.
+  - **El mobiliario y los monumentos** también: farolas, bancos, bolardos, papeleras, armarios eléctricos, quioscos, marquesinas, bocas de
+    metro, carritos de café, terrazas, la fuente (con peces y un ángel que levanta un reloj de arena) y el jinete (con bombín y bastón).
+    Modelo: `Tools/Blender/City/props_toon.py`; después, «Gran Vía/Preparar el mobiliario low poly». El color va en los vértices (`PropToon.shader`).
+    Para cambiar de estilo: «Gran Vía/Cambiar mobiliario (low poly o realista)» (o `lowPolyProps` en `Resources/StreetKit`).
+    152 FPS en el paseo a 1600×900 en el editor, de día y con todos vivos. Los demás sitios y la noche, sin medir enchufado (con batería
+    la gráfica limita a 30); el tiempo de gráfica sale igual que con el realista.
+  - Falta pasar al mismo estilo el cielo.
 - [x] **T14b. La Gran Vía de verdad (arte de la calle).** Edificios, mobiliario, cielo y vida.
   - **Edificios:** `CityBlocks` y `BuildingGenerator` levantan por código las dos aceras (fachadas,
     balcones, cornisas, tiendas con toldo y rótulos inventados, mansardas, cúpulas), las calles laterales

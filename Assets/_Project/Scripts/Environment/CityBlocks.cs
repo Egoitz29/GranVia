@@ -27,18 +27,39 @@ namespace GranVia.Environment
             new Color(0.95f, 0.92f, 0.85f), new Color(0.88f, 0.84f, 0.76f), new Color(0.82f, 0.79f, 0.74f),
         };
 
+        // Low poly: menos tonos tierra y más color, en el mismo orden que Walls.
+        private static readonly Color[] LowPolyWalls =
+        {
+            new Color(0.97f, 0.86f, 0.64f), new Color(0.95f, 0.73f, 0.36f), new Color(0.90f, 0.50f, 0.36f),
+            new Color(0.98f, 0.92f, 0.80f), new Color(0.80f, 0.38f, 0.29f), new Color(0.94f, 0.64f, 0.56f),
+            new Color(0.56f, 0.73f, 0.70f), new Color(0.98f, 0.81f, 0.50f), new Color(0.70f, 0.33f, 0.30f),
+            new Color(0.68f, 0.76f, 0.56f),
+        };
+
+        private static readonly Color[] LowPolyTrims =
+        {
+            new Color(1f, 0.96f, 0.88f), new Color(0.97f, 0.90f, 0.79f), new Color(0.92f, 0.87f, 0.81f),
+        };
+
         private readonly StreetEnvironmentConfig _config;
         private readonly StreetLayout _layout;
         private readonly Transform _root;
         private readonly Material _material;
+        private readonly bool _lowPoly;
+        private readonly Color[] _walls;
+        private readonly Color[] _trims;
         private readonly System.Random _random;
         private readonly CityMesh _builder = new CityMesh();
         private readonly List<Mesh> _meshes = new List<Mesh>();
         private int _count;
         private int _neon;
 
-        public CityBlocks(StreetEnvironmentConfig config, StreetLayout layout, Transform root, Material material)
+        public CityBlocks(StreetEnvironmentConfig config, StreetLayout layout, Transform root, Material material, bool lowPoly)
         {
+            _lowPoly = lowPoly;
+            _walls = lowPoly ? LowPolyWalls : Walls;
+            _trims = lowPoly ? LowPolyTrims : Trims;
+            _builder.Faceted = lowPoly;
             _config = config;
             _layout = layout;
             _root = root;
@@ -164,8 +185,8 @@ namespace GranVia.Environment
                 spec.Roof = RoofStyle.Mansard;
                 spec.Balconies = 3;
                 spec.Pilasters = true;
-                spec.Wall = Walls[0];
-                spec.Trim = Trims[0];
+                spec.Wall = _walls[0];
+                spec.Trim = _trims[0];
                 spec.Neon = -1;
                 Centered(ref spec, new Vector3(x, y, axis + side * (0.5f * gap + 0.5f * width)));
                 Place(spec);
@@ -173,8 +194,8 @@ namespace GranVia.Environment
 
             BuildingSpec middle = RandomSpec(gap, 22f);
             middle.Normal = normal;
-            middle.Wall = Walls[3];
-            middle.Trim = Trims[0];
+            middle.Wall = _walls[3];
+            middle.Trim = _trims[0];
             middle.Pilasters = true;
             if (clock)
             {
@@ -201,11 +222,12 @@ namespace GranVia.Environment
                 Floors = 5 + _random.Next(4),
                 Seed = _random.Next(),
                 Roof = roof < 5 ? RoofStyle.Mansard : roof < 8 ? RoofStyle.Terrace : RoofStyle.Stepped,
-                Wall = Walls[_random.Next(Walls.Length)],
-                Trim = Trims[_random.Next(Trims.Length)],
+                Wall = _walls[_random.Next(_walls.Length)],
+                Trim = _trims[_random.Next(_trims.Length)],
                 Pilasters = _random.NextDouble() < 0.4,
                 Balconies = _random.Next(4),
                 Neon = -1,
+                LowPoly = _lowPoly,
             };
             if (neon)
             {

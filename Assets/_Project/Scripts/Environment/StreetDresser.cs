@@ -376,7 +376,7 @@ namespace GranVia.Environment
 
             float worldZ = _layout.AxisZ + z;
             var position = new Vector3(x, _layout.GroundHeight(x, worldZ), worldZ);
-            return Object.Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f), _root);
+            return Object.Instantiate(_kit.Styled(prefab), position, Quaternion.Euler(0f, yaw, 0f), _root);
         }
 
         /// <summary>¿Cabe algo de ese radio sin pisar lo ya puesto ni el sitio donde aparece el jugador?</summary>

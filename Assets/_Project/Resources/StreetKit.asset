@@ -15,6 +15,9 @@ MonoBehaviour:
   ground: {fileID: 2100000, guid: d4b8f8b6c2ef71046a3e6bb94263c992, type: 2}
   facade: {fileID: 2100000, guid: ce66c6f6fed95a042b45ca04ffb6fae2, type: 2}
   sky: {fileID: 2100000, guid: 4cbf497e198a9084ea69048e214b46e7, type: 2}
+  lowPolyStreet: 1
+  groundToon: {fileID: 2100000, guid: 97e697ffda401e047892161d65a3e383, type: 2}
+  facadeToon: {fileID: 2100000, guid: 2783cfa7173960e42a0fb4cccde94637, type: 2}
   trees:
   - {fileID: 6560902590742756470, guid: 4b30a09b1f85132419a558ade45a3f63, type: 3}
   - {fileID: 7124277876593043635, guid: 418845111f9983249a1c92fdbfbcfb7b, type: 3}
@@ -37,6 +40,21 @@ MonoBehaviour:
   coffeeCart: {fileID: 5668733929001984677, guid: 6ae49d2da1800514d9fa3ff21899b3ae, type: 3}
   terraceSet: {fileID: 3046676015940793390, guid: b0c6a1c40babb754b8f8a7a53677b08a, type: 3}
   parasol: {fileID: 3919832896119060512, guid: 88a9d43d20f7cc949885007bf051c879, type: 3}
+  lowPolyProps: 1
+  propsToon:
+  - {fileID: 4234456968530013764, guid: b0418616381a5fb479a5679f2e31180e, type: 3}
+  - {fileID: 8825992239622662638, guid: e73585e144ae7a24ba0e46b9492d6a07, type: 3}
+  - {fileID: 4524616002357188929, guid: 81d7fdf8e73f65740831c87b2d11cbd7, type: 3}
+  - {fileID: 1087380020914649844, guid: d952504af8ef5ed44b2ddfe4cd85a7cd, type: 3}
+  - {fileID: 619610033520804110, guid: 4ec0bb8256e2bac44a62e01f8b4db2da, type: 3}
+  - {fileID: 8775240224543107710, guid: d10ab0a42d43c3948bd8eb0051f86932, type: 3}
+  - {fileID: 1441038033719212509, guid: 86d91ae7e4b2c084aa9880380045d023, type: 3}
+  - {fileID: 8966667005700172207, guid: 8f53ec834c65db74f9f51812ec876b7b, type: 3}
+  - {fileID: 2673427155581057910, guid: fb98d4344f350924bbfb6b5020d47fa3, type: 3}
+  - {fileID: 6437552997051156766, guid: d0823a8ea4cdd06479d23e5be7760821, type: 3}
+  - {fileID: 8519830814319557691, guid: 341c83febbc45ec4eb1b1a9b95e71474, type: 3}
+  - {fileID: 2644378196443315217, guid: c3e0df2a4b4a25a40bfd83eb1bee199e, type: 3}
+  - {fileID: 1618830543690172217, guid: d827123e61bfbc344b94d6115e0a1b73, type: 3}
   bird: {fileID: 2100000, guid: 3acedf0387562c34fb1c37f4f41c6661, type: 2}
   leafParticle: {fileID: 2100000, guid: 4e67f98d08a6d2a4b851a09146a69b90, type: 2}
   softParticle: {fileID: 2100000, guid: 0a4e9d1e14c2d1e4db8b6a3673e36c21, type: 2}
