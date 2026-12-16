@@ -175,7 +175,7 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            HudPainter.InkBacking(new Vector2(205f, 124f) * u, new Vector2(660f, 380f) * u, 0.64f, false);
+            HudPainter.InkBacking(new Vector2(190f, 118f) * u, new Vector2(620f, 340f) * u, 0.85f, Vector2.zero);
 
             // Medallón del alma, como la calavera del árbol.
             HudPainter.Glow(medal + new Vector2(0f, 6f * u), Vector2.one * medalSize * 1.75f, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));

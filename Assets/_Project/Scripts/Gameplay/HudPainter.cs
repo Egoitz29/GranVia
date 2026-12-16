@@ -97,14 +97,13 @@ namespace GranVia.Gameplay
             _batch.Sprite(TreeAtlas.Uv(TreeSprite.Glow), center, size, 0f, color, additive);
 
         /// <summary>
-        /// Respaldo de tinta para que el texto se lea sobre la calle: una sombra suave y una pincelada encima.
-        /// <paramref name="mirror"/> la da la vuelta (la cola seca a la izquierda).
+        /// Respaldo de tinta para que el texto se lea sobre la calle soleada: una sombra ancha y suave y otra más
+        /// densa hacia la esquina de la pantalla (<paramref name="corner"/>), sin bordes.
         /// </summary>
-        public static void InkBacking(Vector2 center, Vector2 size, float alpha, bool mirror)
+        public static void InkBacking(Vector2 center, Vector2 size, float alpha, Vector2 corner)
         {
-            Glow(center, size * 1.2f, WithAlpha(Ink, 0.5f * alpha));
-            Vector2 stroke = mirror ? new Vector2(-size.x, size.y) : size;
-            _batch.Sprite(TreeAtlas.Uv(TreeSprite.InkStroke), center, stroke, 0f, WithAlpha(Ink, alpha));
+            Glow(center, size * 1.25f, WithAlpha(Ink, 0.55f * alpha));
+            Glow(Vector2.Lerp(center, corner, 0.35f), size * 0.8f, WithAlpha(Ink, 0.4f * alpha));
         }
 
         /// <summary>Filete del árbol: dos rayas con un rombo en medio.</summary>

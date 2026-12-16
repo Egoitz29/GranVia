@@ -169,7 +169,6 @@ namespace GranVia.Gameplay
         private int _milestonesShown;
         private string _milestoneText;
         private float _milestoneTime = -100f;
-        private GUIStyle _milestoneStyle;
 
         /// <summary>Oscuridad actual (0 = día, 1 = noche cerrada).</summary>
         public float Darkness => Mathf.Max(_darkness, 0f);
@@ -445,28 +444,26 @@ namespace GranVia.Gameplay
         private void OnGUI()
         {
             float age = Time.time - _milestoneTime;
-            if (string.IsNullOrEmpty(_milestoneText) || age > milestoneDuration)
+            if (string.IsNullOrEmpty(_milestoneText) || age > milestoneDuration || Event.current.type != EventType.Repaint)
             {
                 return;
             }
 
-            _milestoneStyle ??= new GUIStyle(GUI.skin.label)
-            {
-                font = GameFonts.Serif,
-                fontSize = Mathf.RoundToInt(Screen.height / 30f),
-                fontStyle = FontStyle.Italic,
-                alignment = TextAnchor.MiddleCenter,
-            };
-
-            // Aparece y se va despacio.
+            // Aparece y se va despacio, en letra de hueso sobre una sombra de tinta (HudPainter).
+            float u = HudPainter.Unit;
             float alpha = Mathf.Min(Mathf.Clamp01(age / 0.8f), Mathf.Clamp01((milestoneDuration - age) / 1.2f));
-            Color previous = GUI.color;
-            var rect = new Rect(0f, Screen.height * 0.30f, Screen.width, 50f);
-            GUI.color = new Color(0f, 0f, 0f, 0.6f * alpha);
-            GUI.Label(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), _milestoneText, _milestoneStyle);
-            GUI.color = new Color(0.92f, 0.9f, 0.88f, alpha);
-            GUI.Label(rect, _milestoneText, _milestoneStyle);
-            GUI.color = previous;
+            float y = Screen.height * 0.30f;
+            float width = HudPainter.Measure(_milestoneText, 36f, FontStyle.Italic).x;
+            if (HudPainter.Begin())
+            {
+                var center = new Vector2(0.5f * Screen.width, y + 30f * u);
+                HudPainter.Glow(center, new Vector2(width * 1.5f + 200f * u, 200f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.5f * alpha));
+                HudPainter.Ornament(new Vector2(center.x, y + 66f * u), Mathf.Max(120f * u, 0.35f * width), HudPainter.WithAlpha(HudPainter.Bone, 0.45f * alpha));
+                HudPainter.End();
+            }
+
+            HudPainter.Text(new Rect(0f, y, Screen.width, 54f * u), _milestoneText, 36f, TextAnchor.MiddleCenter,
+                HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Italic);
         }
     }
 }

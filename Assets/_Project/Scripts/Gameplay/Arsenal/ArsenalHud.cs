@@ -74,7 +74,8 @@ namespace GranVia.Gameplay
                 DrawCrosshair(new Vector2(0.5f * Screen.width, 0.5f * Screen.height), u);
             }
 
-            HudPainter.InkBacking(new Vector2(Screen.width - 240f * u, Screen.height - 120f * u), new Vector2(700f * u, 420f * u), 0.62f, true);
+            HudPainter.InkBacking(new Vector2(Screen.width - 210f * u, Screen.height - 130f * u), new Vector2(620f * u, 400f * u), 0.85f,
+                new Vector2(Screen.width, Screen.height));
             for (int i = 0; i < _slotCount; i++)
             {
                 DrawSlot(_slots[i], u);
@@ -222,17 +223,14 @@ namespace GranVia.Gameplay
             // La mira se abre justo lo que se puede desviar la bala.
             float fov = Camera.main != null ? Camera.main.fieldOfView : 60f;
             float gap = 6f * u + Screen.height * 0.5f * Mathf.Tan(_arsenal.Spread * Mathf.Deg2Rad) / Mathf.Tan(0.5f * fov * Mathf.Deg2Rad);
-            float length = 10f * u;
+            float length = 14f * u;
             for (int i = 0; i < 4; i++)
             {
                 Vector2 direction = i == 0 ? Vector2.right : i == 1 ? Vector2.left : i == 2 ? Vector2.up : Vector2.down;
                 Vector2 a = center + direction * gap, b = center + direction * (gap + length);
-                HudPainter.Line(a, b, 4.6f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.55f));
-                HudPainter.Line(a, b, 2f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.92f));
+                HudPainter.Line(a, b, 6f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
+                HudPainter.Line(a, b, 2.8f * u, HudPainter.Bone);
             }
-
-            HudPainter.Sprite(TreeSprite.Medallion, center, 5.5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.5f));
-            HudPainter.Sprite(TreeSprite.Medallion, center, 3f * u, HudPainter.Bone);
 
             float hit = _arsenal.HitMarker;
             if (hit <= 0f)

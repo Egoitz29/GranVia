@@ -91,7 +91,8 @@ namespace GranVia.Gameplay
                 // La calle sale de la tinta, no del negro.
                 HudPainter.Fill(new Rect(0f, 0f, Screen.width, Screen.height), HudPainter.WithAlpha(HudPainter.Ink, black));
                 var center = new Vector2(middle, y + 120f * u);
-                HudPainter.Glow(center, new Vector2(titleWidth * 2.2f + 300f * u, 560f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.6f * alpha));
+                HudPainter.Glow(center, new Vector2(titleWidth * 2.2f + 300f * u, 620f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.75f * alpha));
+                HudPainter.Glow(new Vector2(middle, y + 226f * u), new Vector2(titleWidth * 1.6f + 200f * u, 140f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.45f * third));
                 HudPainter.Sprite(TreeSprite.RuneRing, new Vector2(middle, y + 70f * u), 520f * u * grow, HudPainter.WithAlpha(HudPainter.Bone, 0.12f * alpha), _time * 3f);
                 HudPainter.Sprite(TreeSprite.RuneRing, new Vector2(middle, y + 70f * u), 430f * u * grow, HudPainter.WithAlpha(HudPainter.Bone, 0.07f * alpha), -_time * 5f);
                 HudPainter.Ornament(new Vector2(middle, y + 150f * u), 230f * u, HudPainter.WithAlpha(HudPainter.Gold, 0.55f * second));

@@ -57,7 +57,6 @@ namespace GranVia.Gameplay
         private UpgradeSystem _upgrades;
         private string _toast;
         private float _toastTime = -10f;
-        private GUIStyle _toastStyle;
 
         public static SaveGame Instance { get; private set; }
 
@@ -341,17 +340,21 @@ namespace GranVia.Gameplay
         private void OnGUI()
         {
             float age = Time.time - _toastTime;
-            if (string.IsNullOrEmpty(_toast) || age > 2.5f)
+            if (string.IsNullOrEmpty(_toast) || age > 2.5f || Event.current.type != EventType.Repaint)
             {
                 return;
             }
 
-            _toastStyle ??= new GUIStyle(GUI.skin.label) { font = GameFonts.Serif, fontSize = 16, alignment = TextAnchor.MiddleCenter };
+            float u = HudPainter.Unit;
             float alpha = Mathf.Clamp01((2.5f - age) / 0.6f);
-            Color previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, 0.85f * alpha);
-            GUI.Label(new Rect(0f, Screen.height - 100f, Screen.width, 24f), _toast, _toastStyle);
-            GUI.color = previous;
+            float y = Screen.height - 112f * u;
+            if (HudPainter.Begin())
+            {
+                HudPainter.Glow(new Vector2(0.5f * Screen.width, y + 12f * u), new Vector2(520f, 110f) * u, HudPainter.WithAlpha(HudPainter.Ink, 0.5f * alpha));
+                HudPainter.End();
+            }
+
+            HudPainter.Text(new Rect(0f, y, Screen.width, 26f * u), _toast, 18f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.9f * alpha), FontStyle.Italic);
         }
     }
 }

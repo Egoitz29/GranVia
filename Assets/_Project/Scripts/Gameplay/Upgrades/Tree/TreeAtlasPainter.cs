@@ -25,7 +25,6 @@ namespace GranVia.Gameplay.Upgrades.Tree
         Badge = 17,
         Vignette = 18,
         Smoke2 = 19,
-        InkStroke = 20,
         InkBlot = 21,
     }
 
@@ -107,7 +106,6 @@ namespace GranVia.Gameplay.Upgrades.Tree
 
             Fill(atlas, TreeSprite.Smoke, (x, y) => (1f, SmokeAlpha(x, y, 5)));
             Fill(atlas, TreeSprite.Smoke2, (x, y) => (1f, SmokeAlpha(x, y, 19)));
-            Fill(atlas, TreeSprite.InkStroke, InkStrokePixel);
             Fill(atlas, TreeSprite.InkBlot, InkBlotPixel);
 
             Shape droplet = G.Taper(-0.42f, 0f, 0.86f, 0f, 0.84f, 0.02f);
@@ -232,26 +230,6 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 lum *= 1f - 0.55f * Clamp01(1f - inside * PixelsPerUnit / 1.4f);
                 return (Clamp01(lum), alpha);
             });
-        }
-
-        /// <summary>
-        /// Pincelada horizontal de tinta (respaldo del marcador): cuerpo gordo, borde mordido,
-        /// extremos que se afinan y se abren en cerdas secas.
-        /// </summary>
-        private static (float lum, float alpha) InkStrokePixel(float x, float y)
-        {
-            float along = Clamp01((x + 0.96f) / 1.92f);
-            float body = 0.62f * (float)Math.Pow(Math.Sin(Math.PI * Math.Min(1f, along * 1.04f)), 0.42f);
-            body *= 0.86f + 0.22f * Fbm(x * 1.6f + 4f, 0.5f, 41);
-            float edge = body + 0.07f * (Fbm(x * 9f, y * 9f, 43) - 0.5f);
-            float alpha = Clamp01((edge - Math.Abs(y + 0.04f * (float)Math.Sin(x * 2.3f))) * PixelsPerUnit * 0.5f);
-
-            // Cerdas: rayas a lo largo que se secan hacia la cola (derecha) y un poco en la cabeza.
-            float dry = Smooth(0.55f, 1f, along) + 0.5f * Smooth(0.1f, 0f, along);
-            float bristle = Fbm(x * 1.2f, y * 26f, 47);
-            alpha *= 1f - Clamp01(dry) * Smooth(0.42f, 0.62f, bristle);
-            float lum = 0.86f + 0.14f * Fbm(x * 3f, y * 3f, 49);
-            return (lum, alpha);
         }
 
         /// <summary>Mancha de tinta: un charco redondo con gotas salpicadas alrededor.</summary>
