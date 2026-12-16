@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_ScytheRadius
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: scythe_radius
+  displayName: "Guadaña ancha"
+  description: "La siega alcanza a todos los que rodean a tu víctima. El primer nivel abre un radio de 1,5 m; cada nivel más, 0,5 m."
+  icon: {fileID: 0}
+  branch: 0
+  nodePosition: {x: -0.55, y: 1.23}
+  glyph: 2
+  keystone: 0
+  flavor: "Donde cae uno, caen todos."
+  baseCost: 15
+  costGrowth: 1.6
+  maxLevel: 10
+  stat: 0
+  mode: 0
+  firstLevelValue: 1.5
+  perLevelValue: 0.5
+  requirements: []

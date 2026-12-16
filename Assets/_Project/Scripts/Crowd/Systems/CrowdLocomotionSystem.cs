@@ -31,7 +31,7 @@ namespace GranVia.Crowd
             // Todos los jobs usan EXACTAMENTE esta consulta para que el índice de cada
             // agente dentro de ella (EntityIndexInQuery) sea coherente entre jobs.
             _agentQuery = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, AgentLocomotion, AgentNavigation>()
+                .WithAll<CrowdAgent, AgentLocomotion, AgentNavigation, AgentFear>()
                 .WithAllRW<AgentVelocity, LocalTransform>()
                 .WithPresent<AgentDeath>() // Vivos y muertos: a los muertos se les pasa por encima.
                 .Build(ref state);
@@ -53,6 +53,7 @@ namespace GranVia.Crowd
         {
             CrowdSimulationSettings settings = SystemAPI.GetSingleton<CrowdSimulationSettings>();
             CrowdEnvironment environment = SystemAPI.GetSingleton<CrowdEnvironment>();
+            SystemAPI.TryGetSingleton(out CrowdPlayerObstacle player); // Sin jugador: Active = false.
 
             float deltaTime = math.min(SystemAPI.Time.DeltaTime, settings.MaxDeltaTime);
             if (deltaTime <= 0f || !environment.HeightField.IsCreated)
@@ -89,6 +90,7 @@ namespace GranVia.Crowd
                 BoundsMin = environment.BoundsMin,
                 BoundsMax = environment.BoundsMax,
                 Settings = settings,
+                Player = player,
                 DeltaTime = deltaTime,
                 ElapsedTime = (float)SystemAPI.Time.ElapsedTime,
             }.ScheduleParallel(_agentQuery, buildHandle);
@@ -160,6 +162,9 @@ namespace GranVia.Crowd
 
         private const float MinDistance = 1e-4f;
 
+        /// <summary>Aceleración lateral (m/s²) al ir de cara a un obstáculo fijo.</summary>
+        private const float ObstacleSidestep = 7f;
+
         [ReadOnly] public NativeArray<AgentSnapshot> Snapshots;
         [ReadOnly] public NativeArray<AgentSnapshot> SortedSnapshots;
         [ReadOnly] public NativeArray<int> CellStart;
@@ -168,6 +173,7 @@ namespace GranVia.Crowd
         public float2 BoundsMin;
         public float2 BoundsMax;
         public CrowdSimulationSettings Settings;
+        public CrowdPlayerObstacle Player;
         public float DeltaTime;
         public float ElapsedTime;
 
@@ -177,6 +183,7 @@ namespace GranVia.Crowd
             ref AgentVelocity velocity,
             in AgentLocomotion locomotion,
             in AgentNavigation navigation,
+            in AgentFear fear,
             EnabledRefRO<AgentDeath> isDying)
         {
             if (isDying.ValueRO)
@@ -198,6 +205,16 @@ namespace GranVia.Crowd
             float2 desiredDirection = CrowdSteering.Rotate(math.normalizesafe(navigation.Target - position), wander);
             float uphillSlope = math.max(0f, math.dot(surface.SampleGradient(position), desiredDirection));
             float desiredSpeed = locomotion.PreferredSpeed * math.saturate(1f - Settings.SlopeSpeedPenalty * uphillSlope);
+
+            // Miedo: la dirección se tuerce hacia la huida y aprietan el paso (con mucho, corren).
+            float panic = Settings.FearEnabled ? math.saturate(fear.Value * 1.4f) : 0f;
+            float speedFactor = 1f + (Settings.FearSpeedBoost - 1f) * panic;
+            if (panic > 0f)
+            {
+                desiredDirection = math.normalizesafe(math.lerp(desiredDirection, fear.Away, panic), desiredDirection);
+                desiredSpeed *= speedFactor;
+            }
+
             float2 acceleration = CrowdSteering.GoalForce(desiredDirection * desiredSpeed, currentVelocity, Settings.RelaxationTime);
 
             // 2. Vecinos: solo las celdas que solapan el radio de percepción.
@@ -270,6 +287,20 @@ namespace GranVia.Crowd
                 }
             }
 
+            // El jugador: se le esquiva con antelación y, si hay contacto, el peatón se aparta él
+            // solo (corrección completa, no la mitad), porque el jugador no cede.
+            if (Player.Active)
+            {
+                AccumulatePlayer(agentIndex, position, currentVelocity, heading, self.Radius, ref acceleration, ref contactCorrection);
+            }
+
+            // Mobiliario, árboles y monumentos: no se mueven, así que cede siempre el peatón.
+            bool nearObstacle = surface.TryGetObstacle(position, out float3 obstacle);
+            if (nearObstacle)
+            {
+                AccumulateObstacle(agentIndex, position, currentVelocity, desiredDirection, self.Radius, obstacle, ref acceleration, ref contactCorrection);
+            }
+
             // 3. Bordes del área transitable.
             acceleration += CrowdSteering.BoundaryForce(position, self.Radius, BoundsMin, BoundsMax, Settings);
 
@@ -277,7 +308,7 @@ namespace GranVia.Crowd
             acceleration = CrowdSteering.ClampLength(acceleration, Settings.MaxAcceleration);
             float2 newVelocity = currentVelocity + acceleration * DeltaTime;
             float trampleSpeedFactor = 1f - Settings.CorpseSlowdown * corpseOverlap;
-            newVelocity = CrowdSteering.ClampLength(newVelocity, locomotion.PreferredSpeed * Settings.MaxSpeedFactor * trampleSpeedFactor);
+            newVelocity = CrowdSteering.ClampLength(newVelocity, locomotion.PreferredSpeed * Settings.MaxSpeedFactor * trampleSpeedFactor * speedFactor);
 
             contactCorrection = CrowdSteering.ClampLength(
                 contactCorrection * Settings.ContactResolution, Settings.MaxCorrectionPerStep);
@@ -299,6 +330,18 @@ namespace GranVia.Crowd
             float2 inset = new float2(self.Radius);
             newPosition = math.clamp(newPosition, BoundsMin + inset, BoundsMax - inset);
 
+            if (nearObstacle)
+            {
+                // Pase lo que pase (empujones, apariciones), nadie acaba dentro de un árbol.
+                float2 fromObstacle = newPosition - obstacle.xy;
+                float clearance = obstacle.z + 0.7f * self.Radius;
+                float distance = math.length(fromObstacle);
+                if (distance < clearance)
+                {
+                    newPosition = obstacle.xy + (distance > MinDistance ? fromObstacle / distance : DeterministicDirection(agentIndex, -1)) * clearance;
+                }
+            }
+
             // 5. Escribir resultado: posición sobre el relieve y orientación suavizada.
             velocity.Value = newVelocity;
             transform.Position = new float3(newPosition.x, surface.SampleHeight(newPosition) + corpseLift, newPosition.y);
@@ -312,6 +355,55 @@ namespace GranVia.Crowd
                 float turnRate = Settings.TurnSharpness * math.saturate((speed - MinSpeedToTurn) / (FullTurnSpeed - MinSpeedToTurn));
                 float blend = 1f - math.exp(-turnRate * DeltaTime);
                 transform.Rotation = math.slerp(transform.Rotation, targetRotation, blend);
+            }
+        }
+
+        private void AccumulatePlayer(
+            int agentIndex, float2 position, float2 currentVelocity, float2 heading, float selfRadius,
+            ref float2 acceleration, ref float2 contactCorrection)
+        {
+            float2 offset = Player.Position - position;
+            if (math.lengthsq(offset) > Settings.NeighborRadius * Settings.NeighborRadius)
+            {
+                return;
+            }
+
+            float combinedRadius = selfRadius + Player.Radius;
+            float distance = math.length(offset);
+            float2 awayFromPlayer = distance > MinDistance
+                ? -offset / distance
+                : DeterministicDirection(agentIndex, -1);
+
+            acceleration += CrowdSteering.AnticipatoryForce(
+                offset, currentVelocity - Player.Velocity, combinedRadius, Settings, out float timeToCollision);
+            acceleration += CrowdSteering.SidePassingForce(heading, Player.Velocity, timeToCollision, Settings);
+            acceleration += CrowdSteering.SeparationForce(awayFromPlayer, distance, combinedRadius, Settings);
+            contactCorrection += 2f * CrowdSteering.ContactCorrection(awayFromPlayer, distance, combinedRadius);
+        }
+
+        /// <summary>
+        /// Rodear un obstáculo fijo: el mismo esquive que con una persona quieta y, si se va derecho
+        /// hacia él, un empuje de lado (por donde pille más a mano) para no quedarse de cara.
+        /// </summary>
+        private void AccumulateObstacle(
+            int agentIndex, float2 position, float2 currentVelocity, float2 desiredDirection, float selfRadius, float3 obstacle,
+            ref float2 acceleration, ref float2 contactCorrection)
+        {
+            float2 offset = obstacle.xy - position;
+            float distance = math.length(offset);
+            float2 toward = distance > MinDistance ? offset / distance : -DeterministicDirection(agentIndex, -1);
+            float combinedRadius = selfRadius + obstacle.z;
+            acceleration += CrowdSteering.AnticipatoryForce(offset, currentVelocity, combinedRadius, Settings, out _);
+            contactCorrection -= 2f * CrowdSteering.ContactCorrection(toward, distance, combinedRadius);
+
+            float facing = math.dot(desiredDirection, toward);
+            if (facing > 0f)
+            {
+                var side = new float2(-toward.y, toward.x);
+                float lean = math.dot(desiredDirection, side);
+                float sign = math.abs(lean) < 0.05f ? ((agentIndex & 1) == 0 ? 1f : -1f) : math.sign(lean);
+                float closeness = math.saturate(1f - (distance - combinedRadius) / WalkableHeightField.ObstacleReach);
+                acceleration += side * (sign * facing * closeness * closeness * ObstacleSidestep);
             }
         }
 

@@ -64,6 +64,109 @@ namespace GranVia.Environment
             return mesh;
         }
 
+        /// <summary>
+        /// Suelo de la avenida con sus bordillos: como <see cref="BuildGroundMesh"/>, pero con un escalón
+        /// vertical donde cambian paseo, calzada y acera. La normal sale del relieve, no del escalón.
+        /// </summary>
+        public static Mesh BuildStreetMesh(StreetTerrainProfile profile, StreetLayout layout, Rect area, float spacing)
+        {
+            // Filas a lo ancho: cada bordillo son dos filas en el mismo z, una por lado.
+            var rows = new List<(float z, float probe)>();
+            float[] kerbs =
+            {
+                layout.AxisZ - StreetLayout.RoadHalfWidth, layout.AxisZ - StreetLayout.PromenadeHalfWidth,
+                layout.AxisZ + StreetLayout.PromenadeHalfWidth, layout.AxisZ + StreetLayout.RoadHalfWidth,
+            };
+            float from = area.yMin;
+            for (int k = 0; k <= kerbs.Length; k++)
+            {
+                float to = k < kerbs.Length ? kerbs[k] : area.yMax;
+                int steps = Mathf.Max(1, Mathf.RoundToInt((to - from) / spacing));
+                for (int i = 0; i <= steps; i++)
+                {
+                    float z = Mathf.Lerp(from, to, (float)i / steps);
+                    float inward = i == 0 ? 0.01f : i == steps ? -0.01f : 0f;
+                    rows.Add((z, z + inward));
+                }
+
+                from = to;
+            }
+
+            int columns = Mathf.Max(1, Mathf.RoundToInt(area.width / spacing));
+            int stride = columns + 1;
+            var vertices = new List<Vector3>(stride * rows.Count);
+            var normals = new List<Vector3>(stride * rows.Count);
+            var triangles = new List<int>(columns * rows.Count * 6);
+            const float e = 0.5f;
+            for (int r = 0; r < rows.Count; r++)
+            {
+                for (int c = 0; c <= columns; c++)
+                {
+                    float x = Mathf.Lerp(area.xMin, area.xMax, (float)c / columns);
+                    float z = rows[r].z;
+                    vertices.Add(new Vector3(x, layout.GroundHeight(x, rows[r].probe), z));
+                    float slopeX = (profile.SampleHeight(x + e, z) - profile.SampleHeight(x - e, z)) / (2f * e);
+                    float slopeZ = (profile.SampleHeight(x, z + e) - profile.SampleHeight(x, z - e)) / (2f * e);
+                    normals.Add(new Vector3(-slopeX, 1f, -slopeZ).normalized);
+                }
+            }
+
+            void AddQuad(int a, int b, int c, int d)
+            {
+                triangles.Add(a);
+                triangles.Add(d);
+                triangles.Add(c);
+                triangles.Add(a);
+                triangles.Add(c);
+                triangles.Add(b);
+            }
+
+            int gridRows = rows.Count;
+            for (int r = 0; r < gridRows - 1; r++)
+            {
+                int lower = r * stride;
+                int upper = lower + stride;
+                bool kerb = Mathf.Approximately(rows[r].z, rows[r + 1].z);
+                for (int c = 0; c < columns; c++)
+                {
+                    if (!kerb)
+                    {
+                        AddQuad(lower + c, lower + c + 1, upper + c + 1, upper + c);
+                        continue;
+                    }
+
+                    // Cara vertical del bordillo, con su propia normal.
+                    Vector3 a = vertices[lower + c], b = vertices[lower + c + 1];
+                    Vector3 d = vertices[upper + c], f = vertices[upper + c + 1];
+                    float step = d.y - a.y + f.y - b.y;
+                    if (Mathf.Abs(step) < 0.01f)
+                    {
+                        continue;
+                    }
+
+                    int start = vertices.Count;
+                    vertices.Add(a);
+                    vertices.Add(b);
+                    vertices.Add(f);
+                    vertices.Add(d);
+                    Vector3 normal = step > 0f ? Vector3.back : Vector3.forward;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        normals.Add(normal);
+                    }
+
+                    AddQuad(start, start + 1, start + 2, start + 3);
+                }
+            }
+
+            var mesh = new Mesh { name = "StreetGround", indexFormat = IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         /// <summary>Crea filas de bloques de edificios en ambos laterales, dejando huecos para calles laterales.</summary>
         public static void BuildBuildings(
             Transform parent, StreetEnvironmentConfig config, StreetTerrainProfile profile, Rect walkableBounds)
@@ -126,9 +229,51 @@ namespace GranVia.Environment
 
                 if (config.BuildingMaterial != null)
                 {
-                    block.GetComponent<MeshRenderer>().sharedMaterial = config.BuildingMaterial;
+                    var blockRenderer = block.GetComponent<MeshRenderer>();
+                    blockRenderer.sharedMaterial = config.BuildingMaterial;
+                    TintFacade(blockRenderer, block.transform.position);
                 }
             }
+        }
+
+        // Fachadas de la Gran Vía: piedra clara, crema, ocre, albero, terracota, salmón, ladrillo.
+        private static readonly Color32[] FacadeColors =
+        {
+            new Color32(232, 222, 200, 255),
+            new Color32(240, 226, 186, 255),
+            new Color32(222, 178, 112, 255),
+            new Color32(236, 196, 120, 255),
+            new Color32(204, 124, 88, 255),
+            new Color32(232, 160, 136, 255),
+            new Color32(176, 92, 66, 255),
+            new Color32(214, 206, 190, 255),
+            new Color32(196, 210, 214, 255),
+            new Color32(244, 214, 150, 255),
+        };
+
+        private static MaterialPropertyBlock _facadeProperties;
+
+        /// <summary>
+        /// Cada bloque con un tono de fachada. Se elige por su posición (no con el azar del trazado,
+        /// para no mover los edificios al cambiar la paleta).
+        /// </summary>
+        private static void TintFacade(Renderer renderer, Vector3 position)
+        {
+            Material material = renderer.sharedMaterial;
+            string property = material.HasProperty("_BaseColor") ? "_BaseColor" : material.HasProperty("_Color") ? "_Color" : null;
+            if (property == null)
+            {
+                return;
+            }
+
+            uint hash = (uint)Mathf.RoundToInt(position.x * 7f) * 73856093u ^ (uint)Mathf.RoundToInt(position.z) * 19349663u;
+            hash ^= hash >> 13;
+            hash *= 0x5bd1e995u;
+            hash ^= hash >> 15;
+            _facadeProperties ??= new MaterialPropertyBlock();
+            _facadeProperties.Clear();
+            _facadeProperties.SetColor(property, FacadeColors[hash % (uint)FacadeColors.Length]);
+            renderer.SetPropertyBlock(_facadeProperties);
         }
 
         /// <summary>Recorta un bloque si invade el hueco de una calle lateral.</summary>

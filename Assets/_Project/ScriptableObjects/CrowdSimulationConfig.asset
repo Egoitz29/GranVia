@@ -38,4 +38,24 @@ MonoBehaviour:
   wallInfluenceDistance: 1
   wallStrength: 10
   recycleMode: 0
+  recycleFadeDuration: 1.2
+  keepBodies: 1
+  deathFallDuration: 0.7
+  deathFadeDuration: 1.5
+  deathTint: {r: 0.56, g: 0.56, b: 0.6, a: 1}
+  corpseThickness: 0.3
+  corpseStepHeight: 0.18
+  corpseSlowdown: 0.35
+  corpseAvoidance: 1.5
+  contagionChance: 0.15
+  contagionRadius: 1.6
+  contagionDelay: {x: 3, y: 6}
+  contagionMaxGeneration: 2
+  markedTint: {r: 0.55, g: 0.56, b: 0.6, a: 1}
+  fearEnabled: 1
+  fearWitnessRadius: 6
+  fearPlayerRadius: 3
+  fearPlayerMax: 0.3
+  fearDecay: 0.22
+  fearSpeedBoost: 1.9
   maxDeltaTime: 0.033333335

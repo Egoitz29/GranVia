@@ -35,12 +35,36 @@ namespace GranVia.Crowd
         [Tooltip("Material VAT de la malla cercana (sus propias texturas).")]
         [SerializeField] private Material nearMaterial;
 
-        /// <summary>Malla reducida: la que usan los peatones lejanos.</summary>
+        [Header("Detalle mínimo (opcional)")]
+        [Tooltip("Malla con muy pocos triángulos para los peatones muy alejados de la cámara. Misma animación.")]
+        [SerializeField] private Mesh lowMesh;
+
+        [Tooltip("Material VAT de la malla mínima (sus propias texturas).")]
+        [SerializeField] private Material lowMaterial;
+
+        [Header("Encaje con el modelo original (lo usa el ragdoll)")]
+        [Tooltip("Punto del modelo que quedó como pivote (entre los pies), en sus unidades.")]
+        [SerializeField] private Vector3 modelOrigin;
+
+        [Tooltip("Avance del clip original por ciclo, en unidades del modelo: la malla horneada anda en el sitio.")]
+        [SerializeField] private Vector3 modelDrift;
+
+        [Tooltip("Escala del modelo a la malla horneada.")]
+        [SerializeField] private float modelScale = 1f;
+
+        public Vector3 ModelOrigin => modelOrigin;
+        public Vector3 ModelDrift => modelDrift;
+        public float ModelScale => modelScale;
+
+        /// <summary>Malla reducida: la que usan los peatones a media distancia.</summary>
         public Mesh Mesh => mesh;
         public Material Material => material;
         public Mesh NearMesh => nearMesh;
         public Material NearMaterial => nearMaterial;
         public bool HasNearLevel => nearMesh != null && nearMaterial != null;
+        public Mesh LowMesh => lowMesh;
+        public Material LowMaterial => lowMaterial;
+        public bool HasLowLevel => lowMesh != null && lowMaterial != null;
         public float CycleDistance => cycleDistance;
         public int DeathClipCount => deathDurations?.Length ?? 0;
         public float DeathDuration(int clip) => deathDurations[clip];
@@ -48,11 +72,21 @@ namespace GranVia.Crowd
         public bool IsValid => mesh != null && material != null;
 
 #if UNITY_EDITOR
+        public void EditorAssignModelFit(Vector3 origin, Vector3 driftPerCycle, float scale)
+        {
+            modelOrigin = origin;
+            modelDrift = driftPerCycle;
+            modelScale = scale;
+        }
+
         /// <summary>Usado por el horneador del editor.</summary>
         public void EditorAssign(
             Mesh bakedMesh, Material bakedMaterial, Mesh bakedNearMesh, Material bakedNearMaterial,
+            Mesh bakedLowMesh, Material bakedLowMaterial,
             float bakedCycleDistance, float bakedClipLength, int bakedFrameCount, float[] bakedDeathDurations)
         {
+            lowMesh = bakedLowMesh;
+            lowMaterial = bakedLowMaterial;
             deathDurations = bakedDeathDurations;
             mesh = bakedMesh;
             material = bakedMaterial;

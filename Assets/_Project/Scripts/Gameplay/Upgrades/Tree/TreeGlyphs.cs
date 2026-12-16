@@ -1,0 +1,531 @@
+using System;
+
+namespace GranVia.Gameplay.Upgrades.Tree
+{
+    /// <summary>Icono de una mejora en el árbol. Se dibujan por código (<see cref="TreeGlyphs"/>).</summary>
+    public enum UpgradeGlyph
+    {
+        None = 0,
+        Skull = 1,
+        Scythe = 2,
+        Hourglass = 3,
+        Crosshair = 4,
+        Infinity = 5,
+        Burst = 6,
+        Echo = 7,
+        Cloud = 8,
+        CloudRing = 9,
+        Recharge = 10,
+        Fangs = 11,
+        Moon = 12,
+        Brand = 13,
+        Breath = 14,
+        Lightning = 15,
+        Chain = 16,
+        Plague = 17,
+        Soul = 18,
+        Chalice = 19,
+        Crown = 20,
+        Aura = 21,
+        Footsteps = 22,
+        Chevrons = 23,
+        Crowd = 24,
+        Bell = 25,
+        Lock = 26,
+        Close = 27,
+        Pistol = 28,
+        Smg = 29,
+        Grenade = 30,
+        Bullet = 31,
+        Magazine = 32,
+        Explosion = 33,
+        CursedBullet = 34,
+    }
+
+    /// <summary>
+    /// Iconos del árbol de mejoras dibujados con formas (sin texturas): tinta sobre hueso.
+    /// Coordenadas de -1 a 1, y hacia arriba; cada icono ocupa más o menos de -0,85 a 0,85.
+    /// C# puro, sin Unity.
+    /// </summary>
+    public static class TreeGlyphs
+    {
+        public const int Count = 35;
+
+        private const float Pi = (float)Math.PI;
+
+        public static void Draw(UpgradeGlyph glyph, GlyphCanvas c)
+        {
+            switch (glyph)
+            {
+                case UpgradeGlyph.Skull: Skull(c); break;
+                case UpgradeGlyph.Scythe: Scythe(c); break;
+                case UpgradeGlyph.Hourglass: Hourglass(c); break;
+                case UpgradeGlyph.Crosshair: Crosshair(c); break;
+                case UpgradeGlyph.Infinity: Infinity(c); break;
+                case UpgradeGlyph.Burst: Burst(c); break;
+                case UpgradeGlyph.Echo: Echo(c); break;
+                case UpgradeGlyph.Cloud: Cloud(c); break;
+                case UpgradeGlyph.CloudRing: CloudRing(c); break;
+                case UpgradeGlyph.Recharge: Recharge(c); break;
+                case UpgradeGlyph.Fangs: Fangs(c); break;
+                case UpgradeGlyph.Moon: Moon(c); break;
+                case UpgradeGlyph.Brand: Brand(c); break;
+                case UpgradeGlyph.Breath: Breath(c); break;
+                case UpgradeGlyph.Lightning: Lightning(c); break;
+                case UpgradeGlyph.Chain: Chain(c); break;
+                case UpgradeGlyph.Plague: Plague(c); break;
+                case UpgradeGlyph.Soul: Soul(c, true); break;
+                case UpgradeGlyph.Chalice: Chalice(c); break;
+                case UpgradeGlyph.Crown: Crown(c); break;
+                case UpgradeGlyph.Aura: Aura(c); break;
+                case UpgradeGlyph.Footsteps: Footsteps(c); break;
+                case UpgradeGlyph.Chevrons: Chevrons(c); break;
+                case UpgradeGlyph.Crowd: Crowd(c); break;
+                case UpgradeGlyph.Bell: Bell(c); break;
+                case UpgradeGlyph.Lock: Lock(c); break;
+                case UpgradeGlyph.Close: Close(c); break;
+                case UpgradeGlyph.Pistol: Pistol(c); break;
+                case UpgradeGlyph.Smg: Smg(c); break;
+                case UpgradeGlyph.Grenade: Grenade(c); break;
+                case UpgradeGlyph.Bullet: Bullet(c); break;
+                case UpgradeGlyph.Magazine: Magazine(c); break;
+                case UpgradeGlyph.Explosion: Explosion(c); break;
+                case UpgradeGlyph.CursedBullet: CursedBullet(c); break;
+            }
+        }
+
+        private static void Pistol(GlyphCanvas c)
+        {
+            c.Paint(G.Box(0f, 0.34f, 0.82f, 0.2f, 0.05f));
+            c.Paint(G.Box(0.1f, 0.1f, 0.62f, 0.1f, 0.03f));
+            c.Paint(G.Poly(0.34f, 0.14f, 0.76f, 0.14f, 0.9f, -0.76f, 0.46f, -0.76f));
+            c.Paint(G.Ring(0.12f, -0.1f, 0.2f, 0.09f));
+            for (int i = 0; i < 4; i++)
+            {
+                float x = 0.42f + 0.11f * i;
+                c.Erase(G.Line(x, 0.22f, x + 0.05f, 0.46f, 0.045f));
+            }
+        }
+
+        private static void Smg(GlyphCanvas c)
+        {
+            c.Paint(G.Box(0.08f, 0.26f, 0.42f, 0.16f, 0.04f));
+            c.Paint(G.Line(-0.34f, 0.28f, -0.92f, 0.28f, 0.13f));
+            c.Paint(G.Poly(0.46f, 0.38f, 0.94f, 0.22f, 0.94f, -0.18f, 0.46f, 0.14f));
+            c.Paint(G.Poly(0.22f, 0.12f, 0.44f, 0.12f, 0.5f, -0.42f, 0.28f, -0.42f));
+            c.Paint(G.Circle(-0.12f, -0.14f, 0.3f));
+            c.Erase(G.Ring(-0.12f, -0.14f, 0.18f, 0.05f));
+            c.Paint(G.Line(-0.58f, 0.2f, -0.58f, -0.22f, 0.13f));
+        }
+
+        private static void Grenade(GlyphCanvas c)
+        {
+            c.Push(-0.06f, -0.22f, 0.82f);
+            Skull(c);
+            c.Pop();
+            c.Paint(G.Box(-0.06f, 0.5f, 0.16f, 0.12f, 0.03f));
+            c.Paint(G.Curve(-0.06f, 0.64f, 0.3f, 0.72f, 0.56f, 0.5f, 0.62f, 0.1f, 0.12f, 0.08f));
+            c.Paint(G.Ring(-0.42f, 0.66f, 0.17f, 0.07f));
+        }
+
+        private static void BulletShape(GlyphCanvas c)
+        {
+            c.Paint(G.Box(0f, -0.3f, 0.26f, 0.42f, 0.03f));
+            c.Paint(G.Circle(0f, 0.2f, 0.26f));
+            c.Paint(G.Poly(-0.25f, 0.24f, 0.25f, 0.24f, 0.08f, 0.72f, -0.08f, 0.72f));
+            c.Erase(G.Line(-0.3f, 0.1f, 0.3f, 0.1f, 0.06f));
+            c.Erase(G.Line(-0.3f, -0.56f, 0.3f, -0.56f, 0.06f));
+        }
+
+        private static void Bullet(GlyphCanvas c)
+        {
+            // Una bala en vuelo y lo que deja atrás.
+            c.Push(0.22f, 0.22f, 0.86f, -45f);
+            BulletShape(c);
+            c.Pop();
+            c.Paint(G.Line(-0.86f, -0.5f, -0.5f, -0.14f, 0.07f));
+            c.Paint(G.Line(-0.78f, -0.78f, -0.36f, -0.36f, 0.07f));
+            c.Paint(G.Line(-0.5f, -0.86f, -0.14f, -0.5f, 0.07f));
+        }
+
+        private static void Magazine(GlyphCanvas c)
+        {
+            c.Paint(G.Poly(-0.34f, 0.44f, 0.3f, 0.44f, 0.14f, -0.72f, -0.5f, -0.72f));
+            c.Paint(G.Box(-0.19f, -0.76f, 0.42f, 0.09f, 0.03f));
+            for (int i = 0; i < 3; i++)
+            {
+                float y = 0.2f - 0.26f * i;
+                c.Erase(G.Line(-0.24f - 0.04f * i, y, 0.12f - 0.04f * i, y, 0.09f));
+            }
+
+            c.Paint(G.Line(-0.24f, 0.6f, 0.26f, 0.6f, 0.16f));
+            c.Paint(G.Line(0.62f, -0.5f, 0.62f, 0.5f, 0.1f));
+            c.Paint(G.Poly(0.62f, 0.82f, 0.4f, 0.42f, 0.84f, 0.42f));
+        }
+
+        private static void Explosion(GlyphCanvas c)
+        {
+            c.Paint(G.Star(0f, 0f, 9, 0.94f, 0.5f));
+            c.Erase(G.Star(0f, 0f, 9, 0.56f, 0.3f));
+            c.Paint(G.Circle(0f, 0f, 0.16f));
+        }
+
+        private static void CursedBullet(GlyphCanvas c)
+        {
+            c.Paint(G.Star(0f, 0f, 12, 0.97f, 0.74f));
+            c.Push(0f, -0.02f, 0.78f);
+            c.Erase(G.Box(0f, -0.3f, 0.36f, 0.5f, 0.05f));
+            c.Erase(G.Circle(0f, 0.2f, 0.36f));
+            c.Erase(G.Poly(-0.34f, 0.28f, 0.34f, 0.28f, 0.1f, 0.88f, -0.1f, 0.88f));
+            BulletShape(c);
+            c.Pop();
+        }
+
+        private static void Skull(GlyphCanvas c)
+        {
+            c.Paint(G.Circle(0f, 0.17f, 0.62f));
+            c.Paint(G.Box(0f, -0.2f, 0.44f, 0.3f, 0.18f));
+            c.Paint(G.Box(0f, -0.5f, 0.29f, 0.22f, 0.12f));
+            // Sienes hundidas bajo los pómulos.
+            c.Erase(G.Circle(-0.6f, -0.4f, 0.17f));
+            c.Erase(G.Circle(0.6f, -0.4f, 0.17f));
+            // Cuencas, un poco caídas hacia fuera: mirada dura.
+            c.Erase(G.Ellipse(-0.25f, 0.02f, 0.2f, 0.16f, -16f));
+            c.Erase(G.Ellipse(0.25f, 0.02f, 0.2f, 0.16f, 16f));
+            c.Erase(G.Poly(0f, -0.1f, -0.085f, -0.3f, 0.085f, -0.3f));
+            for (int i = 0; i < 4; i++)
+            {
+                float x = -0.165f + 0.11f * i;
+                c.Erase(G.Line(x, -0.47f, x, -0.66f, 0.042f));
+            }
+
+            c.Erase(G.Line(-0.24f, -0.56f, 0.24f, -0.56f, 0.03f));
+        }
+
+        private static void Scythe(GlyphCanvas c)
+        {
+            // Mástil en diagonal, de abajo a la derecha arriba a la izquierda, con su manija.
+            c.Paint(G.Curve(0.6f, -0.93f, 0.3f, -0.5f, -0.2f, 0.18f, -0.5f, 0.68f, 0.14f, 0.12f));
+            c.Paint(G.Line(0.1f, -0.2f, -0.16f, -0.38f, 0.12f));
+            // Hoja larga: sale de lo alto del mástil hacia la derecha, en arco, y cae afilándose.
+            c.Paint(G.Curve(-0.5f, 0.68f, -0.08f, 1.08f, 0.66f, 0.98f, 0.96f, 0.26f, 0.4f, 0.02f));
+            c.Paint(G.Circle(-0.5f, 0.68f, 0.13f));
+        }
+
+        private static void Hourglass(GlyphCanvas c)
+        {
+            c.Paint(G.Box(0f, 0.76f, 0.52f, 0.08f, 0.04f));
+            c.Paint(G.Box(0f, -0.76f, 0.52f, 0.08f, 0.04f));
+            c.Paint(G.Curve(-0.38f, 0.68f, -0.42f, 0.25f, -0.06f, 0.16f, -0.06f, 0f, 0.085f, 0.085f));
+            c.Paint(G.Curve(0.38f, 0.68f, 0.42f, 0.25f, 0.06f, 0.16f, 0.06f, 0f, 0.085f, 0.085f));
+            c.Paint(G.Curve(-0.38f, -0.68f, -0.42f, -0.25f, -0.06f, -0.16f, -0.06f, 0f, 0.085f, 0.085f));
+            c.Paint(G.Curve(0.38f, -0.68f, 0.42f, -0.25f, 0.06f, -0.16f, 0.06f, 0f, 0.085f, 0.085f));
+            // Arena: queda poca arriba, cae un hilo y se amontona abajo.
+            c.Paint(G.Poly(-0.2f, 0.36f, 0.2f, 0.36f, 0f, 0.12f));
+            c.Paint(G.Line(0f, 0.1f, 0f, -0.4f, 0.04f));
+            c.Paint(G.Poly(-0.34f, -0.66f, 0.34f, -0.66f, 0.12f, -0.4f, 0f, -0.34f, -0.12f, -0.4f));
+        }
+
+        private static void Crosshair(GlyphCanvas c)
+        {
+            c.Paint(G.Ring(0f, 0f, 0.52f, 0.11f));
+            c.Paint(G.Line(0f, 0.28f, 0f, 0.88f, 0.11f));
+            c.Paint(G.Line(0f, -0.28f, 0f, -0.88f, 0.11f));
+            c.Paint(G.Line(0.28f, 0f, 0.88f, 0f, 0.11f));
+            c.Paint(G.Line(-0.28f, 0f, -0.88f, 0f, 0.11f));
+            c.Paint(G.Circle(0f, 0f, 0.12f));
+        }
+
+        private static void Infinity(GlyphCanvas c)
+        {
+            const int segments = 72;
+            var xy = new float[(segments + 1) * 2];
+            for (int i = 0; i <= segments; i++)
+            {
+                float t = 2f * Pi * i / segments;
+                float sin = (float)Math.Sin(t), cos = (float)Math.Cos(t);
+                float denominator = 1f + sin * sin;
+                xy[2 * i] = 0.84f * cos / denominator;
+                xy[2 * i + 1] = 1.25f * 0.84f * sin * cos / denominator;
+            }
+
+            c.Paint(G.Path(0.15f, xy));
+        }
+
+        private static void Burst(GlyphCanvas c)
+        {
+            // Tajo: un corte grande en diagonal, grueso en medio y afilado en las puntas, y dos menores al lado.
+            Slash(c, 0f, 0f, 1f, 0.3f);
+            Slash(c, -0.3f, 0.3f, 0.56f, 0.15f);
+            Slash(c, 0.3f, -0.3f, 0.56f, 0.15f);
+        }
+
+        private static void Slash(GlyphCanvas c, float x, float y, float scale, float width)
+        {
+            c.Push(x, y, scale);
+            c.Paint(G.Curve(-0.12f, 0.14f, 0.1f, 0.36f, 0.4f, 0.62f, 0.8f, 0.8f, width, 0.01f));
+            c.Paint(G.Curve(-0.12f, 0.14f, -0.34f, -0.08f, -0.52f, -0.4f, -0.78f, -0.82f, width, 0.01f));
+            c.Pop();
+        }
+
+        private static void Echo(GlyphCanvas c)
+        {
+            // Una hoja en media luna y el eco de su golpe.
+            c.Paint(G.Circle(-0.46f, 0f, 0.38f));
+            c.Erase(G.Circle(-0.3f, 0.12f, 0.33f));
+            c.Paint(G.Arc(-0.46f, 0f, 0.62f, -44f, 44f, 0.1f));
+            c.Paint(G.Arc(-0.46f, 0f, 0.9f, -38f, 38f, 0.09f));
+            c.Paint(G.Arc(-0.46f, 0f, 1.17f, -32f, 32f, 0.08f));
+        }
+
+        /// <summary>Espectro: la sombra que deja la Muerte (un fantasma con la cola en jirones).</summary>
+        private static void Cloud(GlyphCanvas c)
+        {
+            c.Push(0f, 0f, 1f, -8f);
+            c.Paint(G.Circle(0f, 0.2f, 0.62f));
+            c.Paint(G.Box(0f, -0.25f, 0.62f, 0.45f));
+            c.Paint(G.Circle(-0.41f, -0.7f, 0.21f));
+            c.Paint(G.Circle(0f, -0.7f, 0.21f));
+            c.Paint(G.Circle(0.41f, -0.7f, 0.21f));
+            c.Erase(G.Circle(-0.205f, -0.9f, 0.13f));
+            c.Erase(G.Circle(0.205f, -0.9f, 0.13f));
+            c.Erase(G.Ellipse(-0.22f, 0.24f, 0.13f, 0.19f));
+            c.Erase(G.Ellipse(0.22f, 0.24f, 0.13f, 0.19f));
+            c.Pop();
+        }
+
+        private static void CloudRing(GlyphCanvas c)
+        {
+            c.Push(0f, 0.04f, 0.6f);
+            Cloud(c);
+            c.Pop();
+            for (int i = 0; i < 12; i++)
+            {
+                c.Paint(G.Arc(0f, 0f, 0.84f, i * 30f + 6f, i * 30f + 22f, 0.09f));
+            }
+        }
+
+        private static void Recharge(GlyphCanvas c)
+        {
+            const float radius = 0.6f;
+            c.Paint(G.Arc(0f, 0f, radius, 62f, 328f, 0.13f));
+            // Punta de flecha al final del arco (sentido antihorario).
+            float angle = 328f * Pi / 180f;
+            float px = radius * (float)Math.Cos(angle), py = radius * (float)Math.Sin(angle);
+            float tx = -(float)Math.Sin(angle), ty = (float)Math.Cos(angle);
+            float nx = (float)Math.Cos(angle), ny = (float)Math.Sin(angle);
+            c.Paint(G.Poly(
+                px + tx * 0.26f, py + ty * 0.26f,
+                px + nx * 0.2f - tx * 0.04f, py + ny * 0.2f - ty * 0.04f,
+                px - nx * 0.2f - tx * 0.04f, py - ny * 0.2f - ty * 0.04f));
+            c.Push(0f, 0.02f, 0.36f);
+            Cloud(c);
+            c.Pop();
+        }
+
+        private static void Fangs(GlyphCanvas c)
+        {
+            // Fauces abiertas: boca oscura con colmillos claros arriba y dientes abajo.
+            c.Paint(G.Ellipse(0f, 0f, 0.9f, 0.62f));
+            c.Erase(G.Poly(-0.66f, 0.5f, -0.3f, 0.6f, -0.46f, -0.3f));
+            c.Erase(G.Poly(0.66f, 0.5f, 0.3f, 0.6f, 0.46f, -0.3f));
+            c.Erase(G.Poly(-0.22f, 0.62f, 0.02f, 0.64f, -0.1f, 0.2f));
+            c.Erase(G.Poly(0.22f, 0.62f, -0.02f, 0.64f, 0.1f, 0.2f));
+            c.Erase(G.Poly(-0.58f, -0.44f, -0.22f, -0.58f, -0.38f, -0.06f));
+            c.Erase(G.Poly(0.58f, -0.44f, 0.22f, -0.58f, 0.38f, -0.06f));
+            c.Erase(G.Poly(-0.14f, -0.62f, 0.14f, -0.62f, 0f, -0.24f));
+        }
+
+        private static void Moon(GlyphCanvas c)
+        {
+            c.Paint(G.Circle(-0.1f, 0f, 0.68f));
+            c.Erase(G.Circle(0.22f, 0.17f, 0.58f));
+            c.Paint(G.Star(0.5f, -0.4f, 4, 0.2f, 0.05f));
+            c.Paint(G.Star(0.66f, 0.46f, 4, 0.13f, 0.035f));
+        }
+
+        private static void Brand(GlyphCanvas c)
+        {
+            c.Paint(G.Ring(0f, 0.08f, 0.6f, 0.11f));
+            c.Paint(G.Line(-0.34f, -0.26f, 0.34f, 0.42f, 0.14f));
+            c.Paint(G.Line(-0.34f, 0.42f, 0.34f, -0.26f, 0.14f));
+            // Un goterón: la marca está pintada.
+            c.Paint(G.Taper(0.22f, -0.42f, 0.22f, -0.78f, 0.09f, 0.06f));
+            c.Paint(G.Circle(0.22f, -0.8f, 0.065f));
+        }
+
+        private static void Breath(GlyphCanvas c)
+        {
+            c.Paint(G.Path(0.1f, -0.8f, 0.4f, 0.16f, 0.4f));
+            c.Paint(G.Arc(0.16f, 0.6f, 0.2f, -90f, 160f, 0.1f));
+            c.Paint(G.Path(0.1f, -0.88f, 0.02f, 0.5f, 0.02f));
+            c.Paint(G.Arc(0.5f, 0.22f, 0.2f, -90f, 170f, 0.1f));
+            c.Paint(G.Path(0.1f, -0.7f, -0.36f, 0.06f, -0.36f));
+            c.Paint(G.Arc(0.06f, -0.56f, 0.2f, -170f, 90f, 0.1f));
+        }
+
+        private static void Lightning(GlyphCanvas c)
+        {
+            c.Paint(G.Poly(0.2f, 0.9f, -0.5f, -0.06f, -0.04f, -0.06f, -0.26f, -0.9f, 0.52f, 0.14f, 0.06f, 0.14f, 0.36f, 0.9f));
+        }
+
+        private static void Chain(GlyphCanvas c)
+        {
+            Link(c, -0.46f, -0.46f, 45f);
+            Link(c, 0.46f, 0.46f, 45f);
+            Link(c, 0f, 0f, -45f);
+        }
+
+        private static void Link(GlyphCanvas c, float x, float y, float degrees)
+        {
+            c.Paint(G.Box(x, y, 0.36f, 0.2f, 0.2f, degrees));
+            c.Erase(G.Box(x, y, 0.36f - 0.1f, 0.2f - 0.1f, 0.1f, degrees));
+        }
+
+        private static void Plague(GlyphCanvas c)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                float angle = (90f + 120f * i) * Pi / 180f;
+                float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
+                c.Paint(G.Circle(0.38f * cos, 0.38f * sin, 0.36f));
+            }
+
+            for (int i = 0; i < 3; i++)
+            {
+                float angle = (90f + 120f * i) * Pi / 180f;
+                float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
+                c.Erase(G.Circle(0.52f * cos, 0.52f * sin, 0.27f));
+            }
+
+            c.Erase(G.Circle(0f, 0f, 0.15f));
+            c.Paint(G.Ring(0f, 0f, 0.42f, 0.075f));
+            for (int i = 0; i < 3; i++)
+            {
+                float angle = (30f + 120f * i) * Pi / 180f;
+                c.Erase(G.Line(0.2f * (float)Math.Cos(angle), 0.2f * (float)Math.Sin(angle),
+                    0.9f * (float)Math.Cos(angle), 0.9f * (float)Math.Sin(angle), 0.06f));
+            }
+        }
+
+        /// <summary>Alma: una llama con la punta torcida. Hueca con un núcleo, o maciza.</summary>
+        public static void Soul(GlyphCanvas c, bool hollow)
+        {
+            c.Paint(G.Circle(0f, -0.3f, 0.46f));
+            c.Paint(G.Curve(0f, -0.3f, 0.5f, 0.06f, -0.16f, 0.4f, 0.12f, 0.9f, 0.9f, 0.01f));
+            if (!hollow)
+            {
+                return;
+            }
+
+            c.Erase(G.Circle(0f, -0.32f, 0.26f));
+            c.Erase(G.Curve(0f, -0.32f, 0.26f, -0.08f, -0.08f, 0.1f, 0.06f, 0.36f, 0.5f, 0.01f));
+            c.Paint(G.Circle(0f, -0.34f, 0.11f));
+        }
+
+        private static void Chalice(GlyphCanvas c)
+        {
+            c.Paint(G.Circle(0f, 0.18f, 0.52f));
+            c.Erase(G.Box(0f, 0.7f, 0.8f, 0.52f));
+            c.Paint(G.Box(0f, 0.2f, 0.58f, 0.065f, 0.03f));
+            c.Paint(G.Taper(0f, -0.26f, 0f, -0.62f, 0.13f, 0.08f));
+            c.Paint(G.Circle(0f, -0.3f, 0.1f));
+            c.Paint(G.Ellipse(0f, -0.68f, 0.38f, 0.1f));
+            // Rebosa de almas.
+            c.Push(0f, 0.56f, 0.4f);
+            Soul(c, false);
+            c.Pop();
+        }
+
+        private static void Crown(GlyphCanvas c)
+        {
+            c.Paint(G.Poly(-0.66f, -0.32f, -0.76f, 0.44f, -0.36f, 0.06f, 0f, 0.62f, 0.36f, 0.06f, 0.76f, 0.44f, 0.66f, -0.32f));
+            c.Paint(G.Box(0f, -0.48f, 0.7f, 0.13f, 0.04f));
+            c.Paint(G.Circle(-0.76f, 0.5f, 0.1f));
+            c.Paint(G.Circle(0f, 0.7f, 0.11f));
+            c.Paint(G.Circle(0.76f, 0.5f, 0.1f));
+            c.Erase(G.Box(0f, -0.33f, 0.72f, 0.025f));
+            c.Erase(G.Circle(-0.36f, -0.48f, 0.06f));
+            c.Erase(G.Circle(0f, -0.48f, 0.07f));
+            c.Erase(G.Circle(0.36f, -0.48f, 0.06f));
+        }
+
+        private static void Aura(GlyphCanvas c)
+        {
+            c.Paint(G.Circle(0f, 0f, 0.18f));
+            c.Paint(G.Ring(0f, 0f, 0.44f, 0.1f));
+            for (int i = 0; i < 12; i++)
+            {
+                c.Paint(G.Arc(0f, 0f, 0.76f, i * 30f + 5f, i * 30f + 23f, 0.09f));
+            }
+        }
+
+        private static void Footsteps(GlyphCanvas c)
+        {
+            Foot(c, -0.34f, -0.32f, 14f);
+            Foot(c, 0.34f, 0.36f, -10f);
+        }
+
+        private static void Foot(GlyphCanvas c, float x, float y, float degrees)
+        {
+            c.Push(x, y, 1.3f, degrees);
+            c.Paint(G.Ellipse(0f, 0.02f, 0.15f, 0.24f));
+            c.Paint(G.Ellipse(0f, -0.32f, 0.12f, 0.11f));
+            c.Paint(G.Circle(-0.1f, 0.33f, 0.06f));
+            c.Paint(G.Circle(0.01f, 0.37f, 0.055f));
+            c.Paint(G.Circle(0.1f, 0.33f, 0.05f));
+            c.Paint(G.Circle(0.17f, 0.25f, 0.04f));
+            c.Pop();
+        }
+
+        private static void Chevrons(GlyphCanvas c)
+        {
+            c.Paint(G.Path(0.18f, -0.66f, 0.54f, -0.14f, 0f, -0.66f, -0.54f));
+            c.Paint(G.Path(0.18f, 0f, 0.54f, 0.52f, 0f, 0f, -0.54f));
+        }
+
+        private static void Crowd(GlyphCanvas c)
+        {
+            c.Paint(G.Ring(0f, 0f, 0.8f, 0.08f));
+            Figure(c, 0f, 0.16f, 1f);
+            Figure(c, -0.36f, -0.26f, 0.82f);
+            Figure(c, 0.36f, -0.26f, 0.82f);
+        }
+
+        private static void Figure(GlyphCanvas c, float x, float y, float scale)
+        {
+            c.Push(x, y, scale);
+            c.Paint(G.Circle(0f, 0.2f, 0.13f));
+            c.Paint(G.Ellipse(0f, -0.2f, 0.23f, 0.22f));
+            c.Erase(G.Box(0f, -0.43f, 0.3f, 0.12f));
+            c.Pop();
+        }
+
+        private static void Bell(GlyphCanvas c)
+        {
+            // Campana de bronce (cúpula redonda, falda que se abre) rajada: ya no suena.
+            c.Paint(G.Circle(0f, 0.26f, 0.42f));
+            c.Paint(G.Poly(-0.42f, 0.26f, 0.42f, 0.26f, 0.5f, -0.18f, 0.76f, -0.46f, -0.76f, -0.46f, -0.5f, -0.18f));
+            c.Paint(G.Box(0f, -0.5f, 0.8f, 0.08f, 0.04f));
+            c.Paint(G.Circle(0f, -0.72f, 0.14f));
+            c.Paint(G.Ring(0f, 0.78f, 0.12f, 0.08f));
+            c.Erase(G.Path(0.07f, 0.12f, 0.6f, -0.06f, 0.26f, 0.12f, -0.02f, -0.06f, -0.38f));
+        }
+
+        private static void Lock(GlyphCanvas c)
+        {
+            c.Paint(G.Arc(0f, 0.2f, 0.3f, 0f, 180f, 0.13f));
+            c.Paint(G.Line(-0.3f, 0.2f, -0.3f, -0.02f, 0.13f));
+            c.Paint(G.Line(0.3f, 0.2f, 0.3f, -0.02f, 0.13f));
+            c.Paint(G.Box(0f, -0.3f, 0.48f, 0.36f, 0.08f));
+            c.Erase(G.Circle(0f, -0.22f, 0.1f));
+            c.Erase(G.Taper(0f, -0.24f, 0f, -0.5f, 0.1f, 0.07f));
+        }
+
+        private static void Close(GlyphCanvas c)
+        {
+            c.Paint(G.Line(-0.5f, -0.5f, 0.5f, 0.5f, 0.15f));
+            c.Paint(G.Line(-0.5f, 0.5f, 0.5f, -0.5f, 0.15f));
+        }
+    }
+}

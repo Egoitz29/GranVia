@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_ReloadScale
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: reload_scale
+  displayName: "Manos sin carne"
+  description: "Recargas un 14 % más rápido por nivel."
+  icon: {fileID: 0}
+  branch: 5
+  nodePosition: {x: -3.55, y: -0.1}
+  glyph: 32
+  keystone: 0
+  flavor: "Los dedos finos enredan menos."
+  baseCost: 300
+  costGrowth: 1.6
+  maxLevel: 5
+  stat: 23
+  mode: 1
+  firstLevelValue: 0.86
+  perLevelValue: 0
+  requirements:
+  - upgrade: {fileID: 11400000, guid: bac69b73ece95e8596a8fc8260d12bd4, type: 2}
+    minLevel: 1

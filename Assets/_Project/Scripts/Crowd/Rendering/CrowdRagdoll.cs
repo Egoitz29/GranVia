@@ -31,15 +31,39 @@ namespace GranVia.Crowd
         [Tooltip("Escala que iguala la altura del modelo con la de la malla VAT (altura VAT / altura del modelo).")]
         [SerializeField, Min(0.0001f)] private float heightScale = 1f;
 
+        [Tooltip("Pivote de la malla VAT y avance del clip por ciclo, en unidades del modelo: el muñeco aparece justo donde estaba el peatón.")]
+        [SerializeField] private Vector3 modelOrigin;
+        [SerializeField] private Vector3 modelDrift;
+
         [SerializeField] private Rigidbody[] bodies = new Rigidbody[0];
         [SerializeField] private Renderer[] renderers = new Renderer[0];
+
+        [Tooltip("Cabeza, para llevar el sombrero puesto hasta que se cae.")]
+        [SerializeField] private Transform head;
+
+        [Tooltip("Sombrero suelto (opcional): sale volando al desplomarse el cuerpo.")]
+        [SerializeField] private Rigidbody hat;
+
+        /// <summary>Coseno de la inclinación de la cabeza a la que se cae el sombrero, y tiempo máximo que aguanta (s).</summary>
+        private const float HatFallTilt = 0.82f;
+        private const float HatMaxWearTime = 0.7f;
+
+        // Dónde va el sombrero respecto a la cabeza, en la pose de reposo.
+        private Vector3 _hatOffset;
+        private Quaternion _hatTurn;
+        private Vector3 _headUp;
+        private bool _wearsHat;
+        private float _hatTime;
+
+        // Copia fija del cuerpo ya parado: se dibuja sin calcular huesos.
+        private MeshRenderer[] _stillRenderers;
+        private Mesh[] _stillMeshes;
+        private bool _still;
 
         private MaterialPropertyBlock _properties;
         private Transform[] _bones;
         private Vector3[] _bindPositions;
         private Quaternion[] _bindRotations;
-        private Vector3 _hipsRestLocal;
-        private bool _hasHipsRest;
         private bool _initialized;
 
         public Rigidbody[] Bodies => bodies;
@@ -49,7 +73,8 @@ namespace GranVia.Crowd
 #if UNITY_EDITOR
         /// <summary>Usado por el generador del editor.</summary>
         public void EditorAssign(Animator characterAnimator, AnimationClip clip, Transform hipsBone, Rigidbody chestBody,
-            float scale, Rigidbody[] allBodies, Renderer[] allRenderers)
+            float scale, Rigidbody[] allBodies, Renderer[] allRenderers, Transform headBone, Rigidbody looseHat,
+            Vector3 pivot, Vector3 driftPerCycle)
         {
             animator = characterAnimator;
             walkClip = clip;
@@ -58,6 +83,10 @@ namespace GranVia.Crowd
             heightScale = scale;
             bodies = allBodies;
             renderers = allRenderers;
+            head = headBone;
+            hat = looseHat;
+            modelOrigin = pivot;
+            modelDrift = driftPerCycle;
         }
 #endif
 
@@ -81,6 +110,13 @@ namespace GranVia.Crowd
                 _bindPositions[i] = _bones[i].localPosition;
                 _bindRotations[i] = _bones[i].localRotation;
             }
+
+            if (hat != null && head != null)
+            {
+                _hatOffset = head.InverseTransformPoint(hat.transform.position);
+                _hatTurn = Quaternion.Inverse(head.rotation) * hat.transform.rotation;
+                _headUp = head.InverseTransformDirection(transform.up);
+            }
         }
 
         private void RestoreBindPose()
@@ -101,6 +137,7 @@ namespace GranVia.Crowd
             Vector3 velocity, Vector3 push, Color linearTint)
         {
             Initialize();
+            ShowStill(false);
 
             // Las articulaciones guardan sus anclajes y su pose de referencia al activarse el objeto.
             // Por eso se activa ya con la escala definitiva y en pose T: si se escalara después,
@@ -115,19 +152,13 @@ namespace GranVia.Crowd
 
             if (walkClip != null)
             {
-                if (!_hasHipsRest && hips != null)
-                {
-                    // Cadera al inicio del ciclo: la malla VAT anda en el sitio, así que el avance del clip se descarta.
-                    SamplePose(0f);
-                    _hipsRestLocal = hips.localPosition;
-                    _hasHipsRest = true;
-                }
-
                 SamplePose(walkPhase * walkClip.length);
                 if (hips != null)
                 {
-                    Vector3 local = hips.localPosition;
-                    hips.localPosition = new Vector3(_hipsRestLocal.x, local.y, _hipsRestLocal.z);
+                    // La malla de la multitud anda en el sitio y con el pivote entre los pies: se quita lo mismo aquí,
+                    // en el espacio de la raíz (los huesos del modelo tienen sus propios ejes).
+                    Vector3 local = root.InverseTransformPoint(hips.position);
+                    hips.position = root.TransformPoint(local - modelOrigin - modelDrift * walkPhase);
                 }
             }
 
@@ -152,6 +183,47 @@ namespace GranVia.Crowd
 
             SetTint(linearTint);
             IsSimulating = true;
+            _wearsHat = hat != null && head != null;
+            _hatTime = 0f;
+            if (_wearsHat)
+            {
+                hat.isKinematic = true;
+                hat.interpolation = RigidbodyInterpolation.None;
+                WearHat();
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (!_wearsHat)
+            {
+                return;
+            }
+
+            WearHat();
+            _hatTime += Time.deltaTime;
+            if (head.TransformDirection(_headUp).y < HatFallTilt || _hatTime > HatMaxWearTime)
+            {
+                DropHat();
+            }
+        }
+
+        private void WearHat()
+        {
+            hat.transform.SetPositionAndRotation(head.TransformPoint(_hatOffset), head.rotation * _hatTurn);
+        }
+
+        /// <summary>El sombrero salta de la cabeza con lo que llevaba el cuerpo y un poco de giro.</summary>
+        private void DropHat()
+        {
+            _wearsHat = false;
+            hat.position = hat.transform.position;
+            hat.rotation = hat.transform.rotation;
+            hat.interpolation = RigidbodyInterpolation.Interpolate;
+            hat.isKinematic = false;
+            Vector3 carried = chest != null ? chest.linearVelocity : Vector3.zero;
+            hat.linearVelocity = carried * 1.3f + Vector3.up * Random.Range(1.2f, 2.4f) + Random.insideUnitSphere * 0.6f;
+            hat.angularVelocity = Random.insideUnitSphere * 7f;
         }
 
         /// <summary>Velocidad lineal máxima (m/s) entre todos los huesos: indica si sigue moviéndose.</summary>
@@ -171,13 +243,130 @@ namespace GranVia.Crowd
         {
             SetKinematic(true);
             IsSimulating = false;
+            ShowStill(true);
+        }
+
+        /// <summary>Vuelve a soltar a la física un cuerpo que estaba quieto (le han dado otro golpe).</summary>
+        public void Unfreeze()
+        {
+            ShowStill(false);
+            SetKinematic(false);
+            foreach (Rigidbody body in bodies)
+            {
+                body.WakeUp();
+            }
+
+            IsSimulating = true;
+        }
+
+        /// <summary>Alcance (m) del golpe alrededor del punto: más lejos, el cuerpo solo se deja arrastrar.</summary>
+        private const float ImpactReach = 0.38f;
+
+        /// <summary>Parte de la velocidad que recibe el resto del cuerpo.</summary>
+        private const float ImpactBodyShare = 0.4f;
+
+        /// <summary>
+        /// Un golpe: las partes cercanas a <paramref name="point"/> reciben <paramref name="velocity"/> (m/s) y las
+        /// demás una fracción, así que el cuerpo se dobla y gira alrededor de donde le dan.
+        /// </summary>
+        public void ApplyImpact(Vector3 point, Vector3 velocity)
+        {
+            float scale = Mathf.Max(transform.lossyScale.y / Mathf.Max(heightScale, 1e-4f), 0.1f);
+            float nearest = float.MaxValue;
+            foreach (Rigidbody body in bodies)
+            {
+                nearest = Mathf.Min(nearest, Vector3.Distance(body.worldCenterOfMass, point));
+            }
+
+            foreach (Rigidbody body in bodies)
+            {
+                float distance = (Vector3.Distance(body.worldCenterOfMass, point) - nearest) / (ImpactReach * scale);
+                float share = Mathf.Lerp(ImpactBodyShare, 1f, Mathf.Exp(-distance * distance));
+                body.AddForce(velocity * share, ForceMode.VelocityChange);
+            }
         }
 
         /// <summary>Lo devuelve al pool.</summary>
         public void Deactivate()
         {
-            Freeze();
+            SetKinematic(true);
+            IsSimulating = false;
+            ShowStill(false);
+            _wearsHat = false;
+            if (hat != null && !hat.isKinematic)
+            {
+                hat.linearVelocity = Vector3.zero;
+                hat.angularVelocity = Vector3.zero;
+                hat.isKinematic = true;
+            }
+
             gameObject.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (_stillMeshes == null)
+            {
+                return;
+            }
+
+            foreach (Mesh mesh in _stillMeshes)
+            {
+                Destroy(mesh);
+            }
+        }
+
+        /// <summary>Cambia la malla con huesos por una copia fija de su pose actual, o al revés.</summary>
+        private void ShowStill(bool still)
+        {
+            if (_still == still)
+            {
+                return;
+            }
+
+            _still = still;
+            if (_stillMeshes == null)
+            {
+                _stillMeshes = new Mesh[renderers.Length];
+                _stillRenderers = new MeshRenderer[renderers.Length];
+            }
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (!(renderers[i] is SkinnedMeshRenderer skinned))
+                {
+                    continue;
+                }
+
+                if (still)
+                {
+                    if (_stillRenderers[i] == null)
+                    {
+                        var copy = new GameObject("Cuerpo quieto");
+                        copy.layer = skinned.gameObject.layer;
+                        copy.transform.SetParent(skinned.transform, false);
+                        _stillMeshes[i] = new Mesh { name = "Cuerpo quieto" };
+                        copy.AddComponent<MeshFilter>().sharedMesh = _stillMeshes[i];
+                        _stillRenderers[i] = copy.AddComponent<MeshRenderer>();
+                        _stillRenderers[i].sharedMaterials = skinned.sharedMaterials;
+                        _stillRenderers[i].shadowCastingMode = skinned.shadowCastingMode;
+                        _stillRenderers[i].receiveShadows = skinned.receiveShadows;
+                        _stillRenderers[i].renderingLayerMask = skinned.renderingLayerMask;
+                    }
+
+                    skinned.BakeMesh(_stillMeshes[i], true);
+                    _stillMeshes[i].RecalculateBounds();
+                    skinned.GetPropertyBlock(_properties);
+                    _stillRenderers[i].SetPropertyBlock(_properties);
+                }
+
+                if (_stillRenderers[i] != null)
+                {
+                    _stillRenderers[i].enabled = still;
+                }
+
+                skinned.enabled = !still;
+            }
         }
 
         /// <summary>Color base en espacio lineal (igual que <see cref="AgentTint"/> en la malla VAT).</summary>
@@ -195,6 +384,17 @@ namespace GranVia.Crowd
                 // SetVector no convierte de gamma a lineal: el valor ya es lineal.
                 _properties.SetVector(BaseColorId, new Vector4(linearTint.r, linearTint.g, linearTint.b, linearTint.a));
                 meshRenderer.SetPropertyBlock(_properties);
+            }
+
+            if (_still)
+            {
+                foreach (MeshRenderer copy in _stillRenderers)
+                {
+                    if (copy != null)
+                    {
+                        copy.SetPropertyBlock(_properties);
+                    }
+                }
             }
         }
 

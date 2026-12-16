@@ -73,6 +73,14 @@ namespace GranVia.Crowd
         public float CorpseSlowdown;
         public float CorpseAvoidance;
 
+        // Miedo (T13): huir de los que caen y apartarse de la Muerte.
+        public bool FearEnabled;
+        public float FearWitnessRadius;
+        public float FearPlayerRadius;
+        public float FearPlayerMax;
+        public float FearDecay;
+        public float FearSpeedBoost;
+
         public float MaxDeltaTime;
     }
 
@@ -82,6 +90,19 @@ namespace GranVia.Crowd
         public BlobAssetReference<WalkableHeightField> HeightField;
         public float2 BoundsMin;
         public float2 BoundsMax;
+    }
+
+    /// <summary>
+    /// El jugador como obstáculo móvil (singleton, opcional): los peatones lo esquivan y se
+    /// apartan de él, cediéndole todo el paso. Lo actualiza el jugador cada frame mediante
+    /// <see cref="CrowdCommands.SetPlayerObstacle"/>.
+    /// </summary>
+    public struct CrowdPlayerObstacle : IComponentData
+    {
+        public float2 Position;
+        public float2 Velocity;
+        public float Radius;
+        public bool Active;
     }
 
     /// <summary>Ruta de flujo ya convertida a coordenadas de mundo.</summary>

@@ -37,10 +37,10 @@ namespace GranVia.Environment
     {
         [Header("Área transitable")]
         [Tooltip("Longitud de la calle (eje X) en metros.")]
-        [SerializeField, Min(10f)] private float streetLength = 600f;
+        [SerializeField, Min(10f)] private float streetLength = 800f;
 
         [Tooltip("Anchura transitable de la calle (eje Z) en metros.")]
-        [SerializeField, Min(5f)] private float streetWidth = 60f;
+        [SerializeField, Min(5f)] private float streetWidth = 100f;
 
         [Tooltip("Margen de suelo visible alrededor del área transitable.")]
         [SerializeField, Min(0f)] private float surroundingMargin = 60f;
@@ -64,7 +64,7 @@ namespace GranVia.Environment
         [SerializeField, Min(0f)] private float buildingSetback = 1f;
         [Tooltip("Posiciones normalizadas (0..1) a lo largo de la calle donde se abren calles laterales.")]
         [SerializeField] private List<float> sideStreetPositions = new List<float> { 0.3f, 0.7f };
-        [SerializeField, Min(1f)] private float sideStreetWidth = 12f;
+        [SerializeField, Min(1f)] private float sideStreetWidth = 16f;
         [SerializeField] private int buildingRandomSeed = 7;
 
         [Header("Horneado de la rejilla de alturas")]

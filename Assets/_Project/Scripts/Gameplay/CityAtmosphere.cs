@@ -1,0 +1,437 @@
+using GranVia.Core;
+using GranVia.Environment;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace GranVia.Gameplay
+{
+    /// <summary>
+    /// Del día a la tiniebla (T11). Según el % de ciudad apagada, la calle pasa de una mañana clara a la
+    /// tarde dorada, el ocaso (el sol se pone al fondo de la avenida, junto a la torre del reloj), la hora
+    /// azul con las farolas y las ventanas encendidas, y la noche de luna en la que se va apagando todo.
+    /// Mueve el sol, el cielo, la luz ambiental, la niebla y el post-procesado, y cuenta a los shaders de
+    /// la calle (<see cref="CityState"/>) cuánto ha anochecido y cuánta gente queda. Al cruzar el 25, 50,
+    /// 75 y 100 % aparece un rótulo para que se note el paso.
+    ///
+    /// Todo se hace en tiempo de ejecución: al salir de Play la escena y los assets quedan como estaban.
+    /// </summary>
+    public sealed class CityAtmosphere : MonoBehaviour
+    {
+        /// <summary>Cómo es la calle en un punto de la curva (0 = día, 1 = noche cerrada).</summary>
+        private sealed class Look
+        {
+            public float At;
+            public Color SkyTop, SkyMiddle, SkyHorizon;
+            public Color CloudLit, CloudShade;
+            public float CloudCover;
+            public Color SunGlow;
+            public float Stars;
+            public Color AmbientSky, AmbientEquator, AmbientGround;
+            public Color Fog;
+            public float FogStart, FogEnd;
+            public float Lights; // Farolas, escaparates y ventanas encendidos.
+            public float Wet;
+            public float Saturation, Contrast, Exposure;
+            public Color Filter;
+            public float Vignette;
+            public float Bloom;
+        }
+
+        /// <summary>Dónde está la luz principal (sol y, de noche, luna) en un punto de la curva.</summary>
+        private struct LightKey
+        {
+            public float At;
+            public float Pitch;
+            public float Yaw;
+            public Color Color;
+            public float Intensity;
+        }
+
+        /// <summary>Hitos: a partir de qué % se ve cada rótulo.</summary>
+        private static readonly (float at, string text)[] Milestones =
+        {
+            (0.25f, "Cae la tarde sobre la Gran Vía"),
+            (0.50f, "Se pone el sol. Nadie levanta la vista"),
+            (0.75f, "Cada ventana que se apaga es tuya"),
+            (1.00f, "Medianoche. Ya no queda nadie"),
+        };
+
+        private static Color C(float r, float g, float b) => new Color(r, g, b);
+
+        private static readonly Look[] Stages =
+        {
+            new Look // Mañana clara de Madrid.
+            {
+                At = 0f,
+                SkyTop = C(0.15f, 0.36f, 0.72f), SkyMiddle = C(0.40f, 0.64f, 0.92f), SkyHorizon = C(0.83f, 0.89f, 0.93f),
+                CloudLit = C(1f, 0.98f, 0.95f), CloudShade = C(0.68f, 0.75f, 0.85f), CloudCover = 0.40f,
+                SunGlow = C(1f, 0.90f, 0.70f), Stars = 0f,
+                AmbientSky = C(0.64f, 0.72f, 0.84f), AmbientEquator = C(0.62f, 0.61f, 0.60f), AmbientGround = C(0.47f, 0.42f, 0.37f),
+                Fog = C(0.80f, 0.86f, 0.91f), FogStart = 140f, FogEnd = 1500f, Lights = 0f, Wet = 0f,
+                Saturation = 12f, Contrast = 12f, Exposure = 0.10f, Filter = C(1f, 0.98f, 0.95f), Vignette = 0.18f, Bloom = 0.25f,
+            },
+            new Look // Tarde dorada.
+            {
+                At = 0.25f,
+                SkyTop = C(0.20f, 0.36f, 0.64f), SkyMiddle = C(0.56f, 0.66f, 0.80f), SkyHorizon = C(0.98f, 0.84f, 0.62f),
+                CloudLit = C(1f, 0.90f, 0.74f), CloudShade = C(0.66f, 0.62f, 0.68f), CloudCover = 0.48f,
+                SunGlow = C(1f, 0.74f, 0.40f), Stars = 0f,
+                AmbientSky = C(0.60f, 0.62f, 0.72f), AmbientEquator = C(0.62f, 0.54f, 0.48f), AmbientGround = C(0.46f, 0.37f, 0.30f),
+                Fog = C(0.93f, 0.80f, 0.63f), FogStart = 100f, FogEnd = 1150f, Lights = 0f, Wet = 0f,
+                Saturation = 12f, Contrast = 14f, Exposure = 0.08f, Filter = C(1f, 0.96f, 0.89f), Vignette = 0.22f, Bloom = 0.45f,
+            },
+            new Look // Ocaso.
+            {
+                At = 0.5f,
+                SkyTop = C(0.18f, 0.20f, 0.42f), SkyMiddle = C(0.62f, 0.40f, 0.50f), SkyHorizon = C(1f, 0.56f, 0.26f),
+                CloudLit = C(1f, 0.56f, 0.34f), CloudShade = C(0.40f, 0.30f, 0.44f), CloudCover = 0.56f,
+                SunGlow = C(1f, 0.48f, 0.16f), Stars = 0.05f,
+                AmbientSky = C(0.46f, 0.40f, 0.56f), AmbientEquator = C(0.52f, 0.37f, 0.36f), AmbientGround = C(0.32f, 0.23f, 0.22f),
+                Fog = C(0.82f, 0.48f, 0.33f), FogStart = 70f, FogEnd = 900f, Lights = 0.35f, Wet = 0f,
+                Saturation = -4f, Contrast = 14f, Exposure = 0.05f, Filter = C(1f, 0.93f, 0.88f), Vignette = 0.27f, Bloom = 0.7f,
+            },
+            new Look // Hora azul: se encienden las luces.
+            {
+                At = 0.64f,
+                SkyTop = C(0.07f, 0.10f, 0.27f), SkyMiddle = C(0.20f, 0.24f, 0.46f), SkyHorizon = C(0.52f, 0.36f, 0.44f),
+                CloudLit = C(0.42f, 0.36f, 0.52f), CloudShade = C(0.16f, 0.17f, 0.32f), CloudCover = 0.50f,
+                SunGlow = C(0.7f, 0.3f, 0.3f), Stars = 0.4f,
+                AmbientSky = C(0.34f, 0.38f, 0.58f), AmbientEquator = C(0.33f, 0.32f, 0.44f), AmbientGround = C(0.22f, 0.19f, 0.24f),
+                Fog = C(0.27f, 0.25f, 0.39f), FogStart = 50f, FogEnd = 650f, Lights = 1f, Wet = 0.35f,
+                Saturation = 2f, Contrast = 14f, Exposure = 0.1f, Filter = C(0.96f, 0.96f, 1f), Vignette = 0.30f, Bloom = 1f,
+            },
+            new Look // Noche: la ciudad se queda sin luces.
+            {
+                At = 0.82f,
+                SkyTop = C(0.03f, 0.05f, 0.14f), SkyMiddle = C(0.07f, 0.11f, 0.24f), SkyHorizon = C(0.17f, 0.21f, 0.34f),
+                CloudLit = C(0.26f, 0.30f, 0.44f), CloudShade = C(0.06f, 0.08f, 0.17f), CloudCover = 0.45f,
+                SunGlow = C(0.3f, 0.3f, 0.4f), Stars = 1f,
+                AmbientSky = C(0.26f, 0.31f, 0.48f), AmbientEquator = C(0.23f, 0.25f, 0.36f), AmbientGround = C(0.14f, 0.14f, 0.19f),
+                Fog = C(0.13f, 0.16f, 0.26f), FogStart = 35f, FogEnd = 480f, Lights = 1f, Wet = 0.75f,
+                Saturation = -22f, Contrast = 14f, Exposure = 0.05f, Filter = C(0.90f, 0.94f, 1f), Vignette = 0.36f, Bloom = 1f,
+            },
+            new Look // Medianoche: solo queda la luna.
+            {
+                At = 1f,
+                SkyTop = C(0.02f, 0.03f, 0.09f), SkyMiddle = C(0.05f, 0.07f, 0.15f), SkyHorizon = C(0.12f, 0.15f, 0.24f),
+                CloudLit = C(0.20f, 0.23f, 0.33f), CloudShade = C(0.03f, 0.04f, 0.09f), CloudCover = 0.40f,
+                SunGlow = C(0.3f, 0.3f, 0.4f), Stars = 1f,
+                AmbientSky = C(0.23f, 0.27f, 0.40f), AmbientEquator = C(0.18f, 0.21f, 0.30f), AmbientGround = C(0.11f, 0.11f, 0.15f),
+                Fog = C(0.09f, 0.11f, 0.17f), FogStart = 25f, FogEnd = 330f, Lights = 1f, Wet = 1f,
+                Saturation = -58f, Contrast = 16f, Exposure = 0f, Filter = C(0.84f, 0.90f, 1f), Vignette = 0.44f, Bloom = 0.8f,
+            },
+        };
+
+        // El jugador empieza mirando hacia la torre (+X): el sol baja hasta ponerse a su lado. Con la luz a
+        // cero salta y sale como luna por la izquierda (el salto no se ve porque en ese instante no alumbra).
+        private static readonly LightKey[] LightKeys =
+        {
+            new LightKey { At = 0f, Pitch = 47f, Yaw = 322f, Color = C(1f, 0.96f, 0.89f), Intensity = 1.9f },
+            new LightKey { At = 0.25f, Pitch = 27f, Yaw = 303f, Color = C(1f, 0.82f, 0.58f), Intensity = 1.9f },
+            new LightKey { At = 0.5f, Pitch = 6.5f, Yaw = 279f, Color = C(1f, 0.50f, 0.22f), Intensity = 1.6f },
+            new LightKey { At = 0.58f, Pitch = 0.5f, Yaw = 276f, Color = C(0.9f, 0.35f, 0.2f), Intensity = 0f },
+            new LightKey { At = 0.5801f, Pitch = 16f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0f },
+            new LightKey { At = 0.68f, Pitch = 21f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0.35f },
+            new LightKey { At = 1f, Pitch = 31f, Yaw = 238f, Color = C(0.58f, 0.68f, 1f), Intensity = 0.5f },
+        };
+
+        [Tooltip("Lo rápido que la calle alcanza la oscuridad que le toca (1/s). Más bajo = transición más lenta y visible.")]
+        [SerializeField, Min(0.05f)] private float followRate = 0.8f;
+
+        [Tooltip("Para probar en el Inspector: fuerza la oscuridad (0..1). -1 = la de la partida.")]
+        [SerializeField, Range(-1f, 1f)] private float previewDarkness = -1f;
+
+        [Tooltip("Segundos que se ve el rótulo de cada hito.")]
+        [SerializeField, Min(0.5f)] private float milestoneDuration = 4.5f;
+
+        private Light _sun;
+        private Material _sky;
+        private Material _originalSky;
+        private VolumeProfile _profile;
+        private ColorAdjustments _colorAdjustments;
+        private Vignette _vignette;
+        private Bloom _bloom;
+        private float _darkness = -1f;
+        private float _applied = -1f;
+        private int _milestonesShown;
+        private string _milestoneText;
+        private float _milestoneTime = -100f;
+        private GUIStyle _milestoneStyle;
+
+        /// <summary>Oscuridad actual (0 = día, 1 = noche cerrada).</summary>
+        public float Darkness => Mathf.Max(_darkness, 0f);
+
+        public static CityAtmosphere Instance { get; private set; }
+
+        /// <summary>Fuerza la oscuridad (0..1) para las capturas; -1 = la de la partida.</summary>
+        public void DebugDarkness(float value)
+        {
+            previewDarkness = value;
+            SnapToCurrent();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void CreateInstance()
+        {
+            if (FindAnyObjectByType<CityAtmosphere>() == null)
+            {
+                new GameObject(nameof(CityAtmosphere)).AddComponent<CityAtmosphere>();
+            }
+        }
+
+        private void Awake()
+        {
+            Instance = this;
+        }
+
+        private void Start()
+        {
+            _sun = RenderSettings.sun;
+            if (_sun == null)
+            {
+                foreach (Light candidate in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                {
+                    if (candidate.type == LightType.Directional)
+                    {
+                        _sun = candidate;
+                        break;
+                    }
+                }
+            }
+
+            // Copia del cielo para no modificar el material del proyecto.
+            _originalSky = RenderSettings.skybox;
+            var kit = Resources.Load<StreetKit>(StreetKit.ResourcePath);
+            if (kit != null && kit.sky != null)
+            {
+                _sky = new Material(kit.sky);
+                RenderSettings.skybox = _sky;
+            }
+
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            CreateVolume();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+
+            if (_originalSky != null)
+            {
+                RenderSettings.skybox = _originalSky;
+            }
+
+            Destroy(_sky);
+            Destroy(_profile);
+        }
+
+        /// <summary>Volumen propio, por encima del de la escena, solo con lo que cambia con la oscuridad.</summary>
+        private void CreateVolume()
+        {
+            _profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            _profile.name = "Tiniebla";
+            _colorAdjustments = _profile.Add<ColorAdjustments>();
+            _colorAdjustments.saturation.overrideState = true;
+            _colorAdjustments.contrast.overrideState = true;
+            _colorAdjustments.postExposure.overrideState = true;
+            _colorAdjustments.colorFilter.overrideState = true;
+            _vignette = _profile.Add<Vignette>();
+            _vignette.intensity.overrideState = true;
+            _bloom = _profile.Add<Bloom>();
+            _bloom.intensity.overrideState = true;
+            _bloom.threshold.Override(1.05f);
+            _bloom.scatter.Override(0.68f);
+            _profile.Add<Tonemapping>().mode.Override(TonemappingMode.Neutral);
+
+            var volume = gameObject.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 50f;
+            volume.sharedProfile = _profile;
+        }
+
+        private void Update()
+        {
+            if (_profile == null)
+            {
+                return;
+            }
+
+            float target = previewDarkness >= 0f ? previewDarkness : Mathf.Max(GameHud.CityFadedFraction(), 0f);
+            _darkness = _darkness < 0f
+                ? target // Primer frame: sin transición desde el día.
+                : Mathf.MoveTowards(_darkness, target, Mathf.Max(Mathf.Abs(target - _darkness) * followRate, 0.01f) * Time.deltaTime);
+
+            // Al reiniciar, la luz tarda en volver al día: cuenta lo que de verdad lleva apagado la ciudad.
+            CheckMilestones(Mathf.Min(_darkness, target));
+
+            if (Mathf.Abs(_darkness - _applied) < 0.0002f)
+            {
+                return;
+            }
+
+            _applied = _darkness;
+            CityState.SetPeople(1f - _darkness);
+            Apply(_darkness);
+        }
+
+        /// <summary>
+        /// Al cargar una partida: la calle pasa de golpe a la oscuridad que le toca, sin transición y
+        /// sin repetir los rótulos de los hitos ya pasados.
+        /// </summary>
+        public void SnapToCurrent()
+        {
+            _darkness = -1f;
+            _milestonesShown = 0;
+            _milestoneText = null;
+            _milestoneTime = -100f;
+        }
+
+        /// <summary>Otra partida: los rótulos de los hitos vuelven a salir.</summary>
+        public void ResetMilestones()
+        {
+            _milestonesShown = 0;
+            _milestoneText = null;
+        }
+
+        private void CheckMilestones(float reached)
+        {
+            // Un hito ya pasado al empezar (p. ej. al cargar) no saca rótulo.
+            if (_milestoneTime < -50f && _milestonesShown == 0)
+            {
+                while (_milestonesShown < Milestones.Length && reached >= Milestones[_milestonesShown].at)
+                {
+                    _milestonesShown++;
+                }
+
+                _milestoneTime = -50f;
+                return;
+            }
+
+            if (_milestonesShown < Milestones.Length && reached >= Milestones[_milestonesShown].at - 0.0005f)
+            {
+                _milestoneText = Milestones[_milestonesShown].text;
+                _milestoneTime = Time.time;
+                _milestonesShown++;
+            }
+        }
+
+        private void Apply(float darkness)
+        {
+            int i = 1;
+            while (i < Stages.Length - 1 && darkness > Stages[i].At)
+            {
+                i++;
+            }
+
+            Look a = Stages[i - 1];
+            Look b = Stages[i];
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a.At, b.At, darkness));
+            Color Mix(Color x, Color y) => Color.Lerp(x, y, k);
+            float Blend(float x, float y) => Mathf.Lerp(x, y, k);
+
+            RenderSettings.ambientSkyColor = Mix(a.AmbientSky, b.AmbientSky);
+            RenderSettings.ambientEquatorColor = Mix(a.AmbientEquator, b.AmbientEquator);
+            RenderSettings.ambientGroundColor = Mix(a.AmbientGround, b.AmbientGround);
+            Color fog = Mix(a.Fog, b.Fog);
+            RenderSettings.fogColor = fog;
+            RenderSettings.fogStartDistance = Blend(a.FogStart, b.FogStart);
+            RenderSettings.fogEndDistance = Blend(a.FogEnd, b.FogEnd);
+
+            Color top = Mix(a.SkyTop, b.SkyTop);
+            Color horizon = Mix(a.SkyHorizon, b.SkyHorizon);
+
+            // El reflejo por defecto es el del cielo de día: baja con la luz.
+            RenderSettings.reflectionIntensity = Mathf.Clamp(horizon.linear.grayscale * 1.2f, 0.03f, 1f);
+            CityState.SetLight(Blend(a.Lights, b.Lights), Blend(a.Wet, b.Wet), top, horizon);
+
+            if (_sky != null)
+            {
+                _sky.SetColor("_SkyTop", top);
+                _sky.SetColor("_SkyMiddle", Mix(a.SkyMiddle, b.SkyMiddle));
+                _sky.SetColor("_SkyHorizon", horizon);
+                _sky.SetColor("_CloudLit", Mix(a.CloudLit, b.CloudLit));
+                _sky.SetColor("_CloudShade", Mix(a.CloudShade, b.CloudShade));
+                _sky.SetFloat("_CloudCover", Blend(a.CloudCover, b.CloudCover));
+                _sky.SetColor("_SunGlow", Mix(a.SunGlow, b.SunGlow));
+                _sky.SetFloat("_Stars", Blend(a.Stars, b.Stars));
+                _sky.SetColor("_GroundColor", fog); // Bajo el horizonte, la niebla.
+            }
+
+            _colorAdjustments.saturation.value = Blend(a.Saturation, b.Saturation);
+            _colorAdjustments.contrast.value = Blend(a.Contrast, b.Contrast);
+            _colorAdjustments.postExposure.value = Blend(a.Exposure, b.Exposure);
+            _colorAdjustments.colorFilter.value = Mix(a.Filter, b.Filter);
+            _vignette.intensity.value = Blend(a.Vignette, b.Vignette);
+            _bloom.intensity.value = Blend(a.Bloom, b.Bloom);
+
+            LightKey key = SampleLight(darkness);
+            if (_sun != null)
+            {
+                _sun.transform.rotation = Quaternion.Euler(key.Pitch, key.Yaw, 0f);
+                _sun.color = key.Color;
+                _sun.intensity = key.Intensity;
+            }
+
+            if (_sky != null)
+            {
+                // La luna sale cuando el sol ya no está y la luz principal es la suya.
+                _sky.SetFloat("_Moon", Mathf.InverseLerp(0.5801f, 0.66f, darkness));
+                _sky.SetVector("_MoonDirection", -(Quaternion.Euler(key.Pitch, key.Yaw, 0f) * Vector3.forward));
+            }
+        }
+
+        private static LightKey SampleLight(float t)
+        {
+            int i = 1;
+            while (i < LightKeys.Length - 1 && t > LightKeys[i].At)
+            {
+                i++;
+            }
+
+            LightKey a = LightKeys[i - 1];
+            LightKey b = LightKeys[i];
+            float k = Mathf.InverseLerp(a.At, b.At, t);
+            return new LightKey
+            {
+                At = t,
+                Pitch = Mathf.Lerp(a.Pitch, b.Pitch, k),
+                Yaw = Mathf.Lerp(a.Yaw, b.Yaw, k),
+                Color = Color.Lerp(a.Color, b.Color, k),
+                Intensity = Mathf.Lerp(a.Intensity, b.Intensity, k),
+            };
+        }
+
+        private void OnGUI()
+        {
+            float age = Time.time - _milestoneTime;
+            if (string.IsNullOrEmpty(_milestoneText) || age > milestoneDuration)
+            {
+                return;
+            }
+
+            _milestoneStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                font = GameFonts.Serif,
+                fontSize = Mathf.RoundToInt(Screen.height / 30f),
+                fontStyle = FontStyle.Italic,
+                alignment = TextAnchor.MiddleCenter,
+            };
+
+            // Aparece y se va despacio.
+            float alpha = Mathf.Min(Mathf.Clamp01(age / 0.8f), Mathf.Clamp01((milestoneDuration - age) / 1.2f));
+            Color previous = GUI.color;
+            var rect = new Rect(0f, Screen.height * 0.30f, Screen.width, 50f);
+            GUI.color = new Color(0f, 0f, 0f, 0.6f * alpha);
+            GUI.Label(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), _milestoneText, _milestoneStyle);
+            GUI.color = new Color(0.92f, 0.9f, 0.88f, alpha);
+            GUI.Label(rect, _milestoneText, _milestoneStyle);
+            GUI.color = previous;
+        }
+    }
+}
