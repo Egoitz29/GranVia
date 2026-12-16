@@ -57,8 +57,18 @@ namespace GranVia.EditorTools.Animation
             try
             {
                 ImportModels();
-                ImportTexture(AtlasPath, true);
-                ImportTexture(DetailPath, false);
+                // El color sale del atlas de la paleta de estilo (lo importa EstiloModelImporter); los modelos
+                // antiguos traían su propio atlas y un mapa de relieve.
+                if (File.Exists(AtlasPath))
+                {
+                    ImportTexture(AtlasPath, true);
+                }
+
+                if (File.Exists(DetailPath))
+                {
+                    ImportTexture(DetailPath, false);
+                }
+
                 var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
                 if (model == null)
                 {

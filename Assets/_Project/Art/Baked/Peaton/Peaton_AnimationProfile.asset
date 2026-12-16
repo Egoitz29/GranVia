@@ -14,17 +14,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdAnimationProfile
   mesh: {fileID: 4300000, guid: 3c1144a768eec304a99965d77047639c, type: 2}
   material: {fileID: 2100000, guid: 0eb7df223f022e548b6e25ba04e55e41, type: 2}
-  cycleDistance: 1.8392856
-  clipLength: 1.0333334
-  frameCount: 31
+  cycleDistance: 0.80343175
+  clipLength: 0.90000004
+  frameCount: 27
   deathDurations:
-  - 4.3333335
-  - 2.6000001
-  - 2.4
+  - 1.4000001
+  - 1.2
+  - 1.6000001
   nearMesh: {fileID: 4300000, guid: 3b7c4a9db29611d45acc9e27404902a3, type: 2}
   nearMaterial: {fileID: 2100000, guid: 549bf367db9827547948a55a452c0e10, type: 2}
   lowMesh: {fileID: 4300000, guid: 0b28ab4e0de22be4ba04ba71d84e428b, type: 2}
   lowMaterial: {fileID: 2100000, guid: 156952e6ac3340b4fa11879e24bff48f, type: 2}
-  modelOrigin: {x: -0.017595947, y: -0.054541174, z: 0.01981768}
-  modelDrift: {x: -0.0064642075, y: 0, z: 1.8985134}
-  modelScale: 0.96879745
+  modelOrigin: {x: -0.005575061, y: -0.040081624, z: 0.120278195}
+  modelDrift: {x: 0, y: 0, z: 0}
+  modelScale: 0.9853672

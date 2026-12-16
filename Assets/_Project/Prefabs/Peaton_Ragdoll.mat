@@ -12,7 +12,7 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
-  - _CROWD_DETAIL
+  - _CROWD_STYLED
   - _SKINNED
   m_InvalidKeywords: []
   m_LightmapFlags: 4
@@ -26,11 +26,11 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: eed8edd82107f23429a9dfe4cf7d64a8, type: 3}
+        m_Texture: {fileID: 2800000, guid: add5af57334743dba3cc60223baa449c, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailMap:
-        m_Texture: {fileID: 2800000, guid: dde3d1e58daf5e845b823184dcb9ae2a, type: 3}
+        m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _VatNormalTex:

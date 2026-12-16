@@ -22,7 +22,8 @@ namespace GranVia.Gameplay
     /// Órdenes del guion (una por línea; # comenta):
     ///   souls N · levels id=nivel id=nivel… · all N · kill N · open · close · wait S
     ///   hover id|root|none · buy id · point X Y (fracción de pantalla) · view X Y ZOOM · fit · shot nombre
-    ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · oscuridad 0..1 (-1 = la real) · fps etiqueta
+    ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · relativa DX DY DZ GIRO CABECEO (respecto al jugador)
+    ///   oscuridad 0..1 (-1 = la real) · fps etiqueta
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
     /// </summary>
@@ -332,6 +333,14 @@ namespace GranVia.Gameplay
                     FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(
                         new Vector3(Number(parts[1]), Number(parts[2]), Number(parts[3])), Number(parts[4]), Number(parts[5]));
                     break;
+
+                case "relativa": // relativa DX DY DZ GIRO CABECEO : cámara quieta respecto a los pies del jugador
+                {
+                    var player = FindAnyObjectByType<FirstPersonPlayer>();
+                    player.DebugCamera(player.transform.position + new Vector3(Number(parts[1]), Number(parts[2]), Number(parts[3])),
+                        Number(parts[4]), Number(parts[5]));
+                    break;
+                }
 
                 case "muestrario": // muestrario [DISTANCIA] : la cámara delante del muestrario de estilo (StyleShowcase).
                 {

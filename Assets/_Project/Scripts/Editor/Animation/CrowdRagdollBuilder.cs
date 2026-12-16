@@ -10,9 +10,9 @@ using Object = UnityEngine.Object;
 namespace GranVia.EditorTools.Animation
 {
     /// <summary>
-    /// Genera el prefab de ragdoll del peatón a partir del FBX de Mixamo (el mismo que se hornea a
-    /// VAT). Hace lo mismo que el asistente GameObject > 3D Object > Ragdoll de Unity, pero sin
-    /// tener que asignar los huesos a mano: los busca por su nombre de Mixamo (mixamorig:Hips...).
+    /// Genera el prefab de ragdoll del peatón a partir de su FBX (Tools/Blender/Peaton, el mismo que se
+    /// hornea a VAT). Hace lo mismo que el asistente GameObject > 3D Object > Ragdoll de Unity, pero sin
+    /// tener que asignar los huesos a mano: los busca por su nombre (Hips, Spine1, LeftUpLeg..., como en Mixamo).
     /// Por cada hueso principal añade un Rigidbody, un collider y una CharacterJoint con límites
     /// de articulación humanos, y asigna el prefab a CrowdRenderConfig.
     /// Menú: Tools > Gran Vía > Crear ragdoll del peatón.
@@ -37,7 +37,7 @@ namespace GranVia.EditorTools.Animation
         private const string HatHullPath = OutputFolder + "/Peaton_SombreroFisica.asset";
         private const float HatMass = 0.4f;
 
-        // Ejes del personaje en pose T (Mixamo mira a +Z; su izquierda es +X).
+        // Ejes del personaje en reposo: mira a +Z.
         private static readonly Vector3 Right = Vector3.right;
         private static readonly Vector3 Up = Vector3.up;
         private static readonly Vector3 Forward = Vector3.forward;
@@ -424,6 +424,19 @@ namespace GranVia.EditorTools.Animation
             {
                 material.EnableKeyword("_CROWD_DETAIL");
             }
+            else
+            {
+                material.DisableKeyword("_CROWD_DETAIL"); // el peatón de la paleta no trae mapa de relieve
+            }
+
+            if (vatMaterial.IsKeywordEnabled("_CROWD_STYLED"))
+            {
+                material.EnableKeyword("_CROWD_STYLED");
+            }
+            else
+            {
+                material.DisableKeyword("_CROWD_STYLED");
+            }
 
             material.SetColor("_BaseColor", Color.white);
             material.EnableKeyword("_SKINNED");
@@ -491,7 +504,7 @@ namespace GranVia.EditorTools.Animation
 
         private static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
-        /// <summary>Huesos de un esqueleto de Mixamo, buscados por nombre (con o sin prefijo "mixamorig:").</summary>
+        /// <summary>Huesos del esqueleto del peatón, buscados por nombre (con o sin prefijo "mixamorig:").</summary>
         private sealed class Bones
         {
             public Transform Hips, Spine, Chest, Neck, Head;
@@ -515,7 +528,7 @@ namespace GranVia.EditorTools.Animation
                     }
 
                     throw new InvalidOperationException(
-                        $"No se encuentra el hueso '{names[0]}'. ¿Es un personaje de Mixamo con esqueleto?");
+                        $"No se encuentra el hueso '{names[0]}'. ¿Es el esqueleto del peatón (Tools/Blender/Peaton)?");
                 }
 
                 return new Bones

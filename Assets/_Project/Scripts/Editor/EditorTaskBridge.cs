@@ -14,6 +14,7 @@ namespace GranVia.EditorTools
     ///   reimport RUTA               reimporta un asset (p. ej. un FBX tras exportarlo de Blender)
     ///   menu Gran Vía/Arte/…        ejecuta una opción de menú
     ///   info RUTA                   mallas, materiales, LOD y texturas de un asset
+    ///   escena RUTA                 abre una escena (p. ej. Assets/_Project/Scenes/GranViaCrowd.unity)
     /// </summary>
     [InitializeOnLoad]
     internal static class EditorTaskBridge
@@ -84,6 +85,9 @@ namespace GranVia.EditorTools
                     return EditorApplication.ExecuteMenuItem(argument) ? "ok" : "no existe esa opción";
                 case "info":
                     return Describe(argument);
+                case "escena": // abre una escena (un editor recién abierto empieza sin ninguna)
+                    UnityEditor.SceneManagement.EditorSceneManager.OpenScene(argument);
+                    return "ok";
                 default:
                     return "orden desconocida";
             }

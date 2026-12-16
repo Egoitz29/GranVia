@@ -72,7 +72,7 @@ namespace GranVia.EditorTools.Animation
 
             int walkFrameCount = Mathf.Max(2, Mathf.RoundToInt(settings.clip.length * settings.framesPerSecond));
             SampleAnimation(settings, settings.clip, walkFrameCount, true,
-                out Vector3[][] walkFrames, out int[] triangles, out int[] clusterKeys, out int[] vertexOwners);
+                out Vector3[][] walkFrames, out Vector3[][] walkNormals, out int[] triangles, out int[] clusterKeys, out int[] vertexOwners);
 
             // Los clips de muerte van uno tras otro a continuación del de andar, en la misma textura.
             List<AnimationClip> deathClips = settings.ValidDeathClips;
@@ -80,11 +80,14 @@ namespace GranVia.EditorTools.Animation
             var deathFrameCounts = new Vector4();
             var deathDurations = new float[deathClips.Count];
             var allFrames = new List<Vector3[]>(walkFrames);
+            var allNormals = new List<Vector3[]>(walkNormals);
             for (int d = 0; d < deathClips.Count; d++)
             {
                 AnimationClip deathClip = deathClips[d];
                 int deathFrameCount = Mathf.Max(2, Mathf.RoundToInt(deathClip.length * settings.framesPerSecond));
-                SampleAnimation(settings, deathClip, deathFrameCount, false, out Vector3[][] deathFrames, out _, out _, out _);
+                SampleAnimation(settings, deathClip, deathFrameCount, false, out Vector3[][] deathFrames, out Vector3[][] deathNormals,
+                    out _, out _, out _);
+                allNormals.AddRange(deathNormals);
                 deathStartFrames[d] = allFrames.Count;
                 deathFrameCounts[d] = deathFrameCount;
                 deathDurations[d] = deathClip.length;
@@ -112,6 +115,7 @@ namespace GranVia.EditorTools.Animation
             {
                 Settings = settings,
                 FramePositions = framePositions,
+                FrameNormals = allNormals.ToArray(),
                 Triangles = triangles,
                 ClusterKeys = clusterKeys,
                 WalkFrameCount = walkFrameCount,
@@ -195,6 +199,9 @@ namespace GranVia.EditorTools.Animation
         {
             public CrowdVatBakeSettings Settings;
             public Vector3[][] FramePositions;
+
+            /// <summary>Normales de la malla deformada por sus huesos, por fotograma (las del modelo, con sus aristas vivas).</summary>
+            public Vector3[][] FrameNormals;
             public int[] Triangles;
             public int[] ClusterKeys;
             public int WalkFrameCount;
@@ -213,9 +220,6 @@ namespace GranVia.EditorTools.Animation
             public int VertexCount;
             public int[] Triangles;
             public Vector2[] AtlasUv;
-
-            /// <summary>Por vértice, el primero que está en el mismo punto: los cortes de UV no deben verse en la luz.</summary>
-            public int[] Welded;
         }
 
         /// <summary>Nombres de las mallas de un modelo que ya trae sus niveles de detalle (ver Tools/Blender/Peaton).</summary>
@@ -233,25 +237,12 @@ namespace GranVia.EditorTools.Animation
                 int index = Array.IndexOf(ReadyLevelNames, skinned.name);
                 if (index >= 0)
                 {
-                    Vector3[] vertices = mesh.vertices;
-                    var welded = new int[vertices.Length];
-                    var first = new Dictionary<Vector3, int>();
-                    for (int v = 0; v < vertices.Length; v++)
-                    {
-                        if (!first.TryGetValue(vertices[v], out welded[v]))
-                        {
-                            first.Add(vertices[v], v);
-                            welded[v] = v;
-                        }
-                    }
-
                     levels[index] = new ReadyLevel
                     {
                         FirstVertex = offset,
-                        VertexCount = vertices.Length,
+                        VertexCount = mesh.vertexCount,
                         Triangles = mesh.triangles,
                         AtlasUv = mesh.uv,
-                        Welded = welded,
                     };
                 }
 
@@ -261,11 +252,15 @@ namespace GranVia.EditorTools.Animation
             return levels.Any(level => level == null) ? null : levels;
         }
 
-        /// <summary>La textura de color que acompaña al modelo (Modelo_Color.png), si existe.</summary>
+        /// <summary>
+        /// La textura de color que acompaña al modelo (Modelo_Color.png) o, si no la tiene, el atlas de la paleta de
+        /// estilo (las mallas hechas con Tools/Blender/estilo.py llevan sus UV a las celdas de la paleta).
+        /// </summary>
         private static Texture2D FindAtlas(GameObject model)
         {
             string path = AssetDatabase.GetAssetPath(model);
-            return AssetDatabase.LoadAssetAtPath<Texture2D>($"{Path.GetDirectoryName(path)}/{model.name}_Color.png".Replace('\\', '/'));
+            return AssetDatabase.LoadAssetAtPath<Texture2D>($"{Path.GetDirectoryName(path)}/{model.name}_Color.png".Replace('\\', '/'))
+                   ?? AssetDatabase.LoadAssetAtPath<Texture2D>(EstiloModelImporter.PalettePath);
         }
 
         /// <summary>Relieve y brillo del modelo (Modelo_Detail.png), si existe.</summary>
@@ -280,17 +275,14 @@ namespace GranVia.EditorTools.Animation
             int frameCount = input.FramePositions.Length;
             var positions = new Vector3[frameCount][];
             var normals = new Vector3[frameCount][];
-            int[] weldedTriangles = level.Triangles.Select(index => level.Welded[index]).ToArray();
             for (int f = 0; f < frameCount; f++)
             {
                 positions[f] = new Vector3[level.VertexCount];
                 Array.Copy(input.FramePositions[f], level.FirstVertex, positions[f], 0, level.VertexCount);
-                Vector3[] shared = ComputeNormals(positions[f], weldedTriangles);
+                // Las normales del modelo deformadas por sus huesos: conservan las aristas vivas y las normales
+                // ponderadas de Blender (Docs/GuiaDeEstilo.md, punto 5). Recalcularlas lo dejaba todo blando.
                 normals[f] = new Vector3[level.VertexCount];
-                for (int v = 0; v < level.VertexCount; v++)
-                {
-                    normals[f][v] = shared[level.Welded[v]];
-                }
+                Array.Copy(input.FrameNormals[f], level.FirstVertex, normals[f], 0, level.VertexCount);
             }
 
             return SaveLevel(input, name, positions, normals, level.Triangles, level.AtlasUv);
@@ -341,6 +333,11 @@ namespace GranVia.EditorTools.Animation
             // Con atlas el tinte de los vivos es blanco: no apaga nada.
             material.SetColor("_BaseColor", input.Atlas != null ? Color.white : input.Settings.baseColor);
             material.SetTexture("_BaseMap", input.Atlas);
+            if (input.Atlas != null && AssetDatabase.GetAssetPath(input.Atlas) == EstiloModelImporter.PalettePath)
+            {
+                // Con la paleta de estilo, el sombreado de la ciudad (dos tonos, sombras teñidas, borde de tinta).
+                material.EnableKeyword("_CROWD_STYLED");
+            }
             if (input.Detail != null && name.EndsWith("_Near"))
             {
                 // Relieve y brillo, solo en el nivel que se ve de cerca.
@@ -371,7 +368,7 @@ namespace GranVia.EditorTools.Animation
 
         private static void SampleAnimation(
             CrowdVatBakeSettings settings, AnimationClip clip, int frameCount, bool loop,
-            out Vector3[][] framePositions, out int[] triangles, out int[] clusterKeys, out int[] vertexOwners)
+            out Vector3[][] framePositions, out Vector3[][] frameNormals, out int[] triangles, out int[] clusterKeys, out int[] vertexOwners)
         {
             GameObject instance = Object.Instantiate(settings.model);
             instance.hideFlags = HideFlags.HideAndDontSave;
@@ -390,7 +387,9 @@ namespace GranVia.EditorTools.Animation
                 BuildTopology(renderers, out triangles, out clusterKeys, out vertexOwners, out int totalVertices);
 
                 framePositions = new Vector3[frameCount][];
+                frameNormals = new Vector3[frameCount][];
                 var vertexBuffer = new List<Vector3>();
+                var normalBuffer = new List<Vector3>();
                 for (int f = 0; f < frameCount; f++)
                 {
                     // En bucle el último fotograma no se repite (vuelve al primero); sin bucle se incluye el final.
@@ -402,22 +401,26 @@ namespace GranVia.EditorTools.Animation
                     AnimationMode.EndSampling();
 
                     var positions = new Vector3[totalVertices];
+                    var normals = new Vector3[totalVertices];
                     int offset = 0;
                     foreach (SkinnedMeshRenderer skinnedRenderer in renderers)
                     {
                         skinnedRenderer.BakeMesh(bakedMesh, true);
                         bakedMesh.GetVertices(vertexBuffer);
+                        bakedMesh.GetNormals(normalBuffer);
                         Matrix4x4 toWorld = Matrix4x4.TRS(
                             skinnedRenderer.transform.position, skinnedRenderer.transform.rotation, Vector3.one);
                         for (int v = 0; v < vertexBuffer.Count; v++)
                         {
                             positions[offset + v] = toWorld.MultiplyPoint3x4(vertexBuffer[v]);
+                            normals[offset + v] = v < normalBuffer.Count ? toWorld.MultiplyVector(normalBuffer[v]).normalized : Vector3.up;
                         }
 
                         offset += vertexBuffer.Count;
                     }
 
                     framePositions[f] = positions;
+                    frameNormals[f] = normals;
                 }
             }
             finally

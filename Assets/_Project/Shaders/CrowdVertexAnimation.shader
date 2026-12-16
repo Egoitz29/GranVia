@@ -55,6 +55,7 @@ Shader "GranVia/Crowd Vertex Animation"
             #pragma fragment CrowdVatForwardFragment
 
             #pragma shader_feature_local_fragment _CROWD_DETAIL
+            #pragma shader_feature_local_fragment _CROWD_STYLED
             #ifdef _CROWD_DETAIL
                 #define _SPECULAR_COLOR 1
             #endif
@@ -77,6 +78,74 @@ Shader "GranVia/Crowd Vertex Animation"
             #define BUMP_SCALE_NOT_SUPPORTED 1
             #include "CrowdVatInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitForwardPass.hlsl"
+
+            // Estilo de la ciudad (lo pone CityAtmosphere; ver CityShadeStyled en City/CityCore.hlsl).
+            float4 _CityShadowTint;
+            float _CityRampSoftness;
+            float _CityInk;
+
+            // El mismo sombreado que la calle (Docs/GuiaDeEstilo.md, punto 7): sol en dos tonos con paso suave,
+            // sombras teñidas, franja cálida en el terminador, brillo recortado y borde de tinta. El color sale de
+            // la paleta de estilo: su alfa es el acabado (hasta 0,5, suavidad 2a; más, metal).
+            half4 CrowdShadeStyled(Varyings input)
+            {
+                half4 cell = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                SurfaceData surface = (SurfaceData)0;
+                surface.albedo = CrowdAlbedo(input.uv);
+                surface.metallic = step(0.502, cell.a);
+                surface.smoothness = surface.metallic > 0 ? 2.0 * (cell.a - 0.5) : 2.0 * cell.a;
+                surface.occlusion = 1.0;
+                surface.alpha = 1.0;
+
+                float3 normalWS = normalize(input.normalWS);
+                InputData inputData;
+                InitializeInputData(input, half3(0, 0, 1), inputData);
+                inputData.normalWS = normalWS;
+                inputData.bakedGI = lerp(SampleSH(normalWS), SampleSH(float3(0, 1, 0)), 0.3);
+                inputData.shadowMask = half4(1, 1, 1, 1);
+
+                float3 tint = _CityShadowTint.a > 0 ? _CityShadowTint.rgb : float3(0.71, 0.64, 0.93);
+                float softness = _CityRampSoftness > 0 ? _CityRampSoftness : 0.12;
+
+                BRDFData brdf;
+                InitializeBRDFData(surface, brdf);
+                AmbientOcclusionFactor ao = CreateAmbientOcclusionFactor(inputData, surface);
+                Light sun = GetMainLight(inputData, inputData.shadowMask, ao);
+                float3 V = inputData.viewDirectionWS;
+
+                float shadow = smoothstep(0.3, 0.7, sun.shadowAttenuation) * sun.distanceAttenuation;
+                float lit = smoothstep(-softness, softness, dot(normalWS, sun.direction) - 0.04) * shadow;
+                float band = saturate(4.0 * lit * (1.0 - lit));
+                float3 color = brdf.diffuse * sun.color * lit * lerp(1.0, float3(1.10, 0.97, 0.86), band);
+                float spec = min(DirectBRDFSpecular(brdf, normalWS, sun.direction, V), 8.0);
+                color += brdf.specular * sun.color * lit * spec * smoothstep(0.4, 1.0, spec);
+                float3 gi = GlobalIllumination(brdf, inputData.bakedGI, ao.indirectAmbientOcclusion, inputData.positionWS, normalWS, V);
+                color += gi * lerp(tint, 1.0, lit);
+
+            #if defined(_ADDITIONAL_LIGHTS)
+                uint lightCount = GetAdditionalLightsCount();
+                #if USE_CLUSTER_LIGHT_LOOP
+                [loop] for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
+                {
+                    CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+                    Light light = GetAdditionalLight(lightIndex, inputData, inputData.shadowMask, ao);
+                    color += brdf.diffuse * light.color * smoothstep(-2.0 * softness, 2.0 * softness, dot(normalWS, light.direction))
+                             * light.distanceAttenuation * light.shadowAttenuation;
+                }
+                #endif
+                LIGHT_LOOP_BEGIN(lightCount)
+                    Light light = GetAdditionalLight(lightIndex, inputData, inputData.shadowMask, ao);
+                    color += brdf.diffuse * light.color * smoothstep(-2.0 * softness, 2.0 * softness, dot(normalWS, light.direction))
+                             * light.distanceAttenuation * light.shadowAttenuation;
+                LIGHT_LOOP_END
+            #endif
+
+                // Borde de tinta, como _InkRim = 0,35 de los objetos de la calle.
+                float rim = pow(1.0 - saturate(dot(normalWS, V)), 3.0) * 0.35 * (0.45 + 0.55 * _CityInk);
+                color = lerp(color, float3(0.0080, 0.0056, 0.0060), saturate(rim));
+                color = MixFog(color, inputData.fogCoord);
+                return half4(color, 1);
+            }
 
             Varyings CrowdVatForwardVertex(Attributes input)
             {
@@ -101,11 +170,18 @@ Shader "GranVia/Crowd Vertex Animation"
             #ifdef _CROWD_DETAIL
                 input.normalWS = CrowdDetailNormal(input.uv, input.positionWS, input.normalWS);
             #endif
+            #ifdef _CROWD_STYLED
+                outColor = CrowdShadeStyled(input);
+              #ifdef _WRITE_RENDERING_LAYERS
+                outRenderingLayers = EncodeMeshRenderingLayer();
+              #endif
+            #else
                 LitPassFragmentSimple(input, outColor
             #ifdef _WRITE_RENDERING_LAYERS
                     , outRenderingLayers
             #endif
                 );
+            #endif
             #ifdef _CROWD_DETAIL
                 outColor.rgb += CrowdSkyRim(input.uv, input.positionWS, input.normalWS);
             #endif
