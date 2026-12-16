@@ -284,6 +284,38 @@ namespace GranVia.Gameplay
                     Log($"tocar: {(DeathArmView.Instance != null && DeathArmView.Instance.TryStartTouch(null) ? "sí" : "no")}");
                     break;
 
+                case "efecto": // efecto sombra [SEGUNDOS] | efecto aura RADIO [INTERVALO] | efecto lento ESCALA | efecto pajaro [N] [DIST] (B7)
+                    switch (parts[1])
+                    {
+                        case "sombra":
+                            ShadowPower.Instance.DebugLaunch(parts.Length > 2 ? Number(parts[2]) : 6f);
+                            break;
+                        case "aura":
+                            DeathAura.Instance.Radius = Number(parts[2]);
+                            DeathAura.Instance.Interval = parts.Length > 3 ? Number(parts[3]) : 0.8f;
+                            break;
+                        case "lento":
+                            Time.timeScale = Number(parts[2]);
+                            break;
+                        case "pajaro": // efecto pajaro [N] [DISTANCIA]: la cámara libre de lado junto a la paloma N
+                            Transform bird = CityLife.DebugBird(parts.Length > 2 ? (int)Number(parts[2]) : 0);
+                            if (bird != null)
+                            {
+                                float distance = parts.Length > 3 ? Number(parts[3]) : 1.2f;
+                                Vector3 eye = bird.position + bird.right * distance + Vector3.up * (distance * 0.35f);
+                                Vector3 look = (bird.position - eye).normalized;
+                                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                            }
+
+                            break;
+                        case "donde":
+                            Transform view = Camera.main.transform;
+                            Log($"cámara {view.position.x:0.0} {view.position.y:0.0} {view.position.z:0.0}, giro {view.eulerAngles.y:0} {view.eulerAngles.x:0}");
+                            break;
+                    }
+
+                    break;
+
                 case "cuerpos": // Velocidad y separación de los muñecos: para ver si algo sale disparado.
                     ReportBodies();
                     break;

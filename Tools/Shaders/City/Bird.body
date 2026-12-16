@@ -1,11 +1,16 @@
-// Palomas y cuervos: el aleteo (_Flap) dobla las alas según la uv; _Dark las vuelve negras.
+// Palomas y cuervos, y las hojas que caen. El color va en el color de vértice, en sRGB: el de cada pieza de la
+// paloma o el de cada hoja (el color de la partícula). _Flap sube el ala según uv.x y la punta (uv.y = 1) va
+// con _FlapTip, que lleva retraso: el ala se dobla como un látigo y se recoge al subir, sin estirarse.
+// _Dark las vuelve cuervos de tinta.
 Shader "GranVia/City/Bird"
 {
     Properties
     {
-        [MainColor] _BaseColor("Color", Color) = (0.62, 0.64, 0.70, 1)
+        [MainColor] _BaseColor("Color", Color) = (1, 1, 1, 1)
         _Flap("Aleteo", Float) = 0
+        _FlapTip("Aleteo de la punta", Float) = 0
         _Dark("Cuervo", Range(0, 1)) = 0
+        _InkRim("Borde de tinta", Range(0, 1)) = 0.35
     }
 
     SubShader
@@ -16,13 +21,21 @@ Shader "GranVia/City/Bird"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseColor;
-            float _Flap, _Dark;
+            float _Flap, _FlapTip, _Dark, _InkRim;
         CBUFFER_END
         #include "CityCore.hlsl"
 
         void BirdVertex(inout CityVaryings o)
         {
-            o.positionWS += TransformObjectToWorldDir(float3(0, 1, 0), false) * (o.uv.x * _Flap * 1.1);
+            float reach = o.uv.x;
+            if (reach > 0)
+            {
+                // Gira alrededor del hombro: sube lo que dice el aleteo y se acerca al cuerpo lo que haga falta.
+                float lift = clamp(reach * lerp(_Flap, _FlapTip, o.uv.y) * 1.1, -reach, reach);
+                float fold = reach - sqrt(max(reach * reach - lift * lift, 0));
+                float side = sign(TransformWorldToObject(o.positionWS).x);
+                o.positionWS += TransformObjectToWorldDir(float3(-side * fold, lift, 0), false);
+            }
         }
         #define CITY_VERTEX(o) BirdVertex(o)
         #include "CityPasses.hlsl"
@@ -30,12 +43,13 @@ Shader "GranVia/City/Bird"
         float4 CityForwardFragment(CityVaryings input) : SV_Target
         {
             SurfaceData surface = (SurfaceData)0;
-            surface.albedo = lerp(_BaseColor.rgb * (1 - 0.6 * smoothstep(0.2, 0.36, input.uv.x)), float3(0.012, 0.012, 0.016), _Dark);
-            surface.smoothness = 0.35;
+            float3 albedo = _BaseColor.rgb * SRGBToLinear(saturate(input.color.rgb));
+            surface.albedo = lerp(albedo, CITY_INK_COLOR * 1.8, _Dark);
+            surface.smoothness = lerp(0.25, 0.45, _Dark);
             surface.occlusion = 1;
             surface.alpha = 1;
             surface.normalTS = float3(0, 0, 1);
-            return CityShade(input, normalize(input.normalWS), surface);
+            return CityShadeStyled(input, normalize(input.normalWS), surface, _InkRim);
         }
         ENDHLSL
 
