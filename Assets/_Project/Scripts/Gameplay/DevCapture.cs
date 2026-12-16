@@ -23,7 +23,7 @@ namespace GranVia.Gameplay
     ///   souls N · levels id=nivel id=nivel… · all N · kill N · open · close · wait S
     ///   hover id|root|none · buy id · point X Y (fracción de pantalla) · view X Y ZOOM · fit · shot nombre
     ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · relativa DX DY DZ GIRO CABECEO (respecto al jugador)
-    ///   oscuridad 0..1 (-1 = la real) · fps etiqueta
+    ///   oscuridad 0..1 (-1 = la real) · fps etiqueta · contar [N] (renderers activos y vistos, por malla)
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
     ///   pasos [SEGUNDOS] [RADIO] (pies que patinan y saltos del ciclo de andar) · asustar RADIO (huyen los cercanos)
     ///   muestrario DX DY DZ GIRO CABECEO (la cámara a esa distancia del centro del muestrario)
@@ -474,6 +474,27 @@ namespace GranVia.Gameplay
 
                     break;
 
+                case "contar": // contar [N] : renderers activos (y vistos por la cámara) agrupados por malla, los que más pesan primero.
+                    Log(CountRenderers(parts.Length > 1 ? (int)Number(parts[1]) : 25));
+                    break;
+
+                case "ocultar": // ocultar TEXTO : apaga los renderers cuya malla lleva ese texto en el nombre (para medir lo que cuestan).
+                {
+                    int hidden = 0;
+                    foreach (Renderer renderer in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                    {
+                        Mesh mesh = renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
+                        if (renderer.enabled && mesh != null && mesh.name.Contains(parts[1]))
+                        {
+                            renderer.enabled = false;
+                            hidden++;
+                        }
+                    }
+
+                    Log($"ocultar {parts[1]}: {hidden}");
+                    break;
+                }
+
                 case "fps":
                 {
                     int frames = Time.frameCount;
@@ -509,6 +530,60 @@ namespace GranVia.Gameplay
         }
 
         private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
+
+        /// <summary>Para buscar qué llena el SRP Batcher: renderers activos por malla, cuántos ve la cámara y cuántos echan sombra.</summary>
+        private static string CountRenderers(int top)
+        {
+            var groups = new System.Collections.Generic.Dictionary<string, (int all, int visible, int shadows, long triangles)>();
+            int total = 0, visibleTotal = 0, shadowTotal = 0, lodGroups = 0;
+            long visibleTriangles = 0;
+            foreach (Renderer renderer in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                Mesh mesh = renderer is MeshRenderer && renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh
+                    : renderer is SkinnedMeshRenderer skinned ? skinned.sharedMesh : null;
+                string key = $"{renderer.GetType().Name}:{(mesh != null ? mesh.name : renderer.name)}";
+                long triangles = 0;
+                for (int sub = 0; mesh != null && sub < mesh.subMeshCount; sub++)
+                {
+                    triangles += (long)mesh.GetIndexCount(sub) / 3;
+                }
+
+                bool shadows = renderer.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off;
+                groups.TryGetValue(key, out var entry);
+                entry.all++;
+                entry.visible += renderer.isVisible ? 1 : 0;
+                entry.shadows += shadows ? 1 : 0;
+                entry.triangles = triangles;
+                groups[key] = entry;
+                total++;
+                visibleTotal += renderer.isVisible ? 1 : 0;
+                shadowTotal += shadows ? 1 : 0;
+                visibleTriangles += renderer.isVisible ? triangles : 0;
+            }
+
+            lodGroups = FindObjectsByType<LODGroup>(FindObjectsSortMode.None).Length;
+            var sorted = new System.Collections.Generic.List<(string key, (int all, int visible, int shadows, long triangles) entry)>();
+            foreach (var pair in groups)
+            {
+                sorted.Add((pair.Key, pair.Value));
+            }
+
+            sorted.Sort((a, b) => b.entry.visible.CompareTo(a.entry.visible));
+            var text = new StringBuilder();
+            text.AppendLine($"RENDERERS activos {total}, vistos {visibleTotal}, con sombra {shadowTotal}, LODGroups {lodGroups}, triángulos vistos {visibleTriangles:N0}");
+            for (int i = 0; i < Mathf.Min(top, sorted.Count); i++)
+            {
+                var (key, entry) = sorted[i];
+                text.AppendLine($"    {entry.visible,6} vistos / {entry.all,6} · sombra {entry.shadows,6} · {entry.triangles,6} tri  {key}");
+            }
+
+            return text.ToString();
+        }
 
         /// <summary>Anda hacia delante a paso normal: mueve el CharacterController después del jugador, así su velocidad es la de andar.</summary>
         private static IEnumerator WalkForward(float seconds)

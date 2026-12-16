@@ -36,12 +36,13 @@ namespace GranVia.Crowd
                 DeltaTime = deltaTime,
                 Seed = settings.RandomSeed,
                 FearEnabled = settings.FearEnabled,
+                Clips = SystemAPI.GetComponentLookup<AgentAnimationClip>(false),
             }.ScheduleParallel(state.Dependency);
         }
     }
 
     [BurstCompile]
-    [WithAll(typeof(CrowdAgent))]
+    [WithAll(typeof(CrowdAgent), typeof(AgentAnimationClip))]
     [WithDisabled(typeof(AgentDeath))] // La fase de los muertos la lleva AgentDeathSystem (animación de muerte).
     public partial struct AdvanceAnimationPhaseJob : IJobEntity
     {
@@ -53,10 +54,13 @@ namespace GranVia.Crowd
         public uint Seed;
         public bool FearEnabled;
 
+        // El andar se escribe solo cuando cambia: es una propiedad del material por instancia (_AnimClip) y, escrita
+        // cada frame, Entities Graphics la subiría a la GPU para los 20.000 aunque casi nunca cambie.
+        [Unity.Collections.NativeDisableParallelForRestriction] public ComponentLookup<AgentAnimationClip> Clips;
+
         private void Execute(
             Entity entity,
             ref AgentAnimationPhase phase,
-            ref AgentAnimationClip clip,
             in AgentAnimationGait gait,
             in AgentVelocity velocity,
             in AgentLocomotion locomotion,
@@ -72,8 +76,12 @@ namespace GranVia.Crowd
 
             // Un agente más grande da zancadas proporcionalmente más largas.
             float strideScale = math.max(transform.Scale, 0.01f);
-            int walk = SelectWalk((int)clip.Value, gait, locomotion.PreferredSpeed / strideScale, fear.Value);
-            clip.Value = walk;
+            int current = (int)Clips.GetRefRO(entity).ValueRO.Value;
+            int walk = SelectWalk(current, gait, locomotion.PreferredSpeed / strideScale, fear.Value);
+            if (walk != current)
+            {
+                Clips.GetRefRW(entity).ValueRW.Value = walk;
+            }
 
             float cyclesPerMeter = gait.WalkClipCount > 1 ? gait.WalkCyclesPerMeter[walk] : gait.CyclesPerMeter;
             float cyclesPerSecond = math.length(velocity.Value) * cyclesPerMeter / strideScale;
