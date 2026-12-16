@@ -138,14 +138,37 @@ luces, pájaros y `Prop`):
 - **Contorno de tinta (casco invertido) solo en lo que es de la Muerte**: mano, manga, armas, y lo que ella
   marca. Está en el mismo shader: `_OutlineWidth` en cm vistos a 10 m, que es un grosor fijo en pantalla
   (1 ≈ 1 px a 1080p; 3–4 para mano y armas; 0 = sin
-  contorno, no cuesta nada) y `_OutlineColor` = tinta. Esas piezas usan una copia de `Paleta.mat` con contorno.
+  contorno) y `_OutlineColor` = tinta. Esas piezas usan una copia de `Paleta.mat` con contorno
+  (`Resources/Arsenal/PaletaMuerte.mat`, 3,5).
+- El contorno es el pase `SRPDefaultUnlit`, y **URP lo dibuja aunque el grosor sea 0**: con toda la calle en
+  `Paleta.mat` costaba unos 7 ms de hilo de render. `ContornoPases` (editor) lo apaga en cada material de
+  `GranVia/City/Prop` con `_OutlineWidth` = 0, al importar y desde «Gran Vía › Arte › Ajustar pases de contorno».
+  Un material nuevo con contorno solo necesita `_OutlineWidth` > 0.
 - La tinta de efectos (`SoulCollectFx`) es la referencia de forma: manchas gruesas, gotas, humo pintado.
 
-## 9. Postproceso (base; el pulido es de C9)
+## 9. Postproceso y paso del día a la medianoche
 
 En `CityAtmosphere` (volumen propio, prioridad 50) y `Settings/GranViaVolumeProfile.asset`:
 tonemapping Neutral, viñeta **color tinta** (no negra), virado de color (sombras hacia `#6B6194`, luces hacia
 `#9E8C70`), bloom con umbral 1,05 solo para lo que brilla. Saturación +12 de día, que cae de noche.
+
+La oscuridad (0 → 1, lo que lleva segado la Muerte) recorre seis etapas, que se mezclan entre sí:
+
+| oscuridad | etapa | luz | niebla | viñeta | bloom |
+|---|---|---|---|---|---|
+| 0 | mañana clara | sol alto, blanco cálido, 1,6 | azul muy claro, 140–1500 m | 0,18 | 0,25 |
+| 0,25 | tarde dorada | sol más bajo, ámbar, 1,6 | arena, 100–1150 m | 0,22 | 0,45 |
+| 0,5 | ocaso | sol rasante, naranja, 1,4 | terracota, 70–900 m | 0,27 | 0,7 |
+| 0,64 | hora azul | sin sol; sale la luna; farolas y escaparates encendidos; empiezan los charcos | lila, 50–650 m | 0,30 | 1 |
+| 0,82 | noche | luna, unos 0,35; calle mojada | azul noche, 35–480 m | 0,36 | 1 |
+| 1 | medianoche | solo la luna, 0,42; saturación −58 | tinta azul, 25–330 m | 0,44 | 0,8 |
+
+- **La luna no ilumina como un sol**: 0,3 y 0,42 (C9 la bajó de 0,35 y 0,5), para que al 90 % fachadas y acera
+  sean azul noche y no lila claro. Lo que brilla de noche son las farolas (`CityLights`, `#FFB86B`), los
+  escaparates y el agua.
+- Sombras: `PC_RPAsset` a 100 m, dos cascadas, suaves. No hacen falta más: lo que queda lejos lo tapa la niebla.
+- Los efectos de la calle (agua de las fuentes, vapor de los carritos) son de la familia de tinta de `InkFx`
+  (gotas y humo pintado), no partículas blandas: así casan de día y de noche sin retocar el color a mano.
 
 ## 10. Exportación
 
@@ -176,6 +199,10 @@ tonemapping Neutral, viñeta **color tinta** (no negra), virado de color (sombra
   anteriores y con los de esta guía (sombras lila, paso de luz, viñeta de tinta, virado).
 - `despues_bolardo_*.jpg`: el muestrario (a la izquierda, el bolardo antiguo; a la derecha, tres del de
   muestra) de día, de lejos (LOD), al 50 % y al 90 %. `bolardo_blender.png`: sus tres LOD en Blender.
+  C9 borró el FBX de muestra (`Art/Estilo/Muestra`), que ya nada usaba. `Tools/Blender/City/muestra_bolardo.py`
+  se queda como patrón y lo vuelve a exportar si hace falta.
+- `final/`: la pasada final de C9 (de la mañana a la medianoche, armas, árbol, rincones de la calle) y su
+  `RESUMEN.md`, con lo que quedó pendiente.
 - `referencia_arbol.jpg`: el árbol de habilidades, la referencia de hueso, tinta, oro y brasa.
 - La tinta de `SoulCollectFx` vuela en menos de un segundo y DevCapture no la pilla en vuelo (`segar` espera
   a que caiga el cuerpo); su forma está descrita en el código.
