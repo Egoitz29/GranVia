@@ -3,77 +3,39 @@ using UnityEngine;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Materiales de las armas y de los brazos (WeaponSurface.shader), por el nombre que traen de Blender.
+    /// Material de la mano y de las armas de la Muerte: la paleta de la ciudad (shader GranVia/City/Prop, atlas
+    /// Art/Estilo/Paleta.png) con contorno de tinta, en Resources/Arsenal/PaletaMuerte.mat (Docs/GuiaDeEstilo.md,
+    /// punto 8). El color sale del atlas; lo que brilla lo marca el color de vértice g (hueso de las manos, brasas de
+    /// las armas) y se enciende con <see cref="SetGlow"/>.
     /// </summary>
     internal static class WeaponSurface
     {
-        private const string ShaderPath = "Arsenal/WeaponSurface";
+        private const string MaterialPath = "Arsenal/PaletaMuerte";
+        private static readonly int GlowColorId = Shader.PropertyToID("_GlowColor");
+        private static readonly int DayGlowId = Shader.PropertyToID("_DayGlow");
+        private static readonly int NightGlowId = Shader.PropertyToID("_NightGlow");
 
-        private enum Kind
-        {
-            Steel = 0,
-            Wood = 1,
-            Bone = 2,
-            Cloth = 3,
-            Leather = 4,
-            Plain = 5,
-        }
-
+        /// <summary>Una copia propia del material (cada uso enciende su brillo por separado).</summary>
         public static Material Create(string name)
         {
-            Shader shader = Resources.Load<Shader>(ShaderPath);
-            if (shader == null)
+            var source = Resources.Load<Material>(MaterialPath);
+            if (source == null)
             {
-                Debug.LogError($"{nameof(WeaponSurface)}: falta Resources/{ShaderPath}.shader.");
-                shader = Shader.Find("Universal Render Pipeline/Lit");
+                Debug.LogError($"{nameof(WeaponSurface)}: falta Resources/{MaterialPath}.mat.");
+                return new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
             }
 
-            var material = new Material(shader) { name = name };
-            switch (name)
-            {
-                case "Steel": // Pavonado casi negro.
-                    Set(material, Kind.Steel, new Color(0.15f, 0.155f, 0.17f), new Color(0.62f, 0.61f, 0.6f), 0.85f, 0.58f, 0.85f, 0.7f);
-                    break;
-                case "SteelWorn":
-                    Set(material, Kind.Steel, new Color(0.4f, 0.4f, 0.43f), new Color(0.85f, 0.84f, 0.82f), 0.8f, 0.6f, 0.8f, 0.8f);
-                    break;
-                case "Edge":
-                    Set(material, Kind.Steel, new Color(0.9f, 0.9f, 0.9f), new Color(1f, 0.99f, 0.97f), 0.5f, 0.74f, 0.8f, 0.4f);
-                    break;
-                case "Brass":
-                    Set(material, Kind.Steel, new Color(0.74f, 0.53f, 0.25f), new Color(0.97f, 0.8f, 0.48f), 1f, 0.66f, 0.7f, 0.85f);
-                    break;
-                case "Wood":
-                    Set(material, Kind.Wood, new Color(0.27f, 0.145f, 0.08f), new Color(0.5f, 0.33f, 0.2f), 0f, 0.46f, 0.75f, 0.75f);
-                    break;
-                case "Bone":
-                    Set(material, Kind.Bone, new Color(0.86f, 0.83f, 0.75f), Color.white, 0f, 0.4f, 0f, 0.6f);
-                    material.SetColor("_GrimeColor", new Color(0.2f, 0.13f, 0.07f));
-                    break;
-                case "Cloth":
-                    Set(material, Kind.Cloth, new Color(0.165f, 0.16f, 0.185f), new Color(0.36f, 0.33f, 0.31f), 0f, 0.06f, 0.6f, 0.5f);
-                    break;
-                case "Wrap":
-                    Set(material, Kind.Leather, new Color(0.36f, 0.055f, 0.06f), new Color(0.6f, 0.26f, 0.2f), 0f, 0.36f, 0.7f, 0.85f);
-                    break;
-                default: // Brasa.
-                    Set(material, Kind.Plain, new Color(0.4f, 0.05f, 0.03f), Color.white, 0f, 0.3f, 0f, 0f);
-                    material.SetColor("_EmissionColor", new Color(2.6f, 0.28f, 0.1f));
-                    break;
-            }
-
+            var material = new Material(source) { name = name };
+            SetGlow(material, Color.black);
             return material;
         }
 
-        private static void Set(Material material, Kind kind, Color color, Color wornColor, float metallic, float smoothness, float wear, float grime)
+        /// <summary>Brillo (HDR) de lo marcado para brillar, igual de día que de noche. Negro = apagado.</summary>
+        public static void SetGlow(Material material, Color color)
         {
-            material.SetFloat("_Kind", (float)kind);
-            material.SetColor("_BaseColor", color);
-            material.SetColor("_WearColor", wornColor);
-            material.SetFloat("_Metallic", metallic);
-            material.SetFloat("_Smoothness", smoothness);
-            material.SetFloat("_Wear", wear);
-            material.SetFloat("_Grime", grime);
+            material.SetColor(GlowColorId, color);
+            material.SetFloat(DayGlowId, 1f);
+            material.SetFloat(NightGlowId, 1f);
         }
     }
 }

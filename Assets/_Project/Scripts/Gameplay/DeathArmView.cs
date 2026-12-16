@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
@@ -11,9 +13,12 @@ namespace GranVia.Gameplay
     ///
     ///  - Se dibuja con una cámara overlay propia que solo ve la capa <see cref="ArmsLayerName"/>, y la
     ///    principal deja de ver esa capa: así la mano nunca atraviesa paredes ni gente.
-    ///  - Reposo en bucle, balanceo al andar (por código) y "tocar" con <see cref="TryStartTouch"/>.
-    ///    <see cref="Contact"/> se lanza cuando el dedo llega (<see cref="ContactTime"/>), que es
-    ///    cuando muere el peatón.
+    ///  - Tres tomas del FBX mezcladas con un PlayableGraph: reposo (Idle) y andar (Walk, al ritmo de los
+    ///    pasos y con más peso cuanto más rápido se va) en bucle, y "tocar" (Touch) encima con
+    ///    <see cref="TryStartTouch"/>. <see cref="Contact"/> se lanza cuando el dedo llega
+    ///    (<see cref="ContactTime"/>), que es cuando muere el peatón.
+    ///  - Un solo material (<see cref="WeaponSurface"/>: paleta con contorno de tinta); el hueso brilla al
+    ///    recoger almas (<see cref="Glow"/>).
     ///  - Se orienta a partir de los huesos (antebrazo → mano, índice → pulgar), sin depender de
     ///    los ejes con que se exportó el FBX.
     /// Se crea sola al cargar la escena; solo se ve en primera persona.
@@ -24,8 +29,18 @@ namespace GranVia.Gameplay
         public const string ArmsLayerName = "FirstPersonArms";
         private const string ResourcePath = "DeathArm/DeathArm";
 
-        /// <summary>Segundos desde que empieza "tocar" hasta que el dedo llega (fotograma 9 a 30 fps en Blender).</summary>
+        /// <summary>Segundos desde que empieza "tocar" hasta que el dedo llega (CONTACT_FRAME = 9 a 30 fps en Blender).</summary>
         public const float ContactTime = 9f / 30f;
+
+        /// <summary>Fin de la pausa tras el toque (HOLD_END = 13 en create_death_arm.py): ahí empieza a volver el brazo.</summary>
+        private const float HoldEnd = 13f / 30f;
+
+        /// <summary>Lo que sobresale la punta del índice desde el nacimiento de su última falange (m, en Blender).</summary>
+        private const float LastPhalanxLength = 0.036f;
+
+        /// <summary>Segundos para entrar en el gesto de tocar y para salir de él.</summary>
+        private const float TouchFadeIn = 0.05f;
+        private const float TouchFadeOut = 0.12f;
 
         [Header("Encuadre (espacio de la cámara: x derecha, y arriba, z delante)")]
         [Tooltip("Dónde queda la muñeca en reposo.")]
@@ -45,10 +60,10 @@ namespace GranVia.Gameplay
         [Tooltip("Pasos por metro recorrido.")]
         [SerializeField, Min(0f)] private float bobFrequency = 0.9f;
 
-        [Header("Materiales")]
-        [SerializeField] private Color boneColor = new Color(0.86f, 0.83f, 0.75f);
-        [SerializeField] private Color clothColor = new Color(0.165f, 0.16f, 0.185f);
+        [Tooltip("Cuánto del balanceo por código conserva la mano suelta (el resto lo pone la toma de andar).")]
+        [SerializeField, Range(0f, 1f)] private float bareHandBob = 0.4f;
 
+        [Header("Brillo")]
         [Tooltip("Color (HDR) con el que brilla la mano al recoger un alma.")]
         [SerializeField, ColorUsage(false, true)] private Color soulGlowColor = new Color(2.2f, 0.15f, 0.3f);
 
@@ -62,7 +77,13 @@ namespace GranVia.Gameplay
         private Transform _pivot;
         private GameObject _model;
         private AnimationClip _idle;
+        private AnimationClip _walk;
         private AnimationClip _touch;
+        private PlayableGraph _graph;
+        private AnimationMixerPlayable _mixer;
+        private AnimationClipPlayable _idlePlayable;
+        private AnimationClipPlayable _walkPlayable;
+        private AnimationClipPlayable _touchPlayable;
         private float _idleTime;
         private float _touchTime = -1f;
         private bool _contactSent;
@@ -139,6 +160,11 @@ namespace GranVia.Gameplay
 
         private void OnDestroy()
         {
+            if (_graph.IsValid())
+            {
+                _graph.Destroy();
+            }
+
             if (Instance == this)
             {
                 Instance = null;
@@ -201,7 +227,7 @@ namespace GranVia.Gameplay
             UpdateBob();
             Animate(Time.deltaTime);
             float lower = _lowered * _lowered * (3f - 2f * _lowered);
-            _pivot.localPosition = _bob + ReachOffset() + new Vector3(0.05f, -0.45f, -0.05f) * lower;
+            _pivot.localPosition = _bob * (_walk != null ? bareHandBob : 1f) + ReachOffset() + new Vector3(0.05f, -0.45f, -0.05f) * lower;
             UpdateGlow();
         }
 
@@ -217,7 +243,7 @@ namespace GranVia.Gameplay
             Color emission = soulGlowColor * _glow;
             foreach (Material material in _boneMaterials)
             {
-                material.SetColor("_EmissionColor", emission);
+                WeaponSurface.SetGlow(material, emission);
             }
         }
 
@@ -237,12 +263,11 @@ namespace GranVia.Gameplay
             _targetReachable = needed.magnitude <= maxStretch + touchTolerance;
             Vector3 offset = Vector3.ClampMagnitude(needed, maxStretch);
 
-            const float holdEnd = 13f / 30f; // Fin de la pausa tras el toque en la animación de Blender.
             float weight = _touchTime <= ContactTime
                 ? Mathf.SmoothStep(0f, 1f, _touchTime / ContactTime)
-                : _touchTime <= holdEnd
+                : _touchTime <= HoldEnd
                     ? 1f
-                    : Mathf.SmoothStep(1f, 0f, (_touchTime - holdEnd) / Mathf.Max(_touch.length - holdEnd, 0.01f));
+                    : Mathf.SmoothStep(1f, 0f, (_touchTime - HoldEnd) / Mathf.Max(_touch.length - HoldEnd, 0.01f));
             return offset * weight;
         }
 
@@ -251,30 +276,93 @@ namespace GranVia.Gameplay
             if (_idle != null)
             {
                 _idleTime = (_idleTime + deltaTime) % Mathf.Max(_idle.length, 0.01f);
-                _idle.SampleAnimation(_model, _idleTime);
             }
 
-            if (!IsTouching)
+            if (IsTouching)
             {
+                _touchTime += deltaTime;
+                if (!_contactSent && _touchTime >= ContactTime)
+                {
+                    // Se comprueba con el desplazamiento de este frame: ¿llega la punta del dedo al objetivo?
+                    _contactSent = true;
+                    ReachOffset();
+                    Contact?.Invoke(_hasTarget && _targetReachable);
+                }
+
+                if (_touchTime >= _touch.length)
+                {
+                    _touchTime = -1f;
+                }
+            }
+
+            if (!_graph.IsValid())
+            {
+                // Sin grafo (no debería pasar): la toma que toque, sin mezclas.
+                if (IsTouching)
+                {
+                    _touch.SampleAnimation(_model, _touchTime);
+                }
+                else if (_idle != null)
+                {
+                    _idle.SampleAnimation(_model, _idleTime);
+                }
+
                 return;
             }
 
-            _touchTime += deltaTime;
-            if (!_contactSent && _touchTime >= ContactTime)
+            // Tocar pesa del todo enseguida y suelta al final; el resto se reparte entre reposo y andar.
+            float touch = IsTouching
+                ? Mathf.Clamp01(_touchTime / TouchFadeIn) * Mathf.Clamp01((_touch.length - _touchTime) / TouchFadeOut)
+                : 0f;
+            float walk = _walk != null ? Mathf.SmoothStep(0f, 1f, _bobWeight) : 0f;
+            if (_idlePlayable.IsValid())
             {
-                // Se comprueba con el desplazamiento de este frame: ¿llega la punta del dedo al objetivo?
-                _contactSent = true;
-                ReachOffset();
-                Contact?.Invoke(_hasTarget && _targetReachable);
+                _idlePlayable.SetTime(_idleTime);
+                _mixer.SetInputWeight(0, (1f - touch) * (1f - walk));
             }
 
-            if (_touchTime >= _touch.length)
+            if (_walkPlayable.IsValid())
             {
-                _touchTime = -1f;
-                return;
+                // Una toma de andar es una zancada (dos pasos): sigue la fase del balanceo.
+                float stride = Mathf.Repeat(_bobPhase / (2f * Mathf.PI), 1f);
+                _walkPlayable.SetTime(stride * _walk.length);
+                _mixer.SetInputWeight(1, (1f - touch) * walk);
             }
 
-            _touch.SampleAnimation(_model, _touchTime);
+            _touchPlayable.SetTime(Mathf.Clamp(_touchTime, 0f, _touch.length));
+            _mixer.SetInputWeight(2, touch);
+            _graph.Evaluate(0f);
+        }
+
+        /// <summary>Reposo, andar y tocar en un mezclador que se evalúa a mano en cada fotograma.</summary>
+        private void BuildGraph()
+        {
+            Animator animator = _model.GetComponent<Animator>();
+            if (animator == null)
+            {
+                animator = _model.AddComponent<Animator>();
+            }
+
+            animator.applyRootMotion = false;
+            _graph = PlayableGraph.Create("Mano de la Muerte");
+            _graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            var output = AnimationPlayableOutput.Create(_graph, "Mano", animator);
+            _mixer = AnimationMixerPlayable.Create(_graph, 3);
+            output.SetSourcePlayable(_mixer);
+            if (_idle != null)
+            {
+                _idlePlayable = AnimationClipPlayable.Create(_graph, _idle);
+                _graph.Connect(_idlePlayable, 0, _mixer, 0);
+            }
+
+            if (_walk != null)
+            {
+                _walkPlayable = AnimationClipPlayable.Create(_graph, _walk);
+                _graph.Connect(_walkPlayable, 0, _mixer, 1);
+            }
+
+            _touchPlayable = AnimationClipPlayable.Create(_graph, _touch);
+            _graph.Connect(_touchPlayable, 0, _mixer, 2);
         }
 
         private void UpdateBob()
@@ -314,6 +402,10 @@ namespace GranVia.Gameplay
                 {
                     _idle = clip;
                 }
+                else if (clip.name.EndsWith("Walk"))
+                {
+                    _walk = clip;
+                }
                 else if (clip.name.EndsWith("Touch"))
                 {
                     _touch = clip;
@@ -336,6 +428,7 @@ namespace GranVia.Gameplay
             _hand = FindDeep(_model.transform, "Hand");
             AlignToCamera(framing);
             MeasureFingertip();
+            BuildGraph();
             return true;
         }
 
@@ -369,19 +462,12 @@ namespace GranVia.Gameplay
                     skinned.updateWhenOffscreen = true; // Los límites del FBX no siguen al brazo estirado.
                 }
 
-                Material[] materials = renderer.sharedMaterials;
+                // Un solo material: el color sale del atlas y el brillo, del color de vértice g (el hueso).
+                var material = WeaponSurface.Create("Mano de la Muerte");
+                _boneMaterials.Add(material);
+                var materials = new Material[Mathf.Max(1, renderer.sharedMaterials.Length)];
                 for (int i = 0; i < materials.Length; i++)
                 {
-                    bool cloth = materials[i] != null && materials[i].name.Contains("Cloth");
-                    var material = WeaponSurface.Create(cloth ? "Cloth" : "Bone");
-                    material.SetColor("_BaseColor", cloth ? clothColor : boneColor);
-                    if (!cloth)
-                    {
-                        // Emisión preparada (en negro) para que brille al recoger almas.
-                        material.SetColor("_EmissionColor", Color.black);
-                        _boneMaterials.Add(material);
-                    }
-
                     materials[i] = material;
                 }
 
@@ -438,9 +524,8 @@ namespace GranVia.Gameplay
 
             _touch.SampleAnimation(_model, ContactTime);
             // El hueso marca el nacimiento de la última falange; la punta está una falange más allá.
-            const float lastPhalanxLength = 0.028f;
             Vector3 direction = (tip.position - before.position).normalized;
-            Vector3 fingertip = tip.position + direction * (lastPhalanxLength * scale);
+            Vector3 fingertip = tip.position + direction * (LastPhalanxLength * scale);
             _fingertipAtContact = _armsCamera.transform.InverseTransformPoint(fingertip);
 
             if (_idle != null)
