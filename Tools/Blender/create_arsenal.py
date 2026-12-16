@@ -372,7 +372,7 @@ def pistola():
     o = pieza('Pistol', armazon)
     pieza('Pistol_Slide', corredera, (0, 0, 0.085))
     pieza('Pistol_Mag', cargador, (0, -0.026, -0.058))
-    mano('Pistol_HandR', marco((0.0, -0.014, -0.006), cabeceo=8), GATILLO, muneca=(-4, 0, 8))
+    mano('Pistol_HandR', marco((0.0, -0.014, -0.006), cabeceo=8), GATILLO, muneca=(-4, 0, -30))  # el antebrazo baja: la manga no tapa la esquina
     marcador('Pistol_Muzzle', (0, 0.182, 0.085))
     marcador('Pistol_Eject', (0.017, 0.040, 0.099))
     return o
@@ -432,8 +432,8 @@ def metralleta():
     o = pieza('Smg', cajon)
     pieza('Smg_Bolt', cerrojo, (0.020, 0.045, 0.082))
     pieza('Smg_Mag', tambor, (0, 0.120, 0.040))
-    mano('Smg_HandR', marco((0.0, -0.010, -0.010), cabeceo=8), GATILLO, muneca=(-4, 0, 8))
-    mano('Smg_HandL', marco((0, 0.217, -0.004), cabeceo=-6, giro=-24), PUNO, izquierda=True, muneca=(-10, 0, -16))
+    mano('Smg_HandR', marco((0.0, -0.010, -0.010), cabeceo=8), GATILLO, muneca=(-4, 0, -28))
+    mano('Smg_HandL', marco((0, 0.217, -0.004), cabeceo=-6, giro=-24), PUNO, izquierda=True, muneca=(-10, 0, -35))
     marcador('Smg_Muzzle', (0, 0.412, 0.072))
     marcador('Smg_Eject', (0.022, 0.050, 0.090))
     return o

@@ -25,7 +25,7 @@ namespace GranVia.Gameplay
     ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · oscuridad 0..1 (-1 = la real) · fps etiqueta
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
-    ///   andar SEGUNDOS (mantiene W sin esperar: para capturar la mano y el arma andando)
+    ///   andar SEGUNDOS (anda hacia delante sin esperar) · tocar (el toque de la mano desnuda)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
     {
@@ -273,14 +273,13 @@ namespace GranVia.Gameplay
                     FindAnyObjectByType<ScytheAttack>().StartSwing(Arsenal.Instance.View);
                     break;
 
-                case "andar": // andar SEGUNDOS : mantiene W pulsada sin esperar, para capturar la mano y el arma andando
-                {
-                    Cursor.lockState = CursorLockMode.Locked;
-                    var keyboard = UnityEngine.InputSystem.Keyboard.current;
-                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.W));
-                    StartCoroutine(ReleaseKeysAfter(Number(parts[1])));
+                case "andar": // andar SEGUNDOS : el jugador anda hacia delante sin esperar (sin foco el teclado no llega al juego)
+                    StartCoroutine(WalkForward(Number(parts[1])));
                     break;
-                }
+
+                case "tocar": // el toque de la mano desnuda, sin objetivo
+                    Log($"tocar: {(DeathArmView.Instance != null && DeathArmView.Instance.TryStartTouch(null) ? "sí" : "no")}");
+                    break;
 
                 case "cuerpos": // Velocidad y separación de los muñecos: para ver si algo sale disparado.
                     ReportBodies();
@@ -442,10 +441,16 @@ namespace GranVia.Gameplay
 
         private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
 
-        private static IEnumerator ReleaseKeysAfter(float seconds)
+        /// <summary>Anda hacia delante a paso normal: mueve el CharacterController después del jugador, así su velocidad es la de andar.</summary>
+        private static IEnumerator WalkForward(float seconds)
         {
-            yield return new WaitForSeconds(seconds);
-            UnityEngine.InputSystem.InputSystem.QueueStateEvent(UnityEngine.InputSystem.Keyboard.current, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+            var controller = FindAnyObjectByType<FirstPersonPlayer>().GetComponent<CharacterController>();
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                yield return null;
+                Vector3 ahead = Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up).normalized;
+                controller.Move((ahead * 2.2f + Vector3.down * 2f) * Time.deltaTime);
+            }
         }
 
         private void Log(string message)
