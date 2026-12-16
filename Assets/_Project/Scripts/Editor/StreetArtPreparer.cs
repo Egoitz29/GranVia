@@ -194,29 +194,14 @@ namespace GranVia.EditorTools
 
         private static Material GroundMaterial()
         {
-            Material material = LoadOrCreate("StreetGround", "GranVia/City/Street Ground");
-            Set(material, "_Sidewalk", "concrete_pavement");
-            Set(material, "_Promenade", "rectangular_paving");
-            Set(material, "_Asphalt", "clean_asphalt");
-            return material;
-
-            void Set(Material target, string prefix, string texture)
-            {
-                target.SetTexture(prefix + "Color", Tex(texture + "_Color"));
-                target.SetTexture(prefix + "Normal", Tex(texture + "_Normal"));
-                target.SetTexture(prefix + "Mask", Tex(texture + "_Mask"));
-            }
+            // Color plano de la paleta, sin texturas (Docs/GuiaDeEstilo.md): el dibujo lo hace el shader.
+            return LoadOrCreate("StreetGround", "GranVia/City/Street Ground");
         }
 
         private static Material FacadeMaterialAsset()
         {
+            // Solo los rótulos van en textura; el resto de la fachada es color de la paleta.
             Material material = LoadOrCreate("Facade", "GranVia/City/Facade");
-            material.SetTexture("_WallColor", Tex("plastered_wall_04_Color"));
-            material.SetTexture("_WallNormal", Tex("plastered_wall_04_Normal"));
-            material.SetTexture("_StoneColor", Tex("granite_tile_Color"));
-            material.SetTexture("_StoneNormal", Tex("granite_tile_Normal"));
-            material.SetTexture("_RoofColor", Tex("grey_roof_tiles_02_Color"));
-            material.SetTexture("_RoofNormal", Tex("grey_roof_tiles_02_Normal"));
             material.SetTexture("_Signs", Tex("Signs_Color"));
             return material;
         }
