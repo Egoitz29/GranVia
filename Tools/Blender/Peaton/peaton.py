@@ -2,20 +2,15 @@
 
     "C:/Program Files/Blender Foundation/Blender 5.0/blender.exe" -b -P Tools/Blender/Peaton/peaton.py
 
-Escribe en Assets/_Project/Art/Characters/Peaton/:
-  Peaton.fbx             esqueleto + mallas Cerca, Medio, Lejos (vivos, con bombín), Muerto (cabeza descubierta)
-                         y Sombrero (el bombín suelto), con el andar provisional
-  Peaton_Death1..3.fbx   solo el esqueleto, con una muerte provisional cada uno
-y las vistas previas Docs/Estilo/peaton_*.png.
+Este módulo hace el modelo y el esqueleto; las animaciones (andares, huida y muertes) y la exportación de todos los
+FBX están en animaciones.py (B2), que es lo que ejecuta main(). Ver README.md.
 
 Después, en Unity: Tools > Gran Vía > Preparar el peatón (hornea las VAT y rehace el ragdoll).
 
-Para las animaciones buenas (B2) se puede importar este módulo y reutilizar el esqueleto:
-    import peaton as P
-    rig, mallas = P.construir()           # esqueleto y mallas atadas, en pose de reposo
-    andar = P.accion(rig, 'Peaton'); ...  # claves con P.clave(rig, fotograma, giros, raiz)
-    P.exportar_modelo(rig, mallas, andar, fotogramas)
-    P.exportar_clip(rig, muerte, fotogramas, 'Peaton_Death1')
+API para animaciones.py:
+    rig, mallas = construir()             # esqueleto y mallas atadas, en pose de reposo
+    exportar_modelo(rig, mallas, andar, fotogramas)
+    exportar_clip(rig, accion, fotogramas, 'Peaton_Death1')
 
 Ejes de los huesos (ver README.md): el eje Z local de todos mira hacia delante (-Y), salvo pies y dedos, que lo
 tienen hacia arriba. Girar en X positivo lleva el hueso hacia delante (piernas, brazos, columna, cabeza) y, en los
@@ -78,7 +73,10 @@ def huesos():
          ('Spine1', 'Spine', (0, 0, 1.09), (0, 0, 1.21), DELANTE),
          ('Spine2', 'Spine1', (0, 0, 1.21), (0, 0, 1.37), DELANTE),
          ('Neck', 'Spine2', (0, 0, 1.37), (0, -0.005, 1.45), DELANTE),
-         ('Head', 'Neck', (0, -0.005, 1.45), (0, -0.005, 1.75), DELANTE)]
+         ('Head', 'Neck', (0, -0.005, 1.45), (0, -0.005, 1.75), DELANTE),
+         # El bombín: hijo de la cabeza, con pivote en el centro de su base. Acompaña al andar con un poco de
+         # retraso y sale volando en las muertes (animaciones.py). El ragdoll no lo usa: lleva la malla Sombrero suelta.
+         ('Hat', 'Head', SOMBRERO_PIVOTE, SOMBRERO_PIVOTE + Vector((0, 0, 0.2)), DELANTE)]
     for lado, L in ((1, 'Left'), (-1, 'Right')):
         s, d = hombro(lado), dir_brazo(lado)
         codo = s + d * LARGOS_BRAZO[0]
@@ -264,6 +262,7 @@ SOMBRERO = {  # torno: (radio, z, color del tramo siguiente); un 30 % más grand
     2: (8, [(.195, 1.612, B), (.195, 1.628, B), (.132, 1.632, B), (.120, 1.745, B), (0, 1.815, B)], False),
 }
 SOMBRERO_FONDO = 1.07   # algo ovalado, como la cabeza
+SOMBRERO_PIVOTE = Vector((0, 0.006, 1.618))   # centro de la base del bombín (cabeza del hueso Hat)
 
 PIERNA = {  # (z, radio); el bajo del pantalón tapa el empeine del zapato
     0: (8, [(0.86, .088), (0.76, .097), (0.62, .091), (0.47, .079), (0.30, .072), (0.15, .076), (0.10, .079), (0.09, .064)], (False, True)),
@@ -370,21 +369,23 @@ def cuello(m, d):
 
 
 def cabeza(m, d, craneo):
+    """La cabeza hasta la coronilla. Los vivos también la llevan (en las muertes el bombín sale volando): entera en
+    el LOD0 (o con craneo, el muerto); en los otros, una punta baja sobre el último anillo, que cuesta 2 triángulos."""
     lados, anillos = CABEZA[d]
-    anillos = list(anillos) + (CRANEO if craneo else [])
+    completa = craneo or d == 0
+    anillos = list(anillos) + (CRANEO if completa else [])
 
     def color(c):
         if c.z > 1.645:
-            return PELO  # coronilla (solo el muerto la enseña)
+            return PELO  # coronilla
         detras = c.y > 0.035
         patilla = abs(c.x) > 0.095 and c.y > -0.025 and c.z > 1.53
         return PELO if c.z > 1.47 and (detras or patilla) else PIEL
 
     secciones = [elipse(Vector((0, yo, z)), X, DELANTE, rx, ry, lados) for z, rx, ry, yo in anillos]
-    if craneo:
-        secciones.append([Vector((0, 0.006, CORONILLA))])
-    m.loft(secciones, color, [mezcla(z, [(1.44, 'Neck'), (1.47, 'Head')]) for z, *_ in anillos] + ([{'Head': 1.0}] if craneo else []),
-           tapas=(d < 2, not craneo), color_tapas=(PIEL, PELO))
+    secciones.append([Vector((0, 0.006, CORONILLA if completa else CORONILLA - 0.02))])
+    m.loft(secciones, color, [mezcla(z, [(1.44, 'Neck'), (1.47, 'Head')]) for z, *_ in anillos] + [{'Head': 1.0}],
+           tapas=(d < 2, False), color_tapas=(PIEL, PELO))
 
 
 def cara(m, d):
@@ -438,7 +439,7 @@ def sombrero(m, d):
                 p = p + Z * (0.022 * q - 0.004 * (1 - q))
             anillo.append(p)
         secciones.append(anillo)
-    m.loft(secciones, [c for _, _, c in perfil[:-1]], {'Head': 1.0}, tapas=(tapa, False), color_tapas=(CINTA, None))
+    m.loft(secciones, [c for _, _, c in perfil[:-1]], {'Hat': 1.0}, tapas=(tapa, False), color_tapas=(CINTA, None))
 
 
 def pierna(m, d, lado):
@@ -574,147 +575,6 @@ def clave(rig, f, giros, raiz=None):
         h.keyframe_insert('location', frame=f)
 
 
-BRAZOS_CAIDOS = {'LeftArm': (0, 0, -32), 'RightArm': (0, 0, 32), 'LeftForeArm': (12, 0, 0), 'RightForeArm': (12, 0, 0)}
-ANDAR_FOTOGRAMAS = 27            # 0,9 s: pasitos cortos y rápidos
-APOYO, PASO = 0.6, 0.22          # fracción del ciclo con el pie en el suelo; medio recorrido del pie (m)
-
-
-def _pie(p):
-    """Fase 0..1 de un pie (0 = apoya el talón delante). (y, subida del tobillo, puntera arriba en grados)."""
-    if p < APOYO:
-        y = -PASO + 2 * PASO * p / APOYO
-        if p < 0.08:
-            giro = 12 * (1 - p / 0.08)
-        elif p < 0.42:
-            giro = 0.0
-        else:
-            giro = -28 * ((p - 0.42) / (APOYO - 0.42)) ** 1.5
-    else:
-        s = (p - APOYO) / (1 - APOYO)
-        e = s * s * (3 - 2 * s)
-        y = PASO - 2 * PASO * e
-        giro = -28 * (1 - e) + 12 * e
-    subida = 0.125 * math.sin(math.radians(-giro)) if giro < 0 else 0.03 * math.sin(math.radians(giro))
-    if p >= APOYO:
-        subida += 0.06 * math.sin(math.pi * (p - APOYO) / (1 - APOYO))
-    return y, subida, giro
-
-
-def andar_provisional(rig):
-    """Andar en el sitio, en ciclo exacto: los pies van por IK (el apoyado se desliza hacia atrás a ritmo de
-    marcha, que es lo que mide CrowdVatBaker para la zancada) y se hornea a claves. Lo rehace B2."""
-    sc = bpy.context.scene
-    n = ANDAR_FOTOGRAMAS
-    a = accion(rig, 'Peaton')
-    objetivos = {}
-    for lado, L in ((1, 'Left'), (-1, 'Right')):
-        tobillo = bpy.data.objects.new('Tobillo' + L, None)
-        giro = bpy.data.objects.new('GiroPie' + L, None)
-        for o in (tobillo, giro):
-            sc.collection.objects.link(o)
-        ik = rig.pose.bones[L + 'Leg'].constraints.new('IK')
-        ik.target, ik.chain_count, ik.use_tail, ik.use_stretch = tobillo, 2, True, False
-        rig.pose.bones[L + 'Foot'].constraints.new('COPY_ROTATION').target = giro
-        giro.rotation_mode = 'QUATERNION'
-        objetivos[L] = (tobillo, giro, lado, rig.data.bones[L + 'Foot'].matrix_local.to_3x3())
-    for f in range(n + 1):
-        fase = f / n
-        c = math.cos(2 * math.pi * fase)
-        for L, (tobillo, giro, lado, reposo) in objetivos.items():
-            y, subida, g = _pie((fase + (0 if lado > 0 else 0.5)) % 1)
-            tobillo.location = (CADERA_X * lado, y, 0.105 + subida)
-            tobillo.keyframe_insert('location', frame=f)
-            giro.rotation_quaternion = (Matrix.Rotation(math.radians(-g), 3, 'X') @ reposo).to_quaternion()
-            giro.keyframe_insert('rotation_quaternion', frame=f)
-        brazo = 18 * c  # el brazo izquierdo va con la pierna derecha
-        giros = {
-            'Hips': (0, -6 * c, 0),
-            'Spine': (4, 0, 0),
-            'Spine2': (-3, 10 * c, 0),
-            'Neck': (0, -2 * c, 0),
-            'Head': (2 * math.cos(4 * math.pi * fase), -2 * c, 0),
-            'LeftShoulder': (0, 0, 2 * math.cos(4 * math.pi * fase)),
-            'RightShoulder': (0, 0, -2 * math.cos(4 * math.pi * fase)),
-            'LeftArm': (-brazo, 0, -32), 'RightArm': (brazo, 0, 32),
-            'LeftForeArm': (14 + 10 * max(0.0, -c), 0, 0), 'RightForeArm': (14 + 10 * max(0.0, c), 0, 0),
-        }
-        clave(rig, f, giros, raiz=(0.012 * math.sin(2 * math.pi * (fase - 0.05)), 0, -0.025 - 0.015 * math.cos(4 * math.pi * fase)))
-    sc.frame_start, sc.frame_end = 0, n
-    _activar(rig)
-    bpy.ops.object.mode_set(mode='POSE')
-    bpy.ops.pose.select_all(action='SELECT')
-    bpy.ops.nla.bake(frame_start=0, frame_end=n, only_selected=True, visual_keying=True, clear_constraints=True,
-                     use_current_action=True, bake_types={'POSE'})
-    bpy.ops.object.mode_set(mode='OBJECT')
-    for tobillo, giro, _, _ in objetivos.values():
-        bpy.data.objects.remove(tobillo)
-        bpy.data.objects.remove(giro)
-    return a, n
-
-
-def _muerte(rig, nombre, claves):
-    """claves: [(segundos, giros, raiz)]; cada clave parte de los brazos caídos del andar."""
-    a = accion(rig, nombre)
-    huesos_usados = set(BRAZOS_CAIDOS)
-    for _, giros, _ in claves:
-        huesos_usados |= set(giros)
-    fin = 0
-    for t, giros, raiz in claves:
-        f = round(t * FPS)
-        todo = {h: (0, 0, 0) for h in huesos_usados}
-        todo.update(BRAZOS_CAIDOS)
-        todo.update(giros)
-        clave(rig, f, todo, raiz)
-        fin = max(fin, f)
-    return a, fin
-
-
-def muertes_provisionales(rig):
-    """Tres muertes provisionales (B2 las hace buenas): encogerse y caer de boca, desplomarse hacia atrás y caer
-    de rodillas y de lado. Acaban tumbados en el suelo; conservan el desplazamiento."""
-    m1 = _muerte(rig, 'Peaton_Death1', [
-        (0.0, {}, (0, 0, 0)),
-        (0.27, {'Spine': (15, 0, 0), 'Spine1': (10, 0, 0), 'Head': (20, 0, 0), 'LeftUpLeg': (25, 0, 0), 'RightUpLeg': (25, 0, 0),
-                'LeftLeg': (-45, 0, 0), 'RightLeg': (-45, 0, 0), 'LeftArm': (25, 0, -20), 'RightArm': (25, 0, 20)}, (0, 0, -0.07)),
-        (0.6, {'Spine': (25, 0, 0), 'Spine1': (15, 0, 0), 'Head': (25, 0, 0), 'LeftUpLeg': (10, 0, 0), 'RightUpLeg': (10, 0, 0),
-               'LeftLeg': (-95, 0, 0), 'RightLeg': (-95, 0, 0), 'LeftFoot': (30, 0, 0), 'RightFoot': (30, 0, 0),
-               'LeftArm': (30, 0, -15), 'RightArm': (30, 0, 15)}, (0, -0.05, -0.40)),
-        (1.0, {'Hips': (60, 0, 0), 'Spine': (10, 0, 0), 'LeftUpLeg': (-50, 0, 0), 'RightUpLeg': (-50, 0, 0),
-               'LeftLeg': (-60, 0, 0), 'RightLeg': (-60, 0, 0), 'LeftArm': (70, 0, -10), 'RightArm': (70, 0, 10)}, (0, -0.35, -0.55)),
-        (1.4, {'Hips': (88, 0, 0), 'LeftUpLeg': (-4, 0, 0), 'RightUpLeg': (-4, 0, 0), 'LeftLeg': (-20, 0, 0), 'RightLeg': (-12, 0, 0),
-               'LeftFoot': (-40, 0, 0), 'RightFoot': (-40, 0, 0), 'Head': (-15, 70, 0),
-               'LeftArm': (60, 0, 20), 'RightArm': (40, 0, -10), 'LeftForeArm': (40, 0, 0)}, (0, -0.75, -0.73)),
-    ])
-    m2 = _muerte(rig, 'Peaton_Death2', [
-        (0.0, {}, (0, 0, 0)),
-        (0.2, {'Spine': (-12, 0, 0), 'Spine2': (-10, 0, 0), 'Head': (-25, 0, 0), 'LeftArm': (40, 0, 10), 'RightArm': (40, 0, -10)},
-         (0, 0.04, 0)),
-        (0.53, {'Hips': (-30, 0, 0), 'LeftUpLeg': (35, 0, 0), 'RightUpLeg': (35, 0, 0), 'LeftLeg': (-50, 0, 0), 'RightLeg': (-50, 0, 0),
-                'Head': (-10, 0, 0), 'LeftArm': (70, 0, 30), 'RightArm': (70, 0, -30)}, (0, 0.20, -0.25)),
-        (0.87, {'Hips': (-80, 0, 0), 'LeftUpLeg': (50, 0, 0), 'RightUpLeg': (40, 0, 0), 'LeftLeg': (-30, 0, 0), 'RightLeg': (-40, 0, 0),
-                'Head': (10, 0, 0), 'LeftArm': (40, 0, 40), 'RightArm': (40, 0, -40)}, (0, 0.55, -0.62)),
-        (1.2, {'Hips': (-90, 0, 0), 'LeftUpLeg': (15, 0, 0), 'RightUpLeg': (8, 0, 0), 'LeftLeg': (-10, 0, 0), 'RightLeg': (-25, 0, 0),
-               'LeftFoot': (20, 0, 0), 'RightFoot': (20, 0, 0), 'Head': (15, 30, 0),
-               'LeftArm': (10, 0, 30), 'RightArm': (10, 0, -30), 'LeftForeArm': (30, 0, 0)}, (0, 0.78, -0.73)),
-    ])
-    m3 = _muerte(rig, 'Peaton_Death3', [
-        (0.0, {}, (0, 0, 0)),
-        (0.33, {'Spine': (15, 0, 0), 'Head': (15, 0, 0), 'LeftUpLeg': (20, 0, 0), 'RightUpLeg': (20, 0, 0), 'LeftLeg': (-35, 0, 0),
-                'RightLeg': (-35, 0, 0), 'LeftArm': (60, 0, -40), 'RightArm': (60, 0, 40), 'LeftForeArm': (80, 0, 0),
-                'RightForeArm': (80, 0, 0)}, (0, 0, -0.06)),
-        (0.73, {'Spine': (20, 0, 0), 'Spine1': (10, 0, 0), 'Head': (30, 0, 0), 'LeftUpLeg': (5, 0, 0), 'RightUpLeg': (5, 0, 0),
-                'LeftLeg': (-92, 0, 0), 'RightLeg': (-92, 0, 0), 'LeftFoot': (35, 0, 0), 'RightFoot': (35, 0, 0),
-                'LeftArm': (50, 0, -35), 'RightArm': (50, 0, 35), 'LeftForeArm': (70, 0, 0), 'RightForeArm': (70, 0, 0)}, (0, 0.02, -0.40)),
-        (1.07, {'Hips': (0, 0, 12), 'Spine': (20, 0, 10), 'Head': (30, 0, 15), 'LeftUpLeg': (5, 0, 0), 'RightUpLeg': (5, 0, 0),
-                'LeftLeg': (-92, 0, 0), 'RightLeg': (-92, 0, 0), 'LeftFoot': (35, 0, 0), 'RightFoot': (35, 0, 0),
-                'LeftArm': (30, 0, -20), 'RightArm': (30, 0, 20)}, (-0.03, 0.02, -0.42)),
-        (1.6, {'Hips': (0, 0, 85), 'Spine': (25, 0, 0), 'Head': (20, 0, 10), 'LeftUpLeg': (60, 0, 0), 'RightUpLeg': (50, 0, 0),
-               'LeftLeg': (-100, 0, 0), 'RightLeg': (-90, 0, 0), 'LeftArm': (60, 0, -20), 'RightArm': (20, 0, 10),
-               'LeftForeArm': (50, 0, 0)}, (-0.25, 0.05, -0.71)),
-    ])
-    return [m1, m2, m3]
-
-
 # ----------------------------------------------------------------------------------------- Exportar
 def _exportar(objs, rig, accion_, fin, ruta):
     sc = bpy.context.scene
@@ -772,6 +632,9 @@ def foto(grupos, ruta, direccion, alto_px=720, separacion=0.75):
             o.location.x += (i - (len(grupos) - 1) / 2) * separacion
     bpy.context.view_layer.update()
     objs = [o for g in grupos for o in g]
+    ocultos = [o for o in sc.objects if o.type == 'MESH' and o not in objs and not o.hide_render]
+    for o in ocultos:  # solo salen las copias (las mallas del rig se quedan en el centro)
+        o.hide_render = True
     puntos = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
     centro = sum(puntos, Vector()) / len(puntos)
     radio = max((p - centro).length for p in puntos)
@@ -785,44 +648,26 @@ def foto(grupos, ruta, direccion, alto_px=720, separacion=0.75):
     sc.render.filepath = ruta
     bpy.ops.render.render(write_still=True)
     bpy.data.objects.remove(cam)
+    for o in ocultos:
+        o.hide_render = False
     print('peaton: vista previa', ruta)
 
 
-def vistas_previas(rig, mallas, andar, muertes):
+def vista_reposo(rig, mallas):
+    """peaton_blender.png: los tres LOD y el muerto en la pose de reposo."""
     sc = bpy.context.scene
-    copias = []
-
-    def copiar(nombres, accion_=None, f=0, sufijo=''):
-        if accion_ is not None:
-            rig.animation_data.action = accion_
-        sc.frame_set(f)
-        grupo = [_copia(o, o.name + sufijo) for o in mallas if o.name in nombres]
-        copias.extend(grupo)
-        return grupo
-
-    rig.animation_data.action = None
+    if rig.animation_data:
+        rig.animation_data.action = None
     for p in rig.pose.bones:
+        p.rotation_quaternion = (1, 0, 0, 0)
         p.rotation_euler = (0, 0, 0)
         p.location = (0, 0, 0)
-    reposo = [copiar({n}, sufijo='_r') for n in NIVELES] + [copiar({'Muerto'}, sufijo='_r')]
-    foto(reposo, os.path.join(DOCS, 'peaton_blender.png'), (0.35, -1.0, 0.3))
-    for c in copias:
-        bpy.data.objects.remove(c)
-    copias.clear()
-    a, n = andar
-    poses = [copiar({'Cerca'}, a, 0, '_a0'), copiar({'Cerca'}, a, n // 4, '_a1'), copiar({'Medio'}, a, n // 2, '_a2'),
-             copiar({'Lejos'}, a, 3 * n // 4, '_a3')]
-    foto(poses, os.path.join(DOCS, 'peaton_pose.png'), (0.9, -0.7, 0.25))
-    for c in copias:
-        bpy.data.objects.remove(c)
-    copias.clear()
-    # Desde arriba, como se ve casi siempre: el bombín y los hombros mandan.
-    arriba = [copiar({n}, a, k * 7, f'_v{k}') for k, n in enumerate(NIVELES)]
-    arriba += [copiar({'Muerto', 'Sombrero'}, m[0], m[1], f'_m{k}') for k, m in enumerate(muertes)]
-    foto(arriba, os.path.join(DOCS, 'peaton_arriba.png'), (0.25, -0.55, 1.0), separacion=1.1)
-    for c in copias:
-        bpy.data.objects.remove(c)
-    rig.animation_data.action = a
+    sc.frame_set(0)
+    copias = [[_copia(o, o.name + '_r')] for n in NIVELES + ('Muerto',) for o in mallas if o.name == n]
+    foto(copias, os.path.join(DOCS, 'peaton_blender.png'), (0.35, -1.0, 0.3))
+    for grupo in copias:
+        for c in grupo:
+            bpy.data.objects.remove(c)
 
 
 def _activar(o):
@@ -832,14 +677,11 @@ def _activar(o):
 
 
 def main():
-    rig, mallas = construir()
-    andar = andar_provisional(rig)
-    muertes = muertes_provisionales(rig)
-    vistas_previas(rig, mallas, andar, muertes)
-    exportar_modelo(rig, mallas, *andar)
-    for k, (a, fin) in enumerate(muertes, 1):
-        exportar_clip(rig, a, fin, f'Peaton_Death{k}')
+    """El modelo con todas sus animaciones: las hace animaciones.py (B2)."""
+    import animaciones
+    animaciones.main()
 
 
 if __name__ == '__main__':
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     main()

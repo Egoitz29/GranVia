@@ -41,6 +41,7 @@ namespace GranVia.EditorTools.Animation
             }
 
             settings.clip = (AnimationClip)EditorGUILayout.ObjectField("Clip de andar", settings.clip, typeof(AnimationClip), false);
+            DrawWalkVariants();
             DrawDeathClips();
             settings.framesPerSecond = EditorGUILayout.IntSlider("Fotogramas por segundo", settings.framesPerSecond, 10, 60);
             settings.targetHeight = EditorGUILayout.Slider("Altura (m)", settings.targetHeight, 1.2f, 2.2f);
@@ -65,6 +66,31 @@ namespace GranVia.EditorTools.Animation
                     BakeAndAssign();
                 }
             }
+        }
+
+        private void DrawWalkVariants()
+        {
+            const int maxVariants = CrowdVatBaker.MaxWalkClips - 2; // El principal y la huida.
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField(
+                new GUIContent("Otros andares (opcional)",
+                    "Ritmos distintos (cada peatón usa el que mejor encaja con su velocidad) y la carrera de los asustados. " +
+                    "Cíclicos, del mismo esqueleto y empezando con el mismo pie que el principal."),
+                EditorStyles.boldLabel);
+
+            settings.walkVariants ??= new System.Collections.Generic.List<AnimationClip>();
+            while (settings.walkVariants.Count < maxVariants)
+            {
+                settings.walkVariants.Add(null);
+            }
+
+            for (int i = 0; i < maxVariants; i++)
+            {
+                settings.walkVariants[i] = (AnimationClip)EditorGUILayout.ObjectField(
+                    $"Ritmo {i + 1}", settings.walkVariants[i], typeof(AnimationClip), false);
+            }
+
+            settings.fleeClip = (AnimationClip)EditorGUILayout.ObjectField("Huida", settings.fleeClip, typeof(AnimationClip), false);
         }
 
         private void DrawDeathClips()

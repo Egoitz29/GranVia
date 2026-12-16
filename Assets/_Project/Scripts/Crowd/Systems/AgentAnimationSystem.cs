@@ -8,6 +8,9 @@ namespace GranVia.Crowd
     /// <summary>
     /// Avanza la fase de la animación de cada agente según la distancia que recorre de verdad:
     /// quien va lento da pasos lentos y quien está parado no mueve los pies (sin patinar).
+    /// Con varios andares horneados, cada agente usa el que mejor encaja con su velocidad de crucero (lento,
+    /// normal, brioso) y, si está muy asustado, el de huida. Todos empiezan con el mismo pie, así que al cambiar
+    /// de andar se conserva la fase.
     /// Solo afecta a agentes con modelo animado (componente <see cref="AgentAnimationPhase"/>).
     /// </summary>
     [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
@@ -32,6 +35,7 @@ namespace GranVia.Crowd
             {
                 DeltaTime = deltaTime,
                 Seed = settings.RandomSeed,
+                FearEnabled = settings.FearEnabled,
             }.ScheduleParallel(state.Dependency);
         }
     }
@@ -41,14 +45,22 @@ namespace GranVia.Crowd
     [WithDisabled(typeof(AgentDeath))] // La fase de los muertos la lleva AgentDeathSystem (animación de muerte).
     public partial struct AdvanceAnimationPhaseJob : IJobEntity
     {
+        /// <summary>Pánico (como en CrowdLocomotionSystem) a partir del cual se huye corriendo, y por debajo del cual se deja.</summary>
+        private const float FleeEnterPanic = 0.5f;
+        private const float FleeExitPanic = 0.3f;
+
         public float DeltaTime;
         public uint Seed;
+        public bool FearEnabled;
 
         private void Execute(
             Entity entity,
             ref AgentAnimationPhase phase,
+            ref AgentAnimationClip clip,
             in AgentAnimationGait gait,
             in AgentVelocity velocity,
+            in AgentLocomotion locomotion,
+            in AgentFear fear,
             in LocalTransform transform)
         {
             if (phase.Value < 0f)
@@ -60,8 +72,51 @@ namespace GranVia.Crowd
 
             // Un agente más grande da zancadas proporcionalmente más largas.
             float strideScale = math.max(transform.Scale, 0.01f);
-            float cyclesPerSecond = math.length(velocity.Value) * gait.CyclesPerMeter / strideScale;
+            int walk = SelectWalk((int)clip.Value, gait, locomotion.PreferredSpeed / strideScale, fear.Value);
+            clip.Value = walk;
+
+            float cyclesPerMeter = gait.WalkClipCount > 1 ? gait.WalkCyclesPerMeter[walk] : gait.CyclesPerMeter;
+            float cyclesPerSecond = math.length(velocity.Value) * cyclesPerMeter / strideScale;
             phase.Value = math.frac(phase.Value + cyclesPerSecond * DeltaTime);
+        }
+
+        private int SelectWalk(int current, in AgentAnimationGait gait, float preferredSpeed, float fearValue)
+        {
+            int count = math.min(gait.WalkClipCount, 4);
+            if (count <= 1)
+            {
+                return 0;
+            }
+
+            if (FearEnabled && gait.FleeClip >= 0 && gait.FleeClip < count)
+            {
+                float panic = math.saturate(fearValue * 1.4f);
+                if (panic > (current == gait.FleeClip ? FleeExitPanic : FleeEnterPanic))
+                {
+                    return gait.FleeClip;
+                }
+            }
+
+            // El andar cuya velocidad natural se parece más a la de crucero del agente: así se reproduce casi a su
+            // ritmo de diseño (el lento no corre a saltitos ni el brioso va a cámara lenta).
+            int best = 0;
+            float bestError = float.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                if (i == gait.FleeClip)
+                {
+                    continue;
+                }
+
+                float error = math.abs(gait.WalkNaturalSpeeds[i] - preferredSpeed);
+                if (error < bestError)
+                {
+                    bestError = error;
+                    best = i;
+                }
+            }
+
+            return best;
         }
     }
 }

@@ -76,13 +76,8 @@ namespace GranVia.EditorTools.Animation
                     return;
                 }
 
-                EditorUtility.DisplayProgressBar("Preparar el peatón", "Muestreando andar y muertes…", 0.3f);
-                CrowdAnimationProfile profile = CrowdVatBaker.Bake(new CrowdVatBakeSettings
-                {
-                    model = model,
-                    clip = CrowdVatBakerWindow.FindClip(model),
-                    deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(Folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
-                });
+                EditorUtility.DisplayProgressBar("Preparar el peatón", "Muestreando andares y muertes…", 0.3f);
+                CrowdAnimationProfile profile = CrowdVatBaker.Bake(PedestrianSettings(model));
                 CrowdVatBakerWindow.AssignToRenderConfig(profile);
                 EditorUtility.DisplayProgressBar("Preparar el peatón", "Ragdoll…", 0.9f);
                 CrowdRagdollBuilder.Build();
@@ -97,6 +92,34 @@ namespace GranVia.EditorTools.Animation
                 EditorUtility.ClearProgressBar();
                 File.WriteAllText(DonePath, result);
             }
+        }
+
+        /// <summary>
+        /// Lo que se hornea del peatón: el andar de Peaton.fbx, las variantes de ritmo (<see cref="WalkVariantNames"/>),
+        /// la huida (<see cref="FleeName"/>) y las muertes (Peaton_Death*.fbx). El ragdoll usa los mismos andares en el
+        /// mismo orden.
+        /// </summary>
+        internal static CrowdVatBakeSettings PedestrianSettings(GameObject model)
+        {
+            return new CrowdVatBakeSettings
+            {
+                model = model,
+                clip = CrowdVatBakerWindow.FindClip(model),
+                walkVariants = WalkVariantNames.Select(FindClipByName).Where(clip => clip != null).ToList(),
+                fleeClip = FindClipByName(FleeName),
+                deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(Folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
+            };
+        }
+
+        /// <summary>Variantes de ritmo del andar (Tools/Blender/Peaton/animaciones.py): lento y brioso.</summary>
+        private static readonly string[] WalkVariantNames = { "Peaton_Andar_Cansino", "Peaton_Andar_Brioso" };
+
+        /// <summary>Carrera de los asustados, con la mano en el bombín.</summary>
+        private const string FleeName = "Peaton_Huir";
+
+        private static AnimationClip FindClipByName(string fileName)
+        {
+            return CrowdVatBakerWindow.FindClip(AssetDatabase.LoadAssetAtPath<GameObject>($"{Folder}/{fileName}.fbx"));
         }
 
         private static void ImportModels()

@@ -27,6 +27,44 @@ namespace GranVia.EditorTools.Animation
         public List<AnimationClip> ValidDeathClips =>
             (deathClips ?? new List<AnimationClip>()).Where(clip => clip != null).Distinct().Take(CrowdVatBaker.MaxDeathClips).ToList();
 
+        [Tooltip("Opcional: otros andares cíclicos (ritmos distintos). Cada peatón usa el que mejor encaja con su velocidad. " +
+                 "Deben empezar con el mismo pie que el principal para poder cambiar de uno a otro sin saltos.")]
+        public List<AnimationClip> walkVariants = new List<AnimationClip>();
+
+        [Tooltip("Opcional: andar de huida (cíclico). Lo usan los peatones muy asustados.")]
+        public AnimationClip fleeClip;
+
+        /// <summary>
+        /// Clips de andar que se hornean, en orden: el principal, las variantes y la huida al final (como mucho
+        /// <see cref="CrowdVatBaker.MaxWalkClips"/>; si no caben, sobran variantes, nunca la huida).
+        /// </summary>
+        public List<AnimationClip> ValidWalkClips
+        {
+            get
+            {
+                var clips = new List<AnimationClip>();
+                if (clip == null)
+                {
+                    return clips;
+                }
+
+                clips.Add(clip);
+                AnimationClip flee = fleeClip != null && fleeClip != clip ? fleeClip : null;
+                int room = CrowdVatBaker.MaxWalkClips - 1 - (flee != null ? 1 : 0);
+                clips.AddRange((walkVariants ?? new List<AnimationClip>())
+                    .Where(variant => variant != null && variant != clip && variant != flee).Distinct().Take(room));
+                if (flee != null)
+                {
+                    clips.Add(flee);
+                }
+
+                return clips;
+            }
+        }
+
+        /// <summary>Índice de la huida en <see cref="ValidWalkClips"/>, o -1.</summary>
+        public int FleeWalkIndex => fleeClip != null && fleeClip != clip ? ValidWalkClips.Count - 1 : -1;
+
         [Min(1)] public int framesPerSecond = 30;
         [Min(0.1f)] public float targetHeight = DefaultHeight;
         [Tooltip("Triángulos de la malla lejana (la mayoría de la multitud).")]
@@ -54,12 +92,22 @@ namespace GranVia.EditorTools.Animation
 
         /// <summary>Máximo de animaciones de muerte por modelo (el shader las guarda en un float4).</summary>
         public const int MaxDeathClips = 4;
+
+        /// <summary>Máximo de andares por modelo: principal, variantes y huida (el shader los guarda en un float4).</summary>
+        public const int MaxWalkClips = 4;
         private const int MaxTextureWidth = 2048;
         private const int MaxTextureHeight = 16384;
         private const int BoneKeyStride = 100000;
 
-        /// <summary>Por debajo de esta fracción de la altura se considera que un vértice está apoyado en el suelo.</summary>
-        private const float FootContactHeightFraction = 0.04f;
+        /// <summary>
+        /// Por debajo de esta fracción de la altura se considera que un vértice está apoyado en el suelo (unos 5 mm).
+        /// Con un umbral más alto entraban la puntera que se levanta y el talón que despega, y la zancada de la
+        /// carrera salía un tercio corta (los pies patinaban).
+        /// </summary>
+        private const float FootContactHeightFraction = 0.0028f;
+
+        /// <summary>Umbral de reserva para modelos cuyos pies no apoyan tan exactos (el que se usaba antes).</summary>
+        private const float LooseFootContactHeightFraction = 0.04f;
         private const int MinFootSamplesPerFrame = 3;
         private const float FallbackWalkSpeed = 1.3f;
 
@@ -70,17 +118,42 @@ namespace GranVia.EditorTools.Animation
         {
             Validate(settings);
 
-            int walkFrameCount = Mathf.Max(2, Mathf.RoundToInt(settings.clip.length * settings.framesPerSecond));
-            SampleAnimation(settings, settings.clip, walkFrameCount, true,
-                out Vector3[][] walkFrames, out Vector3[][] walkNormals, out int[] triangles, out int[] clusterKeys, out int[] vertexOwners);
+            // Los andares van uno tras otro al principio de la textura (el principal primero) y las muertes detrás.
+            List<AnimationClip> walkClips = settings.ValidWalkClips;
+            var walkStartFrames = new Vector4();
+            var walkFrameCounts = new Vector4();
+            var walkClipFrames = new Vector3[walkClips.Count][][];
+            var allFrames = new List<Vector3[]>();
+            var allNormals = new List<Vector3[]>();
+            int[] triangles = null;
+            int[] clusterKeys = null;
+            int[] vertexOwners = null;
+            for (int w = 0; w < walkClips.Count; w++)
+            {
+                int clipFrameCount = Mathf.Max(2, Mathf.RoundToInt(walkClips[w].length * settings.framesPerSecond));
+                SampleAnimation(settings, walkClips[w], clipFrameCount, true,
+                    out Vector3[][] clipFrames, out Vector3[][] clipNormals, out int[] clipTriangles, out int[] clipKeys, out int[] clipOwners);
+                if (w == 0)
+                {
+                    triangles = clipTriangles;
+                    clusterKeys = clipKeys;
+                    vertexOwners = clipOwners;
+                }
 
-            // Los clips de muerte van uno tras otro a continuación del de andar, en la misma textura.
+                walkClipFrames[w] = clipFrames;
+                walkStartFrames[w] = allFrames.Count;
+                walkFrameCounts[w] = clipFrameCount;
+                allFrames.AddRange(clipFrames);
+                allNormals.AddRange(clipNormals);
+            }
+
+            Vector3[][] walkFrames = walkClipFrames[0];
+            int walkFrameCount = walkFrames.Length;
+
             List<AnimationClip> deathClips = settings.ValidDeathClips;
             var deathStartFrames = new Vector4();
             var deathFrameCounts = new Vector4();
             var deathDurations = new float[deathClips.Count];
-            var allFrames = new List<Vector3[]>(walkFrames);
-            var allNormals = new List<Vector3[]>(walkNormals);
             for (int d = 0; d < deathClips.Count; d++)
             {
                 AnimationClip deathClip = deathClips[d];
@@ -96,12 +169,32 @@ namespace GranVia.EditorTools.Animation
 
             Vector3[][] framePositions = allFrames.ToArray();
 
-            // La altura se mide solo con el andar: las muertes pueden levantar los brazos o acabar más abajo.
+            // La altura se mide solo con el andar principal: las muertes pueden levantar los brazos o acabar más
+            // abajo, y en la huida se lleva la mano al sombrero.
             NormalizeToFeet(framePositions, walkFrames, settings.targetHeight, out Vector3 modelOrigin, out float modelScale);
 
-            // Solo el andar debe ser en el sitio; la muerte conserva su desplazamiento (cae hacia atrás, de lado...).
-            Vector3 cycleDrift = RemoveRootMotion(walkFrames, settings.targetHeight);
-            float rootMotionDistance = cycleDrift.magnitude;
+            // Solo los andares deben ser en el sitio; la muerte conserva su desplazamiento (cae hacia atrás, de lado...).
+            // El ragdoll solo necesita el avance del principal (es el que muestrea; ver CrowdRagdoll).
+            var rootMotionDistances = new float[walkClips.Count];
+            Vector3 cycleDrift = Vector3.zero;
+            for (int w = 0; w < walkClips.Count; w++)
+            {
+                Vector3 drift = RemoveRootMotion(walkClipFrames[w], settings.targetHeight);
+                rootMotionDistances[w] = drift.magnitude;
+                if (w == 0)
+                {
+                    cycleDrift = drift;
+                }
+            }
+
+            var walks = new WalkInfo
+            {
+                Clips = walkClips,
+                StartFrames = walkStartFrames,
+                FrameCounts = walkFrameCounts,
+                RootMotionDistances = rootMotionDistances,
+                FleeIndex = settings.FleeWalkIndex,
+            };
 
             ReadyLevel[] ready = FindReadyLevels(settings.model);
             if (ready == null)
@@ -119,6 +212,7 @@ namespace GranVia.EditorTools.Animation
                 Triangles = triangles,
                 ClusterKeys = clusterKeys,
                 WalkFrameCount = walkFrameCount,
+                Walks = walks,
                 DeathClipCount = deathClips.Count,
                 DeathStartFrames = deathStartFrames,
                 DeathFrameCounts = deathFrameCounts,
@@ -132,7 +226,7 @@ namespace GranVia.EditorTools.Animation
                 LevelOutput close = BakeReadyLevel(level, baseName + "_Near", ready[0]);
                 LevelOutput middle = BakeReadyLevel(level, baseName, ready[1]);
                 LevelOutput distant = BakeReadyLevel(level, baseName + "_Low", ready[2]);
-                return SaveProfile(settings, folder, baseName, middle, close, distant, rootMotionDistance, walkFrameCount, deathDurations,
+                return SaveProfile(settings, folder, baseName, middle, close, distant, walks, deathDurations,
                     modelOrigin, cycleDrift / modelScale, modelScale);
             }
 
@@ -162,18 +256,31 @@ namespace GranVia.EditorTools.Animation
                 low = BakeLevel(level, baseName + "_Low", settings.lowTargetTriangles);
             }
 
-            return SaveProfile(settings, folder, baseName, far, near, low, rootMotionDistance, walkFrameCount, deathDurations,
+            return SaveProfile(settings, folder, baseName, far, near, low, walks, deathDurations,
                 modelOrigin, cycleDrift / modelScale, modelScale);
         }
 
         private static CrowdAnimationProfile SaveProfile(CrowdVatBakeSettings settings, string folder, string baseName,
-            in LevelOutput far, in LevelOutput near, in LevelOutput low, float rootMotionDistance, int walkFrameCount, float[] deathDurations,
+            in LevelOutput far, in LevelOutput near, in LevelOutput low, WalkInfo walks, float[] deathDurations,
             Vector3 modelOrigin, Vector3 modelDrift, float modelScale)
         {
-            // Si el clip traía desplazamiento, lo que avanzaba en un ciclo es justo la zancada.
-            float cycleDistance = rootMotionDistance > 0f
-                ? rootMotionDistance
-                : EstimateCycleDistance(far.Positions.Take(walkFrameCount).ToArray(), settings.targetHeight, settings.clip.length);
+            int walkCount = walks.Clips.Count;
+            var cycleDistances = new float[walkCount];
+            var clipLengths = new float[walkCount];
+            for (int w = 0; w < walkCount; w++)
+            {
+                AnimationClip walkClip = walks.Clips[w];
+                int start = (int)walks.StartFrames[w];
+                int count = (int)walks.FrameCounts[w];
+                // Si el clip traía desplazamiento, lo que avanzaba en un ciclo es justo la zancada.
+                cycleDistances[w] = walks.RootMotionDistances[w] > 0f
+                    ? walks.RootMotionDistances[w]
+                    : EstimateCycleDistance(far.Positions.Skip(start).Take(count).ToArray(), settings.targetHeight, walkClip.length, walkClip.name);
+                clipLengths[w] = walkClip.length;
+            }
+
+            float cycleDistance = cycleDistances[0];
+            int walkFrameCount = (int)walks.FrameCounts[0];
 
             string profilePath = $"{folder}/{baseName}_AnimationProfile.asset";
             var profile = AssetDatabase.LoadAssetAtPath<CrowdAnimationProfile>(profilePath);
@@ -185,14 +292,28 @@ namespace GranVia.EditorTools.Animation
             profile.EditorAssign(far.Mesh, far.Material, near.Mesh, near.Material, low.Mesh, low.Material,
                 cycleDistance, settings.clip.length, walkFrameCount, deathDurations);
             profile.EditorAssignModelFit(modelOrigin, modelDrift, modelScale);
+            profile.EditorAssignWalks(cycleDistances, clipLengths, walks.FleeIndex);
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
 
+            string walkSummary = string.Join(", ", Enumerable.Range(0, walkCount).Select(w =>
+                $"{walks.Clips[w].name}{(w == walks.FleeIndex ? " (huida)" : "")}: {(int)walks.FrameCounts[w]} fotogramas, " +
+                $"zancada {cycleDistances[w]:0.000} m/ciclo, {cycleDistances[w] / Mathf.Max(clipLengths[w], 0.01f):0.00} m/s"));
             Debug.Log($"VAT horneado: lejos {far.TriangleCount} triángulos" +
                       (near.Mesh != null ? $", cerca {near.TriangleCount} triángulos" : "") +
                       (low.Mesh != null ? $", mínimo {low.TriangleCount} triángulos" : "") +
-                      $", {walkFrameCount} fotogramas de andar, {deathDurations.Length} muertes, zancada {cycleDistance:0.00} m/ciclo → {profilePath}", profile);
+                      $", {walkCount} andares ({walkSummary}), {deathDurations.Length} muertes → {profilePath}", profile);
             return profile;
+        }
+
+        /// <summary>Andares horneados: clips, dónde empieza cada uno en la textura y cuántos fotogramas tiene.</summary>
+        private struct WalkInfo
+        {
+            public List<AnimationClip> Clips;
+            public Vector4 StartFrames;
+            public Vector4 FrameCounts;
+            public float[] RootMotionDistances;
+            public int FleeIndex;
         }
 
         private struct LevelInput
@@ -205,6 +326,7 @@ namespace GranVia.EditorTools.Animation
             public int[] Triangles;
             public int[] ClusterKeys;
             public int WalkFrameCount;
+            public WalkInfo Walks;
             public int DeathClipCount;
             public Vector4 DeathStartFrames;
             public Vector4 DeathFrameCounts;
@@ -348,6 +470,9 @@ namespace GranVia.EditorTools.Animation
             material.SetTexture("_VatPositionTex", positionTexture);
             material.SetTexture("_VatNormalTex", normalTexture);
             material.SetFloat("_VatFrameCount", input.WalkFrameCount);
+            material.SetFloat("_VatWalkClipCount", input.Walks.Clips.Count);
+            material.SetVector("_VatWalkStartFrames", input.Walks.StartFrames);
+            material.SetVector("_VatWalkFrameCounts", input.Walks.FrameCounts);
             material.SetFloat("_VatDeathClipCount", input.DeathClipCount);
             material.SetVector("_VatDeathStartFrames", input.DeathStartFrames);
             material.SetVector("_VatDeathFrameCounts", input.DeathFrameCounts);
@@ -771,9 +896,24 @@ namespace GranVia.EditorTools.Animation
         /// apoyado se desliza hacia atrás a la velocidad de la marcha. Así los pasos encajan con la
         /// velocidad simulada y no patinan.
         /// </summary>
-        private static float EstimateCycleDistance(Vector3[][] positions, float height, float clipLength)
+        private static float EstimateCycleDistance(Vector3[][] positions, float height, float clipLength, string clipName)
         {
-            float contactHeight = height * FootContactHeightFraction;
+            // Primero con el umbral fino (suela plana en el suelo); si un modelo no apoya tan exacto, con el antiguo.
+            foreach (float fraction in new[] { FootContactHeightFraction, LooseFootContactHeightFraction })
+            {
+                if (TryEstimateCycleDistance(positions, height * fraction, out float distance))
+                {
+                    return distance;
+                }
+            }
+
+            float fallback = FallbackWalkSpeed * clipLength;
+            Debug.LogWarning($"No se pudo medir la zancada de '{clipName}'; se usa {fallback:0.00} m/ciclo. Ajústala en el perfil si los pies patinan.");
+            return fallback;
+        }
+
+        private static bool TryEstimateCycleDistance(Vector3[][] positions, float contactHeight, out float distance)
+        {
             int frameCount = positions.Length;
             float total = 0f;
             int framesWithContact = 0;
@@ -800,15 +940,15 @@ namespace GranVia.EditorTools.Animation
                 }
             }
 
-            float fallback = FallbackWalkSpeed * clipLength;
             if (framesWithContact < frameCount / 2)
             {
-                Debug.LogWarning($"No se pudo medir la zancada; se usa {fallback:0.00} m/ciclo. Ajústala en el perfil si los pies patinan.");
-                return fallback;
+                distance = 0f;
+                return false;
             }
 
             // Escala los fotogramas medidos al ciclo completo.
-            return total * frameCount / framesWithContact;
+            distance = total * frameCount / framesWithContact;
+            return true;
         }
 
         // ---------------------------------------------------------------- Salida

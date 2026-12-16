@@ -506,7 +506,8 @@ namespace GranVia.Crowd
                 death.WalkPhase,
                 new Vector3(walkVelocity.x, 0f, walkVelocity.y),
                 push,
-                new Color(tint.x, tint.y, tint.z, tint.w));
+                new Color(tint.x, tint.y, tint.z, tint.w),
+                death.WalkClip);
             if (death.HasImpact)
             {
                 slot.Ragdoll.ApplyImpact(death.ImpactPoint, death.ImpactVelocity);

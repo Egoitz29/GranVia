@@ -66,12 +66,27 @@ namespace GranVia.Crowd
 
             if (renderConfig.UsesAnimatedModel)
             {
+                CrowdAnimationProfile profile = renderConfig.AnimationProfile;
+                int walkClipCount = math.min(profile.WalkClipCount, 4);
+                float4 walkCyclesPerMeter = float4.zero;
+                float4 walkNaturalSpeeds = float4.zero;
+                for (int i = 0; i < walkClipCount; i++)
+                {
+                    walkCyclesPerMeter[i] = 1f / Mathf.Max(profile.WalkCycleDistance(i), 0.05f);
+                    walkNaturalSpeeds[i] = profile.WalkNaturalSpeed(i);
+                }
+
                 entityManager.AddComponentData(prototype, new AgentAnimationPhase { Value = AgentAnimationPhase.Uninitialized });
+                entityManager.AddComponentData(prototype, new AgentAnimationClip { Value = 0f });
                 entityManager.AddComponentData(prototype, new AgentAnimationGait
                 {
-                    CyclesPerMeter = 1f / renderConfig.AnimationProfile.CycleDistance,
-                    DeathDurations = DeathDurations(renderConfig.AnimationProfile),
-                    DeathClipCount = math.min(renderConfig.AnimationProfile.DeathClipCount, 4),
+                    CyclesPerMeter = 1f / profile.CycleDistance,
+                    WalkCyclesPerMeter = walkCyclesPerMeter,
+                    WalkNaturalSpeeds = walkNaturalSpeeds,
+                    WalkClipCount = walkClipCount,
+                    FleeClip = profile.FleeClip,
+                    DeathDurations = DeathDurations(profile),
+                    DeathClipCount = math.min(profile.DeathClipCount, 4),
                 });
             }
 

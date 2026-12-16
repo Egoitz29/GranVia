@@ -54,7 +54,7 @@ namespace GranVia.EditorTools.Animation
 
             try
             {
-                CrowdRagdoll prefab = BuildPrefab(model, CrowdVatBakerWindow.FindClip(model));
+                CrowdRagdoll prefab = BuildPrefab(model, CrowdVatAutoBake.PedestrianSettings(model).ValidWalkClips.ToArray());
                 AssignToRenderConfig(prefab);
                 Selection.activeObject = prefab;
                 EditorGUIUtility.PingObject(prefab);
@@ -66,7 +66,7 @@ namespace GranVia.EditorTools.Animation
             }
         }
 
-        private static CrowdRagdoll BuildPrefab(GameObject model, AnimationClip walkClip)
+        private static CrowdRagdoll BuildPrefab(GameObject model, AnimationClip[] walkClips)
         {
             Directory.CreateDirectory(OutputFolder);
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
@@ -132,7 +132,7 @@ namespace GranVia.EditorTools.Animation
                     allRenderers.Add(hat.GetComponent<Renderer>());
                 }
 
-                ragdoll.EditorAssign(animator, walkClip, bones.Hips, chest, profile.ModelScale, bodies,
+                ragdoll.EditorAssign(animator, walkClips, bones.Hips, chest, profile.ModelScale, bodies,
                     allRenderers.ToArray(), bones.Head, hat, profile.ModelOrigin, profile.ModelDrift);
 
                 GameObject saved = PrefabUtility.SaveAsPrefabAsset(instance, PrefabPath, out bool success);

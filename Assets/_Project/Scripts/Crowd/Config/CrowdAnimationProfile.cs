@@ -28,6 +28,16 @@ namespace GranVia.Crowd
         [Tooltip("Duración (s) de cada clip de muerte horneado. Vacío = sin animación de muerte (el cuerpo cae rígido).")]
         [SerializeField] private float[] deathDurations = new float[0];
 
+        [Header("Andares (ritmos y huida)")]
+        [Tooltip("Metros por ciclo de cada clip de andar horneado (el 0 es el principal). Vacío = solo el principal.")]
+        [SerializeField] private float[] walkCycleDistances = new float[0];
+
+        [Tooltip("Duración (s) de cada clip de andar horneado.")]
+        [SerializeField] private float[] walkClipLengths = new float[0];
+
+        [Tooltip("Clip de andar que usan los asustados al huir, o -1.")]
+        [SerializeField] private int fleeClip = -1;
+
         [Header("Detalle cercano (opcional)")]
         [Tooltip("Malla con más triángulos para los peatones cerca de la cámara. Misma animación que la de arriba.")]
         [SerializeField] private Mesh nearMesh;
@@ -69,9 +79,32 @@ namespace GranVia.Crowd
         public int DeathClipCount => deathDurations?.Length ?? 0;
         public float DeathDuration(int clip) => deathDurations[clip];
 
+        /// <summary>Clips de andar horneados (al menos 1, el principal).</summary>
+        public int WalkClipCount => Mathf.Max(1, walkCycleDistances?.Length ?? 0);
+
+        /// <summary>Metros que avanza el clip de andar <paramref name="clip"/> en un ciclo.</summary>
+        public float WalkCycleDistance(int clip) =>
+            walkCycleDistances != null && clip < walkCycleDistances.Length ? walkCycleDistances[clip] : cycleDistance;
+
+        /// <summary>Velocidad (m/s, escala 1) a la que el clip <paramref name="clip"/> no patina.</summary>
+        public float WalkNaturalSpeed(int clip) =>
+            walkClipLengths != null && clip < walkClipLengths.Length && walkClipLengths[clip] > 0f
+                ? WalkCycleDistance(clip) / walkClipLengths[clip]
+                : WalkCycleDistance(clip) / Mathf.Max(clipLength, 0.01f);
+
+        public int FleeClip => fleeClip >= 0 && fleeClip < WalkClipCount ? fleeClip : -1;
+
         public bool IsValid => mesh != null && material != null;
 
 #if UNITY_EDITOR
+        /// <summary>Usado por el horneador del editor: los clips de andar (el 0 es el principal) y cuál es la huida.</summary>
+        public void EditorAssignWalks(float[] cycleDistances, float[] clipLengths, int flee)
+        {
+            walkCycleDistances = cycleDistances;
+            walkClipLengths = clipLengths;
+            fleeClip = flee;
+        }
+
         public void EditorAssignModelFit(Vector3 origin, Vector3 driftPerCycle, float scale)
         {
             modelOrigin = origin;

@@ -22,6 +22,9 @@ namespace GranVia.Crowd
         [Tooltip("Clip de andar con el que se horneó la VAT: el ragdoll arranca desde la misma pose.")]
         [SerializeField] private AnimationClip walkClip;
 
+        [Tooltip("Todos los andares horneados, en el orden de la VAT (el 0 es el principal): ritmos y huida.")]
+        [SerializeField] private AnimationClip[] walkClips = new AnimationClip[0];
+
         [Tooltip("Hueso de la cadera (raíz del esqueleto).")]
         [SerializeField] private Transform hips;
 
@@ -72,12 +75,13 @@ namespace GranVia.Crowd
 
 #if UNITY_EDITOR
         /// <summary>Usado por el generador del editor.</summary>
-        public void EditorAssign(Animator characterAnimator, AnimationClip clip, Transform hipsBone, Rigidbody chestBody,
+        public void EditorAssign(Animator characterAnimator, AnimationClip[] clips, Transform hipsBone, Rigidbody chestBody,
             float scale, Rigidbody[] allBodies, Renderer[] allRenderers, Transform headBone, Rigidbody looseHat,
             Vector3 pivot, Vector3 driftPerCycle)
         {
             animator = characterAnimator;
-            walkClip = clip;
+            walkClips = clips ?? new AnimationClip[0];
+            walkClip = walkClips.Length > 0 ? walkClips[0] : null;
             hips = hipsBone;
             chest = chestBody;
             heightScale = scale;
@@ -131,10 +135,11 @@ namespace GranVia.Crowd
         /// <summary>
         /// Coloca el ragdoll en los pies del peatón con su pose de andar y lo suelta a la física.
         /// <paramref name="velocity"/> es la velocidad que llevaba andando; <paramref name="push"/>
-        /// un empujón extra (m/s) en el pecho hacia donde cae.
+        /// un empujón extra (m/s) en el pecho hacia donde cae. <paramref name="walk"/> es el andar que llevaba
+        /// (índice de los horneados; 0 = el principal).
         /// </summary>
         public void Activate(Vector3 feet, Quaternion rotation, float agentScale, float walkPhase,
-            Vector3 velocity, Vector3 push, Color linearTint)
+            Vector3 velocity, Vector3 push, Color linearTint, int walk = 0)
         {
             Initialize();
             ShowStill(false);
@@ -150,15 +155,20 @@ namespace GranVia.Crowd
             SetKinematic(true);
             gameObject.SetActive(true);
 
-            if (walkClip != null)
+            AnimationClip clip = walk > 0 && walkClips != null && walk < walkClips.Length && walkClips[walk] != null
+                ? walkClips[walk]
+                : walkClip;
+            if (clip != null)
             {
-                SamplePose(walkPhase * walkClip.length);
+                SamplePose(clip, walkPhase * clip.length);
                 if (hips != null)
                 {
                     // La malla de la multitud anda en el sitio y con el pivote entre los pies: se quita lo mismo aquí,
-                    // en el espacio de la raíz (los huesos del modelo tienen sus propios ejes).
+                    // en el espacio de la raíz (los huesos del modelo tienen sus propios ejes). Solo el andar
+                    // principal puede traer avance (los de Tools/Blender/Peaton son todos en el sitio).
+                    Vector3 drift = clip == walkClip ? modelDrift * walkPhase : Vector3.zero;
                     Vector3 local = root.InverseTransformPoint(hips.position);
-                    hips.position = root.TransformPoint(local - modelOrigin - modelDrift * walkPhase);
+                    hips.position = root.TransformPoint(local - modelOrigin - drift);
                 }
             }
 
@@ -419,9 +429,9 @@ namespace GranVia.Crowd
         }
 
         /// <summary>Pone los huesos en la pose del clip de andar en el instante dado (sin controlador de animación).</summary>
-        private void SamplePose(float time)
+        private void SamplePose(AnimationClip clip, float time)
         {
-            if (animator == null || walkClip == null)
+            if (animator == null || clip == null)
             {
                 return;
             }
@@ -439,7 +449,7 @@ namespace GranVia.Crowd
             {
                 graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
                 var output = AnimationPlayableOutput.Create(graph, "Pose", animator);
-                var clipPlayable = AnimationClipPlayable.Create(graph, walkClip);
+                var clipPlayable = AnimationClipPlayable.Create(graph, clip);
                 clipPlayable.SetApplyFootIK(false);
                 clipPlayable.SetTime(time);
                 output.SetSourcePlayable(clipPlayable);

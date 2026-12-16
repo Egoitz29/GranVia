@@ -20,6 +20,17 @@ namespace GranVia.Crowd
     }
 
     /// <summary>
+    /// Clip de andar que usa el agente (índice en los andares horneados: ritmos distintos y la huida), subido a
+    /// la GPU como <c>_AnimClip</c>. Lo elige <see cref="AgentAnimationSystem"/> según su velocidad y su miedo.
+    /// Solo puede llevar este float (ver <see cref="AgentFade"/>).
+    /// </summary>
+    [MaterialProperty("_AnimClip")]
+    public struct AgentAnimationClip : IComponentData
+    {
+        public float Value;
+    }
+
+    /// <summary>
     /// Visibilidad del agente (0..1), subida a la GPU como <c>_Fade</c>: el shader la usa para
     /// desvanecerlo por tramado al llegar a su destino y hacerlo aparecer al reaparecer,
     /// en vez de que salte de golpe de un sitio a otro.
@@ -41,8 +52,20 @@ namespace GranVia.Crowd
     /// <summary>Datos de la zancada del modelo animado.</summary>
     public struct AgentAnimationGait : IComponentData
     {
-        /// <summary>Ciclos de animación por metro recorrido (inversa de la distancia de un ciclo).</summary>
+        /// <summary>Ciclos de animación por metro recorrido (inversa de la distancia de un ciclo) del andar principal.</summary>
         public float CyclesPerMeter;
+
+        /// <summary>Ciclos por metro de cada clip de andar (hasta 4; el 0 es el principal).</summary>
+        public float4 WalkCyclesPerMeter;
+
+        /// <summary>Velocidad (m/s, escala 1) a la que cada clip de andar no patina: se elige el más cercano.</summary>
+        public float4 WalkNaturalSpeeds;
+
+        /// <summary>Clips de andar horneados (1 = solo el principal).</summary>
+        public int WalkClipCount;
+
+        /// <summary>Clip de huida (lo usan los asustados), o -1 si no hay.</summary>
+        public int FleeClip;
 
         /// <summary>Duración (s) de cada animación de muerte (hasta 4).</summary>
         public float4 DeathDurations;

@@ -30,6 +30,7 @@ namespace GranVia.Crowd
         private EntityQuery _ragdollModeQuery;
         private ComponentLookup<AgentAnimationPhase> _phaseLookup;
         private ComponentLookup<AgentAnimationGait> _gaitLookup;
+        private ComponentLookup<AgentAnimationClip> _clipLookup;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -70,6 +71,7 @@ namespace GranVia.Crowd
 
             _phaseLookup = state.GetComponentLookup<AgentAnimationPhase>();
             _gaitLookup = state.GetComponentLookup<AgentAnimationGait>(true);
+            _clipLookup = state.GetComponentLookup<AgentAnimationClip>(true);
 
             state.RequireForUpdate(_settingsQuery);
             state.RequireForUpdate(_stateQuery);
@@ -120,11 +122,13 @@ namespace GranVia.Crowd
 
             _phaseLookup.Update(ref state);
             _gaitLookup.Update(ref state);
+            _clipLookup.Update(ref state);
 
             state.Dependency = new AdvanceDyingAgentsJob
             {
                 Phases = _phaseLookup,
                 Gaits = _gaitLookup,
+                WalkClips = _clipLookup,
                 DeltaTime = deltaTime,
                 FadeDuration = math.max(settings.DeathFadeDuration, 0.01f),
                 FallDuration = math.max(settings.DeathFallDuration, 0.01f),
@@ -268,6 +272,7 @@ namespace GranVia.Crowd
         /// <summary>Fase de animación (solo modelos animados). Cada agente escribe solo la suya.</summary>
         [NativeDisableParallelForRestriction] public ComponentLookup<AgentAnimationPhase> Phases;
         [ReadOnly] public ComponentLookup<AgentAnimationGait> Gaits;
+        [ReadOnly] public ComponentLookup<AgentAnimationClip> WalkClips;
 
         private void Execute(
             Entity entity,
@@ -281,6 +286,7 @@ namespace GranVia.Crowd
             {
                 int clipCount = Gaits.HasComponent(entity) ? Gaits[entity].DeathClipCount : 0;
                 death.WalkPhase = Phases.HasComponent(entity) ? math.frac(math.max(Phases[entity].Value, 0f)) : 0f;
+                death.WalkClip = WalkClips.HasComponent(entity) ? (int)WalkClips[entity].Value : 0;
                 StartFalling(entity, clipCount, ref death, fade, transform);
                 death.Elapsed = 1e-4f; // Marca de "ya preparado".
             }

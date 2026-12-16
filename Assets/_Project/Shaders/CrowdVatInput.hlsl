@@ -26,7 +26,11 @@ CBUFFER_START(UnityPerMaterial)
     float _VatDeathClipCount;
     float4 _VatDeathStartFrames;
     float4 _VatDeathFrameCounts;
+    float _VatWalkClipCount;
+    float4 _VatWalkStartFrames;
+    float4 _VatWalkFrameCounts;
     float _AnimPhase;
+    float _AnimClip;
     float _Fade;
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
@@ -38,6 +42,7 @@ UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float4, _EmissionColor)
     UNITY_DOTS_INSTANCED_PROP(float , _Cutoff)
     UNITY_DOTS_INSTANCED_PROP(float , _AnimPhase)
+    UNITY_DOTS_INSTANCED_PROP(float , _AnimClip)
     UNITY_DOTS_INSTANCED_PROP(float , _Fade)
 UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
 
@@ -46,6 +51,7 @@ static float4 unity_DOTS_Sampled_SpecColor;
 static float4 unity_DOTS_Sampled_EmissionColor;
 static float  unity_DOTS_Sampled_Cutoff;
 static float  unity_DOTS_Sampled_AnimPhase;
+static float  unity_DOTS_Sampled_AnimClip;
 static float  unity_DOTS_Sampled_Fade;
 
 void SetupDOTSCrowdVatMaterialPropertyCaches()
@@ -55,6 +61,7 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
     unity_DOTS_Sampled_EmissionColor = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _EmissionColor);
     unity_DOTS_Sampled_Cutoff        = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Cutoff);
     unity_DOTS_Sampled_AnimPhase     = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _AnimPhase);
+    unity_DOTS_Sampled_AnimClip      = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _AnimClip);
     unity_DOTS_Sampled_Fade          = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Fade);
 }
 
@@ -66,6 +73,7 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
 #define _EmissionColor      unity_DOTS_Sampled_EmissionColor
 #define _Cutoff             unity_DOTS_Sampled_Cutoff
 #define _AnimPhase          unity_DOTS_Sampled_AnimPhase
+#define _AnimClip           unity_DOTS_Sampled_AnimClip
 #define _Fade               unity_DOTS_Sampled_Fade
 #endif
 
@@ -222,11 +230,23 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
     }
     else
     {
-        // Andar: ciclo en bucle.
-        uint frameCount = (uint)max(_VatFrameCount, 1.0);
+        // Andar: ciclo en bucle. Con varios clips de andar (ritmos y huida), cada peatón usa el suyo (_AnimClip);
+        // todos empiezan con el mismo pie, así que cambiar de clip conserva la fase.
+        float walkStart = 0.0;
+        float walkCount = _VatFrameCount;
+        if (_VatWalkClipCount >= 1.0)
+        {
+            uint walkClipIndex = (uint)clamp(_AnimClip, 0.0, _VatWalkClipCount - 1.0);
+            float4 walkSelector = float4(walkClipIndex == 0, walkClipIndex == 1, walkClipIndex == 2, walkClipIndex == 3);
+            walkStart = dot(_VatWalkStartFrames, walkSelector);
+            walkCount = dot(_VatWalkFrameCounts, walkSelector);
+        }
+
+        uint frameCount = (uint)max(walkCount, 1.0);
         float framePosition = frac(_AnimPhase) * frameCount;
-        frame0 = (uint)framePosition % frameCount;
-        frame1 = (frame0 + 1) % frameCount;
+        uint walkFrame = (uint)framePosition % frameCount;
+        frame0 = (uint)walkStart + walkFrame;
+        frame1 = (uint)walkStart + (walkFrame + 1) % frameCount;
         blend = frac(framePosition);
     }
 
