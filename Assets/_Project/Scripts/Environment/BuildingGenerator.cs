@@ -28,6 +28,12 @@ namespace GranVia.Environment
         /// <summary>0 = sin balcones, 1 = alternos, 2 = en todas, 3 = corridos en dos plantas.</summary>
         public int Balconies;
 
+        /// <summary>Columnas de miradores acristalados: 0 = ninguna, 1 = en el centro, 2 = en los extremos.</summary>
+        public int Miradores;
+
+        /// <summary>Remate central sobre la cornisa (ático con cartela de latón y jarrones).</summary>
+        public bool Crest;
+
         /// <summary>Costados que dan a una calle lateral: llevan fachada; si no, medianera lisa.</summary>
         public bool LeftOpen;
         public bool RightOpen;
@@ -40,32 +46,45 @@ namespace GranVia.Environment
     }
 
     /// <summary>
-    /// Levanta edificios de aire madrileño de principios del XX: bajos con comercios, rótulos y toldos,
-    /// plantas con ventanas, molduras y balcones de forja, cornisa y remate (mansarda, azotea o retranqueo).
-    /// Solo geometría; las habitaciones, el cristal y la luz los pone Facade.shader.
+    /// Levanta edificios de la Gran Vía de principios del XX con el estilo de Docs/GuiaDeEstilo.md: volúmenes
+    /// gruesos y biselados (el bisel lo pone <see cref="CityMesh.AutoBevel"/>), cornisas y balcones que salen
+    /// 30–90 cm, miradores, remates con jarrones, torreones de esquina con cúpula facetada y bajos con
+    /// comercios, rótulos y toldos. Colores de <see cref="CityPalette"/>. Solo geometría; el cristal, la luz de
+    /// las ventanas y las juntas los pinta Facade.shader.
     /// </summary>
     public static class BuildingGenerator
     {
         public const float GroundFloorHeight = 4.9f;
         public const float FloorHeight = 3.55f;
         private const float BayWidth = 3.4f;
-        private const float WindowInset = 0.28f;
+        private const float WindowInset = 0.18f;
         private const float PlinthDepth = 5f;
 
-        private static readonly Color Iron = new Color(0.10f, 0.11f, 0.12f);
-        private static readonly Color Slate = new Color(0.62f, 0.66f, 0.74f);
-        private static readonly Color Gold = new Color(0.86f, 0.64f, 0.24f);
+        /// <summary>Marco de la carpintería (uv1.w de la ventana): claro o verde de forja.</summary>
+        private const float LightFrame = 0f;
+        private const float GreenFrame = 1f;
 
         private static readonly Color[] AwningColors =
         {
-            new Color(0.62f, 0.10f, 0.10f), new Color(0.08f, 0.28f, 0.20f), new Color(0.12f, 0.20f, 0.42f),
-            new Color(0.72f, 0.45f, 0.10f), new Color(0.36f, 0.10f, 0.24f), new Color(0.20f, 0.20f, 0.22f),
+            CityPalette.ToldoRojo, CityPalette.ToldoVerde, CityPalette.ToldoCrudo, CityPalette.ToldoRojo,
+            CityPalette.Ocre, CityPalette.Pizarra,
+        };
+
+        private static readonly Color[] ShopFrames =
+        {
+            CityPalette.VerdeForja, CityPalette.Fundicion, CityPalette.MaderaOscura, CityPalette.Pizarra,
         };
 
         /// <summary>Altura de la cornisa sobre la acera.</summary>
         public static float CorniceHeight(int floors)
         {
             return GroundFloorHeight + floors * FloorHeight;
+        }
+
+        /// <summary>Hierro de las barandillas y miradores del edificio: fundición o verde de forja.</summary>
+        private static Color IronOf(in BuildingSpec spec)
+        {
+            return (spec.Seed & 1) == 0 ? CityPalette.Fundicion : CityPalette.VerdeForja;
         }
 
         public static void Build(CityMesh mesh, in BuildingSpec spec, bool detailed)
@@ -80,15 +99,20 @@ namespace GranVia.Environment
             Facade(mesh, front, spec.Width, spec, random, detailed, true);
             Side(mesh, left, spec, random, detailed, spec.LeftOpen, top);
             Side(mesh, right, spec, random, detailed, spec.RightOpen, top);
-            mesh.Panel(back, 0f, spec.Width, -PlinthDepth, top, 0f, FacadeMaterial.Wall, spec.Wall * 0.85f);
+            mesh.Panel(back, 0f, spec.Width, -PlinthDepth, top, 0f, FacadeMaterial.Wall, Medianera(spec));
 
             Roof(mesh, front, spec, random, detailed, top);
 
             if (spec.CornerTower && (spec.LeftOpen || spec.RightOpen))
             {
                 float u = spec.LeftOpen ? 1.1f : spec.Width - 1.1f;
-                CornerTower(mesh, front.At(u, 0f, -1.1f), spec, random, detailed, top);
+                CornerTower(mesh, front.At(u, 0f, -1.1f), spec, random, detailed);
             }
+        }
+
+        private static Color Medianera(in BuildingSpec spec)
+        {
+            return Color.Lerp(spec.Wall, CityPalette.Terracota, 0.3f) * 0.9f;
         }
 
         private static void Side(
@@ -100,8 +124,8 @@ namespace GranVia.Environment
                 return;
             }
 
-            // Medianera: lisa y algo más sucia.
-            mesh.Panel(face, 0f, spec.Depth, -PlinthDepth, top, 0f, FacadeMaterial.Wall, Color.Lerp(spec.Wall, new Color(0.62f, 0.52f, 0.44f), 0.5f) * 0.9f);
+            // Medianera: lisa, un poco más terrosa que la fachada.
+            mesh.Panel(face, 0f, spec.Depth, -PlinthDepth, top, 0f, FacadeMaterial.Wall, Medianera(spec));
         }
 
         // ---------------------------------------------------------------- Fachada
@@ -112,12 +136,31 @@ namespace GranVia.Environment
             int bays = Mathf.Max(1, Mathf.RoundToInt(width / BayWidth));
             float bay = width / bays;
             float top = CorniceHeight(spec.Floors);
+            Color iron = IronOf(spec);
 
             GroundFloor(mesh, face, width, bays, bay, spec, random, detailed, main);
 
             float windowWidth = Mathf.Min(1.35f, bay * 0.45f);
             bool pediments = random.NextDouble() < 0.5;
-            float shutters = random.NextDouble() < 0.5 ? 0f : 1f;
+            float frame = random.NextDouble() < 0.6 ? LightFrame : GreenFrame;
+
+            // Miradores: una columna acristalada que sube desde la segunda planta hasta la penúltima.
+            int miradorA = -1, miradorB = -1;
+            if (main && spec.Miradores > 0 && spec.Floors >= 4 && bays >= 3)
+            {
+                if (spec.Miradores == 1)
+                {
+                    miradorA = bays / 2;
+                }
+                else
+                {
+                    miradorA = 0;
+                    miradorB = bays - 1;
+                }
+            }
+
+            int miradorFrom = 1;
+            int miradorTo = spec.Floors - 2;
 
             for (int floor = 0; floor < spec.Floors; floor++)
             {
@@ -128,26 +171,34 @@ namespace GranVia.Environment
                 {
                     float u0 = b * bay;
                     float middle = u0 + 0.5f * bay;
+                    bool mirador = (b == miradorA || b == miradorB) && floor >= miradorFrom && floor <= miradorTo;
+                    if (mirador)
+                    {
+                        Mirador(mesh, face, u0, u0 + bay, v0, v0 + FloorHeight, spec, random, detailed, iron,
+                            floor == miradorFrom, floor == miradorTo);
+                        continue;
+                    }
+
                     bool balcony = !continuous && (spec.Balconies == 2 || (spec.Balconies == 1 && (b + floor) % 2 == 0) || (spec.Balconies == 3 && b % 3 == 1));
                     bool tall = balcony || continuous;
                     float sill = tall ? 0.22f : 0.85f;
                     WindowCell(mesh, face, u0, u0 + bay, v0, v0 + FloorHeight, middle - 0.5f * windowWidth, middle + 0.5f * windowWidth,
-                        v0 + sill, v0 + 2.85f, spec, random, detailed, shutters, pediments && noble);
+                        v0 + sill, v0 + 2.8f, spec, random, detailed, frame, pediments && noble);
                     if (detailed && balcony)
                     {
-                        Balcony(mesh, face, middle - 1.05f, middle + 1.05f, v0 + 0.05f, 0.6f, spec.Trim);
+                        Balcony(mesh, face, middle - 1.1f, middle + 1.1f, v0 + 0.06f, 0.7f, spec.Trim, iron, true);
                     }
                 }
 
                 if (continuous)
                 {
-                    Balcony(mesh, face, 0.15f, width - 0.15f, v0 + 0.05f, 0.75f, spec.Trim);
+                    Balcony(mesh, face, 0.15f, width - 0.15f, v0 + 0.06f, 0.85f, spec.Trim, iron, detailed);
                 }
 
-                // Imposta entre plantas.
+                // Imposta entre plantas: gruesa en las nobles.
                 if (floor > 0 && (detailed || noble))
                 {
-                    mesh.Box(face, 0f, width, v0 - 0.12f, v0 + 0.1f, 0f, noble ? 0.16f : 0.07f, FacadeMaterial.Stone, spec.Trim);
+                    mesh.Box(face, 0f, width, v0 - 0.16f, v0 + 0.12f, 0f, noble ? 0.24f : 0.1f, FacadeMaterial.Stone, spec.Trim);
                 }
             }
 
@@ -155,57 +206,107 @@ namespace GranVia.Environment
             {
                 for (int b = 0; b <= bays; b++)
                 {
-                    float u = Mathf.Clamp(b * bay, 0.3f, width - 0.3f);
-                    mesh.Box(face, u - 0.3f, u + 0.3f, GroundFloorHeight + FloorHeight, top - 0.2f, 0f, 0.2f, FacadeMaterial.Stone, spec.Trim, false);
+                    float u = Mathf.Clamp(b * bay, 0.34f, width - 0.34f);
+                    mesh.Box(face, u - 0.34f, u + 0.34f, GroundFloorHeight + FloorHeight, top - 0.3f, 0f, 0.22f, FacadeMaterial.Stone, spec.Trim, false);
                     if (detailed)
                     {
-                        mesh.Box(face, u - 0.42f, u + 0.42f, top - 0.75f, top - 0.2f, 0f, 0.34f, FacadeMaterial.Stone, spec.Trim);
+                        // Capitel en dos escalones.
+                        mesh.Box(face, u - 0.44f, u + 0.44f, top - 0.95f, top - 0.6f, 0f, 0.3f, FacadeMaterial.Stone, spec.Trim);
+                        mesh.Box(face, u - 0.52f, u + 0.52f, top - 0.6f, top - 0.3f, 0f, 0.38f, FacadeMaterial.Stone, spec.Trim);
                     }
                 }
             }
             else if (detailed)
             {
-                // Cadenas de sillares en las esquinas.
-                for (float v = GroundFloorHeight + 0.15f; v < top - 1f; v += 0.9f)
+                // Cadenas de sillares en las esquinas, alternando largo y corto.
+                int course = 0;
+                for (float v = GroundFloorHeight + 0.2f; v < top - 1.2f; v += 0.95f, course++)
                 {
-                    mesh.Box(face, 0f, 0.62f, v, v + 0.46f, 0f, 0.06f, FacadeMaterial.Stone, spec.Trim);
-                    mesh.Box(face, width - 0.62f, width, v, v + 0.46f, 0f, 0.06f, FacadeMaterial.Stone, spec.Trim);
+                    float length = course % 2 == 0 ? 0.85f : 0.55f;
+                    mesh.Box(face, 0f, length, v, v + 0.62f, 0f, 0.12f, FacadeMaterial.Stone, spec.Trim);
+                    mesh.Box(face, width - length, width, v, v + 0.62f, 0f, 0.12f, FacadeMaterial.Stone, spec.Trim);
                 }
             }
 
             Cornice(mesh, face, width, top, spec.Trim, detailed);
+
+            if (main && spec.Crest)
+            {
+                Crest(mesh, face, width, top, spec, detailed);
+            }
         }
 
         private static void Cornice(CityMesh mesh, in CityFace face, float width, float top, Color trim, bool detailed)
         {
-            mesh.Box(face, 0f, width, top - 0.18f, top + 0.1f, 0f, 0.3f, FacadeMaterial.Stone, trim);
-            mesh.Box(face, 0f, width, top + 0.1f, top + 0.42f, 0f, 0.8f, FacadeMaterial.Stone, trim);
-            mesh.Box(face, 0f, width, top + 0.42f, top + 0.56f, 0f, 0.95f, FacadeMaterial.Stone, trim);
+            // Tres escalones que salen 35, 75 y 95 cm: se leen desde la otra acera.
+            mesh.Box(face, 0f, width, top - 0.3f, top, 0f, 0.35f, FacadeMaterial.Stone, trim);
+            mesh.Box(face, 0f, width, top, top + 0.42f, 0f, 0.75f, FacadeMaterial.Stone, trim);
+            mesh.Box(face, 0f, width, top + 0.42f, top + 0.64f, 0f, 0.95f, FacadeMaterial.Stone, trim);
             if (!detailed)
             {
                 return;
             }
 
-            // Canecillos bajo el vuelo.
-            int count = Mathf.Max(2, Mathf.RoundToInt(width / 0.85f));
+            // Canecillos gordos bajo el vuelo.
+            int count = Mathf.Max(2, Mathf.RoundToInt(width / 1.15f));
             for (int i = 0; i < count; i++)
             {
                 float u = (i + 0.5f) * width / count;
-                mesh.Box(face, u - 0.11f, u + 0.11f, top - 0.16f, top + 0.1f, 0.3f, 0.68f, FacadeMaterial.Stone, trim);
+                mesh.Box(face, u - 0.16f, u + 0.16f, top - 0.3f, top, 0.35f, 0.72f, FacadeMaterial.Stone, trim);
             }
         }
 
-        /// <summary>Un paño de pared con su ventana rehundida, alféizar, jambas y dintel.</summary>
+        /// <summary>Ático en el centro de la cornisa con una cartela de latón y jarrones encima.</summary>
+        private static void Crest(CityMesh mesh, in CityFace face, float width, float top, in BuildingSpec spec, bool detailed)
+        {
+            float half = 0.5f * Mathf.Min(10f, width * 0.42f);
+            float middle = 0.5f * width;
+            float v = top + 0.64f;
+            mesh.Box(face, middle - half, middle + half, v, v + 2f, -0.6f, 0.3f, FacadeMaterial.Wall, spec.Wall, false);
+            mesh.Box(face, middle - half - 0.2f, middle + half + 0.2f, v + 2f, v + 2.36f, -0.8f, 0.5f, FacadeMaterial.Stone, spec.Trim);
+            mesh.Box(face, middle - 1.5f, middle + 1.5f, v + 2.36f, v + 3.3f, -0.5f, 0.38f, FacadeMaterial.Stone, spec.Trim, false);
+            mesh.Box(face, middle - 1.7f, middle + 1.7f, v + 3.3f, v + 3.58f, -0.6f, 0.5f, FacadeMaterial.Stone, spec.Trim);
+            if (!detailed)
+            {
+                return;
+            }
+
+            mesh.Box(face, middle - 1.0f, middle + 1.0f, v + 0.5f, v + 1.55f, 0.3f, 0.42f, FacadeMaterial.Gold, CityPalette.Laton);
+            mesh.Box(face, middle - half + 0.3f, middle - half + 0.9f, v + 0.3f, v + 1.8f, 0.3f, 0.4f, FacadeMaterial.Stone, spec.Trim);
+            mesh.Box(face, middle + half - 0.9f, middle + half - 0.3f, v + 0.3f, v + 1.8f, 0.3f, 0.4f, FacadeMaterial.Stone, spec.Trim);
+            Vase(mesh, face.At(middle - half, v + 2.36f, 0.1f), 1.0f, spec.Trim);
+            Vase(mesh, face.At(middle + half, v + 2.36f, 0.1f), 1.0f, spec.Trim);
+            Vase(mesh, face.At(middle, v + 3.58f, 0f), 1.3f, spec.Trim);
+        }
+
+        /// <summary>Jarrón de piedra facetado (remates de esquina y de ático).</summary>
+        private static void Vase(CityMesh mesh, Vector3 foot, float scale, Color trim)
+        {
+            var profile = new[]
+            {
+                new Vector2(0.26f, 0f), new Vector2(0.26f, 0.14f), new Vector2(0.14f, 0.24f), new Vector2(0.34f, 0.5f),
+                new Vector2(0.32f, 0.72f), new Vector2(0.16f, 0.86f), new Vector2(0.22f, 0.94f), new Vector2(0.06f, 1.12f),
+                new Vector2(0f, 1.2f),
+            };
+            for (int i = 0; i < profile.Length; i++)
+            {
+                profile[i] *= scale;
+            }
+
+            mesh.Revolve(foot, profile, 8, FacadeMaterial.Stone, trim, true);
+        }
+
+        /// <summary>Un paño de pared con su ventana rehundida, alféizar, jambas, dintel y clave o frontón.</summary>
         private static void WindowCell(
             CityMesh mesh, in CityFace face, float u0, float u1, float v0, float v1, float a, float b, float c, float d,
-            in BuildingSpec spec, System.Random random, bool detailed, float shutters, bool pediment)
+            in BuildingSpec spec, System.Random random, bool detailed, float frame, bool pediment)
         {
-            var extra = new Vector4((float)random.NextDouble(), b - a, d - c, shutters);
+            var extra = new Vector4((float)random.NextDouble(), b - a, d - c, frame);
             if (!detailed)
             {
                 mesh.Panel(face, u0, u1, v0, v1, 0f, FacadeMaterial.Wall, spec.Wall);
-                mesh.Panel(face, a - 0.14f, b + 0.14f, c - 0.14f, d + 0.2f, 0.04f, FacadeMaterial.Stone, spec.Trim);
-                mesh.Panel(face, a, b, c, d, 0.08f, FacadeMaterial.Window, spec.Wall, extra);
+                mesh.Panel(face, a - 0.18f, b + 0.18f, c - 0.18f, d + 0.26f, 0.05f, FacadeMaterial.Stone, spec.Trim);
+                mesh.Panel(face, a, b, c, d, 0.1f, FacadeMaterial.Window, spec.Wall, extra);
                 return;
             }
 
@@ -216,21 +317,29 @@ namespace GranVia.Environment
             Opening(mesh, face, a, b, c, d, WindowInset, FacadeMaterial.Stone, spec.Trim);
             mesh.Panel(face, a, b, c, d, -WindowInset, FacadeMaterial.Window, spec.Wall, extra);
 
-            mesh.Box(face, a - 0.2f, b + 0.2f, c - 0.14f, c, 0f, 0.16f, FacadeMaterial.Stone, spec.Trim);
-            mesh.Box(face, a - 0.16f, a, c, d, 0f, 0.07f, FacadeMaterial.Stone, spec.Trim, false);
-            mesh.Box(face, b, b + 0.16f, c, d, 0f, 0.07f, FacadeMaterial.Stone, spec.Trim, false);
-            mesh.Box(face, a - 0.24f, b + 0.24f, d, d + 0.2f, 0f, pediment ? 0.24f : 0.13f, FacadeMaterial.Stone, spec.Trim);
-            if (pediment)
+            float middle = 0.5f * (a + b);
+            mesh.Box(face, a - 0.24f, b + 0.24f, c - 0.2f, c, 0f, 0.22f, FacadeMaterial.Stone, spec.Trim);
+            mesh.Box(face, a - 0.2f, a, c, d, 0f, 0.1f, FacadeMaterial.Stone, spec.Trim, false);
+            mesh.Box(face, b, b + 0.2f, c, d, 0f, 0.1f, FacadeMaterial.Stone, spec.Trim, false);
+            mesh.Box(face, a - 0.3f, b + 0.3f, d, d + 0.28f, 0f, pediment ? 0.3f : 0.18f, FacadeMaterial.Stone, spec.Trim);
+            if (!pediment)
             {
-                // Frontón triangular.
-                float middle = 0.5f * (a + b);
-                Vector3 p0 = face.At(a - 0.24f, d + 0.2f, 0.16f);
-                Vector3 p1 = face.At(b + 0.24f, d + 0.2f, 0.16f);
-                Vector3 p2 = face.At(middle, d + 0.56f, 0.16f);
-                mesh.Quad(p0, p1, p2, p2, face.Normal, FacadeMaterial.Stone, spec.Trim, Vector2.zero, Vector2.one);
-                mesh.Quad(p0, p2, face.At(middle, d + 0.56f, 0f), face.At(a - 0.24f, d + 0.2f, 0f), FacadeMaterial.Stone, spec.Trim);
-                mesh.Quad(p2, p1, face.At(b + 0.24f, d + 0.2f, 0f), face.At(middle, d + 0.56f, 0f), FacadeMaterial.Stone, spec.Trim);
+                // Clave: un sillar gordo en medio del dintel.
+                mesh.Box(face, middle - 0.17f, middle + 0.17f, d - 0.12f, d + 0.4f, 0f, 0.26f, FacadeMaterial.Stone, spec.Trim);
+                return;
             }
+
+            // Frontón triangular grueso.
+            float half = 0.5f * (b - a) + 0.34f;
+            float baseV = d + 0.28f;
+            float apexV = baseV + 0.5f;
+            const float o = 0.24f;
+            Vector3 p0 = face.At(middle - half, baseV, o);
+            Vector3 p1 = face.At(middle + half, baseV, o);
+            Vector3 p2 = face.At(middle, apexV, o);
+            mesh.Quad(p0, p1, p2, p2, face.Normal, FacadeMaterial.Stone, spec.Trim, Vector2.zero, Vector2.one);
+            mesh.Quad(p0, p2, face.At(middle, apexV, 0f), face.At(middle - half, baseV, 0f), FacadeMaterial.Stone, spec.Trim);
+            mesh.Quad(p2, p1, face.At(middle + half, baseV, 0f), face.At(middle, apexV, 0f), FacadeMaterial.Stone, spec.Trim);
         }
 
         /// <summary>Las cuatro caras interiores de un hueco.</summary>
@@ -247,25 +356,103 @@ namespace GranVia.Environment
                 Vector3.down, material, color, Vector2.zero, Vector2.one);
         }
 
-        private static void Balcony(CityMesh mesh, in CityFace face, float u0, float u1, float v, float depth, Color trim)
+        private static void Balcony(
+            CityMesh mesh, in CityFace face, float u0, float u1, float v, float depth, Color trim, Color iron, bool detailed)
         {
-            mesh.Box(face, u0, u1, v - 0.12f, v + 0.04f, 0f, depth, FacadeMaterial.Stone, trim);
+            mesh.Box(face, u0, u1, v - 0.22f, v + 0.06f, 0f, depth, FacadeMaterial.Stone, trim);
+            if (!detailed)
+            {
+                return;
+            }
+
+            // Ménsulas bajo el vuelo.
+            int brackets = Mathf.Max(2, Mathf.RoundToInt((u1 - u0) / 1.6f) + 1);
+            for (int i = 0; i < brackets; i++)
+            {
+                float u = Mathf.Lerp(u0 + 0.3f, u1 - 0.3f, i / (brackets - 1f));
+                mesh.Box(face, u - 0.12f, u + 0.12f, v - 0.62f, v - 0.22f, 0f, depth - 0.2f, FacadeMaterial.Stone, trim);
+            }
+
             const float railHeight = 1.02f;
-            float o = depth - 0.05f;
-            float v0 = v + 0.04f;
-            float v1 = v0 + railHeight;
-            RailPanel(mesh, face.At(u0 + 0.04f, v0, o), face.At(u1 - 0.04f, v0, o), v1 - v0, face.Normal);
-            RailPanel(mesh, face.At(u0 + 0.04f, v0, 0f), face.At(u0 + 0.04f, v0, o), v1 - v0, -face.Right);
-            RailPanel(mesh, face.At(u1 - 0.04f, v0, o), face.At(u1 - 0.04f, v0, 0f), v1 - v0, face.Right);
+            float o = depth - 0.06f;
+            float v0 = v + 0.06f;
+            RailPanel(mesh, face.At(u0 + 0.05f, v0, o), face.At(u1 - 0.05f, v0, o), railHeight, face.Normal, iron, false);
+            RailPanel(mesh, face.At(u0 + 0.05f, v0, 0f), face.At(u0 + 0.05f, v0, o), railHeight, -face.Right, iron, false);
+            RailPanel(mesh, face.At(u1 - 0.05f, v0, o), face.At(u1 - 0.05f, v0, 0f), railHeight, face.Right, iron, false);
         }
 
-        /// <summary>Barandilla de forja (los barrotes los recorta el shader), por las dos caras.</summary>
-        private static void RailPanel(CityMesh mesh, Vector3 a, Vector3 b, float height, Vector3 normal)
+        /// <summary>
+        /// Barandilla por las dos caras; los barrotes los recorta el shader. uv1.x = 1: balaustrada de piedra
+        /// (balaustres gordos) en vez de forja.
+        /// </summary>
+        private static void RailPanel(CityMesh mesh, Vector3 a, Vector3 b, float height, Vector3 normal, Color color, bool balusters)
         {
             Vector3 up = Vector3.up * height;
             float length = Vector3.Distance(a, b);
-            mesh.Quad(a, b, b + up, a + up, normal, FacadeMaterial.Rail, Iron, Vector2.zero, new Vector2(length, 1f));
-            mesh.Quad(b, a, a + up, b + up, -normal, FacadeMaterial.Rail, Iron, Vector2.zero, new Vector2(length, 1f));
+            var extra = new Vector4(balusters ? 1f : 0f, 0f, 0f, 0f);
+            mesh.Quad(a, b, b + up, a + up, normal, FacadeMaterial.Rail, color, Vector2.zero, new Vector2(length, 1f), extra);
+            mesh.Quad(b, a, a + up, b + up, -normal, FacadeMaterial.Rail, color, Vector2.zero, new Vector2(length, 1f), extra);
+        }
+
+        /// <summary>
+        /// Un tramo de mirador: caja acristalada de 75 cm de vuelo con antepecho, montantes de forja y, en el
+        /// primero y el último tramo de la columna, repisa y tejadillo.
+        /// </summary>
+        private static void Mirador(
+            CityMesh mesh, in CityFace face, float u0, float u1, float v0, float v1, in BuildingSpec spec, System.Random random,
+            bool detailed, Color iron, bool first, bool last)
+        {
+            const float depth = 0.75f;
+            const float sill = 0.95f;
+            float a = u0 + 0.28f;
+            float b = u1 - 0.28f;
+            mesh.Panel(face, u0, u1, v0, v1, 0f, FacadeMaterial.Wall, spec.Wall);
+
+            var leftFace = new CityFace(face.At(a, 0f, 0f), -face.Right);
+            var rightFace = new CityFace(face.At(b, 0f, depth), face.Right);
+            float seed = (float)random.NextDouble();
+            mesh.Panel(face, a, b, v0 + sill, v1 - 0.3f, depth, FacadeMaterial.Window, spec.Wall,
+                new Vector4(seed, b - a, v1 - 0.3f - v0 - sill, GreenFrame));
+            mesh.Panel(leftFace, 0f, depth, v0 + sill, v1 - 0.3f, 0f, FacadeMaterial.Window, spec.Wall,
+                new Vector4(seed, depth, v1 - 0.3f - v0 - sill, GreenFrame));
+            mesh.Panel(rightFace, 0f, depth, v0 + sill, v1 - 0.3f, 0f, FacadeMaterial.Window, spec.Wall,
+                new Vector4(seed, depth, v1 - 0.3f - v0 - sill, GreenFrame));
+
+            // Antepecho y friso: cajas que rodean el vuelo.
+            mesh.Box(face, a, b, v0, v0 + sill, 0f, depth, FacadeMaterial.Iron, iron, first);
+            mesh.Box(face, a, b, v1 - 0.3f, v1, 0f, depth, FacadeMaterial.Iron, iron, false);
+            if (detailed)
+            {
+                // Montantes en las esquinas y en medio.
+                float middle = 0.5f * (a + b);
+                mesh.Box(face, a - 0.02f, a + 0.12f, v0 + sill, v1 - 0.3f, depth - 0.12f, depth + 0.03f, FacadeMaterial.Iron, iron, false);
+                mesh.Box(face, b - 0.12f, b + 0.02f, v0 + sill, v1 - 0.3f, depth - 0.12f, depth + 0.03f, FacadeMaterial.Iron, iron, false);
+                mesh.Box(face, middle - 0.05f, middle + 0.05f, v0 + sill, v1 - 0.3f, depth - 0.04f, depth + 0.03f, FacadeMaterial.Iron, iron, false, false);
+                mesh.Box(face, a + 0.1f, b - 0.1f, v0 + sill - 0.25f, v0 + sill - 0.12f, depth, depth + 0.04f, FacadeMaterial.Gold, CityPalette.Laton, false);
+            }
+
+            if (first)
+            {
+                mesh.Box(face, a - 0.16f, b + 0.16f, v0 - 0.3f, v0 + 0.02f, 0f, depth + 0.14f, FacadeMaterial.Stone, spec.Trim);
+                if (detailed)
+                {
+                    mesh.Box(face, a + 0.1f, a + 0.38f, v0 - 0.9f, v0 - 0.3f, 0f, depth - 0.15f, FacadeMaterial.Stone, spec.Trim);
+                    mesh.Box(face, b - 0.38f, b - 0.1f, v0 - 0.9f, v0 - 0.3f, 0f, depth - 0.15f, FacadeMaterial.Stone, spec.Trim);
+                }
+            }
+
+            if (last)
+            {
+                // Tejadillo de zinc a tres aguas.
+                mesh.Box(face, a - 0.14f, b + 0.14f, v1, v1 + 0.2f, 0f, depth + 0.12f, FacadeMaterial.Stone, spec.Trim);
+                Vector3 p0 = face.At(a - 0.14f, v1 + 0.2f, depth + 0.12f);
+                Vector3 p1 = face.At(b + 0.14f, v1 + 0.2f, depth + 0.12f);
+                Vector3 p2 = face.At(b - 0.25f, v1 + 0.75f, 0.05f);
+                Vector3 p3 = face.At(a + 0.25f, v1 + 0.75f, 0.05f);
+                mesh.Quad(p0, p1, p2, p3, FacadeMaterial.Roof, CityPalette.Zinc);
+                mesh.Quad(face.At(a - 0.14f, v1 + 0.2f, 0f), p0, p3, face.At(a + 0.25f, v1 + 0.75f, 0f), FacadeMaterial.Roof, CityPalette.Zinc);
+                mesh.Quad(p1, face.At(b + 0.14f, v1 + 0.2f, 0f), face.At(b - 0.25f, v1 + 0.75f, 0f), p2, FacadeMaterial.Roof, CityPalette.Zinc);
+            }
         }
 
         // ---------------------------------------------------------------- Bajos comerciales
@@ -274,24 +461,24 @@ namespace GranVia.Environment
             CityMesh mesh, in CityFace face, float width, int bays, float bay, in BuildingSpec spec, System.Random random,
             bool detailed, bool main)
         {
-            Color stone = Color.Lerp(spec.Trim, new Color(0.62f, 0.60f, 0.58f), 0.45f);
+            Color stone = Color.Lerp(spec.Trim, CityPalette.Granito, 0.5f);
             const float openingTop = 3.55f;
-            const float pier = 0.36f;
+            const float pier = 0.4f;
             int portal = main ? random.Next(bays) : -1;
 
-            // Zócalo que baja hasta el suelo aunque la calle esté en cuesta, y dintel corrido.
-            mesh.Panel(face, 0f, width, -PlinthDepth, 0f, 0.1f, FacadeMaterial.Stone, stone * 0.8f);
+            // Zócalo de granito que baja hasta el suelo aunque la calle esté en cuesta, y dintel corrido.
+            mesh.Panel(face, 0f, width, -PlinthDepth, 0f, 0.1f, FacadeMaterial.Stone, CityPalette.GranitoOscuro);
             mesh.Quad(face.At(0f, 0f, 0.1f), face.At(width, 0f, 0.1f), face.At(width, 0f, -0.6f), face.At(0f, 0f, -0.6f),
-                Vector3.up, FacadeMaterial.Stone, stone * 0.8f, Vector2.zero, Vector2.one);
+                Vector3.up, FacadeMaterial.Stone, CityPalette.GranitoOscuro, Vector2.zero, Vector2.one);
             mesh.Panel(face, 0f, width, openingTop, GroundFloorHeight, 0f, FacadeMaterial.Stone, stone);
-            mesh.Box(face, 0f, width, GroundFloorHeight - 0.2f, GroundFloorHeight + 0.14f, 0f, 0.34f, FacadeMaterial.Stone, spec.Trim);
+            mesh.Box(face, 0f, width, GroundFloorHeight - 0.24f, GroundFloorHeight + 0.16f, 0f, 0.42f, FacadeMaterial.Stone, spec.Trim);
 
             int shopStart = 0;
             while (shopStart < bays)
             {
                 if (shopStart == portal)
                 {
-                    Portal(mesh, face, shopStart * bay, (shopStart + 1) * bay, pier, openingTop, stone, spec, detailed);
+                    Portal(mesh, face, shopStart * bay, (shopStart + 1) * bay, openingTop, stone, spec, detailed);
                     shopStart++;
                     continue;
                 }
@@ -315,6 +502,7 @@ namespace GranVia.Environment
             int sign = random.Next(32);
             float seed = (float)random.NextDouble() * 0.9f;
             Color accent = AwningColors[random.Next(AwningColors.Length)];
+            Color shopFrame = ShopFrames[random.Next(ShopFrames.Length)];
             bool awning = random.NextDouble() < 0.55;
             const float inset = 0.4f;
 
@@ -325,59 +513,63 @@ namespace GranVia.Environment
                 float b = u0 + bay - pier;
                 mesh.Panel(face, u0, a, 0f, openingTop, 0f, FacadeMaterial.Stone, stone);
                 mesh.Panel(face, b, u0 + bay, 0f, openingTop, 0f, FacadeMaterial.Stone, stone);
-                var extra = new Vector4(seed, b - a, openingTop - 0.35f, 0f);
+                var extra = new Vector4(seed, b - a, openingTop - 0.4f, 0f);
                 if (detailed)
                 {
                     Opening(mesh, face, a, b, 0f, openingTop, inset, FacadeMaterial.Stone, stone);
-                    mesh.Box(face, a, b, 0f, 0.35f, -inset, -inset + 0.16f, FacadeMaterial.Iron, accent * 0.55f, false, false);
+                    // Zócalo del escaparate y marco grueso pintado.
+                    mesh.Box(face, a, b, 0f, 0.4f, -inset, -inset + 0.18f, FacadeMaterial.Iron, shopFrame, false, false);
+                    mesh.Box(face, a, a + 0.14f, 0.4f, openingTop, -inset, -inset + 0.12f, FacadeMaterial.Iron, shopFrame, false, false);
+                    mesh.Box(face, b - 0.14f, b, 0.4f, openingTop, -inset, -inset + 0.12f, FacadeMaterial.Iron, shopFrame, false, false);
                 }
 
-                mesh.Panel(face, a, b, 0.35f, openingTop, detailed ? -inset : 0.02f, FacadeMaterial.Shop, accent, extra);
+                mesh.Panel(face, a, b, 0.4f, openingTop, detailed ? -inset : 0.02f, FacadeMaterial.Shop, shopFrame, extra);
 
                 if (awning)
                 {
                     // Lona inclinada con su faldón.
-                    float lu = a - 0.12f;
-                    float ru = b + 0.12f;
-                    Vector3 p0 = face.At(lu, 2.75f, 1.5f);
-                    Vector3 p1 = face.At(ru, 2.75f, 1.5f);
+                    float lu = a - 0.14f;
+                    float ru = b + 0.14f;
+                    Vector3 p0 = face.At(lu, 2.7f, 1.6f);
+                    Vector3 p1 = face.At(ru, 2.7f, 1.6f);
                     Vector3 p2 = face.At(ru, openingTop + 0.05f, 0.06f);
                     Vector3 p3 = face.At(lu, openingTop + 0.05f, 0.06f);
                     var size = new Vector2(ru - lu, 1f);
                     Vector3 normal = Vector3.Cross(p3 - p0, p2 - p0).normalized;
                     mesh.Quad(p0, p1, p2, p3, normal, FacadeMaterial.Awning, accent, Vector2.zero, size);
                     mesh.Quad(p1, p0, p3, p2, -normal, FacadeMaterial.Awning, accent * 0.8f, Vector2.zero, size);
-                    Vector3 drop = Vector3.down * 0.26f;
-                    mesh.Quad(p0 + drop, p1 + drop, p1, p0, face.Normal, FacadeMaterial.Awning, accent, Vector2.zero, size);
-                    mesh.Quad(p1 + drop, p0 + drop, p0, p1, -face.Normal, FacadeMaterial.Awning, accent * 0.8f, Vector2.zero, size);
+                    Vector3 drop = Vector3.down * 0.32f;
+                    var valance = new Vector4(1f, 0f, 0f, 0f); // Faldón con ondas.
+                    mesh.Quad(p0 + drop, p1 + drop, p1, p0, face.Normal, FacadeMaterial.Awning, accent, Vector2.zero, size, valance);
+                    mesh.Quad(p1 + drop, p0 + drop, p0, p1, -face.Normal, FacadeMaterial.Awning, accent * 0.8f, Vector2.zero, size, valance);
                 }
             }
 
-            // Rótulo: proporción 4:1 centrado sobre el comercio.
+            // Rótulo: proporción 4:1 centrado sobre el comercio, en una caja con marco.
             float signHeight = 0.86f;
             float signWidth = Mathf.Min(signHeight * 4f * 1.25f, length * bay - 0.5f);
             float center = (first + 0.5f * length) * bay;
             float s0 = center - 0.5f * signWidth;
             float s1 = center + 0.5f * signWidth;
             const float v0 = 3.72f;
-            mesh.Box(face, s0 - 0.06f, s1 + 0.06f, v0 - 0.06f, v0 + signHeight + 0.06f, 0f, 0.16f, FacadeMaterial.Iron, accent * 0.4f);
+            mesh.Box(face, s0 - 0.1f, s1 + 0.1f, v0 - 0.1f, v0 + signHeight + 0.1f, 0f, 0.18f, FacadeMaterial.Iron, shopFrame);
             SignUv(sign, out Vector2 uvMin, out Vector2 uvMax);
-            mesh.Panel(face, s0, s1, v0, v0 + signHeight, 0.175f, FacadeMaterial.Sign, Color.white, uvMin, uvMax, new Vector4(seed, 0f, 0f, 0f));
+            mesh.Panel(face, s0, s1, v0, v0 + signHeight, 0.185f, FacadeMaterial.Sign, Color.white, uvMin, uvMax, new Vector4(seed, 0f, 0f, 0f));
         }
 
         private static void Portal(
-            CityMesh mesh, in CityFace face, float u0, float u1, float pier, float openingTop, Color stone, in BuildingSpec spec, bool detailed)
+            CityMesh mesh, in CityFace face, float u0, float u1, float openingTop, Color stone, in BuildingSpec spec, bool detailed)
         {
             float middle = 0.5f * (u0 + u1);
             float a = middle - 0.95f;
             float b = middle + 0.95f;
             const float depth = 0.7f;
-            var door = new Color(0.22f, 0.12f, 0.07f);
+            Color door = CityPalette.MaderaOscura;
             mesh.Panel(face, u0, a, 0f, openingTop, 0f, FacadeMaterial.Stone, stone);
             mesh.Panel(face, b, u1, 0f, openingTop, 0f, FacadeMaterial.Stone, stone);
             Opening(mesh, face, a, b, 0f, openingTop, depth, FacadeMaterial.Stone, stone);
             mesh.Panel(face, a, b, 0f, 2.65f, -depth, FacadeMaterial.Iron, door);
-            mesh.Panel(face, a, b, 2.65f, openingTop, -depth, FacadeMaterial.Window, spec.Wall, new Vector4(0.02f, b - a, 0.9f, 1f));
+            mesh.Panel(face, a, b, 2.65f, openingTop, -depth, FacadeMaterial.Window, spec.Wall, new Vector4(0.02f, b - a, 0.9f, GreenFrame));
             if (!detailed)
             {
                 return;
@@ -385,18 +577,19 @@ namespace GranVia.Environment
 
             for (int side = 0; side < 2; side++)
             {
-                float d0 = side == 0 ? a + 0.08f : middle + 0.04f;
-                float d1 = side == 0 ? middle - 0.04f : b - 0.08f;
-                mesh.Box(face, d0, d1, 0.15f, 1.05f, -depth, -depth + 0.06f, FacadeMaterial.Iron, door * 1.3f);
-                mesh.Box(face, d0, d1, 1.2f, 2.5f, -depth, -depth + 0.06f, FacadeMaterial.Iron, door * 1.3f);
-                float knob = side == 0 ? d1 - 0.1f : d0 + 0.04f;
-                mesh.Box(face, knob, knob + 0.06f, 1.0f, 1.25f, -depth + 0.06f, -depth + 0.13f, FacadeMaterial.Gold, Gold);
+                float d0 = side == 0 ? a + 0.1f : middle + 0.05f;
+                float d1 = side == 0 ? middle - 0.05f : b - 0.1f;
+                mesh.Box(face, d0, d1, 0.15f, 1.05f, -depth, -depth + 0.08f, FacadeMaterial.Iron, CityPalette.Madera);
+                mesh.Box(face, d0, d1, 1.2f, 2.5f, -depth, -depth + 0.08f, FacadeMaterial.Iron, CityPalette.Madera);
+                float knob = side == 0 ? d1 - 0.12f : d0 + 0.04f;
+                mesh.Box(face, knob, knob + 0.08f, 1.0f, 1.3f, -depth + 0.08f, -depth + 0.16f, FacadeMaterial.Gold, CityPalette.Laton);
             }
 
-            // Jambas y balconcillo de honor.
-            mesh.Box(face, a - 0.34f, a, 0f, openingTop, 0f, 0.2f, FacadeMaterial.Stone, spec.Trim, false);
-            mesh.Box(face, b, b + 0.34f, 0f, openingTop, 0f, 0.2f, FacadeMaterial.Stone, spec.Trim, false);
-            mesh.Box(face, a - 0.5f, b + 0.5f, openingTop, openingTop + 0.32f, 0f, 0.42f, FacadeMaterial.Stone, spec.Trim);
+            // Jambas gruesas y balconcillo de honor.
+            mesh.Box(face, a - 0.4f, a, 0f, openingTop, 0f, 0.24f, FacadeMaterial.Stone, spec.Trim, false);
+            mesh.Box(face, b, b + 0.4f, 0f, openingTop, 0f, 0.24f, FacadeMaterial.Stone, spec.Trim, false);
+            mesh.Box(face, a - 0.6f, b + 0.6f, openingTop, openingTop + 0.38f, 0f, 0.5f, FacadeMaterial.Stone, spec.Trim);
+            mesh.Box(face, middle - 0.22f, middle + 0.22f, openingTop - 0.3f, openingTop + 0.5f, 0f, 0.34f, FacadeMaterial.Stone, spec.Trim);
         }
 
         /// <summary>Rótulo i (0..31) del atlas: 4 columnas × 8 filas en la mitad de arriba.</summary>
@@ -414,10 +607,10 @@ namespace GranVia.Environment
         private static void Roof(
             CityMesh mesh, in CityFace front, in BuildingSpec spec, System.Random random, bool detailed, float top)
         {
-            float deck = top + 0.5f;
+            float deck = top + 0.64f;
             float w = spec.Width;
             float d = spec.Depth;
-            Color roofTint = Slate * Mathf.Lerp(0.8f, 1.1f, (float)random.NextDouble());
+            Color roofTint = random.NextDouble() < 0.7 ? CityPalette.Pizarra : CityPalette.Zinc;
 
             if (spec.Roof == RoofStyle.Mansard)
             {
@@ -425,7 +618,7 @@ namespace GranVia.Environment
                 const float lean = 1.5f;
                 float l = spec.LeftOpen ? lean : 0f;
                 float r = spec.RightOpen ? lean : 0f;
-                Vector3 a = front.At(0f, deck, 0f), b = front.At(w, deck, 0f);
+                Vector3 a = front.At(0f, deck, 0.2f), b = front.At(w, deck, 0.2f);
                 Vector3 c = front.At(w, deck, -d), e = front.At(0f, deck, -d);
                 Vector3 a1 = front.At(l, deck + height, -lean), b1 = front.At(w - r, deck + height, -lean);
                 Vector3 c1 = front.At(w - r, deck + height, -d), e1 = front.At(l, deck + height, -d);
@@ -435,12 +628,21 @@ namespace GranVia.Environment
                 mesh.Quad(c, e, e1, c1, FacadeMaterial.Roof, roofTint);
                 mesh.Quad(a1, b1, c1, e1, FacadeMaterial.Roof, roofTint * 0.8f);
 
+                // Cumbrera de zinc a lo largo del borde alto.
+                var ridge = new CityFace(front.At(l, deck + height, -lean), front.Normal);
+                mesh.Box(ridge, 0f, w - l - r, -0.05f, 0.22f, -0.3f, 0.1f, FacadeMaterial.Iron, CityPalette.Zinc);
+
                 int bays = Mathf.Max(1, Mathf.RoundToInt(w / BayWidth));
                 float bay = w / bays;
                 for (int i = 0; i < bays; i++)
                 {
                     float middle = (i + 0.5f) * bay;
-                    Dormer(mesh, front, middle, deck + 0.35f, spec, random, detailed);
+                    if (spec.Crest && Mathf.Abs(middle - 0.5f * w) < 0.5f * Mathf.Min(10f, w * 0.42f) + 0.6f)
+                    {
+                        continue; // El remate tapa esa buhardilla.
+                    }
+
+                    Dormer(mesh, front, middle, deck + 0.35f, spec, random, detailed, roofTint);
                 }
 
                 deck += height;
@@ -448,8 +650,8 @@ namespace GranVia.Environment
             else
             {
                 mesh.Quad(front.At(0f, deck, 0f), front.At(w, deck, 0f), front.At(w, deck, -d), front.At(0f, deck, -d),
-                    Vector3.up, FacadeMaterial.Stone, new Color(0.52f, 0.36f, 0.28f), Vector2.zero, Vector2.one);
-                Parapet(mesh, front, w, d, deck, spec.Trim, detailed);
+                    Vector3.up, FacadeMaterial.Stone, CityPalette.LosaOscura, Vector2.zero, Vector2.one);
+                Parapet(mesh, front, w, deck, spec.Trim, detailed, !spec.Crest);
 
                 // Ático retranqueado (dos plantas si el edificio es escalonado).
                 int steps = spec.Roof == RoofStyle.Stepped ? 2 : 1;
@@ -471,18 +673,18 @@ namespace GranVia.Environment
 
             if (detailed)
             {
-                // Chimeneas y casetones.
+                // Chimeneas de ladrillo con su sombrerete.
                 int count = 2 + random.Next(3);
                 for (int i = 0; i < count; i++)
                 {
                     float u = Mathf.Lerp(3f, Mathf.Max(3.5f, w - 4f), (float)random.NextDouble());
                     float o = -Mathf.Lerp(6f, d - 4f, (float)random.NextDouble());
-                    float size = 0.6f + 0.5f * (float)random.NextDouble();
+                    float size = 0.7f + 0.5f * (float)random.NextDouble();
                     var face = new CityFace(front.At(u, deck - 0.2f, o), front.Normal);
-                    float h = 1.4f + (float)random.NextDouble();
-                    mesh.Box(face, 0f, size * 1.8f, 0f, h, -size, 0f, FacadeMaterial.Wall, new Color(0.62f, 0.38f, 0.28f));
-                    mesh.Panel(new CityFace(face.At(size * 1.8f, 0f, -size), -face.Normal), 0f, size * 1.8f, 0f, h, 0f, FacadeMaterial.Wall, new Color(0.62f, 0.38f, 0.28f));
-                    mesh.Box(face, -0.08f, size * 1.8f + 0.08f, h, h + 0.12f, -size - 0.08f, 0.08f, FacadeMaterial.Stone, spec.Trim);
+                    float h = 1.5f + (float)random.NextDouble();
+                    mesh.Box(face, 0f, size * 1.8f, 0f, h, -size, 0f, FacadeMaterial.Wall, CityPalette.LadrilloOscuro);
+                    mesh.Panel(new CityFace(face.At(size * 1.8f, 0f, -size), -face.Normal), 0f, size * 1.8f, 0f, h, 0f, FacadeMaterial.Wall, CityPalette.LadrilloOscuro);
+                    mesh.Box(face, -0.12f, size * 1.8f + 0.12f, h, h + 0.2f, -size - 0.12f, 0.12f, FacadeMaterial.Stone, spec.Trim);
                 }
             }
 
@@ -492,52 +694,52 @@ namespace GranVia.Environment
             }
         }
 
-        private static void Parapet(CityMesh mesh, in CityFace front, float w, float d, float deck, Color trim, bool detailed)
+        private static void Parapet(CityMesh mesh, in CityFace front, float w, float deck, Color trim, bool detailed, bool finials)
         {
-            // Balaustrada: pilares y pasamanos con forja entre medias.
+            // Balaustrada de piedra: pilares, balaustres gordos y albardilla; jarrones en las esquinas.
             int posts = Mathf.Max(2, Mathf.RoundToInt(w / 3.4f));
             for (int i = 0; i <= posts; i++)
             {
-                float u = Mathf.Lerp(0.25f, w - 0.25f, (float)i / posts);
-                mesh.Box(front, u - 0.22f, u + 0.22f, deck, deck + 1.15f, 0f, 0.4f, FacadeMaterial.Stone, trim, false);
-                if (detailed && i % 2 == 0)
+                float u = Mathf.Lerp(0.3f, w - 0.3f, (float)i / posts);
+                mesh.Box(front, u - 0.28f, u + 0.28f, deck, deck + 1.2f, 0f, 0.5f, FacadeMaterial.Stone, trim, false);
+                bool corner = i == 0 || i == posts;
+                if (detailed && (corner || (finials && i % 2 == 0)))
                 {
-                    mesh.Revolve(front.At(u, deck + 1.15f, 0.2f),
-                        new[] { new Vector2(0.1f, 0f), new Vector2(0.24f, 0.22f), new Vector2(0.2f, 0.42f), new Vector2(0.06f, 0.6f), new Vector2(0f, 0.72f) },
-                        8, FacadeMaterial.Stone, trim);
+                    Vase(mesh, front.At(u, deck + 1.2f, 0.25f), corner ? 1.15f : 0.85f, trim);
                 }
             }
 
+            mesh.Box(front, 0f, w, deck + 1.0f, deck + 1.2f, 0.06f, 0.44f, FacadeMaterial.Stone, trim, true, false);
             if (detailed)
             {
-                RailPanel(mesh, front.At(0f, deck, 0.2f), front.At(w, deck, 0.2f), 1.0f, front.Normal);
+                RailPanel(mesh, front.At(0f, deck, 0.25f), front.At(w, deck, 0.25f), 1.0f, front.Normal, trim, true);
             }
         }
 
         private static void Dormer(
-            CityMesh mesh, in CityFace front, float middle, float v, in BuildingSpec spec, System.Random random, bool detailed)
+            CityMesh mesh, in CityFace front, float middle, float v, in BuildingSpec spec, System.Random random, bool detailed, Color roof)
         {
-            const float half = 0.75f;
-            const float height = 1.95f;
+            const float half = 0.85f;
+            const float height = 2.05f;
             float o = -0.15f;
-            var extra = new Vector4((float)random.NextDouble(), 1.1f, 1.45f, 0f);
+            var extra = new Vector4((float)random.NextDouble(), 1.2f, 1.5f, LightFrame);
             mesh.Box(front, middle - half, middle + half, v, v + height, -1.4f, o, FacadeMaterial.Stone, spec.Trim, false);
-            mesh.Panel(front, middle - 0.55f, middle + 0.55f, v + 0.25f, v + 1.7f, o + 0.02f, FacadeMaterial.Window, spec.Wall, extra);
+            mesh.Panel(front, middle - 0.6f, middle + 0.6f, v + 0.25f, v + 1.75f, o + 0.02f, FacadeMaterial.Window, spec.Wall, extra);
             if (!detailed)
             {
                 return;
             }
 
             // Tejadillo a dos aguas.
-            Vector3 peak = front.At(middle, v + height + 0.62f, o + 0.15f);
-            Vector3 peakBack = front.At(middle, v + height + 0.62f, -1.5f);
-            Vector3 l = front.At(middle - half - 0.15f, v + height, o + 0.15f);
-            Vector3 r = front.At(middle + half + 0.15f, v + height, o + 0.15f);
-            Vector3 lb = front.At(middle - half - 0.15f, v + height, -1.5f);
-            Vector3 rb = front.At(middle + half + 0.15f, v + height, -1.5f);
+            Vector3 peak = front.At(middle, v + height + 0.7f, o + 0.2f);
+            Vector3 peakBack = front.At(middle, v + height + 0.7f, -1.5f);
+            Vector3 l = front.At(middle - half - 0.2f, v + height, o + 0.2f);
+            Vector3 r = front.At(middle + half + 0.2f, v + height, o + 0.2f);
+            Vector3 lb = front.At(middle - half - 0.2f, v + height, -1.5f);
+            Vector3 rb = front.At(middle + half + 0.2f, v + height, -1.5f);
             mesh.Quad(l, r, peak, peak, front.Normal, FacadeMaterial.Stone, spec.Trim, Vector2.zero, Vector2.one);
-            mesh.Quad(l, peak, peakBack, lb, FacadeMaterial.Roof, Slate);
-            mesh.Quad(peak, r, rb, peakBack, FacadeMaterial.Roof, Slate);
+            mesh.Quad(l, peak, peakBack, lb, FacadeMaterial.Roof, roof);
+            mesh.Quad(peak, r, rb, peakBack, FacadeMaterial.Roof, roof);
         }
 
         /// <summary>Volumen sencillo con ventanas por delante y por los lados (áticos).</summary>
@@ -552,8 +754,8 @@ namespace GranVia.Environment
             WindowRow(mesh, right, depth, height, spec, random, detailed);
             mesh.Panel(back, 0f, width, 0f, height, 0f, FacadeMaterial.Wall, spec.Wall);
             mesh.Quad(face.At(0f, height, 0f), face.At(width, height, 0f), face.At(width, height, -depth), face.At(0f, height, -depth),
-                Vector3.up, FacadeMaterial.Stone, new Color(0.5f, 0.36f, 0.28f), Vector2.zero, Vector2.one);
-            mesh.Box(face, -0.25f, width + 0.25f, height - 0.1f, height + 0.22f, -depth, 0.28f, FacadeMaterial.Stone, spec.Trim);
+                Vector3.up, FacadeMaterial.Stone, CityPalette.LosaOscura, Vector2.zero, Vector2.one);
+            mesh.Box(face, -0.3f, width + 0.3f, height - 0.12f, height + 0.26f, -depth, 0.34f, FacadeMaterial.Stone, spec.Trim);
         }
 
         private static void WindowRow(
@@ -564,8 +766,8 @@ namespace GranVia.Environment
             for (int b = 0; b < bays; b++)
             {
                 float middle = (b + 0.5f) * bay;
-                WindowCell(mesh, face, b * bay, (b + 1) * bay, 0f, height, middle - 0.7f, middle + 0.7f, 0.5f, height - 0.75f,
-                    spec, random, detailed, 0f, false);
+                WindowCell(mesh, face, b * bay, (b + 1) * bay, 0f, height, middle - 0.7f, middle + 0.7f, 0.5f, height - 0.8f,
+                    spec, random, detailed, LightFrame, false);
             }
         }
 
@@ -581,64 +783,70 @@ namespace GranVia.Environment
             var uvMax = new Vector2((index + 1) * 0.25f, 1f - 1536f / 2048f);
             mesh.Panel(front, u0, u0 + w, v0, v0 + h, o, FacadeMaterial.Neon, Color.white, uvMin, uvMax, new Vector4(seed, 0f, 0f, 0f));
             var back = new CityFace(front.At(u0 + w, 0f, o - 0.15f), -front.Normal);
-            mesh.Panel(back, 0f, w, v0, v0 + h, 0f, FacadeMaterial.Iron, Iron);
+            mesh.Panel(back, 0f, w, v0, v0 + h, 0f, FacadeMaterial.Iron, CityPalette.Fundicion);
             for (int i = 0; i < 5; i++)
             {
                 float u = Mathf.Lerp(u0 + 0.2f, u0 + w - 0.4f, i / 4f);
-                mesh.Box(front, u, u + 0.16f, deck - 4f, v0 + h, o - 0.3f, o - 0.14f, FacadeMaterial.Iron, Iron, false);
+                mesh.Box(front, u, u + 0.2f, deck - 4f, v0 + h, o - 0.34f, o - 0.14f, FacadeMaterial.Iron, CityPalette.Fundicion, false);
             }
         }
 
         // ---------------------------------------------------------------- Torreón de esquina
 
+        /// <summary>
+        /// Rotonda de esquina de la Gran Vía: cuerpo de ocho caras con ventanas, ménsula, tambor, cúpula de
+        /// pizarra en bulbo con anillo de latón, linterna y aguja. Todo facetado: se lee como low poly.
+        /// </summary>
         private static void CornerTower(
-            CityMesh mesh, Vector3 center, in BuildingSpec spec, System.Random random, bool detailed, float top)
+            CityMesh mesh, Vector3 center, in BuildingSpec spec, System.Random random, bool detailed)
         {
-            const int sides = 12;
-            const float radius = 3.1f;
+            const int sides = 8;
+            const float radius = 3.3f;
             float apothem = radius * Mathf.Cos(Mathf.PI / sides);
             float half = radius * Mathf.Sin(Mathf.PI / sides);
-            float start = GroundFloorHeight + 0.14f;
+            float start = GroundFloorHeight + 0.16f;
 
-            // Ménsula que lo sujeta, cuerpo con ventanas en cada lado y tambor por encima del tejado.
-            mesh.Revolve(center, new[] { new Vector2(0.4f, start - 1.3f), new Vector2(1.9f, start - 0.7f), new Vector2(radius + 0.1f, start), new Vector2(radius + 0.1f, start + 0.25f), new Vector2(radius - 0.2f, start + 0.25f) },
-                sides, FacadeMaterial.Stone, spec.Trim);
+            // Ménsula que lo sujeta.
+            mesh.Revolve(center, new[] { new Vector2(0.4f, start - 1.6f), new Vector2(2.0f, start - 0.8f), new Vector2(radius + 0.15f, start - 0.1f), new Vector2(radius + 0.15f, start + 0.25f), new Vector2(radius - 0.2f, start + 0.25f) },
+                sides, FacadeMaterial.Stone, spec.Trim, true);
             int floors = spec.Floors + 1;
             for (int floor = 0; floor < floors; floor++)
             {
-                float v0 = GroundFloorHeight + floor * FloorHeight + (floor == spec.Floors ? 0.5f : 0f);
+                float v0 = GroundFloorHeight + floor * FloorHeight + (floor == spec.Floors ? 0.64f : 0f);
                 for (int s = 0; s < sides; s++)
                 {
                     float angle = (s + 0.5f) * Mathf.PI * 2f / sides;
                     var normal = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                     var right = Vector3.Cross(normal, Vector3.up);
                     var face = new CityFace(center + normal * apothem - right * half, normal);
-                    WindowCell(mesh, face, 0f, 2f * half, v0, v0 + FloorHeight, half - 0.42f, half + 0.42f, v0 + 0.8f, v0 + 2.8f,
-                        spec, random, detailed, 0f, false);
+                    WindowCell(mesh, face, 0f, 2f * half, v0, v0 + FloorHeight, half - 0.46f, half + 0.46f, v0 + 0.8f, v0 + 2.75f,
+                        spec, random, detailed, LightFrame, false);
                 }
 
-                mesh.Revolve(center, new[] { new Vector2(radius, v0 - 0.12f), new Vector2(radius + 0.16f, v0 - 0.08f), new Vector2(radius + 0.16f, v0 + 0.1f), new Vector2(radius, v0 + 0.14f) },
-                    sides * 2, FacadeMaterial.Stone, spec.Trim);
+                mesh.Revolve(center, new[] { new Vector2(radius, v0 - 0.16f), new Vector2(radius + 0.24f, v0 - 0.1f), new Vector2(radius + 0.24f, v0 + 0.12f), new Vector2(radius, v0 + 0.18f) },
+                    sides, FacadeMaterial.Stone, spec.Trim, true);
             }
 
-            float drum = GroundFloorHeight + floors * FloorHeight + 0.5f;
-            mesh.Revolve(center, new[] { new Vector2(radius, drum - 0.2f), new Vector2(radius + 0.7f, drum + 0.1f), new Vector2(radius + 0.7f, drum + 0.4f), new Vector2(radius, drum + 0.5f) },
-                sides * 2, FacadeMaterial.Stone, spec.Trim);
+            float drum = GroundFloorHeight + floors * FloorHeight + 0.64f;
+            mesh.Revolve(center, new[] { new Vector2(radius, drum - 0.3f), new Vector2(radius + 0.8f, drum + 0.05f), new Vector2(radius + 0.8f, drum + 0.45f), new Vector2(radius, drum + 0.55f) },
+                sides, FacadeMaterial.Stone, spec.Trim, true);
 
-            // Cúpula de pizarra, linterna y aguja dorada.
-            var dome = new Vector2[9];
-            for (int i = 0; i < dome.Length; i++)
+            // Cúpula en bulbo: sube recta, se hincha y se cierra en punta.
+            float baseV = drum + 0.55f;
+            var dome = new[]
             {
-                float t = i / (dome.Length - 1f) * Mathf.PI * 0.46f;
-                dome[i] = new Vector2(radius * 1.02f * Mathf.Cos(t), drum + 0.5f + 4.3f * Mathf.Sin(t));
-            }
+                new Vector2(radius * 1.02f, baseV), new Vector2(radius * 1.06f, baseV + 0.9f), new Vector2(radius * 0.98f, baseV + 2.1f),
+                new Vector2(radius * 0.78f, baseV + 3.3f), new Vector2(radius * 0.48f, baseV + 4.3f), new Vector2(radius * 0.26f, baseV + 4.8f),
+            };
+            mesh.Revolve(center, dome, sides, FacadeMaterial.Roof, CityPalette.Pizarra, true);
+            mesh.Revolve(center, new[] { new Vector2(radius * 1.06f, baseV + 0.55f), new Vector2(radius * 1.1f, baseV + 0.62f), new Vector2(radius * 1.1f, baseV + 0.86f), new Vector2(radius * 1.06f, baseV + 0.93f) },
+                sides, FacadeMaterial.Gold, CityPalette.Laton, true);
 
-            mesh.Revolve(center, dome, sides * 2, FacadeMaterial.Roof, Slate);
-            float lantern = dome[dome.Length - 1].y - 0.1f;
-            mesh.Revolve(center, new[] { new Vector2(0.62f, lantern), new Vector2(0.62f, lantern + 1.3f), new Vector2(0.85f, lantern + 1.4f), new Vector2(0.4f, lantern + 1.9f), new Vector2(0.12f, lantern + 2.3f) },
-                12, FacadeMaterial.Stone, spec.Trim);
-            mesh.Revolve(center, new[] { new Vector2(0.12f, lantern + 2.2f), new Vector2(0.28f, lantern + 2.5f), new Vector2(0.12f, lantern + 2.8f), new Vector2(0.06f, lantern + 3.4f), new Vector2(0f, lantern + 4.8f) },
-                10, FacadeMaterial.Gold, Gold);
+            float lantern = baseV + 4.75f;
+            mesh.Revolve(center, new[] { new Vector2(0.75f, lantern), new Vector2(0.75f, lantern + 1.3f), new Vector2(1.0f, lantern + 1.45f), new Vector2(1.0f, lantern + 1.65f), new Vector2(0.5f, lantern + 2.05f), new Vector2(0.16f, lantern + 2.4f) },
+                sides, FacadeMaterial.Stone, spec.Trim, true);
+            mesh.Revolve(center, new[] { new Vector2(0.16f, lantern + 2.3f), new Vector2(0.36f, lantern + 2.6f), new Vector2(0.36f, lantern + 2.85f), new Vector2(0.12f, lantern + 3.1f), new Vector2(0.08f, lantern + 3.6f), new Vector2(0.24f, lantern + 3.8f), new Vector2(0f, lantern + 5f) },
+                sides, FacadeMaterial.Gold, CityPalette.Laton, true);
         }
 
         // ---------------------------------------------------------------- Torre del reloj
@@ -662,7 +870,8 @@ namespace GranVia.Environment
                 mesh.Panel(face, 0f, side, v, GroundFloorHeight, 0f, FacadeMaterial.Stone, spec.Trim);
 
                 // Puerta monumental.
-                mesh.Panel(face, side * 0.5f - 2f, side * 0.5f + 2f, 0f, 4.4f, 0.04f, FacadeMaterial.Shop, new Color(0.3f, 0.2f, 0.1f), new Vector4(0.01f, 4f, 4.4f, 0f));
+                mesh.Panel(face, side * 0.5f - 2f, side * 0.5f + 2f, 0f, 4.4f, 0.04f, FacadeMaterial.Shop, CityPalette.MaderaOscura, new Vector4(0.01f, 4f, 4.4f, 0f));
+                mesh.Box(face, side * 0.5f - 2.5f, side * 0.5f + 2.5f, 4.4f, 5.0f, 0f, 0.6f, FacadeMaterial.Stone, spec.Trim);
 
                 const int bays = 4;
                 const float margin = 1.6f;
@@ -676,7 +885,7 @@ namespace GranVia.Environment
                     {
                         float middle = margin + (b + 0.5f) * bay;
                         WindowCell(mesh, face, margin + b * bay, margin + (b + 1) * bay, v0, v0 + FloorHeight, middle - 0.7f, middle + 0.7f,
-                            v0 + 0.6f, v0 + 2.9f, spec, random, detailed, 0f, false);
+                            v0 + 0.6f, v0 + 2.9f, spec, random, detailed, LightFrame, false);
                     }
                 }
 
@@ -684,7 +893,7 @@ namespace GranVia.Environment
                 for (int b = 0; b <= bays; b++)
                 {
                     float u = margin + b * bay;
-                    mesh.Box(face, u - 0.35f, u + 0.35f, GroundFloorHeight, shaftTop, 0f, 0.45f, FacadeMaterial.Stone, spec.Trim, false);
+                    mesh.Box(face, u - 0.4f, u + 0.4f, GroundFloorHeight, shaftTop, 0f, 0.5f, FacadeMaterial.Stone, spec.Trim, false);
                 }
 
                 mesh.Box(face, -0.6f, side + 0.6f, shaftTop, shaftTop + 1.1f, -1f, 1.1f, FacadeMaterial.Stone, spec.Trim);
@@ -692,10 +901,9 @@ namespace GranVia.Environment
                 // Cuerpo del reloj.
                 const float clockSide = 13f;
                 const float clockHeight = 13f;
-                float c0 = 0.5f * (side - clockSide);
                 var clock = new CityFace(baseCenter + n * (0.5f * clockSide) - right * (0.5f * clockSide) + Vector3.up * (shaftTop + 1.1f), n);
                 mesh.Panel(clock, 0f, clockSide, 0f, clockHeight, 0f, FacadeMaterial.Stone, spec.Trim);
-                mesh.Panel(clock, 1.5f, clockSide - 1.5f, 1.5f, clockHeight - 1.5f, 0.3f, FacadeMaterial.Iron, Iron);
+                mesh.Box(clock, 1.5f, clockSide - 1.5f, 1.5f, clockHeight - 1.5f, 0f, 0.3f, FacadeMaterial.Iron, CityPalette.Fundicion);
                 Disc(mesh, clock, 0.5f * clockSide, 0.5f * clockHeight, 4.8f, 0.45f);
                 mesh.Box(clock, 0f, 1.3f, 0f, clockHeight, 0f, 0.7f, FacadeMaterial.Stone, spec.Trim, false);
                 mesh.Box(clock, clockSide - 1.3f, clockSide, 0f, clockHeight, 0f, 0.7f, FacadeMaterial.Stone, spec.Trim, false);
@@ -720,18 +928,18 @@ namespace GranVia.Environment
                 Vector3 corner1 = baseCenter + n * hb + right * hb + Vector3.up * roofBase;
                 Vector3 apex0 = baseCenter + n * 1f - right * 1f + Vector3.up * (roofBase + 11f);
                 Vector3 apex1 = baseCenter + n * 1f + right * 1f + Vector3.up * (roofBase + 11f);
-                mesh.Quad(corner0, corner1, apex1, apex0, FacadeMaterial.Roof, Slate);
+                mesh.Quad(corner0, corner1, apex1, apex0, FacadeMaterial.Roof, CityPalette.Pizarra);
 
                 // Pináculo de cada esquina.
                 Vector3 pinnacle = baseCenter + n * (0.5f * clockSide - 0.5f) + right * (0.5f * clockSide - 0.5f) + Vector3.up * (shaftTop + 2.1f + clockHeight);
-                mesh.Revolve(pinnacle, new[] { new Vector2(0.8f, 0f), new Vector2(0.8f, 2.2f), new Vector2(1.05f, 2.4f), new Vector2(0.5f, 3.6f), new Vector2(0f, 6f) },
-                    8, FacadeMaterial.Stone, spec.Trim);
+                mesh.Revolve(pinnacle, new[] { new Vector2(0.85f, 0f), new Vector2(0.85f, 2.2f), new Vector2(1.15f, 2.4f), new Vector2(1.15f, 2.7f), new Vector2(0.5f, 3.8f), new Vector2(0f, 6f) },
+                    8, FacadeMaterial.Stone, spec.Trim, true);
                 n = right;
             }
 
             float tip = shaftTop + 10.1f + 13f + 11f;
             mesh.Revolve(baseCenter, new[] { new Vector2(1.5f, tip - 0.3f), new Vector2(1.7f, tip + 0.2f), new Vector2(1.1f, tip + 1.6f), new Vector2(0.25f, tip + 2.6f), new Vector2(0.18f, tip + 5f), new Vector2(0.6f, tip + 5.6f), new Vector2(0.18f, tip + 6.2f), new Vector2(0f, tip + 11f) },
-                12, FacadeMaterial.Gold, Gold);
+                8, FacadeMaterial.Gold, CityPalette.Laton, true);
         }
 
         /// <summary>Esfera de reloj: un abanico de cuñas con la uv centrada.</summary>

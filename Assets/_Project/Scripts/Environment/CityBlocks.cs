@@ -14,17 +14,17 @@ namespace GranVia.Environment
         /// <summary>Hasta dónde llega la avenida más allá del área transitable.</summary>
         private const float EndMargin = 42f;
 
+        // Fachadas de la paleta (Docs/GuiaDeEstilo.md): revocos cálidos, ladrillo y algún edificio blanco.
         private static readonly Color[] Walls =
         {
-            new Color(0.93f, 0.87f, 0.76f), new Color(0.90f, 0.80f, 0.62f), new Color(0.84f, 0.62f, 0.48f),
-            new Color(0.95f, 0.92f, 0.86f), new Color(0.80f, 0.52f, 0.40f), new Color(0.88f, 0.74f, 0.66f),
-            new Color(0.78f, 0.78f, 0.74f), new Color(0.92f, 0.83f, 0.70f), new Color(0.72f, 0.44f, 0.34f),
-            new Color(0.74f, 0.80f, 0.80f),
+            CityPalette.Crema, CityPalette.Arena, CityPalette.Ocre, CityPalette.Terracota, CityPalette.Ladrillo,
+            CityPalette.Crema, CityPalette.Arena, CityPalette.Terracota, CityPalette.Cornisa, CityPalette.Ladrillo,
         };
 
+        // Molduras: casi siempre blanco de cornisa; a veces crema o granito.
         private static readonly Color[] Trims =
         {
-            new Color(0.95f, 0.92f, 0.85f), new Color(0.88f, 0.84f, 0.76f), new Color(0.82f, 0.79f, 0.74f),
+            CityPalette.Cornisa, CityPalette.Cornisa, CityPalette.Crema, CityPalette.Granito,
         };
 
         private readonly StreetEnvironmentConfig _config;
@@ -207,6 +207,15 @@ namespace GranVia.Environment
                 Balconies = _random.Next(4),
                 Neon = -1,
             };
+
+            // Lo nuevo del estilo sale de la semilla del edificio: la ciudad conserva sus medidas.
+            var style = new System.Random(spec.Seed ^ 0x5A17);
+            spec.Miradores = style.NextDouble() < 0.45 ? 1 + style.Next(2) : 0;
+            spec.Crest = style.NextDouble() < 0.35;
+            if (spec.Trim == spec.Wall || spec.Trim == CityPalette.Crema && spec.Wall == CityPalette.Cornisa)
+            {
+                spec.Trim = CityPalette.Granito; // Fachada blanca: molduras de granito para que se lean.
+            }
             if (neon)
             {
                 spec.Neon = _neon++ % 4;
@@ -255,6 +264,7 @@ namespace GranVia.Environment
         private MeshRenderer AddLevel(Transform parent, string name, System.Action<CityMesh, bool> build, bool detailed)
         {
             _builder.Clear();
+            _builder.AutoBevel = detailed ? 0.1f : 0f; // De lejos el bisel no se ve: sin él, la mitad de caras.
             build(_builder, detailed);
             Mesh mesh = _builder.ToMesh(parent.name + " " + name);
             _meshes.Add(mesh);
