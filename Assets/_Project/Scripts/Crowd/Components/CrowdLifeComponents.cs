@@ -49,6 +49,13 @@ namespace GranVia.Crowd
         public float2 BodyHalfAxis;
 
         /// <summary>
+        /// El cuerpo con ragdoll ya ha caído y casi no se mueve: aquí está su centro (para el charco de sangre).
+        /// Lo escribe <see cref="CrowdRagdollSystem"/> una sola vez, algo antes de que se pare del todo.
+        /// </summary>
+        public bool HasLanded;
+        public float3 LandedCenter;
+
+        /// <summary>
         /// Eslabón de la cadena de contagio: 0 = lo mató el jugador (o la depuración), 1 = lo marcó
         /// un muerto de generación 0, etc. Limita lo larga que puede ser una cadena.
         /// </summary>

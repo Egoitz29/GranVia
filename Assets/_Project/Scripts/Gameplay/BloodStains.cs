@@ -57,17 +57,17 @@ namespace GranVia.Gameplay
         [SerializeField, Min(64)] private int capacity = 20000;
 
         [Tooltip("Radio (m) de la mancha (mínimo y máximo) para un peatón de escala 1.")]
-        [SerializeField] private Vector2 stainSize = new Vector2(0.85f, 1.5f);
+        [SerializeField] private Vector2 stainSize = new Vector2(0.6f, 0.95f);
 
         [Header("Salpicadura")]
         [Tooltip("Solo salpica si muere a menos de esta distancia de la cámara.")]
         [SerializeField, Min(1f)] private float splashDistance = 35f;
 
         [Tooltip("Salpicaduras como máximo por frame (en una siega masiva no se llena la pantalla).")]
-        [SerializeField, Min(0)] private int maxSplashesPerFrame = 20;
+        [SerializeField, Min(0)] private int maxSplashesPerFrame = 10;
 
         [Tooltip("Gotas por muerte (mínimo y máximo).")]
-        [SerializeField] private Vector2Int dropsPerSplash = new Vector2Int(12, 20);
+        [SerializeField] private Vector2Int dropsPerSplash = new Vector2Int(5, 8);
 
         private GpuRing<Stain> _stains;
         private GpuRing<Stain> _drips;
@@ -293,7 +293,7 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Gotas
 
-        /// <summary>Al morir: un surtidor de gotas gordas, con un par de goterones grandes.</summary>
+        /// <summary>Al morir: un surtidor de gotas gordas, con un goterón grande.</summary>
         private void EmitSplash(Vector3 position, float scale)
         {
             float size = Mathf.Max(scale, 0.3f);
@@ -304,7 +304,7 @@ namespace GranVia.Gameplay
                 float angle = Random(0f, 2f * Mathf.PI);
                 float outward = Random(0.4f, 2.4f);
                 var velocity = new Vector3(Mathf.Cos(angle) * outward, Random(2f, 5f), Mathf.Sin(angle) * outward);
-                AddDrop(position, velocity, (i < 2 ? Random(0.08f, 0.11f) : Random(0.025f, 0.065f)) * size, feet);
+                AddDrop(position, velocity, (i < 1 ? Random(0.07f, 0.095f) : Random(0.025f, 0.055f)) * size, feet);
             }
         }
 
@@ -318,7 +318,7 @@ namespace GranVia.Gameplay
 
             _raycastsLeft = Mathf.Max(_raycastsLeft, 32);
             float feet = TryFindGround(position, out RaycastHit ground) ? ground.point.y : position.y - 1.2f;
-            int drops = Mathf.Max(1, Mathf.RoundToInt(12f * amount));
+            int drops = Mathf.Max(1, Mathf.RoundToInt(5f * amount));
             for (int i = 0; i < drops; i++)
             {
                 var spread = new Vector3(Random(-1f, 1f), Random(-0.4f, 1f), Random(-1f, 1f));
@@ -357,7 +357,7 @@ namespace GranVia.Gameplay
             _drips.Add(new Stain
             {
                 Position = landing,
-                Size = size * Random(2.2f, 4f),
+                Size = size * Random(1.8f, 3f),
                 Normal = normal,
                 SpawnTime = Time.time + flight,
                 Seed = Random(0f, 1f),

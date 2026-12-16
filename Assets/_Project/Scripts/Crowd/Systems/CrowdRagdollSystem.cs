@@ -48,6 +48,10 @@ namespace GranVia.Crowd
         /// <summary>Profundidad (m) a la que se hunde un cuerpo que no se conserva antes de desaparecer.</summary>
         private const float SinkDepth = 0.6f;
 
+        /// <summary>Por debajo de esta altura (m, a escala 1) y velocidad (m/s) del centro, el cuerpo ya está en el suelo.</summary>
+        private const float LandedHeight = 0.4f;
+        private const float LandedSpeed = 0.5f;
+
         private enum SlotState : byte
         {
             Free,
@@ -66,6 +70,9 @@ namespace GranVia.Crowd
             public float SimulationTime;
             public float RestTime;
             public float4 StartTint;
+
+            /// <summary>Ya se ha apuntado dónde cayó (ver <see cref="AgentDeath.HasLanded"/>).</summary>
+            public bool Landed;
         }
 
         private struct Candidate
@@ -199,9 +206,19 @@ namespace GranVia.Crowd
                 if (slot.State == SlotState.Falling)
                 {
                     slot.SimulationTime += deltaTime;
+                    if (!slot.Landed)
+                    {
+                        StoreLanding(slot, false);
+                    }
+
                     slot.RestTime = slot.Ragdoll.MaxSpeed() < _config.RagdollRestSpeed ? slot.RestTime + deltaTime : 0f;
                     if (slot.RestTime >= RestConfirmTime || slot.SimulationTime >= _config.RagdollMaxSimulationTime)
                     {
+                        if (!slot.Landed)
+                        {
+                            StoreLanding(slot, true); // Se paró en alto (un banco, encima de otros) o no llegó a parar.
+                        }
+
                         slot.Ragdoll.Freeze();
                         slot.State = SlotState.Resting;
                         slot.RestTime = 0f;
@@ -222,6 +239,33 @@ namespace GranVia.Crowd
                     }
                 }
             }
+        }
+
+        /// <summary>Apunta en el peatón dónde ha caído su cuerpo, en cuanto está en el suelo y casi quieto.</summary>
+        private void StoreLanding(Slot slot, bool force)
+        {
+            if (!EntityManager.HasComponent<AgentDeath>(slot.Agent))
+            {
+                return;
+            }
+
+            Vector3 center = slot.Ragdoll.Center(out float speed);
+            if (!force && speed > LandedSpeed)
+            {
+                return;
+            }
+
+            AgentDeath death = EntityManager.GetComponentData<AgentDeath>(slot.Agent);
+            float scale = EntityManager.GetComponentData<LocalTransform>(slot.Agent).Scale;
+            if (!force && center.y > death.StartHeight + LandedHeight * scale)
+            {
+                return;
+            }
+
+            slot.Landed = true;
+            death.HasLanded = true;
+            death.LandedCenter = center;
+            EntityManager.SetComponentData(slot.Agent, death);
         }
 
         /// <summary>
@@ -518,6 +562,7 @@ namespace GranVia.Crowd
             slot.Age = 0f;
             slot.RestTime = 0f;
             slot.StartTint = tint;
+            slot.Landed = false;
 
             // La malla VAT deja de dibujarse; el peatón sigue existiendo (recuento, obstáculo, órdenes).
             EntityManager.AddComponentData(agent, new AgentRagdolled { Slot = _slots.IndexOf(slot) });

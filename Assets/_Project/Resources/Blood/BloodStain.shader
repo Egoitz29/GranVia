@@ -204,7 +204,7 @@ Shader "GranVia/BloodStain"
                 if (drip < 0.5)
                 {
                     [unroll]
-                    for (int i = 0; i < 6; i++)
+                    for (int i = 0; i < 3; i++)
                     {
                         float at = BloodHash(seed + i * 3.1) * TAU;
                         float distance = 0.66 + 0.26 * BloodHash(seed + i * 5.7);

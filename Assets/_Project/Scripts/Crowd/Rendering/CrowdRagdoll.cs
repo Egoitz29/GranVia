@@ -247,6 +247,22 @@ namespace GranVia.Crowd
             return Mathf.Sqrt(maxSqr);
         }
 
+        /// <summary>Centro del cuerpo (media de las piezas) y velocidad (m/s) a la que se mueve.</summary>
+        public Vector3 Center(out float speed)
+        {
+            Vector3 position = Vector3.zero;
+            Vector3 velocity = Vector3.zero;
+            foreach (Rigidbody body in bodies)
+            {
+                position += body.worldCenterOfMass;
+                velocity += body.linearVelocity;
+            }
+
+            float share = 1f / Mathf.Max(bodies.Length, 1);
+            speed = velocity.magnitude * share;
+            return position * share;
+        }
+
         /// <summary>Congela el cuerpo donde ha caído: deja de gastar física pero sigue viéndose.</summary>
         public void Freeze()
         {

@@ -5,6 +5,7 @@ using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
 using Unity.Transforms;
+using UnityEngine;
 
 namespace GranVia.Crowd
 {
@@ -18,12 +19,25 @@ namespace GranVia.Crowd
     [UpdateAfter(typeof(AgentDeathSystem))]
     public partial class CrowdBloodEventSystem : SystemBase
     {
-        /// <summary>Segundos tras la muerte hasta dejar la mancha (lo que tarda en caer).</summary>
+        /// <summary>
+        /// Segundos tras la muerte hasta dejar la mancha (lo que tarda en caer) si cae rígido. Con ragdoll se espera
+        /// a que el cuerpo llegue al suelo: un golpe puede lanzarlo a varios metros.
+        /// </summary>
         private const float StainDelay = 1.1f;
 
         /// <summary>Distancia aproximada de los pies al centro del cuerpo tumbado, a escala 1.</summary>
         private const float BodyCenterDistance = 0.85f;
 
+        /// <summary>Dónde (respecto a los pies, a escala 1) y cuándo toca el suelo el cuerpo en cada animación de muerte.</summary>
+        private struct Landings
+        {
+            public int Count;
+            public float4 X;
+            public float4 Z;
+            public float4 Time;
+        }
+
+        private Landings _landings;
         private EntityQuery _deadQuery;
         private NativeList<CrowdBloodEvent> _events;
 
@@ -32,6 +46,56 @@ namespace GranVia.Crowd
         /// (<see cref="CrowdBloodEvent.IsStain"/> = false) salen siempre: también los usan las almas.
         /// </summary>
         public bool CollectStains { get; set; } = true;
+
+        /// <summary>
+        /// Lee de las animaciones horneadas dónde acaba tumbado el cuerpo, para que el charco de los que mueren sin
+        /// ragdoll salga debajo. Sin llamarlo (o sin animaciones de muerte) se estima con la dirección de caída.
+        /// </summary>
+        public void Configure(CrowdAnimationProfile profile)
+        {
+            _landings = default;
+            Material material = profile == null ? null : profile.HasLowLevel ? profile.LowMaterial : profile.Material;
+            var texture = material != null ? material.GetTexture("_VatPositionTex") as Texture2D : null;
+            if (texture == null || !texture.isReadable)
+            {
+                return;
+            }
+
+            Mesh mesh = profile.HasLowLevel ? profile.LowMesh : profile.Mesh;
+            int rowsPerFrame = (int)material.GetFloat("_VatRowsPerFrame");
+            Vector4 starts = material.GetVector("_VatDeathStartFrames");
+            Vector4 counts = material.GetVector("_VatDeathFrameCounts");
+            NativeArray<half4> texels = texture.GetPixelData<half4>(0);
+            _landings.Count = math.min(profile.DeathClipCount, 4);
+            for (int clip = 0; clip < _landings.Count; clip++)
+            {
+                int frames = math.max((int)counts[clip], 1);
+                float3 end = MeanPosition(texels, ((int)starts[clip] + frames - 1) * rowsPerFrame * texture.width, mesh.vertexCount);
+
+                // Está en el suelo desde el último fotograma en que su centro aún iba claramente más alto que al final.
+                int landed = frames - 1;
+                while (landed > 0
+                       && MeanPosition(texels, ((int)starts[clip] + landed - 1) * rowsPerFrame * texture.width, mesh.vertexCount).y < end.y + 0.12f)
+                {
+                    landed--;
+                }
+
+                _landings.X[clip] = end.x;
+                _landings.Z[clip] = end.z;
+                _landings.Time[clip] = profile.DeathDuration(clip) * landed / math.max(frames - 1, 1);
+            }
+        }
+
+        private static float3 MeanPosition(NativeArray<half4> texels, int first, int count)
+        {
+            float3 sum = float3.zero;
+            for (int i = 0; i < count; i++)
+            {
+                sum += ((float4)texels[first + i]).xyz;
+            }
+
+            return sum / math.max(count, 1);
+        }
 
         protected override void OnCreate()
         {
@@ -60,8 +124,10 @@ namespace GranVia.Crowd
             Dependency = new CollectBloodJob
             {
                 Events = _events,
+                Landings = _landings,
                 DeathHandle = GetComponentTypeHandle<AgentDeath>(),
                 TransformHandle = GetComponentTypeHandle<LocalTransform>(true),
+                RagdolledHandle = GetComponentTypeHandle<AgentRagdolled>(true),
                 DeltaTime = SystemAPI.Time.DeltaTime,
                 StainDelay = StainDelay,
                 CollectStains = CollectStains,
@@ -80,8 +146,10 @@ namespace GranVia.Crowd
         private struct CollectBloodJob : IJobChunk
         {
             public NativeList<CrowdBloodEvent> Events;
+            public Landings Landings;
             public ComponentTypeHandle<AgentDeath> DeathHandle;
             [ReadOnly] public ComponentTypeHandle<LocalTransform> TransformHandle;
+            [ReadOnly] public ComponentTypeHandle<AgentRagdolled> RagdolledHandle;
             public float DeltaTime;
             public float StainDelay;
             public float BodyCenterDistance;
@@ -91,6 +159,7 @@ namespace GranVia.Crowd
             {
                 NativeArray<AgentDeath> deaths = chunk.GetNativeArray(ref DeathHandle);
                 NativeArray<LocalTransform> transforms = chunk.GetNativeArray(ref TransformHandle);
+                bool ragdolled = chunk.Has(ref RagdolledHandle);
                 var enumerator = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
                 while (enumerator.NextEntityIndex(out int i))
                 {
@@ -120,12 +189,21 @@ namespace GranVia.Crowd
                         continue;
                     }
 
-                    if (death.BloodTimer >= StainDelay || (death.HasBodyPlacement && death.BloodTimer >= 0.4f))
+                    // Muertos por animación (sin ragdoll): cada una cae a su ritmo y en su sitio.
+                    int clip = math.clamp(death.DeathClip, 0, 3);
+                    bool animated = Landings.Count > 0;
+                    float delay = animated ? Landings.Time[clip] : StainDelay;
+                    if (death.HasLanded || (!ragdolled && death.BloodTimer >= delay))
                     {
                         float2 center;
-                        if (death.HasBodyPlacement)
+                        if (death.HasLanded)
                         {
-                            center = death.BodyCenter;
+                            center = death.LandedCenter.xz;
+                        }
+                        else if (animated)
+                        {
+                            var offset = new float3(Landings.X[clip], 0f, Landings.Z[clip]);
+                            center = transform.Position.xz + math.rotate(transform.Rotation, offset * transform.Scale).xz;
                         }
                         else
                         {

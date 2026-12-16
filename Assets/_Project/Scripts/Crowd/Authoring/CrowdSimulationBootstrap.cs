@@ -77,6 +77,7 @@ namespace GranVia.Crowd
 
             // Muertes con física cerca de la cámara (si hay prefab de ragdoll).
             _world.GetExistingSystemManaged<CrowdRagdollSystem>()?.Configure(renderConfig);
+            _world.GetExistingSystemManaged<CrowdBloodEventSystem>()?.Configure(renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile : null);
 
             // Malla detallada cerca de la cámara (si el perfil VAT la tiene).
             _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig);
