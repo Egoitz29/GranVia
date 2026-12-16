@@ -187,7 +187,10 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   con el tono. *Prueba:* tras una siega en área queda el suelo manchado y los FPS no bajan.
   Hecho: `CrowdBloodEventSystem` (Burst) avisa de cada muerte y `BloodStains` dibuja hasta 20.000
   manchas en una llamada (shader procedural `Resources/Blood/BloodStain.shader`) y salpica cerca de
-  la cámara. Tecla B para quitarla o ponerla. Falta decidir si se queda.
+  la cámara. Tecla B para quitarla o ponerla.
+  Rehecha en low poly: rojo vivo y plano, gotas facetadas (`BloodDrop.shader`) que dejan su manchita donde caen y
+  charcos de picos rectos que se juntan; aguantan rojos casi dos minutos y luego se vuelven tinta. Falta decidir si
+  se queda, darle una forma a cada arma y manchar a la gente, la guadaña y la mano.
 - [x] **T13. Reacción de la gente (opcional).** Pánico o huida cerca de la Muerte o de los caídos.
   Quien ve caer a alguien a menos de 6 m huye corriendo; cerca de la Muerte (3 m) solo se apartan
   un poco, para que se pueda seguir tocando. `AgentFearSystem.cs`; se ajusta o se apaga en

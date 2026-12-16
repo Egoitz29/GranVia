@@ -9,11 +9,11 @@ using UnityEngine.Rendering;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Sangre (T12, en prueba): una mancha en el suelo bajo cada cuerpo y una salpicadura breve al
-    /// morir. Las manchas van en un anillo de <see cref="capacity"/> en la GPU y se dibujan todas en
-    /// una sola llamada; las más viejas se desvanecen cuando el anillo se llena. Las salpicaduras
-    /// son goterones de <see cref="InkFx"/> (los mismos que la tinta de la Muerte, en carmesí) y solo
-    /// cerca de la cámara. Con el tiempo la mancha se seca y se vuelve tinta (BloodStain.shader).
+    /// Sangre (T12): al morir saltan gotas facetadas y cada una deja su manchita donde cae; después, un charco bajo el
+    /// cuerpo. Charcos, manchitas y gotas van cada uno en un anillo en la GPU (<see cref="GpuRing{T}"/>) y se dibujan
+    /// en una llamada por anillo; al llenarse, lo nuevo sustituye a lo más viejo. Las gotas solo salen cerca de la
+    /// cámara y nadie las mueve: su vuelo es una parábola que calcula el shader (BloodDrop.shader). Rojo vivo un par de
+    /// minutos y luego tinta (BloodStain.shader).
     /// Se quita y se pone con <see cref="BloodEnabled"/> (tecla B en depuración) para decidir si encaja.
     /// </summary>
     [DefaultExecutionOrder(50)]
@@ -27,10 +27,28 @@ namespace GranVia.Gameplay
             public Vector3 Normal;
             public float SpawnTime;
             public float Seed;
-            public Vector3 Padding;
+            public float Drip;
+            public Vector2 Direction;
         }
 
-        private const int StainStride = 48;
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Drop
+        {
+            public Vector3 Start;
+            public float Size;
+            public Vector3 Velocity;
+            public float SpawnTime;
+            public float FlightTime;
+            public float Seed;
+            public float Gravity;
+            public float Padding;
+        }
+
+        private const int Stride = 48; // Stain y Drop ocupan lo mismo.
+        private const int DripCapacity = 8192;
+        private const int DropCapacity = 4096;
+        private const int DropVertices = 60; // Icosaedro: 20 caras sueltas.
+        private const float DropGravity = 13f;
 
         [Tooltip("Interruptor de la sangre: manchas y salpicaduras.")]
         [SerializeField] private bool bloodEnabled = true;
@@ -39,28 +57,26 @@ namespace GranVia.Gameplay
         [SerializeField, Min(64)] private int capacity = 20000;
 
         [Tooltip("Radio (m) de la mancha (mínimo y máximo) para un peatón de escala 1.")]
-        [SerializeField] private Vector2 stainSize = new Vector2(0.55f, 0.95f);
+        [SerializeField] private Vector2 stainSize = new Vector2(0.85f, 1.5f);
 
         [Header("Salpicadura")]
         [Tooltip("Solo salpica si muere a menos de esta distancia de la cámara.")]
         [SerializeField, Min(1f)] private float splashDistance = 35f;
 
         [Tooltip("Salpicaduras como máximo por frame (en una siega masiva no se llena la pantalla).")]
-        [SerializeField, Min(0)] private int maxSplashesPerFrame = 25;
+        [SerializeField, Min(0)] private int maxSplashesPerFrame = 20;
 
-        [SerializeField, Min(1)] private int dropsPerSplash = 9;
+        [Tooltip("Gotas por muerte (mínimo y máximo).")]
+        [SerializeField] private Vector2Int dropsPerSplash = new Vector2Int(12, 20);
 
-        [Tooltip("Color de los goterones (sRGB, de la paleta).")]
-        [SerializeField] private Color splashColor = new Color(0.478f, 0.11f, 0.102f, 1f); // #7A1C1A
-
-        private Stain[] _cpuStains;
-        private GraphicsBuffer _buffer;
+        private GpuRing<Stain> _stains;
+        private GpuRing<Stain> _drips;
+        private GpuRing<Drop> _drops;
+        private float _lastLanding;
         private Material _material;
+        private Material _dropMaterial;
         private MaterialPropertyBlock _properties;
-        private int _head;
-        private int _count;
-        private int _dirtyStart = -1;
-        private int _dirtyEnd;
+        private int _raycastsLeft;
         private uint _seed = 1;
         private CrowdBloodEventSystem _events;
 
@@ -72,7 +88,7 @@ namespace GranVia.Gameplay
             set => bloodEnabled = value;
         }
 
-        public int StainCount => _count;
+        public int StainCount => _stains != null ? _stains.Count : 0;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
@@ -87,17 +103,20 @@ namespace GranVia.Gameplay
         {
             Instance = this;
             var shader = Resources.Load<Shader>("Blood/BloodStain");
-            if (shader == null || !shader.isSupported)
+            var dropShader = Resources.Load<Shader>("Blood/BloodDrop");
+            if (shader == null || !shader.isSupported || dropShader == null || !dropShader.isSupported)
             {
-                Debug.LogWarning("BloodStains: no se encuentra o no se puede usar el shader Blood/BloodStain. Sin sangre.");
+                Debug.LogWarning("BloodStains: no se encuentran o no se pueden usar los shaders Blood/BloodStain y Blood/BloodDrop. Sin sangre.");
                 enabled = false;
                 return;
             }
 
             _material = new Material(shader) { name = "Sangre" };
+            _dropMaterial = new Material(dropShader) { name = "Gotas de sangre" };
             _properties = new MaterialPropertyBlock();
-            _cpuStains = new Stain[capacity];
-            _buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, capacity, StainStride);
+            _stains = new GpuRing<Stain>(capacity, Stride);
+            _drips = new GpuRing<Stain>(DripCapacity, Stride);
+            _drops = new GpuRing<Drop>(DropCapacity, Stride);
         }
 
         private void OnDestroy()
@@ -107,16 +126,19 @@ namespace GranVia.Gameplay
                 Instance = null;
             }
 
-            _buffer?.Release();
+            _stains?.Release();
+            _drips?.Release();
+            _drops?.Release();
             Destroy(_material);
+            Destroy(_dropMaterial);
         }
 
         /// <summary>Quita todas las manchas (p. ej. al empezar otra partida).</summary>
         public void Clear()
         {
-            _head = 0;
-            _count = 0;
-            _dirtyStart = -1;
+            _stains?.Clear();
+            _drips?.Clear();
+            _drops?.Clear();
         }
 
         private void Update()
@@ -144,7 +166,6 @@ namespace GranVia.Gameplay
             if (bloodEnabled)
             {
                 ConsumeEvents();
-                Upload();
                 Draw();
             }
         }
@@ -164,7 +185,7 @@ namespace GranVia.Gameplay
 
             // Con miles de muertes en un frame no se hace un raycast por mancha: las de más allá
             // de estas se quedan planas a la altura de los pies.
-            int raycastsLeft = 1500;
+            _raycastsLeft = 1500;
 
             for (int i = 0; i < events.Length; i++)
             {
@@ -182,7 +203,7 @@ namespace GranVia.Gameplay
                 }
 
                 Vector3 normal = Vector3.up;
-                if (raycastsLeft-- > 0 && TryFindGround(position, out RaycastHit ground))
+                if (_raycastsLeft-- > 0 && TryFindGround(position, out RaycastHit ground))
                 {
                     position = ground.point;
                     normal = ground.normal;
@@ -214,98 +235,201 @@ namespace GranVia.Gameplay
 
         private void AddStain(Vector3 position, Vector3 normal, float scale)
         {
-            _seed = _seed * 1664525u + 1013904223u;
-            float random01 = (_seed >> 8) * (1f / 16777216f);
-            _cpuStains[_head] = new Stain
+            _stains.Add(new Stain
             {
                 Position = position,
-                Size = Mathf.Lerp(stainSize.x, stainSize.y, random01) * Mathf.Max(scale, 0.1f),
+                Size = Random(stainSize.x, stainSize.y) * Mathf.Max(scale, 0.1f),
                 Normal = normal,
                 SpawnTime = Time.time,
-                Seed = Mathf.Repeat(random01 * 7.31f, 1f),
-            };
-
-            MarkDirty(_head);
-            _head = (_head + 1) % capacity;
-            _count = Mathf.Min(_count + 1, capacity);
+                Seed = Random(0f, 1f),
+            });
         }
 
-        private void MarkDirty(int index)
+        private float Random(float min, float max)
         {
-            if (_dirtyStart < 0)
-            {
-                _dirtyStart = index;
-                _dirtyEnd = index + 1;
-                return;
-            }
-
-            // Al dar la vuelta al anillo se sube todo (pasa poco).
-            if (index < _dirtyStart)
-            {
-                _dirtyStart = 0;
-                _dirtyEnd = capacity;
-                return;
-            }
-
-            _dirtyEnd = Mathf.Max(_dirtyEnd, index + 1);
-        }
-
-        private void Upload()
-        {
-            if (_dirtyStart < 0)
-            {
-                return;
-            }
-
-            _buffer.SetData(_cpuStains, _dirtyStart, _dirtyStart, _dirtyEnd - _dirtyStart);
-            _dirtyStart = -1;
+            _seed = _seed * 1664525u + 1013904223u;
+            return min + (max - min) * ((_seed >> 8) * (1f / 16777216f));
         }
 
         private void Draw()
         {
-            if (_count == 0)
+            DrawStains(_stains);
+            DrawStains(_drips);
+            if (_drops.Count > 0 && Time.time < _lastLanding)
+            {
+                _drops.Upload();
+                _properties.Clear();
+                _properties.SetBuffer("_Drops", _drops.Buffer);
+                _properties.SetFloat("_BloodTime", Time.time);
+                Graphics.RenderPrimitives(Params(_dropMaterial), MeshTopology.Triangles, DropVertices, _drops.Count);
+            }
+        }
+
+        private void DrawStains(GpuRing<Stain> ring)
+        {
+            if (ring.Count == 0)
             {
                 return;
             }
 
-            _properties.SetBuffer("_Stains", _buffer);
+            ring.Upload();
+            _properties.Clear();
+            _properties.SetBuffer("_Stains", ring.Buffer);
             _properties.SetFloat("_BloodTime", Time.time);
-            _properties.SetInt("_Head", _head);
-            _properties.SetInt("_Capacity", capacity);
-            _properties.SetInt("_Full", _count >= capacity ? 1 : 0);
-
-            var renderParams = new RenderParams(_material)
-            {
-                worldBounds = new Bounds(Vector3.zero, Vector3.one * 5000f),
-                matProps = _properties,
-                shadowCastingMode = ShadowCastingMode.Off,
-                receiveShadows = false,
-                layer = 0,
-            };
-            Graphics.RenderPrimitives(renderParams, MeshTopology.Triangles, 6, _count);
+            _properties.SetInt("_Head", ring.Head);
+            _properties.SetInt("_Capacity", ring.Capacity);
+            _properties.SetInt("_Full", ring.Count >= ring.Capacity ? 1 : 0);
+            Graphics.RenderPrimitives(Params(_material), MeshTopology.Triangles, 6, ring.Count);
         }
 
-        // ------------------------------------------------------------ Salpicaduras
+        private RenderParams Params(Material material) => new RenderParams(material)
+        {
+            worldBounds = new Bounds(Vector3.zero, Vector3.one * 5000f),
+            matProps = _properties,
+            shadowCastingMode = ShadowCastingMode.Off,
+            receiveShadows = false,
+            layer = 0,
+        };
 
-        /// <summary>Al morir: unos goterones gordos que saltan del cuerpo y caen.</summary>
+        // ------------------------------------------------------------ Gotas
+
+        /// <summary>Al morir: un surtidor de gotas gordas, con un par de goterones grandes.</summary>
         private void EmitSplash(Vector3 position, float scale)
         {
             float size = Mathf.Max(scale, 0.3f);
-            InkFx.Instance.Splash(position + Vector3.up * (0.1f * size), Vector3.up * 0.9f, dropsPerSplash,
-                new Vector2(1.4f, 3.4f), new Vector2(0.05f, 0.12f) * size, splashColor, 0.85f);
+            float feet = position.y - 1.2f * scale; // El aviso sale a la altura del pecho.
+            int drops = Mathf.RoundToInt(Random(dropsPerSplash.x, dropsPerSplash.y));
+            for (int i = 0; i < drops; i++)
+            {
+                float angle = Random(0f, 2f * Mathf.PI);
+                float outward = Random(0.4f, 2.4f);
+                var velocity = new Vector3(Mathf.Cos(angle) * outward, Random(2f, 5f), Mathf.Sin(angle) * outward);
+                AddDrop(position, velocity, (i < 2 ? Random(0.08f, 0.11f) : Random(0.025f, 0.065f)) * size, feet);
+            }
         }
 
         /// <summary>Salpicadura dirigida: la bala saca la sangre por donde sale.</summary>
         public void Spray(Vector3 position, Vector3 direction, float amount)
         {
-            if (!bloodEnabled)
+            if (!bloodEnabled || _drops == null)
             {
                 return;
             }
 
-            int drops = Mathf.Max(1, Mathf.RoundToInt(10f * amount));
-            InkFx.Instance.Splash(position, (direction + Vector3.up * 0.15f).normalized, drops,
-                new Vector2(2f, 6f), new Vector2(0.03f, 0.08f), splashColor, 0.42f);
+            _raycastsLeft = Mathf.Max(_raycastsLeft, 32);
+            float feet = TryFindGround(position, out RaycastHit ground) ? ground.point.y : position.y - 1.2f;
+            int drops = Mathf.Max(1, Mathf.RoundToInt(12f * amount));
+            for (int i = 0; i < drops; i++)
+            {
+                var spread = new Vector3(Random(-1f, 1f), Random(-0.4f, 1f), Random(-1f, 1f));
+                Vector3 velocity = (direction + spread * 0.35f).normalized * Random(2.5f, 7f);
+                AddDrop(position, velocity, Random(0.02f, 0.055f), feet);
+            }
+        }
+
+        /// <summary>Suelta una gota y deja apuntada su mancha para el instante y el sitio en que cae.</summary>
+        private void AddDrop(Vector3 start, Vector3 velocity, float size, float groundHeight)
+        {
+            float flight = FlightTime(start.y, velocity.y, groundHeight);
+            Vector3 landing = start + velocity * flight;
+            landing.y = groundHeight;
+            Vector3 normal = Vector3.up;
+            if (_raycastsLeft-- > 0 && TryFindGround(landing, out RaycastHit ground))
+            {
+                flight = FlightTime(start.y, velocity.y, ground.point.y);
+                landing = start + velocity * flight;
+                landing.y = ground.point.y;
+                normal = ground.normal;
+            }
+
+            _drops.Add(new Drop
+            {
+                Start = start,
+                Size = size,
+                Velocity = velocity,
+                SpawnTime = Time.time,
+                FlightTime = flight,
+                Seed = Random(0f, 1f),
+                Gravity = DropGravity,
+            });
+            _lastLanding = Mathf.Max(_lastLanding, Time.time + flight);
+
+            _drips.Add(new Stain
+            {
+                Position = landing,
+                Size = size * Random(2.2f, 4f),
+                Normal = normal,
+                SpawnTime = Time.time + flight,
+                Seed = Random(0f, 1f),
+                Drip = 1f,
+                Direction = new Vector2(velocity.x, velocity.z),
+            });
+        }
+
+        /// <summary>Segundos hasta que algo lanzado desde <paramref name="height"/> baja a <paramref name="ground"/>.</summary>
+        private static float FlightTime(float height, float speedUp, float ground)
+        {
+            float discriminant = speedUp * speedUp + 2f * DropGravity * (height - ground);
+            return Mathf.Max(0.05f, (speedUp + Mathf.Sqrt(Mathf.Max(discriminant, 0f))) / DropGravity);
+        }
+
+        /// <summary>Lista circular de datos en la GPU: solo sube lo que ha cambiado desde la última vez.</summary>
+        private sealed class GpuRing<T> where T : struct
+        {
+            private readonly T[] _items;
+            private int _dirtyStart = -1;
+            private int _dirtyEnd;
+
+            public GpuRing(int capacity, int stride)
+            {
+                _items = new T[capacity];
+                Buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, capacity, stride);
+            }
+
+            public GraphicsBuffer Buffer { get; }
+            public int Capacity => _items.Length;
+            public int Head { get; private set; }
+            public int Count { get; private set; }
+
+            public void Add(T item)
+            {
+                _items[Head] = item;
+                if (_dirtyStart < 0)
+                {
+                    _dirtyStart = Head;
+                    _dirtyEnd = Head + 1;
+                }
+                else if (Head < _dirtyStart)
+                {
+                    _dirtyStart = 0; // Al dar la vuelta se sube todo (pasa poco).
+                    _dirtyEnd = Capacity;
+                }
+                else
+                {
+                    _dirtyEnd = Mathf.Max(_dirtyEnd, Head + 1);
+                }
+
+                Head = (Head + 1) % Capacity;
+                Count = Mathf.Min(Count + 1, Capacity);
+            }
+
+            public void Upload()
+            {
+                if (_dirtyStart >= 0)
+                {
+                    Buffer.SetData(_items, _dirtyStart, _dirtyStart, _dirtyEnd - _dirtyStart);
+                    _dirtyStart = -1;
+                }
+            }
+
+            public void Clear()
+            {
+                Head = 0;
+                Count = 0;
+                _dirtyStart = -1;
+            }
+
+            public void Release() => Buffer.Release();
         }
     }
 }
