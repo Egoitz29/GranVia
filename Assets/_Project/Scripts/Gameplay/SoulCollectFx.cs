@@ -9,9 +9,9 @@ using UnityEngine.Rendering;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Recoger el alma (T13b). Al morir alguien se le arranca la vida: una salpicadura negra, como
-    /// tinta, y un soplo de humo oscuro. De ahí sale un chorro de tinta negra que serpentea, goteando,
-    /// por lo bajo hasta la cadera de la Muerte, que se lo traga fuera de la vista. Solo negro: sin luces ni colores.
+    /// Recoger el alma (T13b). Al morir alguien se le arranca la vida: un puñado de gotas negras,
+    /// como tinta. De ahí sale un hilo de tinta negra que sube en arco hacia un
+    /// lado, se dobla y cae a la cadera de la Muerte, que se lo traga fuera de la vista. Solo negro: sin luces ni colores.
     /// Nada pasa por delante de la cara ni oscurece la pantalla, y lo que sale pegado a la cámara es más pequeño.
     /// Al llegar:
     ///  - suena una absorción grave que sube de tono si llegan seguidas (racha),
@@ -32,7 +32,9 @@ namespace GranVia.Gameplay
             public float Age;
             public float Delay;
             public float FlightTime;
+            /// <summary>-1 = entra por la cadera izquierda, 1 = por la derecha.</summary>
             public float Side;
+            public float Height;
             public float Lift;
             public double Value;
             public bool Arrived;
@@ -51,20 +53,21 @@ namespace GranVia.Gameplay
         [Tooltip("Segundos que la esencia tarda en arrancarse del cuerpo antes de salir volando.")]
         [SerializeField, Min(0.05f)] private float riseTime = 0.28f;
 
-        [SerializeField, Min(0.05f)] private float orbSize = 0.38f;
+        [Tooltip("Grosor (m) del hilo de tinta; de lejos engorda un poco para que se siga viendo.")]
+        [SerializeField, Min(0.005f)] private float threadWidth = 0.025f;
 
-        [Tooltip("Cuánto serpentea la esencia al volar (m).")]
-        [SerializeField, Min(0f)] private float wiggle = 0.3f;
+        [Tooltip("Cuánto sube el hilo en su arco (m).")]
+        [SerializeField, Min(0f)] private float arc = 0.5f;
 
         [Tooltip("Gotas negras que va soltando el chorro al volar (por segundo).")]
-        [SerializeField, Min(0f)] private float dripsPerSecond = 22f;
+        [SerializeField, Min(0f)] private float dripsPerSecond = 4f;
 
         [Tooltip("Metros por debajo de los ojos a los que está la cadera, donde entran las almas.")]
         [SerializeField, Min(0.3f)] private float hipDrop = 0.8f;
 
         [Header("Salpicadura")]
-        [SerializeField, Min(0)] private int splashDrops = 16;
-        [SerializeField, Min(0)] private int splashPuffs = 3;
+        [SerializeField, Min(0)] private int splashDrops = 14;
+        [SerializeField, Min(0)] private int splashPuffs = 0;
 
         [Header("Llegada")]
         [SerializeField, Range(0f, 1f)] private float volume = 0.45f;
@@ -79,6 +82,8 @@ namespace GranVia.Gameplay
         private ParticleSystem _inkSystem;
         private ParticleSystem _smokeSystem;
         private Material _inkMaterial;
+        private Material _threadMaterial;
+        private Texture2D _threadTexture;
         private Texture2D _inkTexture;
         private AudioSource _audio;
         private AudioClip[] _absorbClips;
@@ -144,6 +149,7 @@ namespace GranVia.Gameplay
             Instance = this;
             CreateTextures();
             _inkMaterial = CreateMaterial("Tinta de alma", _inkTexture, Color.white);
+            _threadMaterial = CreateMaterial("Hilo de alma", _threadTexture, Color.white);
             _orbSystem = CreateOrbSystem();
             _inkSystem = CreateInkSystem();
             _smokeSystem = CreateSmokeSystem();
@@ -164,7 +170,9 @@ namespace GranVia.Gameplay
             }
 
             Destroy(_inkMaterial);
+            Destroy(_threadMaterial);
             Destroy(_inkTexture);
+            Destroy(_threadTexture);
             Destroy(_ripClip);
             if (_absorbClips != null)
             {
@@ -279,8 +287,10 @@ namespace GranVia.Gameplay
                 Origin = origin,
                 // En una siega masiva salen escalonadas: un chorro, no un bloque.
                 Delay = Mathf.Min(indexInBatch * 0.025f, 0.6f) + random * 0.06f,
-                FlightTime = Mathf.Clamp(0.4f + distance * 0.022f, 0.45f, 1.3f),
-                Side = Hash01(id * 7u + 3u) * 2f - 1f,
+                FlightTime = Mathf.Clamp(0.5f + distance * 0.022f, 0.55f, 1.3f),
+                // Por su lado, para no cruzar el centro de la vista; los de enfrente, por el izquierdo (el arma va a la derecha).
+                Side = SideOf(origin),
+                Height = 0.7f + 0.6f * Hash01(id * 7u + 3u),
                 Lift = 0.2f + 0.2f * Hash01(id * 13u + 5u),
                 Value = value,
             };
@@ -314,8 +324,7 @@ namespace GranVia.Gameplay
             }
 
             Camera camera = Camera.main;
-            Vector3 target = GetTarget(camera);
-            Vector3 cameraRight = camera != null ? camera.transform.right : Vector3.right;
+            Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
             float time = Time.time;
 
             int count = _orbSystem.GetParticles(_particles);
@@ -344,39 +353,28 @@ namespace GranVia.Gameplay
                     // Se arranca del cuerpo: brota de golpe, tiembla y se hincha, como si tirara de ella.
                     float k = Mathf.Clamp01(age / riseTime);
                     float ease = 1f - (1f - k) * (1f - k);
-                    float shake = 0.05f * (1f - k);
+                    float shake = 0.02f * (1f - k);
                     position = orb.Origin
                         + Vector3.up * (orb.Lift * ease)
                         + new Vector3(Mathf.Sin(time * 61f + orb.Id), Mathf.Sin(time * 47f + orb.Id * 3f), Mathf.Cos(time * 53f + orb.Id)) * shake;
-                    size = orbSize * Mathf.Clamp01(k * 4f) * (1f + 0.35f * Mathf.Sin(k * Mathf.PI));
+                    size = (threadWidth + 0.008f * Vector3.Distance(position, eye)) * k;
                 }
                 else
                 {
-                    // Baja del cuerpo y serpentea a ras de cadera, cada vez más deprisa.
+                    // Un hilo que sube en arco hacia un lado, se dobla y cae a la cadera, cada vez más deprisa.
                     float k = Mathf.Clamp01((age - riseTime) / orb.FlightTime);
-                    float u = k * k * (1.7f - 0.7f * k);
+                    float u = k * (0.6f + 0.4f * k);
                     Vector3 start = orb.Origin + Vector3.up * orb.Lift;
-                    float distance = Vector3.Distance(start, target);
-                    Vector3 toBody = Vector3.ProjectOnPlane(start - target, Vector3.up);
-                    Vector3 control1 = Vector3.Lerp(start, target, 0.3f) + cameraRight * (orb.Side * distance * 0.12f);
-                    control1.y = target.y + 0.1f;
-                    Vector3 control2 = target + toBody * 0.3f + Vector3.down * 0.15f + cameraRight * (orb.Side * 0.4f);
-                    position = Bezier(start, control1, control2, target, u);
-
-                    float envelope = Mathf.Sin(u * Mathf.PI) * (1f - u) * (wiggle + distance * 0.01f);
-                    float phase = u * 14f + orb.Side * 5f;
-                    position += (cameraRight * Mathf.Sin(phase) + Vector3.up * (Mathf.Cos(phase * 0.7f) * 0.4f)) * envelope;
-                    size = orbSize * Mathf.Lerp(1.3f, 0.7f, u * u);
+                    Vector3 target = GetTarget(camera, orb.Side, out Vector3 bend);
+                    Vector3 control1 = Vector3.Lerp(start, bend, 0.5f) + Vector3.up * (arc * orb.Height);
+                    position = Bezier(start, control1, bend, target, u);
+                    size = threadWidth + 0.008f * Vector3.Distance(position, eye);
 
                     if (k >= 1f)
                     {
                         orb.Arrived = true;
                     }
                 }
-
-                // Late como algo vivo.
-                size *= Nearby(position);
-                size *= 1f + 0.15f * Mathf.Sin(time * 19f + orb.Id);
 
                 particle.position = position;
                 particle.startSize = size;
@@ -404,7 +402,7 @@ namespace GranVia.Gameplay
             {
                 if (_orbs[i].Arrived)
                 {
-                    Arrive(_orbs[i], target);
+                    Arrive(_orbs[i]);
                     RemoveOrb(i);
                 }
             }
@@ -423,10 +421,35 @@ namespace GranVia.Gameplay
             _orbs.RemoveAt(last);
         }
 
-        /// <summary>La cadera de la Muerte: bajo la cámara, así que mirando al frente no se ve llegar.</summary>
-        private Vector3 GetTarget(Camera camera)
+        /// <summary>
+        /// La cadera de la Muerte, fuera de la vista mirando al frente, y el punto donde se dobla el hilo: delante
+        /// y a un lado, algo por debajo de los ojos.
+        /// </summary>
+        private Vector3 GetTarget(Camera camera, float side, out Vector3 bend)
         {
-            return camera != null ? camera.transform.position + Vector3.down * hipDrop : Vector3.zero;
+            if (camera == null)
+            {
+                bend = Vector3.zero;
+                return Vector3.zero;
+            }
+
+            Transform view = camera.transform;
+            Vector3 forward = Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
+            Vector3 right = view.right;
+            bend = view.position + forward * 1.5f + right * (side * 1.1f) + Vector3.up * 0.1f;
+            return view.position + forward * 0.45f + right * (side * 0.4f) + Vector3.down * hipDrop;
+        }
+
+        private static float SideOf(Vector3 origin)
+        {
+            Camera camera = Camera.main;
+            if (camera == null)
+            {
+                return -1f;
+            }
+
+            Vector3 local = camera.transform.InverseTransformPoint(origin);
+            return local.x > 0.25f * Mathf.Abs(local.z) ? 1f : -1f;
         }
 
         /// <summary>0..1: lo que se encoge la tinta cerca de la cámara, para no tapar la vista.</summary>
@@ -438,7 +461,7 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Llegada
 
-        private void Arrive(Orb orb, Vector3 target)
+        private void Arrive(Orb orb)
         {
             Pending = Math.Max(0, Pending - orb.Value);
             Bump = 1f;
@@ -563,27 +586,27 @@ namespace GranVia.Gameplay
             ParticleSystem.ShapeModule shape = system.shape;
             shape.enabled = false;
 
-            // Rastro de humo negro: dura ~0,45 s (la vida del rastro va en fracción de la de la partícula).
+            // Rastro de humo negro: dura 0,35 s (la vida del rastro va en fracción de la de la partícula).
             ParticleSystem.TrailModule trails = system.trails;
             trails.enabled = true;
             trails.mode = ParticleSystemTrailMode.PerParticle;
             trails.ratio = 1f;
-            trails.lifetime = 0.55f / 30f;
-            trails.minVertexDistance = 0.04f;
+            trails.lifetime = 0.35f / 30f;
+            trails.minVertexDistance = 0.03f;
             trails.worldSpace = true;
             trails.dieWithParticles = false;
             trails.sizeAffectsWidth = true;
             trails.inheritParticleColor = false;
-            trails.widthOverTrail = new ParticleSystem.MinMaxCurve(0.8f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
+            trails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(0.25f, 1f), new Keyframe(1f, 0f)));
             var trailGradient = new Gradient();
             trailGradient.SetKeys(
                 new[] { new GradientColorKey(Color.black, 0f), new GradientColorKey(Color.black, 1f) },
-                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.9f, 0.6f), new GradientAlphaKey(0f, 1f) });
             trails.colorOverTrail = trailGradient;
 
             var renderer = system.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = _inkMaterial;
-            renderer.trailMaterial = _inkMaterial;
+            renderer.trailMaterial = _threadMaterial;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.sortingFudge = -10f;
@@ -624,8 +647,8 @@ namespace GranVia.Gameplay
             var renderer = system.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = _inkMaterial;
             renderer.renderMode = ParticleSystemRenderMode.Stretch;
-            renderer.velocityScale = 0.04f;
-            renderer.lengthScale = 1.2f;
+            renderer.velocityScale = 0.01f;
+            renderer.lengthScale = 1f;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             system.Play();
@@ -726,6 +749,17 @@ namespace GranVia.Gameplay
 
             _inkTexture.SetPixels32(inkPixels);
             _inkTexture.Apply();
+
+            // Hilo: negro macizo a lo largo, con los dos cantos algo suaves.
+            const int threadSize = 16;
+            _threadTexture = new Texture2D(1, threadSize, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < threadSize; y++)
+            {
+                float edge = 1f - Mathf.Abs((y + 0.5f) / threadSize * 2f - 1f);
+                _threadTexture.SetPixel(0, y, new Color(1f, 1f, 1f, Mathf.Clamp01(edge * 2.5f)));
+            }
+
+            _threadTexture.Apply();
         }
 
         // ------------------------------------------------------------ Sonido

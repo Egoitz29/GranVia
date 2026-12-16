@@ -210,7 +210,8 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   brilla, chispas, nota cristalina pentatónica que sube con la racha, pulso en los bordes y salto
   del contador. Hasta 150 almas volando; el resto (y las de más de 60 m) se suman directamente.
   Ahora es tinta negra y entra por la cadera, por debajo de la vista: en la mano pasaba por delante de la cara.
-  Sin pulso en los bordes, y lo que sale pegado a la cámara es más pequeño.
+  Sale un hilo fino que sube en arco hacia un lado, se dobla y cae por la esquina de abajo; el centro de la
+  pantalla queda libre y los bordes ya no se oscurecen.
 - [x] **T14d. El arsenal.** Guadaña, pistola, metralleta y granadas en primera persona.
   - Modelos propios por código: `Tools/Blender/create_arsenal.py` → `Resources/Arsenal/Arsenal.fbx`.
     Regenerar: `blender --background --factory-startup --python Tools/Blender/create_arsenal.py -- C:/GranVia`.
