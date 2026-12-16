@@ -170,34 +170,30 @@ namespace GranVia.Gameplay
 
         private void SetupMaterials(GameObject model)
         {
-            var made = new Dictionary<string, Material>();
+            // Tres copias del material de la Muerte (paleta con contorno de tinta): lo que brilla lo marca el color de
+            // vértice g. Manos: el hueso, al recoger almas (como la mano suelta). Guadaña: sus runas, con la siega.
+            // Resto: las brasas de miras y ojos, siempre.
+            Material hands = WeaponSurface.Create("Manos");
+            _arm.AddGlowMaterial(hands);
+            _bladeEmber = WeaponSurface.Create("Guadaña");
+            Material weapons = WeaponSurface.Create("Armas");
+            WeaponSurface.SetGlow(weapons, new Color(2.2f, 2.2f, 2.2f));
+            _materials.Add(hands);
+            _materials.Add(_bladeEmber);
+            _materials.Add(weapons);
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
             {
                 part.shadowCastingMode = ShadowCastingMode.Off;
                 part.receiveShadows = false;
-                Material[] materials = part.sharedMaterials;
+                Material material = part.name.Contains("_Hand") ? hands : part.name == "Scythe" ? _bladeEmber : weapons;
+                var materials = new Material[Mathf.Max(1, part.sharedMaterials.Length)];
                 for (int i = 0; i < materials.Length; i++)
                 {
-                    string name = materials[i] != null ? materials[i].name : "Steel";
-                    string key = name == "Ember" && part.name == "Scythe" ? "BladeEmber" : name;
-                    if (!made.TryGetValue(key, out Material material))
-                    {
-                        material = WeaponSurface.Create(name);
-                        made[key] = material;
-                        _materials.Add(material);
-                        if (name == "Bone")
-                        {
-                            _arm.AddGlowMaterial(material); // También brilla al recoger almas.
-                        }
-                    }
-
                     materials[i] = material;
                 }
 
                 part.sharedMaterials = materials;
             }
-
-            made.TryGetValue("BladeEmber", out _bladeEmber);
         }
 
         private void OnDestroy()
@@ -471,15 +467,16 @@ namespace GranVia.Gameplay
 
             if (_bladeEmber != null)
             {
+                // Las runas son de brasa (el color sale de la paleta): aquí solo cuánto arden.
                 float heat = (0.35f + 2.4f * _scythePower) * (1f + 0.18f * Mathf.Sin(Time.time * 2.7f)) + (IsSwinging ? 1.6f : 0f);
-                _bladeEmber.SetColor("_EmissionColor", new Color(2.2f, 0.26f, 0.1f) * heat);
+                WeaponSurface.SetGlow(_bladeEmber, Color.white * heat);
             }
 
             if (_swingTime >= 0f && _swingTime > 0.18f * _swingDuration && _swingTime < 0.6f * _swingDuration)
             {
-                // Lomo y punta de la hoja, en el espacio del arma.
-                PushTrail(_root.InverseTransformPoint(holder.TransformPoint(new Vector3(-0.25f, 0.92f, 0f))),
-                    _root.InverseTransformPoint(holder.TransformPoint(new Vector3(-0.544f, 0.19f, 0f))));
+                // Lomo y punta de la hoja, en el espacio del arma (los imprime create_arsenal.py).
+                PushTrail(_root.InverseTransformPoint(holder.TransformPoint(new Vector3(-0.351f, 0.94f, 0f))),
+                    _root.InverseTransformPoint(holder.TransformPoint(new Vector3(-0.571f, 0.183f, 0f))));
             }
         }
 

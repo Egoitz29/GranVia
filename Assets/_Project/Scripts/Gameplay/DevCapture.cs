@@ -27,6 +27,7 @@ namespace GranVia.Gameplay
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
     ///   pasos [SEGUNDOS] [RADIO] (pies que patinan y saltos del ciclo de andar) · asustar RADIO (huyen los cercanos)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
+    ///   andar SEGUNDOS (anda hacia delante sin esperar) · tocar (el toque de la mano desnuda)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
     {
@@ -274,6 +275,14 @@ namespace GranVia.Gameplay
                     FindAnyObjectByType<ScytheAttack>().StartSwing(Arsenal.Instance.View);
                     break;
 
+                case "andar": // andar SEGUNDOS : el jugador anda hacia delante sin esperar (sin foco el teclado no llega al juego)
+                    StartCoroutine(WalkForward(Number(parts[1])));
+                    break;
+
+                case "tocar": // el toque de la mano desnuda, sin objetivo
+                    Log($"tocar: {(DeathArmView.Instance != null && DeathArmView.Instance.TryStartTouch(null) ? "sí" : "no")}");
+                    break;
+
                 case "cuerpos": // Velocidad y separación de los muñecos: para ver si algo sale disparado.
                     ReportBodies();
                     break;
@@ -459,6 +468,18 @@ namespace GranVia.Gameplay
         }
 
         private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
+
+        /// <summary>Anda hacia delante a paso normal: mueve el CharacterController después del jugador, así su velocidad es la de andar.</summary>
+        private static IEnumerator WalkForward(float seconds)
+        {
+            var controller = FindAnyObjectByType<FirstPersonPlayer>().GetComponent<CharacterController>();
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                yield return null;
+                Vector3 ahead = Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up).normalized;
+                controller.Move((ahead * 2.2f + Vector3.down * 2f) * Time.deltaTime);
+            }
+        }
 
         private void Log(string message)
         {

@@ -50,10 +50,13 @@ Shader "GranVia/City/Prop"
 
         // Casco invertido: la malla, inflada por la normal y vista por detrás, de color tinta. El grosor se
         // da en cm a 10 m y crece con la distancia hasta un tope, para que de lejos no se coma el objeto.
+        // Si la malla trae en la tangente (w = 2) la normal suavizada por posición (la pone ContornoModelImporter
+        // en la mano y las armas), el casco se infla con ella y no se abre en las aristas vivas.
         struct OutlineAttributes
         {
             float4 positionOS : POSITION;
             float3 normalOS : NORMAL;
+            float4 tangentOS : TANGENT;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -74,7 +77,8 @@ Shader "GranVia/City/Prop"
             }
 
             float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-            float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
+            float3 normalOS = input.tangentOS.w > 1.5 ? input.tangentOS.xyz : input.normalOS;
+            float3 normalWS = TransformObjectToWorldNormal(normalOS);
             float distance = length(GetCameraPositionWS() - positionWS);
             float width = _OutlineWidth * 0.001 * clamp(distance, 0.5, 25.0);
             positionWS += normalWS * width;
