@@ -13,13 +13,13 @@ MonoBehaviour:
   m_Name: CrowdRenderConfig
   m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdRenderConfig
   agentMaterial: {fileID: 2100000, guid: 5f8e6ede485ab6d42a65cfe87ecf716c, type: 2}
-  animationProfile: {fileID: 11400000, guid: f4d72b0e924756646aa94317d862e1ab, type: 2}
+  animationProfile: {fileID: 11400000, guid: 669471097e92bc245a6459c3caabafdf, type: 2}
   agentMeshOverride: {fileID: 0}
   capsuleRadius: 0.25
   capsuleHeight: 1.75
   capsuleSegments: 12
   capsuleHemisphereRings: 3
-  ragdollPrefab: {fileID: 8695455461925623296, guid: 37c9d4a53d3eb5d4e95dcf6313a1c6ec, type: 3}
+  ragdollPrefab: {fileID: 5077555022820847623, guid: b55bc45f717d56d44b9f625517edbdd6, type: 3}
   maxRagdolls: 128
   ragdollPush: 1.5
   ragdollRestSpeed: 0.15

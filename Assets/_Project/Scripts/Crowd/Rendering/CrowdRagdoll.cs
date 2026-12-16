@@ -14,6 +14,9 @@ namespace GranVia.Crowd
     [DisallowMultipleComponent]
     public sealed class CrowdRagdoll : MonoBehaviour
     {
+        /// <summary>Capa «Muertos» (TagManager): el jugador no choca con ella, así que pasa a través de los cuerpos.</summary>
+        public const int BodyLayer = 9;
+
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         [Tooltip("Animator del personaje. Solo se usa para poner la pose inicial; después lo mueve la física.")]
@@ -102,7 +105,13 @@ namespace GranVia.Crowd
 
             // Pose de reposo (pose T del prefab) de todos los huesos, para restaurarla antes de cada uso.
             // Sin la raíz: su posición es la del peatón, no forma parte de la pose.
-            _bones = System.Array.FindAll(GetComponentsInChildren<Transform>(true), bone => bone != transform);
+            Transform[] parts = GetComponentsInChildren<Transform>(true);
+            foreach (Transform part in parts)
+            {
+                part.gameObject.layer = BodyLayer;
+            }
+
+            _bones = System.Array.FindAll(parts, bone => bone != transform);
             _bindPositions = new Vector3[_bones.Length];
             _bindRotations = new Quaternion[_bones.Length];
             for (int i = 0; i < _bones.Length; i++)

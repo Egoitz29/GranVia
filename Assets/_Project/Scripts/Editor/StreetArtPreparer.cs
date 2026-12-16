@@ -11,7 +11,8 @@ namespace GranVia.EditorTools
     /// Prepara el arte de la calle a partir de los modelos y texturas de Art/City: ajusta la importación,
     /// crea los materiales, monta los prefabs con sus niveles de detalle y rellena el
     /// <see cref="StreetKit"/> que carga el juego. Se puede repetir las veces que haga falta: conserva los
-    /// identificadores de los assets. También se lanza solo si aparece Temp/PrepararArte.txt.
+    /// identificadores de los assets. También se lanza solo si aparece Temp/PrepararArte.txt (con el texto
+    /// "low poly" dentro, solo los árboles low poly).
     /// </summary>
     public static class StreetArtPreparer
     {
@@ -29,6 +30,9 @@ namespace GranVia.EditorTools
             { "TreeA", new[] { 0.35f, 0.12f, 0.012f } },
             { "TreeB", new[] { 0.35f, 0.12f, 0.012f } },
             { "TreeC", new[] { 0.35f, 0.12f, 0.012f } },
+            { "TreeToonA", new[] { 0.35f, 0.12f, 0.012f } },
+            { "TreeToonB", new[] { 0.35f, 0.12f, 0.012f } },
+            { "TreeToonC", new[] { 0.35f, 0.12f, 0.012f } },
             { "StreetLamp", new[] { 0.3f, 0.1f, 0.008f } },
         };
 
@@ -54,8 +58,16 @@ namespace GranVia.EditorTools
                 return;
             }
 
+            bool onlyTrees = File.ReadAllText(RequestFile).Trim() == "low poly";
             File.Delete(RequestFile);
-            Prepare();
+            if (onlyTrees)
+            {
+                PrepareLowPolyTrees();
+            }
+            else
+            {
+                Prepare();
+            }
         }
 
         [MenuItem("Gran Vía/Preparar el arte de la calle")]
@@ -103,10 +115,45 @@ namespace GranVia.EditorTools
             kit.fountain = Prefab("Fountain", slots);
             kit.horseMonument = Prefab("HorseMonument", slots);
 
+            FillLowPolyTrees(kit);
+
             EditorUtility.SetDirty(kit);
             AssetDatabase.SaveAssets();
             File.WriteAllText("Temp/PrepararArte.hecho.txt", System.DateTime.Now.ToString("HH:mm:ss"));
             Debug.Log("Arte de la calle preparado.");
+        }
+
+        /// <summary>Solo los árboles y jardineras de Tools/Blender/City/trees_toon.py, sin tocar lo demás.</summary>
+        [MenuItem("Gran Vía/Preparar los árboles low poly")]
+        public static void PrepareLowPolyTrees()
+        {
+            AssetDatabase.Refresh();
+            var kit = AssetDatabase.LoadAssetAtPath<StreetKit>(KitPath);
+            if (kit == null)
+            {
+                Debug.LogError("Arte de la calle: falta el StreetKit; usa antes \"Preparar el arte de la calle\".");
+                return;
+            }
+
+            FillLowPolyTrees(kit);
+            EditorUtility.SetDirty(kit);
+            AssetDatabase.SaveAssets();
+            File.WriteAllText("Temp/PrepararArte.hecho.txt", System.DateTime.Now.ToString("HH:mm:ss"));
+            Debug.Log("Árboles low poly preparados.");
+        }
+
+        private static void FillLowPolyTrees(StreetKit kit)
+        {
+            var slots = new Dictionary<string, Material>
+            {
+                ["LeavesToon"] = ToonLeaves("LeavesToon", 0.3f, 0.95f, new Color(0.19f, 0.37f, 0.18f), new Color(0.43f, 0.59f, 0.27f)),
+                ["HedgeToon"] = ToonLeaves("HedgeToon", 0.05f, 0f, new Color(0.15f, 0.35f, 0.16f), new Color(0.36f, 0.6f, 0.24f)),
+                ["BarkToon"] = Plain("BarkToon", new Color(0.42f, 0.28f, 0.2f), 0f, 0.05f),
+                ["PlanterWood"] = Plain("PlanterWood", new Color(0.6f, 0.36f, 0.2f), 0f, 0.05f),
+                ["Metal"] = AssetDatabase.LoadAssetAtPath<Material>($"{Materials}/Metal.mat"), // Solo por si falta alguno.
+            };
+            kit.treesToon = new[] { Prefab("TreeToonA", slots), Prefab("TreeToonB", slots), Prefab("TreeToonC", slots) };
+            kit.planterToon = Prefab("PlanterToon", slots);
         }
 
         // ---------------------------------------------------------------- Texturas
@@ -336,6 +383,16 @@ namespace GranVia.EditorTools
             return material;
         }
 
+        private static Material ToonLeaves(string name, float wind, float shed, Color low, Color top)
+        {
+            Material material = LoadOrCreate(name, "GranVia/City/Foliage Toon");
+            material.SetColor("_Color", low);
+            material.SetColor("_TopColor", top);
+            material.SetFloat("_Wind", wind);
+            material.SetFloat("_Shed", shed);
+            return material;
+        }
+
         private static Material Glow(string name, string texture, Vector4 tiling, float day, float night)
         {
             Material material = LoadOrCreate(name, "GranVia/City/Glow");
@@ -359,7 +416,6 @@ namespace GranVia.EditorTools
                 return null;
             }
 
-            bool tree = name.StartsWith("Tree") || name == "Planter";
             if (importer.importAnimation || importer.importNormals != ModelImporterNormals.Import || importer.isReadable)
             {
                 importer.importAnimation = false;

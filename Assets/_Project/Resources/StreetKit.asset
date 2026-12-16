@@ -20,6 +20,12 @@ MonoBehaviour:
   - {fileID: 7124277876593043635, guid: 418845111f9983249a1c92fdbfbcfb7b, type: 3}
   - {fileID: 287429536009514634, guid: 9da243c93bd36d746a4bbe1b2329ec19, type: 3}
   planter: {fileID: 3383641225306025180, guid: 990cd96cc9ac29d46a461dac5e60db0a, type: 3}
+  lowPolyTrees: 1
+  treesToon:
+  - {fileID: 8477823736127592182, guid: 1e65d2f195776a8448aa07dd91aeb904, type: 3}
+  - {fileID: 4921320303938606283, guid: 12af702e8f4306c4cacae440754c0893, type: 3}
+  - {fileID: 4036265522314946626, guid: dce97bd6a5574704a93b14ce78bfc779, type: 3}
+  planterToon: {fileID: 6716177985943191086, guid: 9d4b85eef8381434f961a40453e931f2, type: 3}
   streetLamp: {fileID: 6109228734793985972, guid: b704c4898f4e25d4194a6bb57ff87359, type: 3}
   bench: {fileID: 319079699098947526, guid: 258232b5825fa454eae8ea3c6c28f734, type: 3}
   bollard: {fileID: 2788966273338282361, guid: 28557cc4cb7427745be08477c9fccee4, type: 3}

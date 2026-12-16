@@ -191,7 +191,7 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
 - [x] **T13. Reacción de la gente (opcional).** Pánico o huida cerca de la Muerte o de los caídos.
   Quien ve caer a alguien a menos de 6 m huye corriendo; cerca de la Muerte (3 m) solo se apartan
   un poco, para que se pueda seguir tocando. `AgentFearSystem.cs`; se ajusta o se apaga en
-  `CrowdSimulationConfig` (apartado «Miedo»).
+  `CrowdSimulationConfig` (apartado «Miedo»). Desactivado: la gente ya no huye (`fearEnabled`).
 - [x] **T13b. Recoger el alma (que sea un «wow»).** Que cada alma se sienta como una recompensa
   muy satisfactoria. Al morir alguien, su alma sale del cuerpo como una luz brillante que flota un
   instante y vuela en curva hacia la mano de la Muerte (o hacia el contador del HUD). Al llegar:
@@ -241,6 +241,19 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   - **Imagen:** MSAA 4x (antes no había suavizado), hojas y barandillas con cobertura por alfa, charcos de sangre con
     sombra y reflejo, contraluz de luna en los vivos por la noche y marcador con fondo suave.
   - Medido en el editor a 1600×900: 120 FPS con todos vivos, unos 76 durante una matanza de 12.000 y 90 después.
+- [ ] **T14e. Estilo low poly (en prueba).** El mismo señor del bombín, facetado y con colores planos: cabeza de patata, ojos
+  saltones, bigote y manoplas; al morir, ojos en aspa. Referencia de estilo: How to Fish (diseño propio).
+  - El realista sigue intacto. Para cambiar: «Tools/Gran Vía/Usar el peatón low poly» o «Usar el peatón realista».
+  - Modelo: `Tools/Blender/PeatonToon/peaton_toon.py` (usa el esqueleto y las animaciones del realista); después, «Preparar el peatón low poly».
+  - Mismos FPS que el realista en el editor a 1600×900 (unos 110 con todos vivos, unos 80 en una matanza).
+  - **La mano** también: huesos gruesos de pocas caras y manga morada con ribete, en la suelta y en las que empuñan las armas.
+    Modelo: `Tools/Blender/create_hands_toon.py` (mismo esqueleto, animaciones y agarres).
+  - **Las armas** también: guadaña, pistola, metralleta y granada, con las mismas piezas y nombres. Modelo: `Tools/Blender/create_arsenal_toon.py`.
+    Para volver a manos y armas detalladas: `WeaponSurface.LowPoly = false`.
+  - **Los árboles y las jardineras** también: copas de bolas facetadas que se secan y caen de una en una según muere la ciudad (`FoliageToon.shader`).
+    Modelo: `Tools/Blender/City/trees_toon.py`; después, «Gran Vía/Preparar los árboles low poly». Para volver a los detallados: desmarcar `lowPolyTrees` en `Resources/StreetKit`.
+    FPS a 1600×900 en el editor, con todos vivos: 126-150 (los detallados, 145-154).
+  - Falta pasar al mismo estilo los edificios, el suelo y el mobiliario (farolas, bancos, quioscos).
 - [x] **T14b. La Gran Vía de verdad (arte de la calle).** Edificios, mobiliario, cielo y vida.
   - **Edificios:** `CityBlocks` y `BuildingGenerator` levantan por código las dos aceras (fachadas,
     balcones, cornisas, tiendas con toldo y rótulos inventados, mansardas, cúpulas), las calles laterales

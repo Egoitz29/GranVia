@@ -6,7 +6,8 @@ using UnityEngine.Rendering;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Las armas en primera persona (modelos de Tools/Blender/create_arsenal.py → Resources/Arsenal/Arsenal.fbx).
+    /// Las armas en primera persona (modelos de Tools/Blender/create_arsenal.py → Resources/Arsenal/Arsenal.fbx,
+    /// o create_arsenal_toon.py → ArsenalToon.fbx si está puesto el low poly: mismas piezas y mismos nombres).
     /// Van en la cámara de brazos de <see cref="DeathArmView"/>; mientras hay una en la mano, el brazo suelto
     /// se esconde. Todo el movimiento es por código: sacar y guardar, balanceo, retroceso, corredera,
     /// cambio de cargador, el barrido de la guadaña y el lanzamiento de la granada.
@@ -15,7 +16,7 @@ namespace GranVia.Gameplay
     [DefaultExecutionOrder(25)]
     internal sealed class WeaponView : MonoBehaviour
     {
-        private const string ResourcePath = "Arsenal/Arsenal";
+        private static string ResourcePath => WeaponSurface.LowPoly ? "Arsenal/ArsenalToon" : "Arsenal/Arsenal";
 
         /// <summary>Dónde va la mano izquierda en el mástil de la guadaña (m por encima de la derecha).</summary>
         private const float ScytheLeftGrip = 0.36f;
@@ -179,10 +180,11 @@ namespace GranVia.Gameplay
                 for (int i = 0; i < materials.Length; i++)
                 {
                     string name = materials[i] != null ? materials[i].name : "Steel";
-                    string key = name == "Ember" && part.name == "Scythe" ? "BladeEmber" : name;
+                    bool hand = part.name.Contains("_Hand"); // Las cachas y la calavera también son de hueso, pero no de la mano.
+                    string key = name == "Ember" && part.name == "Scythe" ? "BladeEmber" : hand ? "Hand" + name : name;
                     if (!made.TryGetValue(key, out Material material))
                     {
-                        material = WeaponSurface.Create(name);
+                        material = hand ? WeaponSurface.CreateHand(name == "Cloth") : WeaponSurface.Create(name);
                         made[key] = material;
                         _materials.Add(material);
                         if (name == "Bone")

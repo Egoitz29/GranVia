@@ -9,6 +9,18 @@ namespace GranVia.Gameplay
     {
         private const string ShaderPath = "Arsenal/WeaponSurface";
 
+        /// <summary>
+        /// Manos y armas low poly (Tools/Blender/create_hands_toon.py y create_arsenal_toon.py). En false vuelven las detalladas.
+        /// </summary>
+        public static readonly bool LowPoly = true;
+
+        /// <summary>Hueso o tela de las manos, en el estilo que esté puesto.</summary>
+        public static Material CreateHand(bool cloth)
+        {
+            string name = cloth ? "Cloth" : "Bone";
+            return CreateExact(LowPoly ? "Toon" + name : name);
+        }
+
         private enum Kind
         {
             Steel = 0,
@@ -19,7 +31,13 @@ namespace GranVia.Gameplay
             Plain = 5,
         }
 
+        /// <summary>Material de una pieza de arma, en el estilo que esté puesto.</summary>
         public static Material Create(string name)
+        {
+            return CreateExact(LowPoly && name != "Ember" ? "Toon" + name : name);
+        }
+
+        private static Material CreateExact(string name)
         {
             Shader shader = Resources.Load<Shader>(ShaderPath);
             if (shader == null)
@@ -52,6 +70,33 @@ namespace GranVia.Gameplay
                     break;
                 case "Cloth":
                     Set(material, Kind.Cloth, new Color(0.165f, 0.16f, 0.185f), new Color(0.36f, 0.33f, 0.31f), 0f, 0.06f, 0.6f, 0.5f);
+                    break;
+                case "ToonSteel": // En low poly, un color liso por material y apenas brillo.
+                    Set(material, Kind.Plain, new Color(0.26f, 0.275f, 0.36f), Color.white, 0f, 0.3f, 0f, 0f);
+                    break;
+                case "ToonSteelWorn":
+                    Set(material, Kind.Plain, new Color(0.47f, 0.51f, 0.61f), Color.white, 0f, 0.3f, 0f, 0f);
+                    break;
+                case "ToonEdge":
+                    Set(material, Kind.Plain, new Color(0.84f, 0.88f, 0.93f), Color.white, 0f, 0.35f, 0f, 0f);
+                    break;
+                case "ToonBrass":
+                    Set(material, Kind.Plain, new Color(0.9f, 0.63f, 0.2f), Color.white, 0f, 0.3f, 0f, 0f);
+                    break;
+                case "ToonWood":
+                    Set(material, Kind.Plain, new Color(0.5f, 0.29f, 0.17f), Color.white, 0f, 0.05f, 0f, 0f);
+                    break;
+                case "ToonWrap":
+                    Set(material, Kind.Plain, new Color(0.62f, 0.165f, 0.19f), Color.white, 0f, 0.05f, 0f, 0f);
+                    break;
+                case "ToonHole":
+                    Set(material, Kind.Plain, new Color(0.07f, 0.06f, 0.09f), Color.white, 0f, 0f, 0f, 0f);
+                    break;
+                case "ToonBone":
+                    Set(material, Kind.Plain, new Color(0.80f, 0.72f, 0.56f), Color.white, 0f, 0.05f, 0f, 0f);
+                    break;
+                case "ToonCloth": // Morado noche, con el ribete granate de la cinta del bombín.
+                    Set(material, Kind.Plain, new Color(0.25f, 0.2f, 0.36f), new Color(0.62f, 0.165f, 0.19f), 0f, 0.02f, 1f, 0f);
                     break;
                 case "Wrap":
                     Set(material, Kind.Leather, new Color(0.36f, 0.055f, 0.06f), new Color(0.6f, 0.26f, 0.2f), 0f, 0.36f, 0.7f, 0.85f);

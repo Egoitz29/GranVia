@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b673f6164264a543b74caf7528fa4ac, type: 3}
+  m_Name: PeatonToon_AnimationProfile
+  m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdAnimationProfile
+  mesh: {fileID: 4300000, guid: 8fb584f44fd3961489026e96dcfa14b5, type: 2}
+  material: {fileID: 2100000, guid: f2ee4dd25cd4446438aeb2234d8fe998, type: 2}
+  cycleDistance: 1.6308784
+  clipLength: 1.0333334
+  frameCount: 31
+  deathDurations:
+  - 4.3333335
+  - 2.6000001
+  - 2.4
+  nearMesh: {fileID: 4300000, guid: cefbc3e5539139c4e8ba58c8c725b148, type: 2}
+  nearMaterial: {fileID: 2100000, guid: 392569a53247be24d8f009afde38e9be, type: 2}
+  lowMesh: {fileID: 4300000, guid: 9bd380f413c41f84e8577e1c4c40a6b5, type: 2}
+  lowMaterial: {fileID: 2100000, guid: ff1284ea8846e1f488cb3c33be0c65dd, type: 2}
+  modelOrigin: {x: -0.013124466, y: -0.082017094, z: 0.03809899}
+  modelDrift: {x: 0.010902908, y: 0, z: 1.9038273}
+  modelScale: 0.85661745

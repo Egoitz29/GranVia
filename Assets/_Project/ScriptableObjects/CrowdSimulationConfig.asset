@@ -52,7 +52,7 @@ MonoBehaviour:
   contagionDelay: {x: 3, y: 6}
   contagionMaxGeneration: 2
   markedTint: {r: 0.55, g: 0.56, b: 0.6, a: 1}
-  fearEnabled: 1
+  fearEnabled: 0
   fearWitnessRadius: 6
   fearPlayerRadius: 3
   fearPlayerMax: 0.3

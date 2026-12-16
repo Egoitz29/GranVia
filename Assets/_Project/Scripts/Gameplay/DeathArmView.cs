@@ -22,7 +22,7 @@ namespace GranVia.Gameplay
     public sealed class DeathArmView : MonoBehaviour
     {
         public const string ArmsLayerName = "FirstPersonArms";
-        private const string ResourcePath = "DeathArm/DeathArm";
+        private static string ResourcePath => WeaponSurface.LowPoly ? "DeathArm/DeathArmToon" : "DeathArm/DeathArm";
 
         /// <summary>Segundos desde que empieza "tocar" hasta que el dedo llega (fotograma 9 a 30 fps en Blender).</summary>
         public const float ContactTime = 9f / 30f;
@@ -373,8 +373,12 @@ namespace GranVia.Gameplay
                 for (int i = 0; i < materials.Length; i++)
                 {
                     bool cloth = materials[i] != null && materials[i].name.Contains("Cloth");
-                    var material = WeaponSurface.Create(cloth ? "Cloth" : "Bone");
-                    material.SetColor("_BaseColor", cloth ? clothColor : boneColor);
+                    Material material = WeaponSurface.CreateHand(cloth);
+                    if (!WeaponSurface.LowPoly)
+                    {
+                        material.SetColor("_BaseColor", cloth ? clothColor : boneColor);
+                    }
+
                     if (!cloth)
                     {
                         // Emisión preparada (en negro) para que brille al recoger almas.

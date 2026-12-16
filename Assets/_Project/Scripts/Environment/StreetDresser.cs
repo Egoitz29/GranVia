@@ -101,7 +101,7 @@ namespace GranVia.Environment
                 {
                     Bench(x, z, yaw);
                 }
-                else if (Place(_kit.planter, x, z, yaw) != null)
+                else if (Place(_kit.Planter, x, z, yaw) != null)
                 {
                     Occupy(x, z, 0.7f);
                 }
@@ -192,7 +192,7 @@ namespace GranVia.Environment
                             }
                             else
                             {
-                                Single(_kit.planter, x - 2.1f, z, 0f, 0.6f);
+                                Single(_kit.Planter, x - 2.1f, z, 0f, 0.6f);
                             }
 
                             break;
@@ -292,8 +292,8 @@ namespace GranVia.Environment
                     Place(_kit.parasol, px, z, Range(0f, 360f));
                 }
 
-                Single(_kit.planter, x - 2.4f, side * 44.2f, 90f, 0.6f);
-                Single(_kit.planter, x + sets * 3.5f - 1.1f, side * 44.2f, 90f, 0.6f);
+                Single(_kit.Planter, x - 2.4f, side * 44.2f, 90f, 0.6f);
+                Single(_kit.Planter, x + sets * 3.5f - 1.1f, side * 44.2f, 90f, 0.6f);
             }
         }
 
@@ -313,12 +313,12 @@ namespace GranVia.Environment
 
         private void Tree(float x, float z, float size)
         {
-            if (_kit.trees == null || _kit.trees.Length == 0 || !Free(x, z, 0.8f))
+            if (_kit.Trees == null || _kit.Trees.Length == 0 || !Free(x, z, 0.8f))
             {
                 return;
             }
 
-            GameObject tree = Place(_kit.trees[_random.Next(_kit.trees.Length)], x, z, Range(0f, 360f));
+            GameObject tree = Place(_kit.Trees[_random.Next(_kit.Trees.Length)], x, z, Range(0f, 360f));
             if (tree == null)
             {
                 return;

@@ -409,11 +409,11 @@ def build_touch(armature):
 # --------------------------------------------------------------------------- exportar
 
 
-def export(root, armature, mesh, actions):
+def export(root, armature, mesh, actions, name="DeathArm"):
     blend_path = os.path.join(root, "Tools", "Blender", "DeathArm.blend")
     fbx_dir = os.path.join(root, "Assets", "_Project", "Resources", "DeathArm")
     os.makedirs(fbx_dir, exist_ok=True)
-    fbx_path = os.path.join(fbx_dir, "DeathArm.fbx")
+    fbx_path = os.path.join(fbx_dir, name + ".fbx")
 
     # Cada animación como pista NLA: el exportador crea una toma por pista con su nombre.
     armature.animation_data.action = None
@@ -422,7 +422,8 @@ def export(root, armature, mesh, actions):
         track.name = action.name
         strip = track.strips.new(action.name, int(action.frame_range[0]), action)
         strip.name = action.name
-    bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+    if name == "DeathArm":
+        bpy.ops.wm.save_as_mainfile(filepath=blend_path)
 
     bpy.ops.object.select_all(action='DESELECT')
     armature.select_set(True)
@@ -444,7 +445,7 @@ def export(root, armature, mesh, actions):
         mesh_smooth_type='FACE',
         colors_type='LINEAR',
     )
-    print(f"DeathArm: guardado {blend_path} y {fbx_path}")
+    print(f"DeathArm: guardado {fbx_path}")
     return fbx_path
 
 

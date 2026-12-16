@@ -19,22 +19,25 @@ namespace GranVia.EditorTools.Animation
     /// </summary>
     public static class CrowdRagdollBuilder
     {
-        private const string ModelPath = "Assets/_Project/Art/Characters/Peaton/Peaton.fbx";
-        private const string VatMaterialPath = "Assets/_Project/Art/Baked/Peaton/Peaton_Near_Crowd.mat";
+        /// <summary>Peatón que se está generando: de su nombre salen todas las rutas.</summary>
+        private static string _character = CrowdVatAutoBake.Realistic;
+
+        private static string ModelPath => $"Assets/_Project/Art/Characters/{_character}/{_character}.fbx";
+        private static string VatMaterialPath => $"Assets/_Project/Art/Baked/{_character}/{_character}_Near_Crowd.mat";
         private const string RenderConfigPath = "Assets/_Project/ScriptableObjects/CrowdRenderConfig.asset";
         private const string OutputFolder = "Assets/_Project/Prefabs";
-        private const string PrefabPath = OutputFolder + "/Peaton_Ragdoll.prefab";
-        private const string MaterialPath = OutputFolder + "/Peaton_Ragdoll.mat";
+        private static string PrefabPath => $"{OutputFolder}/{_character}_Ragdoll.prefab";
+        private static string MaterialPath => $"{OutputFolder}/{_character}_Ragdoll.mat";
 
-        private const string ProfilePath = "Assets/_Project/Art/Baked/Peaton/Peaton_AnimationProfile.asset";
+        private static string ProfilePath => $"Assets/_Project/Art/Baked/{_character}/{_character}_AnimationProfile.asset";
 
         private const float TotalMass = 70f;
 
         // Mallas del modelo para el muerto: el cuerpo con la cabeza descubierta y el sombrero, que se le cae.
         private const string DeadBodyName = "Muerto";
         private const string HatName = "Sombrero";
-        private const string HatMeshPath = OutputFolder + "/Peaton_Sombrero.asset";
-        private const string HatHullPath = OutputFolder + "/Peaton_SombreroFisica.asset";
+        private static string HatMeshPath => $"{OutputFolder}/{_character}_Sombrero.asset";
+        private static string HatHullPath => $"{OutputFolder}/{_character}_SombreroFisica.asset";
         private const float HatMass = 0.4f;
 
         // Ejes del personaje en pose T (Mixamo mira a +Z; su izquierda es +X).
@@ -43,8 +46,25 @@ namespace GranVia.EditorTools.Animation
         private static readonly Vector3 Forward = Vector3.forward;
 
         [MenuItem("Tools/Gran Vía/Crear ragdoll del peatón")]
-        public static void Build()
+        public static void Build() => Build(CrowdVatAutoBake.Realistic);
+
+        /// <summary>Asigna a CrowdRenderConfig el ragdoll ya generado de un peatón. Falso si no existe.</summary>
+        public static bool AssignExisting(string character)
         {
+            _character = character;
+            var prefab = AssetDatabase.LoadAssetAtPath<CrowdRagdoll>(PrefabPath);
+            if (prefab == null)
+            {
+                return false;
+            }
+
+            AssignToRenderConfig(prefab);
+            return true;
+        }
+
+        public static void Build(string character)
+        {
+            _character = character;
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
             if (model == null)
             {

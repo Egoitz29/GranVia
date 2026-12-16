@@ -18,10 +18,12 @@ namespace GranVia.EditorTools.Animation
         public const string RequestPath = "Temp/GranViaAutoBake.request";
 
         private const string DonePath = "Temp/GranViaAutoBake.hecho.txt";
-        private const string Folder = "Assets/_Project/Art/Characters/Peaton";
-        private const string ModelPath = Folder + "/Peaton.fbx";
-        private const string AtlasPath = Folder + "/Peaton_Color.png";
-        private const string DetailPath = Folder + "/Peaton_Detail.png";
+
+        /// <summary>El peatón de siempre y el low poly (Tools/Blender/PeatonToon): cada uno en su carpeta, con los mismos nombres de archivo.</summary>
+        public const string Realistic = "Peaton";
+        public const string LowPoly = "PeatonToon";
+
+        private static string FolderOf(string character) => $"Assets/_Project/Art/Characters/{character}";
 
         private static double _nextPoll;
 
@@ -46,23 +48,66 @@ namespace GranVia.EditorTools.Animation
                 return;
             }
 
+            // El archivo puede llevar el nombre del peatón; vacío, el de siempre. Con «usar NOMBRE» solo se cambia de uno a otro.
+            string request = File.ReadAllText(RequestPath).Trim();
             File.Delete(RequestPath);
-            PreparePedestrian();
+            if (request.StartsWith("usar "))
+            {
+                Use(request.Substring(5).Trim());
+                return;
+            }
+
+            Prepare(request == LowPoly ? LowPoly : Realistic);
         }
 
         [MenuItem("Tools/Gran Vía/Preparar el peatón")]
-        public static void PreparePedestrian()
+        public static void PreparePedestrian() => Prepare(Realistic);
+
+        [MenuItem("Tools/Gran Vía/Preparar el peatón low poly")]
+        public static void PrepareLowPoly() => Prepare(LowPoly);
+
+        [MenuItem("Tools/Gran Vía/Usar el peatón realista")]
+        public static void UseRealistic() => Use(Realistic);
+
+        [MenuItem("Tools/Gran Vía/Usar el peatón low poly")]
+        public static void UseLowPoly() => Use(LowPoly);
+
+        /// <summary>Pone en la calle un peatón ya preparado, sin volver a hornear.</summary>
+        private static void Use(string character)
         {
+            var profile = AssetDatabase.LoadAssetAtPath<CrowdAnimationProfile>(
+                $"Assets/_Project/Art/Baked/{character}/{character}_AnimationProfile.asset");
+            if (profile == null || !CrowdRagdollBuilder.AssignExisting(character))
+            {
+                Debug.LogError($"El peatón «{character}» no está preparado: usa antes Tools > Gran Vía > Preparar.");
+                File.WriteAllText(DonePath, "error");
+                return;
+            }
+
+            CrowdVatBakerWindow.AssignToRenderConfig(profile);
+            Debug.Log($"Peatón en uso: {character}.");
+            File.WriteAllText(DonePath, "bien");
+        }
+
+        private static void Prepare(string character)
+        {
+            string folder = FolderOf(character);
+            string modelPath = $"{folder}/{character}.fbx";
+            string detailPath = $"{folder}/{character}_Detail.png";
             string result = "error";
             try
             {
-                ImportModels();
-                ImportTexture(AtlasPath, true);
-                ImportTexture(DetailPath, false);
-                var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+                ImportModels(folder);
+                ImportTexture($"{folder}/{character}_Color.png", true);
+                if (File.Exists(detailPath))
+                {
+                    ImportTexture(detailPath, false);
+                }
+
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
                 if (model == null)
                 {
-                    Debug.LogError($"Preparar el peatón: no existe {ModelPath}.");
+                    Debug.LogError($"Preparar el peatón: no existe {modelPath}.");
                     return;
                 }
 
@@ -71,11 +116,12 @@ namespace GranVia.EditorTools.Animation
                 {
                     model = model,
                     clip = CrowdVatBakerWindow.FindClip(model),
-                    deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(Folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
+                    deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
+                    faceted = character == LowPoly,
                 });
                 CrowdVatBakerWindow.AssignToRenderConfig(profile);
                 EditorUtility.DisplayProgressBar("Preparar el peatón", "Ragdoll…", 0.9f);
-                CrowdRagdollBuilder.Build();
+                CrowdRagdollBuilder.Build(character);
                 result = "bien";
             }
             catch (System.Exception exception)
@@ -89,9 +135,9 @@ namespace GranVia.EditorTools.Animation
             }
         }
 
-        private static void ImportModels()
+        private static void ImportModels(string folder)
         {
-            foreach (string path in Directory.GetFiles(Folder, "*.fbx").Select(file => file.Replace('\\', '/')))
+            foreach (string path in Directory.GetFiles(folder, "*.fbx").Select(file => file.Replace('\\', '/')))
             {
                 if (!(AssetImporter.GetAtPath(path) is ModelImporter importer))
                 {

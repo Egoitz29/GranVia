@@ -19,6 +19,11 @@ namespace GranVia.Environment
         public GameObject[] trees;
         public GameObject planter;
 
+        [Tooltip("Árboles y jardineras low poly en vez de los detallados. Se lee al arrancar.")]
+        public bool lowPolyTrees = true;
+        public GameObject[] treesToon;
+        public GameObject planterToon;
+
         [Header("Mobiliario")]
         public GameObject streetLamp;
         public GameObject bench;
@@ -40,5 +45,11 @@ namespace GranVia.Environment
         [Header("Monumentos")]
         public GameObject fountain;
         public GameObject horseMonument;
+
+        /// <summary>Los árboles del estilo que esté puesto.</summary>
+        public GameObject[] Trees => lowPolyTrees && treesToon != null && treesToon.Length > 0 ? treesToon : trees;
+
+        /// <summary>La jardinera del estilo que esté puesto.</summary>
+        public GameObject Planter => lowPolyTrees && planterToon != null ? planterToon : planter;
     }
 }

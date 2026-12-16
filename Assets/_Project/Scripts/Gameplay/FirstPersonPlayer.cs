@@ -113,6 +113,9 @@ namespace GranVia.Gameplay
             _controller.stepOffset = 0.45f;
             _controller.slopeLimit = 50f;
             _controller.skinWidth = 0.04f;
+
+            // Los muertos no le estorban: ni tropieza con ellos ni se sube encima.
+            Physics.IgnoreLayerCollision(gameObject.layer, CrowdRagdoll.BodyLayer, true);
         }
 
         private void Start()

@@ -37,6 +37,8 @@ namespace GranVia.EditorTools.Animation
 
         [Tooltip("Triángulos de la malla mínima para los peatones muy alejados. 0 o no menos que la lejana = sin nivel mínimo.")]
         [Min(0)] public int lowTargetTriangles = 700;
+        [Tooltip("Cada cara con su propia luz (estilo low poly) en lugar de suavizar las aristas. Solo con niveles ya hechos en Blender.")]
+        public bool faceted;
         public Color baseColor = new Color(0.93f, 0.93f, 0.94f);
         public string outputFolder = "Assets/_Project/Art/Baked";
     }
@@ -280,7 +282,10 @@ namespace GranVia.EditorTools.Animation
             int frameCount = input.FramePositions.Length;
             var positions = new Vector3[frameCount][];
             var normals = new Vector3[frameCount][];
-            int[] weldedTriangles = level.Triangles.Select(index => level.Welded[index]).ToArray();
+            // Facetado: los vértices ya vienen separados por cara, así que sin soldarlos cada una conserva su normal.
+            // La versión más lejana va siempre suave: comparte vértices y es la que dibuja casi toda la multitud.
+            int[] welded = input.Settings.faceted && !name.EndsWith("_Low") ? Enumerable.Range(0, level.VertexCount).ToArray() : level.Welded;
+            int[] weldedTriangles = level.Triangles.Select(index => welded[index]).ToArray();
             for (int f = 0; f < frameCount; f++)
             {
                 positions[f] = new Vector3[level.VertexCount];
@@ -289,7 +294,7 @@ namespace GranVia.EditorTools.Animation
                 normals[f] = new Vector3[level.VertexCount];
                 for (int v = 0; v < level.VertexCount; v++)
                 {
-                    normals[f][v] = shared[level.Welded[v]];
+                    normals[f][v] = shared[welded[v]];
                 }
             }
 

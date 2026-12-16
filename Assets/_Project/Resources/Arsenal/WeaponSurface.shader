@@ -192,6 +192,11 @@ Shader "GranVia/Arsenal/WeaponSurface"
                     height = crease * 0.00012 + fold * 0.00022;
                 }
 
+                else // Liso: el canto es un ribete de otro color, sin desgaste.
+                {
+                    albedo = lerp(albedo, _WearColor.rgb, step(0.5, wear) * _Wear);
+                }
+
                 // En los rincones se junta la mugre y no llega la luz.
                 float dirt = corner * _Grime * (0.65 + 0.7 * patches);
                 albedo = lerp(albedo, _GrimeColor.rgb, saturate(dirt * 0.8));
