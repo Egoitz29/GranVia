@@ -208,9 +208,14 @@ namespace GranVia.Gameplay
 
             _dropMaterial = Painted("Gotas de tinta", Drop);
             _dropMaterial.SetFloat("_Lit", 0.35f);
-            // Humo de la Muerte: el color de cada bocanada arriba, hundido hacia la tinta en la media luna de abajo.
-            _puffMaterial = PaintedSmoke("Humo de tinta", Hex(0x3A3048), 0.85f, Ink);
-            _puffMaterial.SetFloat("_Lit", 0.35f);
+            // Humo de la Muerte: cuerpo de tinta violácea y un filo fino del color de cada bocanada (violeta en la
+            // Sombra, cian en el aura) que no se apaga de noche. La media luna de abajo, más oscura.
+            _puffMaterial = PaintedSmoke("Humo de tinta", Hex(0x6A5A86), 1f, Ink);
+            _puffMaterial.SetFloat("_Lit", 0.5f);
+            _puffMaterial.SetFloat("_EdgeFromVertex", 1f);
+            _puffMaterial.SetColor("_BodyColor", Hex(0x2A2236));
+            _puffMaterial.SetFloat("_EdgeWidth", 0.045f);
+            _puffMaterial.SetFloat("_EdgeGlow", 1.25f);
             _strokeMaterial = Painted("Pincelada", Stroke);
             _strokeMaterial.SetFloat("_Edge", 1f);
             _strokeMaterial.SetFloat("_EdgeWidth", 0.07f);
@@ -222,8 +227,9 @@ namespace GranVia.Gameplay
             _drops = NewSystem("Gotas de tinta", _dropMaterial, 1200, 1.15f);
             ParticleSystemRenderer dropRenderer = _drops.GetComponent<ParticleSystemRenderer>();
             dropRenderer.renderMode = ParticleSystemRenderMode.Stretch;
-            dropRenderer.velocityScale = 0.05f;
+            dropRenderer.velocityScale = 0.03f;
             dropRenderer.lengthScale = 1.1f;
+            dropRenderer.maxParticleSize = 0.06f; // pegadas a la cámara no tapan la pantalla
             SetFade(_drops, 0.65f);
             SetSize(_drops, AnimationCurve.Linear(0f, 1f, 1f, 0.55f));
 
@@ -275,7 +281,7 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Bocanadas de humo pintado. color en sRGB (el lado en sombra se oscurece solo).</summary>
+        /// <summary>Bocanadas de humo de tinta. color (sRGB) es el del filo que brilla; el cuerpo es tinta.</summary>
         public void Smoke(Vector3 position, int count, float radius, Vector2 size, Vector2 life, Vector3 drift, Color color)
         {
             if (_puffSystem == null)
@@ -430,7 +436,7 @@ namespace GranVia.Gameplay
                         float v = (y + 0.5f) / half * 2f - 1f;
                         float d = PuffDensity(u, v, tile);
                         // La sombra: lo que, mirado un poco abajo a la derecha (lejos de la luz), ya se sale.
-                        float s = PuffDensity(u + 0.12f, v - 0.3f, tile);
+                        float s = PuffDensity(u + 0.1f, v - 0.22f, tile);
                         pixels[(oy + y) * size + ox + x] = new Color32((byte)(255f * d), (byte)(255f * Mathf.Min(s, d)), 255,
                             (byte)(255f * Mathf.SmoothStep(0f, 1f, d * 3f)));
                     }

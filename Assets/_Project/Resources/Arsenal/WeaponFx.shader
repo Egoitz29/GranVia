@@ -132,7 +132,7 @@ Shader "GranVia/Arsenal/WeaponFx"
                     }
 
                     rgb *= lerp(1.0, lerp(_ShadeColor.rgb, 1.0, lit), _Shade);
-                    float3 light = lerp(saturate(ambient * 0.85 + sun * 0.15), saturate(sun * 0.8 + ambient * 0.6), lit);
+                    float3 light = lerp(saturate(ambient * 0.9 + sun * 0.3), saturate(sun * 0.8 + ambient * 0.6), lit);
                     rgb *= lerp(1.0, light, _Lit);
                     // El filo: de tinta, o de color que brilla (no se apaga con la noche).
                     float edge = 1.0 - Crisp(density, threshold + _EdgeWidth, pixel);

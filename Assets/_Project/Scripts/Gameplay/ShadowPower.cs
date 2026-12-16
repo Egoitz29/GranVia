@@ -41,8 +41,8 @@ namespace GranVia.Gameplay
         [SerializeField, Min(1f)] private float flightSpeed = 45f;
 
         [Header("Aspecto (sRGB)")]
-        [Tooltip("Humo: tinta con un punto violeta (el lado en sombra se hunde solo).")]
-        [SerializeField] private Color smokeColor = new Color(0.416f, 0.345f, 0.58f, 1f); // #6A5894
+        [Tooltip("Filo del humo (el cuerpo es tinta): violeta.")]
+        [SerializeField] private Color smokeColor = new Color(0.62f, 0.49f, 0.94f, 1f); // #9E7DF0
 
         [Tooltip("Filo del charco y del anillo: el violeta de la rama de la sombra.")]
         [SerializeField] private Color glowColor = new Color(0.678f, 0.541f, 1f, 1f); // #AD8AFF
@@ -195,7 +195,7 @@ namespace GranVia.Gameplay
             InkFx ink = InkFx.Instance;
             ink.Splash(at + Vector3.up * 0.15f, Vector3.up, 9, new Vector2(1.6f, 3.4f), new Vector2(0.05f, 0.11f), InkFx.Ink, 0.7f);
             ink.Smoke(at + Vector3.up * 0.3f, 2, 0.2f, new Vector2(0.45f, 0.7f), new Vector2(0.6f, 0.9f), Vector3.up * 0.6f, smokeColor);
-            ink.Enso(at, 0.15f, 0.65f, 0.11f, glowColor, 0.14f, 0.06f, 0.4f);
+            ink.Enso(at, 0.15f, 0.7f, 0.15f, glowColor, 0.14f, 0.06f, 0.4f);
             return true;
         }
 
@@ -419,7 +419,7 @@ namespace GranVia.Gameplay
             UpdatePool(1f);
 
             // El ensō marca hasta dónde llega; aguanta mientras siega.
-            _ring = _ink.Enso(_target, _radius * 0.35f, _radius * 1.04f, Mathf.Clamp(0.12f + _radius * 0.03f, 0.14f, 0.32f), glow, 0.34f, float.PositiveInfinity, 0.6f);
+            _ring = _ink.Enso(_target, _radius * 0.35f, _radius * 1.04f, Mathf.Clamp(0.2f + _radius * 0.035f, 0.24f, 0.42f), glow, 0.34f, float.PositiveInfinity, 0.6f);
         }
 
         private void UpdatePool(float strength)

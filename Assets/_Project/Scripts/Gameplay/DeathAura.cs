@@ -28,10 +28,10 @@ namespace GranVia.Gameplay
         [Tooltip("Filo del anillo de tinta: el turquesa de la rama del aura.")]
         [SerializeField] private Color pulseColor = new Color(0.439f, 0.859f, 0.902f, 1f); // #70DBE6
 
-        [Tooltip("Humo que levanta: tinta con un punto turquesa.")]
-        [SerializeField] private Color smokeColor = new Color(0.247f, 0.4f, 0.439f, 1f); // #3F6670
+        [Tooltip("Filo del humo que levanta (el cuerpo es tinta): turquesa.")]
+        [SerializeField] private Color smokeColor = new Color(0.439f, 0.859f, 0.902f, 1f); // #70DBE6
 
-        [SerializeField, Min(0.005f)] private float pulseWidth = 0.13f;
+        [SerializeField, Min(0.005f)] private float pulseWidth = 0.28f;
         [SerializeField, Min(0.01f)] private float pulseExpandTime = 0.38f;
         [SerializeField, Min(0.01f)] private float pulseFadeTime = 0.55f;
 

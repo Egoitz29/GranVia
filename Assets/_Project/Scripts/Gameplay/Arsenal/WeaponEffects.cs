@@ -88,7 +88,7 @@ namespace GranVia.Gameplay
             SetFireRamp(_fireMaterial);
 
             // Humo y polvo de dibujo: sombra lila (la de las sombras de la ciudad) y filo de tinta.
-            _smokeMaterial = InkFx.PaintedSmoke("Humo", InkFx.Hex(0x9B8CC4), 0.55f, InkFx.Ink);
+            _smokeMaterial = InkFx.PaintedSmoke("Humo", InkFx.Hex(0xC4B8E0), 0.55f, InkFx.Ink);
             _dustRingMaterial = InkFx.Painted("Onda de polvo", InkFx.Ring, 1f, 1f);
             _dustRingMaterial.SetFloat("_Edge", 0.5f);
             _dustRingMaterial.SetColor("_EdgeColor", InkFx.InkBrown);
@@ -127,7 +127,7 @@ namespace GranVia.Gameplay
 
             _smoke = InkFx.NewSystem("Humo", _smokeMaterial, 400, -0.04f, transform);
             InkFx.UsePuffSheet(_smoke);
-            InkFx.SetFade(_smoke, 0.3f, 0.08f);
+            InkFx.SetFade(_smoke, 0.35f, 0.2f); // brota cuando el fuego ya se encoge
             InkFx.SetSize(_smoke, AnimationCurve.EaseInOut(0f, 0.5f, 1f, 1.45f));
             Drag(_smoke, 0.1f);
             Spin(_smoke, 0.3f);
@@ -266,18 +266,18 @@ namespace GranVia.Gameplay
                     Random.Range(0.32f, 0.6f), Color.white, true);
             }
 
-            // Humo de dibujo: de asfalto a granito, sube y se abre despacio.
+            // Humo de dibujo: granito y losa, con el filo de tinta; sube y se abre despacio.
             int puffs = Mathf.RoundToInt(Mathf.Lerp(4f, 10f, share));
             for (int i = 0; i < puffs; i++)
             {
                 Vector3 direction = Dome();
-                Color grey = i % 3 == 0 ? Color.Lerp(InkFx.Asphalt, InkFx.Granite, 0.35f) : Color.Lerp(InkFx.Granite, InkFx.Slab, Random.value);
+                Color grey = i % 3 == 0 ? InkFx.Granite : Color.Lerp(InkFx.Slab, InkFx.Cornice, Random.value * 0.6f);
                 Emit(_smoke, center + direction * (0.35f * radius), direction * (Random.Range(0.25f, 0.6f) * radius) + Vector3.up * Random.Range(0.9f, 1.6f),
                     radius * Random.Range(0.55f, 0.95f), Random.Range(1.6f, 2.8f), grey, true);
             }
 
             // Polvo a ras de suelo: una onda que se abre y unas bocanadas que salen hacia fuera.
-            Emit(_dustRing, ground + Vector3.up * 0.08f, Vector3.zero, radius * 3.2f, 0.55f, InkFx.Sand, false);
+            Emit(_dustRing, ground + Vector3.up * 0.08f, Vector3.zero, radius * 3f, 0.42f, Color.Lerp(InkFx.Sand, InkFx.Cornice, 0.4f), false);
             int skirt = Mathf.RoundToInt(Mathf.Lerp(4f, 8f, share));
             for (int i = 0; i < skirt; i++)
             {
@@ -301,7 +301,7 @@ namespace GranVia.Gameplay
             }
 
             // Es una granada de la Muerte: también salta tinta.
-            InkFx.Instance.Splash(center, Vector3.up, Mathf.RoundToInt(Mathf.Lerp(6f, 14f, share)), new Vector2(3f, 6.5f) * Mathf.Sqrt(Mathf.Max(radius, 0.5f) / 3f),
+            InkFx.Instance.Splash(center, Vector3.up, Mathf.RoundToInt(Mathf.Lerp(5f, 10f, share)), new Vector2(2.5f, 5f) * Mathf.Sqrt(Mathf.Max(radius, 0.5f) / 3f),
                 new Vector2(0.06f, 0.14f), InkFx.Ink, 0.9f);
 
             _blastLight.transform.position = center + Vector3.up * 0.8f;
