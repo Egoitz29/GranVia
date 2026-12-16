@@ -216,7 +216,7 @@ namespace GranVia.Gameplay
             {
                 // Sube un poco mientras se desvanece.
                 float t = sinceGain / GainFadeTime;
-                HudPainter.Text(new Rect(textX + numberExtent.x + 14f * u, 36f * u - 10f * u * t, 260f * u, 34f * u),
+                HudPainter.Text(new Rect(textX + numberExtent.x * (1f + 0.2f * bump * bump) + 16f * u, 36f * u - 10f * u * t, 260f * u, 34f * u),
                     "+" + FormatAmount(_recentGain), 27f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Gold, 1f - t * t), FontStyle.Bold);
             }
 

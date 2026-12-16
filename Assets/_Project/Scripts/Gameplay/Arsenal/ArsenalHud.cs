@@ -228,7 +228,7 @@ namespace GranVia.Gameplay
             {
                 Vector2 direction = i == 0 ? Vector2.right : i == 1 ? Vector2.left : i == 2 ? Vector2.up : Vector2.down;
                 Vector2 a = center + direction * gap, b = center + direction * (gap + length);
-                HudPainter.Line(a, b, 6f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
+                HudPainter.Line(a, b, 7.5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.65f));
                 HudPainter.Line(a, b, 2.8f * u, HudPainter.Bone);
             }
 
