@@ -1,6 +1,7 @@
 using GranVia.Crowd;
 using Unity.Mathematics;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace GranVia.Gameplay
 {
@@ -9,12 +10,11 @@ namespace GranVia.Gameplay
     /// <see cref="Interval"/> segundos muere un peatón al azar (vivo y sin marcar) a menos de
     /// <see cref="Radius"/> del jugador. Empieza apagada (radio 0) y se desbloquea con las mejoras.
     /// Solo actúa en primera persona; las muertes dan almas y contagian como cualquier otra.
+    /// Cada pulso se ve como un ensō de tinta con filo turquesa (<see cref="InkFx"/>).
     /// </summary>
     [DefaultExecutionOrder(-10)]
     public sealed class DeathAura : MonoBehaviour
     {
-        private const int RingSegments = 48;
-
         [Tooltip("Radio (m) del aura alrededor del jugador. 0 = sin aura.")]
         [SerializeField, Min(0f)] private float radius;
 
@@ -24,14 +24,18 @@ namespace GranVia.Gameplay
         [Tooltip("Víctimas que se cobra el aura en cada pulso (la mejora «Aura voraz» lo sube).")]
         [SerializeField, Min(1)] private int victimsPerPulse = 1;
 
-        [Header("Pulso")]
-        [SerializeField] private Color pulseColor = new Color(0.35f, 0.3f, 0.45f, 0.35f);
-        [SerializeField, Min(0.005f)] private float pulseWidth = 0.05f;
-        [SerializeField, Min(0.01f)] private float pulseExpandTime = 0.35f;
-        [SerializeField, Min(0.01f)] private float pulseFadeTime = 0.5f;
+        [Header("Pulso (sRGB)")]
+        [Tooltip("Filo del anillo de tinta: el turquesa de la rama del aura.")]
+        [SerializeField] private Color pulseColor = new Color(0.439f, 0.859f, 0.902f, 1f); // #70DBE6
+
+        [Tooltip("Humo que levanta: tinta con un punto turquesa.")]
+        [SerializeField] private Color smokeColor = new Color(0.247f, 0.4f, 0.439f, 1f); // #3F6670
+
+        [SerializeField, Min(0.005f)] private float pulseWidth = 0.13f;
+        [SerializeField, Min(0.01f)] private float pulseExpandTime = 0.38f;
+        [SerializeField, Min(0.01f)] private float pulseFadeTime = 0.55f;
 
         private FirstPersonPlayer _player;
-        private Material _ringMaterial;
         private float _nextPulse;
         private uint _pulseCount;
 
@@ -77,11 +81,6 @@ namespace GranVia.Gameplay
             {
                 Instance = null;
             }
-
-            if (_ringMaterial != null)
-            {
-                Destroy(_ringMaterial);
-            }
         }
 
         private void Update()
@@ -115,12 +114,13 @@ namespace GranVia.Gameplay
             {
                 // Cada muerte se aplica en el acto: la siguiente búsqueda ya no la encuentra.
                 uint seed = math.hash(new uint3(_pulseCount, (uint)Time.frameCount, (uint)i)) | 1u;
-                if (!CrowdCommands.TryFindRandomAgentInRadius(center, radius, seed, out Unity.Entities.Entity victim, out _)
+                if (!CrowdCommands.TryFindRandomAgentInRadius(center, radius, seed, out Unity.Entities.Entity victim, out float3 feet)
                     || !CrowdCommands.Kill(victim))
                 {
                     break;
                 }
 
+                MarkVictim(feet);
                 killed++;
             }
 
@@ -135,38 +135,34 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Anillo tenue que se abre desde los pies del jugador hasta el borde del aura.</summary>
+        /// <summary>
+        /// Un ensō de tinta con el filo turquesa del aura que se abre desde los pies del jugador hasta el borde, con
+        /// unas bocanadas que se levantan por donde pasa.
+        /// </summary>
         private void SpawnPulse(Vector3 center)
         {
-            if (_ringMaterial == null)
-            {
-                Shader shader = Shader.Find("Sprites/Default");
-                if (shader == null)
-                {
-                    return;
-                }
-
-                _ringMaterial = new Material(shader);
-            }
-
             if (Physics.Raycast(center + Vector3.up, Vector3.down, out RaycastHit hit, 5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 center = hit.point;
             }
 
-            var ringObject = new GameObject("Aura");
-            ringObject.transform.position = center;
-            var line = ringObject.AddComponent<LineRenderer>();
-            line.sharedMaterial = _ringMaterial;
-            line.loop = true;
-            line.useWorldSpace = true;
-            line.positionCount = RingSegments;
-            line.widthMultiplier = pulseWidth;
-            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            line.numCapVertices = 0;
+            InkFx ink = InkFx.Instance;
+            ink.Enso(center, Mathf.Min(0.4f, radius * 0.2f), radius, pulseWidth, pulseColor, pulseExpandTime, 0.06f, pulseFadeTime);
+            int wisps = Mathf.Clamp(Mathf.RoundToInt(radius * 0.8f), 3, 8);
+            for (int i = 0; i < wisps; i++)
+            {
+                float angle = (i + Random.value * 0.6f) / wisps * Mathf.PI * 2f;
+                Vector3 at = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (radius * Random.Range(0.85f, 1f)) + Vector3.up * 0.2f;
+                ink.Smoke(at, 1, 0.1f, new Vector2(0.35f, 0.6f), new Vector2(0.7f, 1.1f), Vector3.up * 0.5f, smokeColor);
+            }
+        }
 
-            ringObject.AddComponent<ScytheRing>().Begin(line, center, radius, pulseColor, pulseExpandTime, pulseFadeTime);
+        /// <summary>A los pies de cada víctima: la tinta salta.</summary>
+        private void MarkVictim(Vector3 feet)
+        {
+            InkFx ink = InkFx.Instance;
+            ink.Splash(feet + Vector3.up * 0.15f, Vector3.up, 7, new Vector2(1.4f, 3f), new Vector2(0.045f, 0.1f), InkFx.Ink, 0.7f);
+            ink.Smoke(feet + Vector3.up * 0.35f, 1, 0.1f, new Vector2(0.4f, 0.6f), new Vector2(0.6f, 0.9f), Vector3.up * 0.5f, smokeColor);
         }
     }
 }

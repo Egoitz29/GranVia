@@ -1,7 +1,9 @@
 using GranVia.Crowd;
 using Unity.Mathematics;
 using UnityEngine;
+using Random = UnityEngine.Random;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 namespace GranVia.Gameplay
 {
@@ -11,12 +13,15 @@ namespace GranVia.Gameplay
     /// <see cref="Radius"/> cada <see cref="KillInterval"/> segundos. Después se disipa y hay que esperar
     /// <see cref="Cooldown"/> para volver a lanzarla. Empieza bloqueada (duración 0) y se desbloquea con
     /// las mejoras. Sus muertes dan almas y contagian como las demás.
+    ///
+    /// Aspecto (B7, familia de <see cref="InkFx"/>): vuela como un goterón de tinta que deja humo y gotas; al
+    /// caer revienta, abre un charco de tinta con el filo violeta de la rama de la sombra y lo rodea un ensō de
+    /// pincel; del charco suben pocas bocanadas de humo pintado; cada muerte salpica tinta a los pies. Al
+    /// disiparse, el charco y el anillo se secan desde el borde.
     /// </summary>
     [DefaultExecutionOrder(-10)]
     public sealed class ShadowPower : MonoBehaviour
     {
-        private const int RingSegments = 64;
-
         [Tooltip("Segundos que siega la sombra tras caer. 0 = poder bloqueado.")]
         [SerializeField, Min(0f)] private float duration;
 
@@ -35,15 +40,17 @@ namespace GranVia.Gameplay
         [Tooltip("Velocidad (m/s) de la sombra en el aire.")]
         [SerializeField, Min(1f)] private float flightSpeed = 45f;
 
-        [Header("Aspecto")]
-        [SerializeField] private Color smokeColor = new Color(0.04f, 0.03f, 0.06f, 0.75f);
-        [SerializeField] private Color ringColor = new Color(0.25f, 0.18f, 0.35f, 0.55f);
-        [SerializeField] private Color killColor = new Color(0.1f, 0.08f, 0.14f, 0.8f);
+        [Header("Aspecto (sRGB)")]
+        [Tooltip("Humo: tinta con un punto violeta (el lado en sombra se hunde solo).")]
+        [SerializeField] private Color smokeColor = new Color(0.416f, 0.345f, 0.58f, 1f); // #6A5894
+
+        [Tooltip("Filo del charco y del anillo: el violeta de la rama de la sombra.")]
+        [SerializeField] private Color glowColor = new Color(0.678f, 0.541f, 1f, 1f); // #AD8AFF
+
+        [Tooltip("Bocanadas por segundo y por metro de radio mientras siega.")]
+        [SerializeField, Min(0f)] private float puffsPerMeter = 1.6f;
 
         private FirstPersonPlayer _player;
-        private Material _smokeMaterial;
-        private Material _lineMaterial;
-        private Texture2D _smokeTexture;
         private float _readyTime;
         private ShadowCloud _active;
         private GUIStyle _style;
@@ -100,10 +107,6 @@ namespace GranVia.Gameplay
             {
                 Instance = null;
             }
-
-            Destroy(_smokeMaterial);
-            Destroy(_lineMaterial);
-            Destroy(_smokeTexture);
         }
 
         private void Update()
@@ -126,6 +129,14 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            LaunchFromView(camera);
+
+            // El gesto de la mano (sin objetivo: no toca a nadie).
+            DeathArmView.Instance?.TryStartTouch(null);
+        }
+
+        private void LaunchFromView(Camera camera)
+        {
             Ray ray = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             Vector3 target = Physics.Raycast(ray, out RaycastHit hit, maxRange, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 ? hit.point
@@ -135,14 +146,24 @@ namespace GranVia.Gameplay
             Transform eye = camera.transform;
             Vector3 start = eye.position + eye.forward * 0.8f + eye.right * 0.25f - eye.up * 0.25f;
             Launch(start, target);
+        }
 
-            // El gesto de la mano (sin objetivo: no toca a nadie).
-            DeathArmView.Instance?.TryStartTouch(null);
+        /// <summary>Pruebas (DevCapture): lanza la sombra hacia el centro de la pantalla aunque esté bloqueada o recargando.</summary>
+        public void DebugLaunch(float seconds)
+        {
+            if (Camera.main == null)
+            {
+                return;
+            }
+
+            float previous = duration;
+            duration = seconds > 0f ? seconds : Mathf.Max(duration, 6f);
+            LaunchFromView(Camera.main);
+            duration = previous > 0f ? previous : duration;
         }
 
         private void Launch(Vector3 start, Vector3 target)
         {
-            EnsureMaterials();
             if (_active != null)
             {
                 _active.Dissipate(); // Solo una sombra a la vez.
@@ -156,10 +177,9 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Lo que usa la nube
 
-        internal Material SmokeMaterial => _smokeMaterial;
-        internal Material LineMaterial => _lineMaterial;
         internal Color SmokeColor => smokeColor;
-        internal Color RingColor => ringColor;
+        internal Color GlowColor => glowColor;
+        internal float PuffsPerMeter => puffsPerMeter;
 
         /// <summary>Siega a un peatón al azar dentro del radio. Devuelve false si no hay nadie.</summary>
         internal bool TryReapAround(Vector3 center, uint seed)
@@ -170,31 +190,13 @@ namespace GranVia.Gameplay
                 return false;
             }
 
-            SpawnLineRing((Vector3)feet, 0.6f, killColor, 0.04f, 0.15f, 0.35f);
+            // A los pies: la tinta salta y se cierra un ensō pequeño.
+            Vector3 at = feet;
+            InkFx ink = InkFx.Instance;
+            ink.Splash(at + Vector3.up * 0.15f, Vector3.up, 9, new Vector2(1.6f, 3.4f), new Vector2(0.05f, 0.11f), InkFx.Ink, 0.7f);
+            ink.Smoke(at + Vector3.up * 0.3f, 2, 0.2f, new Vector2(0.45f, 0.7f), new Vector2(0.6f, 0.9f), Vector3.up * 0.6f, smokeColor);
+            ink.Enso(at, 0.15f, 0.65f, 0.11f, glowColor, 0.14f, 0.06f, 0.4f);
             return true;
-        }
-
-        internal void SpawnLineRing(Vector3 center, float ringRadius, Color color, float width, float expandTime, float fadeTime)
-        {
-            EnsureMaterials();
-            var ringObject = new GameObject("Sombra (muerte)");
-            ringObject.transform.position = center;
-            LineRenderer line = CreateLine(ringObject, width);
-            ringObject.AddComponent<ScytheRing>().Begin(line, center, ringRadius, color, expandTime, fadeTime);
-        }
-
-        internal LineRenderer CreateLine(GameObject owner, float width)
-        {
-            var line = owner.AddComponent<LineRenderer>();
-            line.sharedMaterial = _lineMaterial;
-            line.loop = true;
-            line.useWorldSpace = true;
-            line.positionCount = RingSegments;
-            line.widthMultiplier = width;
-            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            line.numCapVertices = 0;
-            return line;
         }
 
         internal void OnCloudGone(ShadowCloud cloud)
@@ -211,36 +213,6 @@ namespace GranVia.Gameplay
             {
                 point = hit.point;
             }
-        }
-
-        private void EnsureMaterials()
-        {
-            if (_lineMaterial != null)
-            {
-                return;
-            }
-
-            Shader shader = Shader.Find("Sprites/Default");
-            _lineMaterial = new Material(shader);
-
-            // Humo: puntos suaves (degradado radial) con mezcla alfa.
-            const int size = 64;
-            _smokeTexture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = (x + 0.5f) / size * 2f - 1f;
-                    float dy = (y + 0.5f) / size * 2f - 1f;
-                    float alpha = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
-                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255f * alpha * alpha));
-                }
-            }
-
-            _smokeTexture.SetPixels32(pixels);
-            _smokeTexture.Apply();
-            _smokeMaterial = new Material(shader) { mainTexture = _smokeTexture };
         }
 
         // ------------------------------------------------------------ Interfaz
@@ -265,16 +237,18 @@ namespace GranVia.Gameplay
     /// <summary>Una sombra lanzada: vuela, cae, siega un rato y se disipa.</summary>
     internal sealed class ShadowCloud : MonoBehaviour
     {
-        private const float DissipateTime = 1.2f;
+        private const float DissipateTime = 1.1f;
         private const float ArcHeight = 4f;
+        private const float OpenTime = 0.32f;
+
+        private static readonly int TintId = Shader.PropertyToID("_Tint");
+        private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
 
         private ShadowPower _power;
-        private ParticleSystem _smoke;
-        private LineRenderer _ring;
+        private InkFx _ink;
         private Vector3 _start;
         private Vector3 _target;
-        private Vector3[] _ringDirections;
-        private float[] _ringOffsets;
+        private Vector3 _previous;
         private float _flightTime;
         private float _age;
         private float _activeTime;
@@ -282,7 +256,14 @@ namespace GranVia.Gameplay
         private float _radius;
         private float _duration;
         private float _dissipateAge = -1f;
+        private float _puffDebt;
+        private float _trailDebt;
         private uint _kills;
+        private Transform _pool;
+        private MeshRenderer _poolRenderer;
+        private MaterialPropertyBlock _poolBlock;
+        private float _poolSpin;
+        private InkRing _ring;
 
         private enum Stage { Flying, Reaping, Dissipating }
 
@@ -291,13 +272,14 @@ namespace GranVia.Gameplay
         public void Begin(ShadowPower power, Vector3 start, Vector3 target, float flightTime)
         {
             _power = power;
+            _ink = InkFx.Instance;
             _start = start;
             _target = target;
+            _previous = start;
             _flightTime = Mathf.Clamp(flightTime, 0.25f, 1.5f);
             _radius = power.Radius;
             _duration = power.Duration;
             transform.position = start;
-            _smoke = CreateSmoke();
             _stage = Stage.Flying;
         }
 
@@ -308,10 +290,18 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            if (_stage == Stage.Flying)
+            {
+                Destroy(gameObject); // Aún no había caído: no deja charco.
+                return;
+            }
+
             _stage = Stage.Dissipating;
             _dissipateAge = 0f;
-            ParticleSystem.EmissionModule emission = _smoke.emission;
-            emission.enabled = false;
+            if (_ring != null)
+            {
+                _ring.Release();
+            }
         }
 
         private void Update()
@@ -323,6 +313,7 @@ namespace GranVia.Gameplay
                 case Stage.Flying:
                     float t = Mathf.Clamp01(_age / _flightTime);
                     transform.position = Vector3.Lerp(_start, _target + Vector3.up * 1f, t) + Vector3.up * (ArcHeight * 4f * t * (1f - t));
+                    Fly(dt);
                     if (t >= 1f)
                     {
                         Land();
@@ -332,13 +323,14 @@ namespace GranVia.Gameplay
 
                 case Stage.Reaping:
                     _activeTime += dt;
-                    UpdateRing(1f);
+                    UpdatePool(1f);
+                    Breathe(dt, 1f);
                     if (_activeTime >= _nextKill)
                     {
                         _kills++;
                         // Si no hay nadie dentro, vuelve a mirar enseguida.
                         bool killed = _power != null && _power.TryReapAround(_target, math.hash(new uint3(_kills, (uint)Time.frameCount, 77u)) | 1u);
-                        _nextKill = _activeTime + (killed ? _power.KillInterval : 0.15f);
+                        _nextKill = _activeTime + (killed && _power != null ? _power.KillInterval : 0.15f);
                     }
 
                     if (_activeTime >= _duration)
@@ -350,8 +342,10 @@ namespace GranVia.Gameplay
 
                 case Stage.Dissipating:
                     _dissipateAge += dt;
-                    UpdateRing(1f - _dissipateAge / DissipateTime);
-                    if (_dissipateAge >= DissipateTime && _smoke.particleCount == 0)
+                    float left = 1f - _dissipateAge / DissipateTime;
+                    UpdatePool(left);
+                    Breathe(dt, Mathf.Clamp01(left * 2f - 1f));
+                    if (_dissipateAge >= DissipateTime)
                     {
                         Destroy(gameObject);
                     }
@@ -366,6 +360,35 @@ namespace GranVia.Gameplay
             {
                 _power.OnCloudGone(this);
             }
+
+            if (_ring != null)
+            {
+                _ring.Release();
+            }
+        }
+
+        /// <summary>En el aire: un goterón de tinta que deja humo y gotas por el camino.</summary>
+        private void Fly(float dt)
+        {
+            Vector3 position = transform.position;
+            Vector3 velocity = (position - _previous) / Mathf.Max(dt, 1e-4f);
+            _previous = position;
+            Color color = _power != null ? _power.SmokeColor : InkFx.Ink;
+
+            // La cabeza: bocanadas apretadas que duran poco (se ve como una bola que hierve).
+            _ink.Smoke(position, 1, 0.08f, new Vector2(0.5f, 0.75f), new Vector2(0.16f, 0.24f), velocity * 0.4f, color);
+
+            // El rastro: según la distancia, no según los frames.
+            _trailDebt += velocity.magnitude * dt * 2.2f;
+            while (_trailDebt >= 1f)
+            {
+                _trailDebt -= 1f;
+                _ink.Smoke(position - velocity * (Random.value * dt), 1, 0.1f, new Vector2(0.28f, 0.48f), new Vector2(0.35f, 0.6f), velocity * 0.05f, color);
+                if (Random.value < 0.35f)
+                {
+                    _ink.Splash(position, Vector3.down, 1, new Vector2(0.3f, 1.2f), new Vector2(0.04f, 0.08f), InkFx.Ink, 0.6f);
+                }
+            }
         }
 
         private void Land()
@@ -373,97 +396,71 @@ namespace GranVia.Gameplay
             transform.position = _target + Vector3.up * 0.6f;
             _stage = Stage.Reaping;
             _nextKill = 0.15f;
+            Color glow = _power != null ? _power.GlowColor : InkFx.ShadowViolet;
+            Color smoke = _power != null ? _power.SmokeColor : InkFx.Ink;
 
-            // La nube se abre hasta cubrir el radio.
-            ParticleSystem.ShapeModule shape = _smoke.shape;
-            shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = _radius;
-            shape.rotation = new Vector3(90f, 0f, 0f);
-            ParticleSystem.EmissionModule emission = _smoke.emission;
-            emission.rateOverTime = Mathf.Clamp(14f * _radius * _radius, 40f, 400f);
-            ParticleSystem.MainModule main = _smoke.main;
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.3f, 1.2f);
-            main.maxParticles = 1500;
+            // Revienta: la tinta salta en corona y sale una bocanada gorda.
+            _ink.Splash(_target + Vector3.up * 0.2f, Vector3.up, 22, new Vector2(2.5f, 5.5f), new Vector2(0.07f, 0.16f), InkFx.Ink, 0.95f);
+            _ink.Smoke(_target + Vector3.up * 0.5f, 6, 0.5f, new Vector2(0.9f, 1.5f), new Vector2(0.7f, 1.1f), Vector3.up * 0.9f, smoke);
 
-            // Anillo en el suelo que sigue el relieve.
-            _ring = _power.CreateLine(gameObject, 0.08f);
-            _ringDirections = new Vector3[_ring.positionCount];
-            _ringOffsets = new float[_ring.positionCount];
-            for (int i = 0; i < _ring.positionCount; i++)
-            {
-                float angle = 2f * Mathf.PI * i / _ring.positionCount;
-                _ringDirections[i] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                Vector3 edge = _target + _ringDirections[i] * _radius;
-                ShadowPower.ProjectToGround(ref edge);
-                _ringOffsets[i] = edge.y - _target.y;
-            }
+            // El charco: un cuadrado tumbado con la forma de salpicadura; el alfa del tinte lo come desde el borde.
+            var poolObject = new GameObject("Charco de la sombra");
+            poolObject.transform.SetParent(transform, false);
+            poolObject.transform.SetPositionAndRotation(_target + Vector3.up * 0.035f, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+            poolObject.AddComponent<MeshFilter>().sharedMesh = InkFx.FloorQuad;
+            _poolRenderer = poolObject.AddComponent<MeshRenderer>();
+            _poolRenderer.sharedMaterial = _ink.PoolMaterial;
+            _poolRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            _poolRenderer.receiveShadows = false;
+            _poolBlock = new MaterialPropertyBlock();
+            _poolBlock.SetColor(EdgeColorId, glow);
+            _pool = poolObject.transform;
+            _poolSpin = Random.Range(-6f, 6f);
+            UpdatePool(1f);
 
-            _power.SpawnLineRing(_target, _radius, _power.RingColor, 0.12f, 0.25f, 0.5f);
+            // El ensō marca hasta dónde llega; aguanta mientras siega.
+            _ring = _ink.Enso(_target, _radius * 0.35f, _radius * 1.04f, Mathf.Clamp(0.12f + _radius * 0.03f, 0.14f, 0.32f), glow, 0.34f, float.PositiveInfinity, 0.6f);
         }
 
-        private void UpdateRing(float alpha)
+        private void UpdatePool(float strength)
         {
-            if (_ring == null)
+            if (_pool == null)
             {
                 return;
             }
 
-            // Late despacio mientras siega.
-            float pulse = 1f + 0.03f * Mathf.Sin(_age * 5f);
-            for (int i = 0; i < _ringDirections.Length; i++)
-            {
-                _ring.SetPosition(i, _target + _ringDirections[i] * (_radius * pulse) + Vector3.up * (_ringOffsets[i] + 0.06f));
-            }
+            // Se abre deprisa con un rebote y luego respira despacio.
+            float open = Mathf.Clamp01(_activeTime / OpenTime);
+            float eased = 1f - Mathf.Pow(1f - open, 3f);
+            float overshoot = 1f + 0.08f * Mathf.Sin(open * Mathf.PI);
+            float breathe = 1f + 0.025f * Mathf.Sin(_age * 2.4f);
+            float size = _radius * 2.25f * Mathf.Lerp(0.2f, 1f, eased) * overshoot * breathe;
+            _pool.localScale = new Vector3(size, 1f, size);
+            _pool.Rotate(0f, _poolSpin * Time.deltaTime, 0f, Space.World);
 
-            Color color = _power.RingColor;
-            color.a *= Mathf.Clamp01(alpha);
-            _ring.startColor = color;
-            _ring.endColor = color;
+            Color tint = InkFx.Ink;
+            tint.a = Mathf.Clamp01(strength) * Mathf.Lerp(0.55f, 1f, eased);
+            _poolBlock.SetColor(TintId, tint);
+            _poolRenderer.SetPropertyBlock(_poolBlock);
         }
 
-        private ParticleSystem CreateSmoke()
+        /// <summary>Mientras siega: del charco suben unas pocas bocanadas que se abren y se secan.</summary>
+        private void Breathe(float dt, float strength)
         {
-            var smoke = gameObject.AddComponent<ParticleSystem>();
-            smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-
-            ParticleSystem.MainModule main = smoke.main;
-            main.duration = 1f;
-            main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.6f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.1f, 0.6f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.8f, 2f);
-            main.startRotation = new ParticleSystem.MinMaxCurve(0f, 2f * Mathf.PI);
-            main.startColor = _power.SmokeColor;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.gravityModifier = -0.05f;
-            main.maxParticles = 400;
-
-            ParticleSystem.EmissionModule emission = smoke.emission;
-            emission.rateOverTime = 90f;
-
-            ParticleSystem.ShapeModule shape = smoke.shape;
-            shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 0.4f;
-
-            ParticleSystem.ColorOverLifetimeModule colorOverLifetime = smoke.colorOverLifetime;
-            colorOverLifetime.enabled = true;
-            var gradient = new Gradient();
-            gradient.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(0f, 1f) });
-            colorOverLifetime.color = gradient;
-
-            ParticleSystem.SizeOverLifetimeModule sizeOverLifetime = smoke.sizeOverLifetime;
-            sizeOverLifetime.enabled = true;
-            sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.4f));
-
-            var renderer = smoke.GetComponent<ParticleSystemRenderer>();
-            renderer.sharedMaterial = _power.SmokeMaterial;
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-
-            smoke.Play();
-            return smoke;
+            float rate = (_power != null ? _power.PuffsPerMeter : 1.6f) * (2f + _radius) * strength;
+            _puffDebt += rate * dt;
+            Color color = _power != null ? _power.SmokeColor : InkFx.Ink;
+            while (_puffDebt >= 1f)
+            {
+                _puffDebt -= 1f;
+                Vector2 disc = Random.insideUnitCircle * (_radius * 0.85f);
+                Vector3 at = _target + new Vector3(disc.x, 0.25f, disc.y);
+                _ink.Smoke(at, 1, 0.15f, new Vector2(0.7f, 1.3f), new Vector2(1.3f, 2.1f), Vector3.up * Random.Range(0.35f, 0.7f) - new Vector3(disc.x, 0f, disc.y) * 0.04f, color);
+                if (Random.value < 0.1f)
+                {
+                    _ink.Splash(at, Vector3.up, 2, new Vector2(1f, 2.2f), new Vector2(0.03f, 0.06f), InkFx.Ink, 0.5f);
+                }
+            }
         }
     }
 }

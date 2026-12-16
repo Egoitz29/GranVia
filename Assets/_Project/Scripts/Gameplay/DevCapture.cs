@@ -272,6 +272,27 @@ namespace GranVia.Gameplay
                     FindAnyObjectByType<ScytheAttack>().StartSwing(Arsenal.Instance.View);
                     break;
 
+                case "efecto": // efecto sombra [SEGUNDOS] | efecto aura RADIO [INTERVALO] | efecto lento ESCALA (B7)
+                    switch (parts[1])
+                    {
+                        case "sombra":
+                            ShadowPower.Instance.DebugLaunch(parts.Length > 2 ? Number(parts[2]) : 6f);
+                            break;
+                        case "aura":
+                            DeathAura.Instance.Radius = Number(parts[2]);
+                            DeathAura.Instance.Interval = parts.Length > 3 ? Number(parts[3]) : 0.8f;
+                            break;
+                        case "lento":
+                            Time.timeScale = Number(parts[2]);
+                            break;
+                        case "donde":
+                            Transform view = Camera.main.transform;
+                            Log($"cámara {view.position.x:0.0} {view.position.y:0.0} {view.position.z:0.0}, giro {view.eulerAngles.y:0} {view.eulerAngles.x:0}");
+                            break;
+                    }
+
+                    break;
+
                 case "cuerpos": // Velocidad y separación de los muñecos: para ver si algo sale disparado.
                     ReportBodies();
                     break;

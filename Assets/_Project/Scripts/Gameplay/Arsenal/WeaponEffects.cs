@@ -5,36 +5,50 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// Lo que se ve al usar las armas: fogonazo, estela de la bala, casquillos, polvo y chispas donde pega,
-    /// y la explosión (destello, fuego, humo, cascotes y quemadura en el suelo).
+    /// y la explosión (destello, bola de fuego, humo, onda de polvo, cascotes y quemadura en el suelo).
     /// Todo sale de un puñado de sistemas de partículas compartidos: disparar no crea objetos.
+    ///
+    /// Estilo (B7, familia de <see cref="InkFx"/>): pocas partículas, grandes y bien animadas, con las formas
+    /// pintadas del shader <c>Arsenal/WeaponFx</c>: el fuego es una rampa limpia (brasa, oro y hueso) que se encoge
+    /// desde el borde, el humo es de dibujo (sombra en media luna lila y filo de tinta), el fogonazo es una estrella
+    /// de puntas desiguales y la quemadura es una mancha de tinta cuyo filo de brasa se enfría. Colores de la
+    /// paleta de la guía (los de las partículas van en sRGB).
     /// </summary>
     internal sealed class WeaponEffects : MonoBehaviour
     {
         private const int TracerCount = 16;
         private const int ScorchCount = 24;
         private const float TracerTime = 0.07f;
+        private const float ScorchCoolTime = 5f;
+
+        private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
 
         private readonly LineRenderer[] _tracers = new LineRenderer[TracerCount];
         private readonly float[] _tracerAge = new float[TracerCount];
-        private readonly Transform[] _scorches = new Transform[ScorchCount];
-        private Texture2D _blob;
-        private Texture2D _smokeShape;
-        private Texture2D _star;
+        private readonly MeshRenderer[] _scorches = new MeshRenderer[ScorchCount];
+        private readonly float[] _scorchAge = new float[ScorchCount];
+        private MaterialPropertyBlock _scorchBlock;
         private Material _glowMaterial;
-        private Material _starMaterial;
+        private Material _tracerMaterial;
+        private Material _flashMaterial;
         private Material _fireMaterial;
+        private Material _sparkMaterial;
         private Material _smokeMaterial;
+        private Material _dustRingMaterial;
         private Material _debrisMaterial;
         private Material _brassMaterial;
         private Material _scorchMaterial;
+        private Material _inkTrailMaterial;
         private ParticleSystem _flash;
         private ParticleSystem _fire;
         private ParticleSystem _sparks;
         private ParticleSystem _smoke;
+        private ParticleSystem _dustRing;
         private ParticleSystem _debris;
         private ParticleSystem _casings;
         private int _nextTracer;
         private int _nextScorch;
+        private int _emberCount;
         private Light _muzzleLight;
         private Light _blastLight;
         private float _muzzleGlow;
@@ -43,55 +57,96 @@ namespace GranVia.Gameplay
         /// <summary>Material aditivo con forma de mancha suave (también lo usa la estela de la guadaña).</summary>
         public Material GlowMaterial => _glowMaterial;
 
+        /// <summary>Pincelada de tinta para la estela de la granada (TrailRenderer).</summary>
+        public Material InkTrailMaterial => _inkTrailMaterial;
+
         public bool Build(int armsLayer)
         {
-            var shader = Resources.Load<Shader>("Arsenal/WeaponFx");
             Shader lit = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null || lit == null)
+            if (InkFx.Shader == null || lit == null)
             {
                 Debug.LogError("WeaponEffects: falta Resources/Arsenal/WeaponFx o URP/Lit.", this);
                 return false;
             }
 
-            _blob = Paint(64, (x, y) => Mathf.Pow(Mathf.Clamp01(1f - Mathf.Sqrt(x * x + y * y)), 1.8f));
-            _smokeShape = Paint(128, (x, y) =>
-            {
-                float noise = 0.6f * Mathf.PerlinNoise(x * 2.1f + 7f, y * 2.1f + 3f) + 0.4f * Mathf.PerlinNoise(x * 5.3f + 11f, y * 5.3f + 9f);
-                return Mathf.Clamp01((1f - Mathf.Sqrt(x * x + y * y)) * 1.9f) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.22f, 0.72f, noise));
-            });
-            _star = Paint(128, (x, y) =>
-            {
-                float r = Mathf.Sqrt(x * x + y * y);
-                float spikes = Mathf.Pow(Mathf.Abs(Mathf.Cos(Mathf.Atan2(y, x) * 2.5f)), 7f) * 0.8f + 0.2f;
-                return Mathf.Pow(Mathf.Clamp01(1f - r / spikes), 1.4f) + Mathf.Pow(Mathf.Clamp01(1f - r * 2.6f), 1.2f);
-            });
+            // La estela de la guadaña: como siempre (colores lineales, mancha suave).
+            _glowMaterial = InkFx.Additive("Brillo", InkFx.Glow, 5f, false);
+            _tracerMaterial = InkFx.Additive("Estela de bala", InkFx.Glow, 3.2f, true);
+            _sparkMaterial = InkFx.Additive("Chispas", InkFx.Drop, 4f, true);
 
-            _glowMaterial = Fx(shader, _blob, 5f, 1f, 0f);
-            _starMaterial = Fx(shader, _star, 9f, 1f, 0f);
-            _fireMaterial = Fx(shader, _blob, 5f, 1f, 0f);
-            _fireMaterial.SetFloat("_Soft", 0.7f);
-            _smokeMaterial = Fx(shader, _smokeShape, 1f, 0f, 1f);
-            _smokeMaterial.SetFloat("_Soft", 0.6f);
-            _scorchMaterial = Fx(shader, _smokeShape, 0.03f, 0f, 1f);
-            _scorchMaterial.renderQueue = 2460; // Sobre el suelo, por debajo de todo lo transparente.
-            _debrisMaterial = Solid(lit, new Color(0.2f, 0.18f, 0.16f), 0f, 0.1f);
-            _brassMaterial = Solid(lit, new Color(0.72f, 0.5f, 0.2f), 1f, 0.65f);
+            // Fogonazo: estrella pintada que suma luz, con el corazón de hueso y las puntas de brasa.
+            _flashMaterial = InkFx.Painted("Fogonazo", InkFx.Star, 3.4f);
+            _flashMaterial.SetFloat("_Additive", 1f);
+            _flashMaterial.SetFloat("_Fire", 1f);
+            SetFireRamp(_flashMaterial);
 
-            _flash = NewSystem("Fogonazo", _starMaterial, 24, 0f, false);
+            // Fuego: bocanadas pintadas con la rampa; medio aditivo (tapa un poco y brilla).
+            _fireMaterial = InkFx.Painted("Fuego", InkFx.Puffs, 2.4f);
+            _fireMaterial.SetFloat("_Additive", 0.45f);
+            _fireMaterial.SetFloat("_Fire", 1f);
+            _fireMaterial.SetFloat("_Soft", 0.5f);
+            SetFireRamp(_fireMaterial);
+
+            // Humo y polvo de dibujo: sombra lila (la de las sombras de la ciudad) y filo de tinta.
+            _smokeMaterial = InkFx.PaintedSmoke("Humo", InkFx.Hex(0x9B8CC4), 0.55f, InkFx.Ink);
+            _dustRingMaterial = InkFx.Painted("Onda de polvo", InkFx.Ring, 1f, 1f);
+            _dustRingMaterial.SetFloat("_Edge", 0.5f);
+            _dustRingMaterial.SetColor("_EdgeColor", InkFx.InkBrown);
+            _dustRingMaterial.SetFloat("_EdgeWidth", 0.06f);
+
+            _scorchMaterial = InkFx.FloorDecal("Quemadura", InkFx.Splat, InkFx.InkBrown, 1f, 1f);
+            _scorchBlock = new MaterialPropertyBlock();
+
+            _inkTrailMaterial = InkFx.Painted("Estela de tinta", InkFx.Stroke);
+            _inkTrailMaterial.SetFloat("_Edge", 1f);
+            _inkTrailMaterial.SetColor("_EdgeColor", InkFx.Ember);
+            _inkTrailMaterial.SetFloat("_EdgeWidth", 0.05f);
+            _inkTrailMaterial.SetFloat("_EdgeGlow", 2.2f);
+
+            _debrisMaterial = Solid(lit, InkFx.SlabDark, 0f, 0.15f);
+            _brassMaterial = Solid(lit, InkFx.Brass, 1f, 0.55f);
+
+            _flash = InkFx.NewSystem("Fogonazo", _flashMaterial, 24, 0f, transform);
             _flash.gameObject.layer = armsLayer;
-            _fire = NewSystem("Fuego", _fireMaterial, 600, -0.15f, true);
-            _sparks = NewSystem("Chispas", _glowMaterial, 900, 1.1f, false, 0.05f);
-            _smoke = NewSystem("Humo", _smokeMaterial, 700, -0.04f, true);
-            _debris = NewSystem("Cascotes", _debrisMaterial, 300, 1.4f, false);
-            UseMesh(_debris, true);
-            _casings = NewSystem("Casquillos", _brassMaterial, 200, 1.5f, false);
-            UseMesh(_casings, false);
+            InkFx.SetFade(_flash, 0.4f);
+            InkFx.SetSize(_flash, AnimationCurve.EaseInOut(0f, 0.75f, 1f, 1.15f));
+
+            _fire = InkFx.NewSystem("Fuego", _fireMaterial, 300, -0.2f, transform);
+            InkFx.UsePuffSheet(_fire);
+            FireOverLifetime(_fire);
+            InkFx.SetSize(_fire, AnimationCurve.EaseInOut(0f, 0.6f, 1f, 1.3f));
+            Drag(_fire, 0.16f);
+            Spin(_fire, 0.6f);
+
+            _sparks = InkFx.NewSystem("Chispas", _sparkMaterial, 600, 1.1f, transform);
+            Stretch(_sparks, 0.05f);
+            InkFx.SetFade(_sparks, 0.6f);
+            ParticleSystem.ColorOverLifetimeModule sparkColor = _sparks.colorOverLifetime;
+            sparkColor.color = Gradient2(Color.white, new Color(1f, 0.55f, 0.4f), 0.6f);
+            InkFx.SetSize(_sparks, AnimationCurve.Linear(0f, 1f, 1f, 0.4f));
+
+            _smoke = InkFx.NewSystem("Humo", _smokeMaterial, 400, -0.04f, transform);
+            InkFx.UsePuffSheet(_smoke);
+            InkFx.SetFade(_smoke, 0.3f, 0.08f);
+            InkFx.SetSize(_smoke, AnimationCurve.EaseInOut(0f, 0.5f, 1f, 1.45f));
+            Drag(_smoke, 0.1f);
+            Spin(_smoke, 0.3f);
+
+            _dustRing = InkFx.NewSystem("Onda de polvo", _dustRingMaterial, 16, 0f, transform);
+            _dustRing.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+            InkFx.SetFade(_dustRing, 0.2f);
+            InkFx.SetSize(_dustRing, new AnimationCurve(new Keyframe(0f, 0.25f, 4f, 4f), new Keyframe(1f, 1f, 0f, 0f)));
+
+            _debris = InkFx.NewSystem("Cascotes", _debrisMaterial, 200, 1.4f, transform);
+            UseMesh(_debris, InkFx.Rock, true);
+            _casings = InkFx.NewSystem("Casquillos", _brassMaterial, 200, 1.5f, transform);
+            UseMesh(_casings, InkFx.Casing, false);
 
             for (int i = 0; i < TracerCount; i++)
             {
                 var line = new GameObject("Estela").AddComponent<LineRenderer>();
                 line.transform.SetParent(transform, false);
-                line.sharedMaterial = _glowMaterial;
+                line.sharedMaterial = _tracerMaterial;
                 line.positionCount = 2;
                 line.shadowCastingMode = ShadowCastingMode.Off;
                 line.receiveShadows = false;
@@ -99,8 +154,8 @@ namespace GranVia.Gameplay
                 _tracers[i] = line;
             }
 
-            _muzzleLight = PointLight("Luz del disparo", 9f);
-            _blastLight = PointLight("Luz de la explosión", 26f);
+            _muzzleLight = PointLight("Luz del disparo", 9f, InkFx.Hex(0xFFB86B));
+            _blastLight = PointLight("Luz de la explosión", 26f, InkFx.Hex(0xFF9A4A));
             return true;
         }
 
@@ -121,8 +176,10 @@ namespace GranVia.Gameplay
                 _tracerAge[i] += Time.deltaTime;
                 float left = 1f - _tracerAge[i] / TracerTime;
                 _tracers[i].enabled = left > 0f;
-                _tracers[i].endColor = new Color(1f, 0.75f, 0.4f, 0.55f * Mathf.Clamp01(left));
+                _tracers[i].endColor = WithAlpha(InkFx.Gold, 0.6f * Mathf.Clamp01(left));
             }
+
+            CoolScorches();
 
             _muzzleGlow = Mathf.MoveTowards(_muzzleGlow, 0f, Time.deltaTime * 16f);
             _muzzleLight.enabled = _muzzleGlow > 0f;
@@ -136,12 +193,13 @@ namespace GranVia.Gameplay
 
         public void Muzzle(Vector3 position, Vector3 forward, float size)
         {
-            Emit(_flash, position, Vector3.zero, size * Random.Range(0.8f, 1.25f), 0.045f, new Color(1f, 0.72f, 0.36f));
-            Emit(_flash, position + forward * 0.03f, Vector3.zero, size * 0.5f, 0.06f, new Color(1f, 0.9f, 0.7f));
+            // Estrella grande girada al azar y un corazón pequeño encima.
+            Emit(_flash, position, Vector3.zero, size * Random.Range(0.9f, 1.3f), 0.05f, Color.white);
+            Emit(_flash, position + forward * 0.03f, Vector3.zero, size * 0.45f, 0.06f, InkFx.BoneWarm);
             for (int i = 0; i < 2; i++)
             {
-                Emit(_smoke, position + forward * 0.08f, forward * Random.Range(0.6f, 1.6f) + Random.insideUnitSphere * 0.25f,
-                    Random.Range(0.08f, 0.16f), Random.Range(0.35f, 0.7f), new Color(0.75f, 0.74f, 0.72f, 0.16f));
+                Emit(_smoke, position + forward * 0.1f, forward * Random.Range(0.6f, 1.5f) + Random.insideUnitSphere * 0.2f + Vector3.up * 0.15f,
+                    Random.Range(0.1f, 0.17f), Random.Range(0.45f, 0.75f), InkFx.Slab, true);
             }
 
             _muzzleLight.transform.position = position + forward * 1.1f; // Adelantada: de cerca quemaba la mano.
@@ -157,35 +215,35 @@ namespace GranVia.Gameplay
             line.SetPosition(1, to);
             line.startWidth = 0.008f;
             line.endWidth = Mathf.Clamp(Vector3.Distance(from, to) * 0.0022f, 0.015f, 0.07f);
-            line.startColor = new Color(1f, 0.7f, 0.35f, 0f);
-            line.endColor = new Color(1f, 0.75f, 0.4f, 0.55f);
+            line.startColor = WithAlpha(InkFx.BoneWarm, 0f);
+            line.endColor = WithAlpha(InkFx.Gold, 0.6f);
             line.enabled = true;
         }
 
         public void Casing(Vector3 position, Vector3 right, Vector3 up)
         {
             Vector3 velocity = right * Random.Range(1.3f, 2.1f) + up * Random.Range(1.2f, 2f) + Random.insideUnitSphere * 0.25f;
-            EmitMesh(_casings, position, velocity, new Vector3(0.0075f, 0.0075f, 0.021f), 0.75f, 1400f);
+            EmitMesh(_casings, position, velocity, new Vector3(0.009f, 0.009f, 0.022f), 0.75f, 1400f);
         }
 
-        /// <summary>Bala en piedra o asfalto: chispas y una nubecilla de polvo.</summary>
+        /// <summary>Bala en piedra o asfalto: unas chispas, una bocanada de polvo y algún cascote.</summary>
         public void StoneHit(Vector3 point, Vector3 normal)
         {
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < 5; i++)
             {
-                Emit(_sparks, point, (normal * 1.2f + Random.insideUnitSphere) * Random.Range(1.5f, 4.5f), Random.Range(0.012f, 0.026f),
-                    Random.Range(0.12f, 0.3f), new Color(1f, 0.66f, 0.3f));
+                Emit(_sparks, point, (normal * 1.2f + Random.insideUnitSphere) * Random.Range(1.8f, 4.5f), Random.Range(0.016f, 0.03f),
+                    Random.Range(0.12f, 0.28f), i % 2 == 0 ? InkFx.Gold : InkFx.Ember);
             }
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 2; i++)
             {
-                Emit(_smoke, point + normal * 0.05f, normal * Random.Range(0.4f, 1.3f) + Random.insideUnitSphere * 0.3f, Random.Range(0.12f, 0.3f),
-                    Random.Range(0.4f, 0.9f), new Color(0.62f, 0.58f, 0.52f, 0.34f));
+                Emit(_smoke, point + normal * 0.06f, normal * Random.Range(0.4f, 1f) + Random.insideUnitSphere * 0.25f, Random.Range(0.16f, 0.3f),
+                    Random.Range(0.5f, 0.9f), InkFx.Slab, true);
             }
 
             for (int i = 0; i < 3; i++)
             {
-                EmitDebris(point, (normal + Random.insideUnitSphere * 0.7f) * Random.Range(1.5f, 3.5f), Random.Range(0.008f, 0.022f), 0.8f);
+                EmitDebris(point, (normal + Random.insideUnitSphere * 0.7f) * Random.Range(1.5f, 3.5f), Random.Range(0.012f, 0.026f), 0.8f);
             }
         }
 
@@ -194,34 +252,64 @@ namespace GranVia.Gameplay
         public void Explosion(Vector3 ground, float radius)
         {
             Vector3 center = ground + Vector3.up * 0.35f;
-            Emit(_fire, center + Vector3.up * (0.25f * radius), Vector3.zero, radius * 2f, 0.1f, new Color(1f, 0.85f, 0.6f));
-            int count = Mathf.RoundToInt(Mathf.Lerp(8f, 34f, radius / 6f));
-            for (int i = 0; i < count; i++)
+            float share = Mathf.Clamp01(radius / 6f);
+
+            // Destello: una bocanada enorme de puro corazón que dura un suspiro.
+            Emit(_fire, center + Vector3.up * (0.3f * radius), Vector3.zero, radius * 2.1f, 0.12f, Color.white, true);
+
+            // Bola de fuego: pocas bocanadas grandes que salen en cúpula y se encogen desde el borde.
+            int flames = Mathf.RoundToInt(Mathf.Lerp(5f, 12f, share));
+            for (int i = 0; i < flames; i++)
             {
                 Vector3 direction = Dome();
-                Color flame = Color.Lerp(new Color(1f, 0.26f, 0.06f, 0.65f), new Color(1f, 0.62f, 0.22f, 0.8f), Random.value);
-                Emit(_fire, center + direction * (0.15f * radius), direction * (Random.Range(0.4f, 1.5f) * radius), radius * Random.Range(0.22f, 0.5f),
-                    Random.Range(0.18f, 0.5f), flame);
-
-                direction = Dome();
-                float grey = Random.Range(0.10f, 0.26f);
-                Emit(_smoke, center + direction * (0.25f * radius), direction * (Random.Range(0.2f, 0.85f) * radius) + Vector3.up * 0.8f,
-                    radius * Random.Range(0.3f, 0.62f), Random.Range(0.9f, 2.6f), new Color(grey, grey * 0.96f, grey * 0.92f, Random.Range(0.35f, 0.62f)));
-
-                EmitDebris(center, Dome() * (Random.Range(0.8f, 2f) * radius), Random.Range(0.012f, 0.045f), Random.Range(0.8f, 1.5f));
+                Emit(_fire, center + direction * (0.2f * radius), direction * (Random.Range(0.7f, 1.6f) * radius), radius * Random.Range(0.45f, 0.75f),
+                    Random.Range(0.32f, 0.6f), Color.white, true);
             }
 
-            for (int i = 0; i < count * 2; i++)
+            // Humo de dibujo: de asfalto a granito, sube y se abre despacio.
+            int puffs = Mathf.RoundToInt(Mathf.Lerp(4f, 10f, share));
+            for (int i = 0; i < puffs; i++)
             {
-                Emit(_sparks, center, Dome() * (Random.Range(1.4f, 4.2f) * radius), Random.Range(0.02f, 0.055f), Random.Range(0.3f, 0.95f), new Color(1f, 0.55f, 0.2f));
+                Vector3 direction = Dome();
+                Color grey = i % 3 == 0 ? Color.Lerp(InkFx.Asphalt, InkFx.Granite, 0.35f) : Color.Lerp(InkFx.Granite, InkFx.Slab, Random.value);
+                Emit(_smoke, center + direction * (0.35f * radius), direction * (Random.Range(0.25f, 0.6f) * radius) + Vector3.up * Random.Range(0.9f, 1.6f),
+                    radius * Random.Range(0.55f, 0.95f), Random.Range(1.6f, 2.8f), grey, true);
             }
+
+            // Polvo a ras de suelo: una onda que se abre y unas bocanadas que salen hacia fuera.
+            Emit(_dustRing, ground + Vector3.up * 0.08f, Vector3.zero, radius * 3.2f, 0.55f, InkFx.Sand, false);
+            int skirt = Mathf.RoundToInt(Mathf.Lerp(4f, 8f, share));
+            for (int i = 0; i < skirt; i++)
+            {
+                float angle = (i + Random.value * 0.5f) / skirt * Mathf.PI * 2f;
+                var outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                Emit(_smoke, ground + outward * (0.4f * radius) + Vector3.up * 0.25f, outward * (Random.Range(1.4f, 2.2f) * radius) + Vector3.up * 0.3f,
+                    radius * Random.Range(0.3f, 0.45f), Random.Range(0.8f, 1.3f), InkFx.Slab, true);
+            }
+
+            int chunks = Mathf.RoundToInt(Mathf.Lerp(6f, 16f, share));
+            for (int i = 0; i < chunks; i++)
+            {
+                EmitDebris(center, Dome() * (Random.Range(0.8f, 2f) * radius), Random.Range(0.02f, 0.06f), Random.Range(0.9f, 1.5f));
+            }
+
+            int sparks = Mathf.RoundToInt(Mathf.Lerp(10f, 26f, share));
+            for (int i = 0; i < sparks; i++)
+            {
+                Emit(_sparks, center, Dome() * (Random.Range(1.4f, 4.2f) * radius), Random.Range(0.025f, 0.06f), Random.Range(0.3f, 0.9f),
+                    Random.value < 0.5f ? InkFx.Gold : InkFx.Ember);
+            }
+
+            // Es una granada de la Muerte: también salta tinta.
+            InkFx.Instance.Splash(center, Vector3.up, Mathf.RoundToInt(Mathf.Lerp(6f, 14f, share)), new Vector2(3f, 6.5f) * Mathf.Sqrt(Mathf.Max(radius, 0.5f) / 3f),
+                new Vector2(0.06f, 0.14f), InkFx.Ink, 0.9f);
 
             _blastLight.transform.position = center + Vector3.up * 0.8f;
             _blastLight.range = radius * 5f;
             _blastGlow = Mathf.Max(_blastGlow, Mathf.Clamp01(radius / 4.5f));
             if (radius > 2.5f)
             {
-                Scorch(ground, radius * 1.15f);
+                Scorch(ground, radius * 1.25f);
             }
         }
 
@@ -235,43 +323,82 @@ namespace GranVia.Gameplay
                 normal = hit.normal;
             }
 
-            Transform mark = _scorches[_nextScorch];
+            MeshRenderer mark = _scorches[_nextScorch];
             if (mark == null)
             {
-                GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                quad.name = "Quemadura";
-                Destroy(quad.GetComponent<Collider>());
-                var markRenderer = quad.GetComponent<MeshRenderer>();
-                markRenderer.sharedMaterial = _scorchMaterial;
-                markRenderer.shadowCastingMode = ShadowCastingMode.Off;
-                mark = quad.transform;
-                mark.SetParent(transform, false);
+                var markObject = new GameObject("Quemadura");
+                markObject.transform.SetParent(transform, false);
+                markObject.AddComponent<MeshFilter>().sharedMesh = InkFx.FloorQuad;
+                mark = markObject.AddComponent<MeshRenderer>();
+                mark.sharedMaterial = _scorchMaterial;
+                mark.shadowCastingMode = ShadowCastingMode.Off;
+                mark.receiveShadows = false;
                 _scorches[_nextScorch] = mark;
             }
 
+            _scorchAge[_nextScorch] = 0f;
             _nextScorch = (_nextScorch + 1) % ScorchCount;
-            mark.SetPositionAndRotation(ground + normal * 0.03f, Quaternion.LookRotation(-normal, Random.onUnitSphere));
-            mark.localScale = new Vector3(size, size, 1f);
+            Transform markTransform = mark.transform;
+            markTransform.SetPositionAndRotation(ground + normal * 0.03f,
+                Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+            markTransform.localScale = new Vector3(size, 1f, size);
+            mark.enabled = true;
+        }
+
+        /// <summary>El filo de la quemadura sale al rojo y se enfría hasta quedarse en tinta parda.</summary>
+        private void CoolScorches()
+        {
+            for (int i = 0; i < ScorchCount; i++)
+            {
+                MeshRenderer mark = _scorches[i];
+                if (mark == null || !mark.enabled || _scorchAge[i] > ScorchCoolTime)
+                {
+                    continue;
+                }
+
+                _scorchAge[i] += Time.deltaTime;
+                float heat = 1f - Mathf.Clamp01(_scorchAge[i] / ScorchCoolTime);
+                heat *= heat;
+                Color edge = Color.Lerp(InkFx.InkBrown, InkFx.Ember * 2.6f, heat);
+                _scorchBlock.SetColor(EdgeColorId, edge);
+                mark.SetPropertyBlock(_scorchBlock);
+            }
         }
 
         /// <summary>Quita las quemaduras (al empezar otra partida).</summary>
         public void Clear()
         {
-            foreach (Transform mark in _scorches)
+            foreach (MeshRenderer mark in _scorches)
             {
                 if (mark != null)
                 {
-                    mark.localScale = Vector3.zero;
+                    mark.enabled = false;
                 }
             }
         }
 
-        /// <summary>Estela de brasa de la granada en el aire.</summary>
+        /// <summary>Estela de la granada en el aire (por compatibilidad: sin prisa).</summary>
         public void Ember(Vector3 position)
         {
-            Emit(_fire, position, Random.insideUnitSphere * 0.2f, 0.07f, 0.28f, new Color(1f, 0.25f, 0.08f, 0.7f));
-            Emit(_smoke, position, Random.insideUnitSphere * 0.15f, 0.1f, 0.6f, new Color(0.3f, 0.28f, 0.28f, 0.25f));
+            Ember(position, 0f);
         }
+
+        /// <summary>
+        /// La granada en el aire: una brasa que chisporrotea y una bocanada de humo pardo de vez en cuando.
+        /// <paramref name="urgency"/> (0..1) es cuánto se ha consumido la mecha: al final la brasa late más fuerte.
+        /// </summary>
+        public void Ember(Vector3 position, float urgency)
+        {
+            _emberCount++;
+            float beat = urgency > 0.6f ? 0.5f + 0.5f * Mathf.Sin(Time.time * Mathf.Lerp(10f, 28f, urgency)) : 0f;
+            Emit(_sparks, position, Random.insideUnitSphere * 0.4f, Random.Range(0.03f, 0.05f) * (1f + beat * 1.5f), 0.2f, Color.Lerp(InkFx.Ember, InkFx.Gold, beat));
+            if (_emberCount % 2 == 0)
+            {
+                Emit(_smoke, position, Random.insideUnitSphere * 0.15f + Vector3.up * 0.2f, Random.Range(0.1f, 0.15f), Random.Range(0.45f, 0.65f), InkFx.Asphalt, true);
+            }
+        }
+
+        // ------------------------------------------------------------ Emisión
 
         private static Vector3 Dome()
         {
@@ -280,7 +407,7 @@ namespace GranVia.Gameplay
             return direction;
         }
 
-        private static void Emit(ParticleSystem system, Vector3 position, Vector3 velocity, float size, float life, Color color)
+        private static void Emit(ParticleSystem system, Vector3 position, Vector3 velocity, float size, float life, Color color, bool upright = false)
         {
             var emit = new ParticleSystem.EmitParams
             {
@@ -289,14 +416,15 @@ namespace GranVia.Gameplay
                 startSize = size,
                 startLifetime = life,
                 startColor = color,
-                rotation = Random.Range(0f, 360f),
+                // El humo pintado lleva la sombra abajo: casi derecho; el resto, girado al azar.
+                rotation = upright ? Random.Range(-25f, 25f) : Random.Range(0f, 360f),
             };
             system.Emit(emit, 1);
         }
 
         private void EmitDebris(Vector3 position, Vector3 velocity, float size, float life)
         {
-            EmitMesh(_debris, position, velocity, new Vector3(size, size * Random.Range(0.5f, 1f), size * Random.Range(0.6f, 1.4f)), life, 900f);
+            EmitMesh(_debris, position, velocity, new Vector3(size, size * Random.Range(0.55f, 1f), size * Random.Range(0.7f, 1.3f)), life, 900f);
         }
 
         private static void EmitMesh(ParticleSystem system, Vector3 position, Vector3 velocity, Vector3 size, float life, float spin)
@@ -316,94 +444,79 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Preparación
 
-        private ParticleSystem NewSystem(string label, Material material, int max, float gravity, bool grows, float stretch = 0f)
+        private static void SetFireRamp(Material material)
         {
-            var child = new GameObject(label);
-            child.transform.SetParent(transform, false);
-            var system = child.AddComponent<ParticleSystem>();
-            system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            ParticleSystem.MainModule main = system.main;
-            main.loop = false;
-            main.playOnAwake = false;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.gravityModifier = gravity;
-            main.maxParticles = max;
-            ParticleSystem.EmissionModule emission = system.emission;
-            emission.enabled = false;
-            ParticleSystem.ShapeModule shape = system.shape;
-            shape.enabled = false;
-
-            if (material != _debrisMaterial && material != _brassMaterial)
-            {
-                var gradient = new Gradient();
-                gradient.SetKeys(
-                    new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                    new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.75f, 0.35f), new GradientAlphaKey(0f, 1f) });
-                ParticleSystem.ColorOverLifetimeModule color = system.colorOverLifetime;
-                color.enabled = true;
-                color.color = gradient;
-            }
-
-            if (grows)
-            {
-                ParticleSystem.SizeOverLifetimeModule size = system.sizeOverLifetime;
-                size.enabled = true;
-                size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.55f, 1f, 1.5f));
-                ParticleSystem.LimitVelocityOverLifetimeModule drag = system.limitVelocityOverLifetime;
-                drag.enabled = true;
-                drag.dampen = 0.12f;
-                drag.limit = 0.4f;
-            }
-
-            var particles = system.GetComponent<ParticleSystemRenderer>();
-            particles.sharedMaterial = material;
-            particles.shadowCastingMode = ShadowCastingMode.Off;
-            particles.receiveShadows = false;
-            particles.maxParticleSize = 4f;
-            if (stretch > 0f)
-            {
-                particles.renderMode = ParticleSystemRenderMode.Stretch;
-                particles.velocityScale = stretch;
-                particles.lengthScale = 1f;
-            }
-
-            system.Play();
-            return system;
+            material.SetColor("_FireEdge", InkFx.Ember);
+            material.SetColor("_FireMid", InkFx.Gold);
+            material.SetColor("_FireCore", InkFx.BoneWarm);
         }
 
-        private static void UseMesh(ParticleSystem system, bool shadows)
+        /// <summary>El fuego se encoge desde el borde y se enfría hacia el carmesí.</summary>
+        private static void FireOverLifetime(ParticleSystem system)
+        {
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.8f, 0.7f), 0.45f), new GradientColorKey(new Color(0.8f, 0.36f, 0.3f), 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.95f, 0.3f), new GradientAlphaKey(0f, 1f) });
+            ParticleSystem.ColorOverLifetimeModule color = system.colorOverLifetime;
+            color.enabled = true;
+            color.color = gradient;
+        }
+
+        private static Gradient Gradient2(Color from, Color to, float hold)
+        {
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(from, 0f), new GradientColorKey(to, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, hold), new GradientAlphaKey(0f, 1f) });
+            return gradient;
+        }
+
+        private static void Drag(ParticleSystem system, float dampen)
+        {
+            ParticleSystem.LimitVelocityOverLifetimeModule drag = system.limitVelocityOverLifetime;
+            drag.enabled = true;
+            drag.dampen = dampen;
+            drag.limit = 0.4f;
+        }
+
+        private static void Spin(ParticleSystem system, float speed)
+        {
+            ParticleSystem.RotationOverLifetimeModule rotation = system.rotationOverLifetime;
+            rotation.enabled = true;
+            rotation.z = new ParticleSystem.MinMaxCurve(-speed, speed);
+        }
+
+        private static void Stretch(ParticleSystem system, float velocityScale)
+        {
+            var particles = system.GetComponent<ParticleSystemRenderer>();
+            particles.renderMode = ParticleSystemRenderMode.Stretch;
+            particles.velocityScale = velocityScale;
+            particles.lengthScale = 1f;
+        }
+
+        private static void UseMesh(ParticleSystem system, Mesh mesh, bool shadows)
         {
             ParticleSystem.MainModule main = system.main;
             main.startSize3D = true;
             main.startRotation3D = true;
-            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
             var particles = system.GetComponent<ParticleSystemRenderer>();
             particles.renderMode = ParticleSystemRenderMode.Mesh;
             particles.alignment = ParticleSystemRenderSpace.World;
-            particles.mesh = cube.GetComponent<MeshFilter>().sharedMesh;
+            particles.mesh = mesh;
             particles.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            Destroy(cube);
         }
 
-        private Light PointLight(string label, float range)
+        private Light PointLight(string label, float range, Color color)
         {
             var source = new GameObject(label).AddComponent<Light>();
             source.transform.SetParent(transform, false);
             source.type = LightType.Point;
             source.range = range;
-            source.color = new Color(1f, 0.66f, 0.36f);
+            source.color = color;
             source.shadows = LightShadows.None;
             source.enabled = false;
             return source;
-        }
-
-        private static Material Fx(Shader shader, Texture2D shape, float intensity, float additive, float lit)
-        {
-            var material = new Material(shader) { mainTexture = shape };
-            material.SetFloat("_Intensity", intensity);
-            material.SetFloat("_Additive", additive);
-            material.SetFloat("_Lit", lit);
-            return material;
         }
 
         private static Material Solid(Shader lit, Color color, float metallic, float smoothness)
@@ -415,30 +528,18 @@ namespace GranVia.Gameplay
             return material;
         }
 
-        /// <summary>Textura blanca con la forma en el alfa; x e y van de -1 a 1.</summary>
-        private static Texture2D Paint(int size, System.Func<float, float, float> alpha)
+        private static Color WithAlpha(Color color, float alpha)
         {
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float value = alpha((x + 0.5f) / size * 2f - 1f, (y + 0.5f) / size * 2f - 1f);
-                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255f * Mathf.Clamp01(value)));
-                }
-            }
-
-            texture.SetPixels32(pixels);
-            texture.Apply(true, true);
-            return texture;
+            color.a = alpha;
+            return color;
         }
 
         private void OnDestroy()
         {
             foreach (Object item in new Object[]
                      {
-                         _blob, _smokeShape, _star, _glowMaterial, _starMaterial, _fireMaterial, _smokeMaterial, _debrisMaterial, _brassMaterial, _scorchMaterial,
+                         _glowMaterial, _tracerMaterial, _flashMaterial, _fireMaterial, _sparkMaterial, _smokeMaterial, _dustRingMaterial,
+                         _debrisMaterial, _brassMaterial, _scorchMaterial, _inkTrailMaterial,
                      })
             {
                 Destroy(item);

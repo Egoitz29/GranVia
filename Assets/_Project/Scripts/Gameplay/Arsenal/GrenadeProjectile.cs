@@ -1,9 +1,13 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace GranVia.Gameplay
 {
-    /// <summary>La granada en el aire: rebota con la física del mundo, deja brasas y estalla al acabarse la mecha.</summary>
+    /// <summary>
+    /// La granada en el aire: rebota con la física del mundo, deja una pincelada de tinta con filo de brasa y
+    /// chispas (que laten más deprisa cuando se acaba la mecha) y estalla al acabarse la mecha.
+    /// </summary>
     internal sealed class GrenadeProjectile : MonoBehaviour
     {
         private const float EmberInterval = 0.035f;
@@ -12,11 +16,13 @@ namespace GranVia.Gameplay
         private Action<float> _bounced;
         private WeaponEffects _effects;
         private float _fuse;
+        private float _fuseTotal;
         private float _nextEmber;
 
         public void Launch(Vector3 velocity, float fuse, WeaponEffects effects, Action<Vector3> exploded, Action<float> bounced)
         {
             _fuse = fuse;
+            _fuseTotal = Mathf.Max(fuse, 0.01f);
             _effects = effects;
             _exploded = exploded;
             _bounced = bounced;
@@ -30,6 +36,32 @@ namespace GranVia.Gameplay
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.linearVelocity = velocity;
             body.angularVelocity = UnityEngine.Random.insideUnitSphere * 14f;
+            AddTrail();
+        }
+
+        /// <summary>Pincelada de tinta que se seca por la cola (el alfa del material pintado come la forma).</summary>
+        private void AddTrail()
+        {
+            if (_effects == null || _effects.InkTrailMaterial == null)
+            {
+                return;
+            }
+
+            var trail = gameObject.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = _effects.InkTrailMaterial;
+            trail.time = 0.32f;
+            trail.minVertexDistance = 0.04f;
+            trail.widthMultiplier = 0.085f;
+            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.6f, 0.55f), new Keyframe(1f, 0.1f));
+            trail.textureMode = LineTextureMode.Stretch;
+            trail.numCapVertices = 2;
+            trail.shadowCastingMode = ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(InkFx.Ink, 0f), new GradientColorKey(InkFx.InkBrown, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0.15f, 1f) });
+            trail.colorGradient = gradient;
         }
 
         private void Update()
@@ -47,7 +79,7 @@ namespace GranVia.Gameplay
             if (_nextEmber <= 0f)
             {
                 _nextEmber = EmberInterval;
-                _effects.Ember(transform.position);
+                _effects.Ember(transform.position, 1f - _fuse / _fuseTotal);
             }
         }
 

@@ -12,7 +12,8 @@ namespace GranVia.Gameplay
     /// Sangre (T12, en prueba): una mancha en el suelo bajo cada cuerpo y una salpicadura breve al
     /// morir. Las manchas van en un anillo de <see cref="capacity"/> en la GPU y se dibujan todas en
     /// una sola llamada; las más viejas se desvanecen cuando el anillo se llena. Las salpicaduras
-    /// son partículas de un único sistema y solo cerca de la cámara.
+    /// son goterones de <see cref="InkFx"/> (los mismos que la tinta de la Muerte, en carmesí) y solo
+    /// cerca de la cámara. Con el tiempo la mancha se seca y se vuelve tinta (BloodStain.shader).
     /// Se quita y se pone con <see cref="BloodEnabled"/> (tecla B en depuración) para decidir si encaja.
     /// </summary>
     [DefaultExecutionOrder(50)]
@@ -47,8 +48,10 @@ namespace GranVia.Gameplay
         [Tooltip("Salpicaduras como máximo por frame (en una siega masiva no se llena la pantalla).")]
         [SerializeField, Min(0)] private int maxSplashesPerFrame = 25;
 
-        [SerializeField, Min(1)] private int dropsPerSplash = 14;
-        [SerializeField] private Color splashColor = new Color(0.35f, 0.02f, 0.02f, 0.95f);
+        [SerializeField, Min(1)] private int dropsPerSplash = 9;
+
+        [Tooltip("Color de los goterones (sRGB, de la paleta).")]
+        [SerializeField] private Color splashColor = new Color(0.478f, 0.11f, 0.102f, 1f); // #7A1C1A
 
         private Stain[] _cpuStains;
         private GraphicsBuffer _buffer;
@@ -59,9 +62,6 @@ namespace GranVia.Gameplay
         private int _dirtyStart = -1;
         private int _dirtyEnd;
         private uint _seed = 1;
-        private ParticleSystem _splash;
-        private Material _splashMaterial;
-        private Texture2D _dropTexture;
         private CrowdBloodEventSystem _events;
 
         public static BloodStains Instance { get; private set; }
@@ -98,7 +98,6 @@ namespace GranVia.Gameplay
             _properties = new MaterialPropertyBlock();
             _cpuStains = new Stain[capacity];
             _buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, capacity, StainStride);
-            CreateSplashSystem();
         }
 
         private void OnDestroy()
@@ -110,8 +109,6 @@ namespace GranVia.Gameplay
 
             _buffer?.Release();
             Destroy(_material);
-            Destroy(_splashMaterial);
-            Destroy(_dropTexture);
         }
 
         /// <summary>Quita todas las manchas (p. ej. al empezar otra partida).</summary>
@@ -290,89 +287,25 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Salpicaduras
 
+        /// <summary>Al morir: unos goterones gordos que saltan del cuerpo y caen.</summary>
         private void EmitSplash(Vector3 position, float scale)
         {
-            var emit = new ParticleSystem.EmitParams();
-            for (int i = 0; i < dropsPerSplash; i++)
-            {
-                Vector3 direction = Random.insideUnitSphere;
-                direction.y = Mathf.Abs(direction.y) * 0.8f + 0.2f;
-                emit.position = position + Random.insideUnitSphere * (0.12f * scale);
-                emit.velocity = direction.normalized * Random.Range(1.2f, 3.2f);
-                emit.startSize = Random.Range(0.03f, 0.09f) * scale;
-                emit.startLifetime = Random.Range(0.4f, 0.8f);
-                emit.startColor = splashColor;
-                _splash.Emit(emit, 1);
-            }
+            float size = Mathf.Max(scale, 0.3f);
+            InkFx.Instance.Splash(position + Vector3.up * (0.1f * size), Vector3.up * 0.9f, dropsPerSplash,
+                new Vector2(1.4f, 3.4f), new Vector2(0.05f, 0.12f) * size, splashColor, 0.85f);
         }
 
         /// <summary>Salpicadura dirigida: la bala saca la sangre por donde sale.</summary>
         public void Spray(Vector3 position, Vector3 direction, float amount)
         {
-            if (!bloodEnabled || _splash == null)
+            if (!bloodEnabled)
             {
                 return;
             }
 
-            var emit = new ParticleSystem.EmitParams();
-            int drops = Mathf.RoundToInt(16f * amount);
-            for (int i = 0; i < drops; i++)
-            {
-                emit.position = position + Random.insideUnitSphere * 0.06f;
-                emit.velocity = (direction + Random.insideUnitSphere * 0.42f + Vector3.up * 0.15f) * Random.Range(1.5f, 6f);
-                emit.startSize = Random.Range(0.018f, 0.06f);
-                emit.startLifetime = Random.Range(0.3f, 0.7f);
-                emit.startColor = splashColor;
-                _splash.Emit(emit, 1);
-            }
-        }
-
-        private void CreateSplashSystem()
-        {
-            const int size = 32;
-            _dropTexture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = (x + 0.5f) / size * 2f - 1f;
-                    float dy = (y + 0.5f) / size * 2f - 1f;
-                    float alpha = Mathf.Clamp01((1f - Mathf.Sqrt(dx * dx + dy * dy)) * 3f);
-                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255f * alpha));
-                }
-            }
-
-            _dropTexture.SetPixels32(pixels);
-            _dropTexture.Apply();
-            _splashMaterial = new Material(Shader.Find("Sprites/Default")) { mainTexture = _dropTexture };
-
-            var splashObject = new GameObject("Salpicaduras");
-            splashObject.transform.SetParent(transform, false);
-            _splash = splashObject.AddComponent<ParticleSystem>();
-            _splash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            ParticleSystem.MainModule main = _splash.main;
-            main.loop = false;
-            main.playOnAwake = false;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.gravityModifier = 1.6f;
-            main.maxParticles = 2000;
-            ParticleSystem.EmissionModule emission = _splash.emission;
-            emission.enabled = false;
-
-            ParticleSystem.ColorOverLifetimeModule colorOverLifetime = _splash.colorOverLifetime;
-            colorOverLifetime.enabled = true;
-            var gradient = new Gradient();
-            gradient.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.6f), new GradientAlphaKey(0f, 1f) });
-            colorOverLifetime.color = gradient;
-
-            var renderer = _splash.GetComponent<ParticleSystemRenderer>();
-            renderer.sharedMaterial = _splashMaterial;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            _splash.Play();
+            int drops = Mathf.Max(1, Mathf.RoundToInt(10f * amount));
+            InkFx.Instance.Splash(position, (direction + Vector3.up * 0.15f).normalized, drops,
+                new Vector2(2f, 6f), new Vector2(0.03f, 0.08f), splashColor, 0.42f);
         }
     }
 }
