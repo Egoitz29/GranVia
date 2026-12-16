@@ -22,8 +22,14 @@ namespace GranVia.Gameplay
     /// Órdenes del guion (una por línea; # comenta):
     ///   souls N · levels id=nivel id=nivel… · all N · kill N · open · close · wait S
     ///   hover id|root|none · buy id · point X Y (fracción de pantalla) · view X Y ZOOM · fit · shot nombre
-    ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · oscuridad 0..1 (-1 = la real) · fps etiqueta
+    ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · relativa DX DY DZ GIRO CABECEO (respecto al jugador)
+    ///   oscuridad 0..1 (-1 = la real) · fps etiqueta · contar [N] (renderers activos y vistos, por malla) · ocultar TEXTO
+    ///   sitio TEXTO [DISTANCIA] [ALTURA] [GIRO] (la cámara libre ante un sitio de la calle: fuente, quiosco, carrito…)
+    ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
+    ///   asustar RADIO (huyen los cercanos)
+    ///   muestrario DX DY DZ GIRO CABECEO (la cámara a esa distancia del centro del muestrario)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
+    ///   andar SEGUNDOS (anda hacia delante sin esperar) · tocar (el toque de la mano desnuda)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
     {
@@ -271,6 +277,46 @@ namespace GranVia.Gameplay
                     FindAnyObjectByType<ScytheAttack>().StartSwing(Arsenal.Instance.View);
                     break;
 
+                case "andar": // andar SEGUNDOS : el jugador anda hacia delante sin esperar (sin foco el teclado no llega al juego)
+                    StartCoroutine(WalkForward(Number(parts[1])));
+                    break;
+
+                case "tocar": // el toque de la mano desnuda, sin objetivo
+                    Log($"tocar: {(DeathArmView.Instance != null && DeathArmView.Instance.TryStartTouch(null) ? "sí" : "no")}");
+                    break;
+
+                case "efecto": // efecto sombra [SEGUNDOS] | efecto aura RADIO [INTERVALO] | efecto lento ESCALA | efecto pajaro [N] [DIST] (B7)
+                    switch (parts[1])
+                    {
+                        case "sombra":
+                            ShadowPower.Instance.DebugLaunch(parts.Length > 2 ? Number(parts[2]) : 6f);
+                            break;
+                        case "aura":
+                            DeathAura.Instance.Radius = Number(parts[2]);
+                            DeathAura.Instance.Interval = parts.Length > 3 ? Number(parts[3]) : 0.8f;
+                            break;
+                        case "lento":
+                            Time.timeScale = Number(parts[2]);
+                            break;
+                        case "pajaro": // efecto pajaro [N] [DISTANCIA]: la cámara libre de lado junto a la paloma N
+                            Transform bird = CityLife.DebugBird(parts.Length > 2 ? (int)Number(parts[2]) : 0);
+                            if (bird != null)
+                            {
+                                float distance = parts.Length > 3 ? Number(parts[3]) : 1.2f;
+                                Vector3 eye = bird.position + bird.right * distance + Vector3.up * (distance * 0.35f);
+                                Vector3 look = (bird.position - eye).normalized;
+                                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                            }
+
+                            break;
+                        case "donde":
+                            Transform view = Camera.main.transform;
+                            Log($"cámara {view.position.x:0.0} {view.position.y:0.0} {view.position.z:0.0}, giro {view.eulerAngles.y:0} {view.eulerAngles.x:0}");
+                            break;
+                    }
+
+                    break;
+
                 case "cuerpos": // Velocidad y separación de los muñecos: para ver si algo sale disparado.
                     ReportBodies();
                     break;
@@ -278,6 +324,20 @@ namespace GranVia.Gameplay
                 case "medirmuertes": // Cuánto se mueve el cuerpo al pasar de peatón a muñeco, según el paso en el que muere.
                     MeasureDeathJump();
                     break;
+
+                case "asustar": // asustar RADIO : asusta a los que están cerca de la cámara (huyen corriendo).
+                {
+                    Vector3 eye = Camera.main.transform.position;
+                    Log($"asustar: {CrowdCommands.Scare(new Unity.Mathematics.float3(eye.x, eye.y, eye.z), Number(parts[1]))}");
+                    break;
+                }
+
+                case "matar": // matar DX DZ RADIO : mata a todos en un círculo respecto a los pies del jugador (lejos = muertes VAT).
+                {
+                    Vector3 center = FindAnyObjectByType<FirstPersonPlayer>().transform.position + new Vector3(Number(parts[1]), 0f, Number(parts[2]));
+                    Log($"matar: {CrowdCommands.KillInRadius(new Unity.Mathematics.float3(center.x, center.y, center.z), Number(parts[3]))}");
+                    break;
+                }
 
                 case "open":
                     menu.SetOpen(true);
@@ -332,6 +392,43 @@ namespace GranVia.Gameplay
                         new Vector3(Number(parts[1]), Number(parts[2]), Number(parts[3])), Number(parts[4]), Number(parts[5]));
                     break;
 
+                case "relativa": // relativa DX DY DZ GIRO CABECEO : cámara quieta respecto a los pies del jugador
+                {
+                    var player = FindAnyObjectByType<FirstPersonPlayer>();
+                    player.DebugCamera(player.transform.position + new Vector3(Number(parts[1]), Number(parts[2]), Number(parts[3])),
+                        Number(parts[4]), Number(parts[5]));
+                    break;
+                }
+
+                case "muestrario": // muestrario [DISTANCIA] : la cámara delante del muestrario de estilo (StyleShowcase).
+                {
+                    float wait = Time.realtimeSinceStartup + 5f;
+                    while ((StyleShowcase.Instance == null || !StyleShowcase.Instance.Placed) && Time.realtimeSinceStartup < wait)
+                    {
+                        yield return null;
+                    }
+
+                    if (StyleShowcase.Instance == null || !StyleShowcase.Instance.Placed)
+                    {
+                        Log("muestrario: no hay muestrario en la escena");
+                        break;
+                    }
+
+                    Vector3 center = StyleShowcase.Instance.Center;
+                    if (parts.Length > 5)
+                    {
+                        // muestrario DX DY DZ GIRO CABECEO : la cámara a esa distancia del centro del muestrario.
+                        FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(
+                            center + new Vector3(Number(parts[1]), Number(parts[2]), Number(parts[3])), Number(parts[4]), Number(parts[5]));
+                        break;
+                    }
+
+                    float distance = parts.Length > 1 ? Number(parts[1]) : 2.6f;
+                    FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(
+                        center + new Vector3(-distance, 0.55f + 0.12f * distance, 0f), 90f, 12f);
+                    break;
+                }
+
                 case "oscuridad":
                     CityAtmosphere.Instance.DebugDarkness(Number(parts[1]));
                     break;
@@ -374,6 +471,58 @@ namespace GranVia.Gameplay
 
                     break;
 
+                case "sitio": // sitio TEXTO [DISTANCIA] [ALTURA] [GIRO] : la cámara libre mirando al sitio de la calle cuyo nombre lleva TEXTO
+                {
+                    var street = FindAnyObjectByType<GranVia.Environment.StreetEnvironment>();
+                    bool found = false;
+                    foreach ((string name, Vector3 position) in street != null && street.Dresser != null
+                                 ? street.Dresser.Spots : new System.Collections.Generic.List<(string, Vector3)>())
+                    {
+                        if (name.IndexOf(parts[1], StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            continue;
+                        }
+
+                        float distance = parts.Length > 2 ? Number(parts[2]) : 9f;
+                        float height = parts.Length > 3 ? Number(parts[3]) : 2.2f;
+                        float yaw = parts.Length > 4 ? Number(parts[4]) : 60f;
+                        Vector3 eye = position - Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * distance + Vector3.up * height;
+                        Vector3 look = (position + Vector3.up * 1.6f - eye).normalized;
+                        FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                        Log($"sitio: {name} en {position.x:0.0} {position.z:0.0}");
+                        found = true;
+                        break;
+                    }
+
+                    if (!found)
+                    {
+                        Log($"sitio: no hay ninguno con «{parts[1]}»");
+                    }
+
+                    break;
+                }
+
+                case "contar": // contar [N] : renderers activos (y vistos por la cámara) agrupados por malla, los que más pesan primero.
+                    Log(CountRenderers(parts.Length > 1 ? (int)Number(parts[1]) : 25));
+                    break;
+
+                case "ocultar": // ocultar TEXTO : apaga los renderers cuya malla lleva ese texto en el nombre (para medir lo que cuestan).
+                {
+                    int hidden = 0;
+                    foreach (Renderer renderer in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                    {
+                        Mesh mesh = renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
+                        if (renderer.enabled && mesh != null && mesh.name.Contains(parts[1]))
+                        {
+                            renderer.enabled = false;
+                            hidden++;
+                        }
+                    }
+
+                    Log($"ocultar {parts[1]}: {hidden}");
+                    break;
+                }
+
                 case "fps":
                 {
                     int frames = Time.frameCount;
@@ -409,6 +558,72 @@ namespace GranVia.Gameplay
         }
 
         private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
+
+        /// <summary>Para buscar qué llena el SRP Batcher: renderers activos por malla, cuántos ve la cámara y cuántos echan sombra.</summary>
+        private static string CountRenderers(int top)
+        {
+            var groups = new System.Collections.Generic.Dictionary<string, (int all, int visible, int shadows, long triangles)>();
+            int total = 0, visibleTotal = 0, shadowTotal = 0, lodGroups = 0;
+            long visibleTriangles = 0;
+            foreach (Renderer renderer in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                Mesh mesh = renderer is MeshRenderer && renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh
+                    : renderer is SkinnedMeshRenderer skinned ? skinned.sharedMesh : null;
+                string key = $"{renderer.GetType().Name}:{(mesh != null ? mesh.name : renderer.name)}";
+                long triangles = 0;
+                for (int sub = 0; mesh != null && sub < mesh.subMeshCount; sub++)
+                {
+                    triangles += (long)mesh.GetIndexCount(sub) / 3;
+                }
+
+                bool shadows = renderer.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off;
+                groups.TryGetValue(key, out var entry);
+                entry.all++;
+                entry.visible += renderer.isVisible ? 1 : 0;
+                entry.shadows += shadows ? 1 : 0;
+                entry.triangles = triangles;
+                groups[key] = entry;
+                total++;
+                visibleTotal += renderer.isVisible ? 1 : 0;
+                shadowTotal += shadows ? 1 : 0;
+                visibleTriangles += renderer.isVisible ? triangles : 0;
+            }
+
+            lodGroups = FindObjectsByType<LODGroup>(FindObjectsSortMode.None).Length;
+            var sorted = new System.Collections.Generic.List<(string key, (int all, int visible, int shadows, long triangles) entry)>();
+            foreach (var pair in groups)
+            {
+                sorted.Add((pair.Key, pair.Value));
+            }
+
+            sorted.Sort((a, b) => b.entry.visible.CompareTo(a.entry.visible));
+            var text = new StringBuilder();
+            text.AppendLine($"RENDERERS activos {total}, vistos {visibleTotal}, con sombra {shadowTotal}, LODGroups {lodGroups}, triángulos vistos {visibleTriangles:N0}");
+            for (int i = 0; i < Mathf.Min(top, sorted.Count); i++)
+            {
+                var (key, entry) = sorted[i];
+                text.AppendLine($"    {entry.visible,6} vistos / {entry.all,6} · sombra {entry.shadows,6} · {entry.triangles,6} tri  {key}");
+            }
+
+            return text.ToString();
+        }
+
+        /// <summary>Anda hacia delante a paso normal: mueve el CharacterController después del jugador, así su velocidad es la de andar.</summary>
+        private static IEnumerator WalkForward(float seconds)
+        {
+            var controller = FindAnyObjectByType<FirstPersonPlayer>().GetComponent<CharacterController>();
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                yield return null;
+                Vector3 ahead = Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up).normalized;
+                controller.Move((ahead * 2.2f + Vector3.down * 2f) * Time.deltaTime);
+            }
+        }
 
         private void Log(string message)
         {

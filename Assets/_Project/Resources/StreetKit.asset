@@ -15,50 +15,23 @@ MonoBehaviour:
   ground: {fileID: 2100000, guid: d4b8f8b6c2ef71046a3e6bb94263c992, type: 2}
   facade: {fileID: 2100000, guid: ce66c6f6fed95a042b45ca04ffb6fae2, type: 2}
   sky: {fileID: 2100000, guid: 4cbf497e198a9084ea69048e214b46e7, type: 2}
-  lowPolyStreet: 1
-  groundToon: {fileID: 2100000, guid: 97e697ffda401e047892161d65a3e383, type: 2}
-  facadeToon: {fileID: 2100000, guid: 2783cfa7173960e42a0fb4cccde94637, type: 2}
-  lowPolySky: 1
-  skyToon: {fileID: 2100000, guid: 36ed801c75f2528438c38b7519020ce9, type: 2}
   trees:
-  - {fileID: 6560902590742756470, guid: 4b30a09b1f85132419a558ade45a3f63, type: 3}
-  - {fileID: 7124277876593043635, guid: 418845111f9983249a1c92fdbfbcfb7b, type: 3}
-  - {fileID: 287429536009514634, guid: 9da243c93bd36d746a4bbe1b2329ec19, type: 3}
-  planter: {fileID: 3383641225306025180, guid: 990cd96cc9ac29d46a461dac5e60db0a, type: 3}
-  lowPolyTrees: 1
-  treesToon:
-  - {fileID: 8477823736127592182, guid: 1e65d2f195776a8448aa07dd91aeb904, type: 3}
-  - {fileID: 4921320303938606283, guid: 12af702e8f4306c4cacae440754c0893, type: 3}
-  - {fileID: 4036265522314946626, guid: dce97bd6a5574704a93b14ce78bfc779, type: 3}
-  planterToon: {fileID: 6716177985943191086, guid: 9d4b85eef8381434f961a40453e931f2, type: 3}
-  streetLamp: {fileID: 6109228734793985972, guid: b704c4898f4e25d4194a6bb57ff87359, type: 3}
-  bench: {fileID: 319079699098947526, guid: 258232b5825fa454eae8ea3c6c28f734, type: 3}
-  bollard: {fileID: 2788966273338282361, guid: 28557cc4cb7427745be08477c9fccee4, type: 3}
-  litterBin: {fileID: 3012516196077835242, guid: f5ac1bfc85959294fb30b953fb793300, type: 3}
-  utilityBox: {fileID: 8541693779679954211, guid: 2adde3a9713b48c408660b747021e046, type: 3}
-  kiosk: {fileID: 1576501480305890015, guid: af7fd37f70045b54b952499ce81abd3c, type: 3}
-  busStop: {fileID: 8149022045125293943, guid: 547db93ef6806fd46b514e06c5ad17a6, type: 3}
-  metroEntrance: {fileID: 1623471954015125592, guid: 30f510f65f51b9d49bc2cf1b49fe3465, type: 3}
-  coffeeCart: {fileID: 5668733929001984677, guid: 6ae49d2da1800514d9fa3ff21899b3ae, type: 3}
-  terraceSet: {fileID: 3046676015940793390, guid: b0c6a1c40babb754b8f8a7a53677b08a, type: 3}
-  parasol: {fileID: 3919832896119060512, guid: 88a9d43d20f7cc949885007bf051c879, type: 3}
-  lowPolyProps: 1
-  propsToon:
-  - {fileID: 4234456968530013764, guid: b0418616381a5fb479a5679f2e31180e, type: 3}
-  - {fileID: 8825992239622662638, guid: e73585e144ae7a24ba0e46b9492d6a07, type: 3}
-  - {fileID: 4524616002357188929, guid: 81d7fdf8e73f65740831c87b2d11cbd7, type: 3}
-  - {fileID: 1087380020914649844, guid: d952504af8ef5ed44b2ddfe4cd85a7cd, type: 3}
-  - {fileID: 619610033520804110, guid: 4ec0bb8256e2bac44a62e01f8b4db2da, type: 3}
-  - {fileID: 8775240224543107710, guid: d10ab0a42d43c3948bd8eb0051f86932, type: 3}
-  - {fileID: 1441038033719212509, guid: 86d91ae7e4b2c084aa9880380045d023, type: 3}
-  - {fileID: 8966667005700172207, guid: 8f53ec834c65db74f9f51812ec876b7b, type: 3}
-  - {fileID: 2673427155581057910, guid: fb98d4344f350924bbfb6b5020d47fa3, type: 3}
-  - {fileID: 6437552997051156766, guid: d0823a8ea4cdd06479d23e5be7760821, type: 3}
-  - {fileID: 8519830814319557691, guid: 341c83febbc45ec4eb1b1a9b95e71474, type: 3}
-  - {fileID: 2644378196443315217, guid: c3e0df2a4b4a25a40bfd83eb1bee199e, type: 3}
-  - {fileID: 1618830543690172217, guid: d827123e61bfbc344b94d6115e0a1b73, type: 3}
+  - {fileID: 1653750455547177816, guid: ef6363324cb5b784fb00a8c8e84e6132, type: 3}
+  - {fileID: 2507321691049097988, guid: a5f25cae96c48294884296f63bf90849, type: 3}
+  - {fileID: 2203063250394039289, guid: 92f3289e98616154690ae7b625f15f23, type: 3}
+  planter: {fileID: 3728112362855735137, guid: 08845d0e124ee9843b988dc44930a89c, type: 3}
+  streetLamp: {fileID: 4827181160933305475, guid: eeb9a48ec32590d4c93f52e4c22ac8f6, type: 3}
+  bench: {fileID: 177068453508901494, guid: 3271df4bd00287e478396464f856b7a6, type: 3}
+  bollard: {fileID: 7002462240669966212, guid: 06c365f2427085a40b505b200aef19d9, type: 3}
+  litterBin: {fileID: 3718367977964704729, guid: f9e074c4f6cb81a4788f4fb35ac19cbd, type: 3}
+  utilityBox: {fileID: 7098455722988011418, guid: 3b768e9aef6d9c44eb6e1dc86cacc7f1, type: 3}
+  kiosk: {fileID: 6155929533937312816, guid: 6181b869c667e7149a3e725acdbe69a7, type: 3}
+  busStop: {fileID: 1492710128405169016, guid: 421edaca8086ca5418e2d2bbd7e43350, type: 3}
+  metroEntrance: {fileID: 8233967597849621872, guid: d11c08cf8dec236438b51dbd0688b4f6, type: 3}
+  coffeeCart: {fileID: 1947451515174110599, guid: 6d0576436ad98e9418febac1999d63f2, type: 3}
+  terraceSet: {fileID: 7326835641751218296, guid: 5236d9ccf48ce8146a5ee8d23d2c4a95, type: 3}
+  parasol: {fileID: 13517609844092876, guid: b0f3cdf3312decc469031b97db8e196c, type: 3}
   bird: {fileID: 2100000, guid: 3acedf0387562c34fb1c37f4f41c6661, type: 2}
   leafParticle: {fileID: 2100000, guid: 4e67f98d08a6d2a4b851a09146a69b90, type: 2}
-  softParticle: {fileID: 2100000, guid: 0a4e9d1e14c2d1e4db8b6a3673e36c21, type: 2}
-  fountain: {fileID: 2064324859705659634, guid: ff43dce2a0d5e9b459a87904fdc8238e, type: 3}
-  horseMonument: {fileID: 2599329152486038985, guid: 0aee45ed6fc30f84398be6fdb0abc67b, type: 3}
+  fountain: {fileID: 2736777020702161815, guid: feba61fd95f7d5949a34f27d2b26e255, type: 3}
+  horseMonument: {fileID: 8626058125929710525, guid: 2b42c17d52ac20648baf3c348f60a8a9, type: 3}

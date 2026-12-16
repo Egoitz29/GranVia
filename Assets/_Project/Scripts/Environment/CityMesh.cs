@@ -56,9 +56,6 @@ namespace GranVia.Environment
 
         public int VertexCount => _vertices.Count;
 
-        /// <summary>Superficies de revolución con pocas caras y cada una con su luz (estilo low poly).</summary>
-        public bool Faceted { get; set; }
-
         /// <summary>Color de vértice: tono en lineal (el shader no lo convierte) y material en el alfa.</summary>
         private static Color32 Pack(Color color, FacadeMaterial material)
         {
@@ -153,38 +150,74 @@ namespace GranVia.Environment
                 face.Normal, material, color, uvMin, uvMax, extra);
         }
 
+        /// <summary>
+        /// Bisel máximo de las cajas (0 = aristas vivas). Con él, cada <see cref="Box"/> achaflana a 45° el
+        /// contorno de su frente: el chaflán recoge la luz y da el acabado pulido de la guía de estilo. El
+        /// bisel crece con la pieza (15 % del lado menor) hasta este tope.
+        /// </summary>
+        public float AutoBevel { get; set; }
+
         /// <summary>Caja pegada a la cara: frente, tapas y costados (la trasera no se ve).</summary>
         public void Box(
             in CityFace face, float u0, float u1, float v0, float v1, float o0, float o1, FacadeMaterial material,
             Color color, bool bottom = true, bool sides = true)
         {
-            Panel(face, u0, u1, v0, v1, o1, material, color);
-            Quad(face.At(u0, v1, o1), face.At(u1, v1, o1), face.At(u1, v1, o0), face.At(u0, v1, o0),
+            float smallest = Mathf.Min(Mathf.Min(u1 - u0, v1 - v0), o1 - o0);
+            float b = AutoBevel > 0f ? Mathf.Min(Mathf.Clamp(0.15f * smallest, 0.025f, AutoBevel), 0.3f * smallest) : 0f;
+            if (b < 0.008f)
+            {
+                b = 0f;
+            }
+
+            // Los bordes sin tapa (apoyados o pegados a otra pieza) no se achaflanan.
+            float front = o1 - b;
+            float side = sides ? b : 0f;
+            float low = bottom ? b : 0f;
+            Panel(face, u0 + side, u1 - side, v0 + low, v1 - b, o1, material, color);
+            Quad(face.At(u0, v1, front), face.At(u1, v1, front), face.At(u1, v1, o0), face.At(u0, v1, o0),
                 Vector3.up, material, color, Vector2.zero, Vector2.one);
             if (bottom)
             {
-                Quad(face.At(u0, v0, o0), face.At(u1, v0, o0), face.At(u1, v0, o1), face.At(u0, v0, o1),
+                Quad(face.At(u0, v0, o0), face.At(u1, v0, o0), face.At(u1, v0, front), face.At(u0, v0, front),
                     Vector3.down, material, color, Vector2.zero, Vector2.one);
             }
 
             if (sides)
             {
-                Quad(face.At(u0, v0, o0), face.At(u0, v0, o1), face.At(u0, v1, o1), face.At(u0, v1, o0),
+                Quad(face.At(u0, v0, o0), face.At(u0, v0, front), face.At(u0, v1, front), face.At(u0, v1, o0),
                     -face.Right, material, color, Vector2.zero, Vector2.one);
-                Quad(face.At(u1, v0, o1), face.At(u1, v0, o0), face.At(u1, v1, o0), face.At(u1, v1, o1),
+                Quad(face.At(u1, v0, front), face.At(u1, v0, o0), face.At(u1, v1, o0), face.At(u1, v1, front),
                     face.Right, material, color, Vector2.zero, Vector2.one);
+            }
+
+            if (b <= 0f)
+            {
+                return;
+            }
+
+            // Chaflanes del frente, cada uno visto desde fuera: abajo-izquierda, abajo-derecha, arriba-derecha, arriba-izquierda.
+            const float diagonal = 0.70710678f;
+            Quad(face.At(u0 + side, v1 - b, o1), face.At(u1 - side, v1 - b, o1), face.At(u1, v1, front), face.At(u0, v1, front),
+                (face.Normal + Vector3.up) * diagonal, material, color, Vector2.zero, Vector2.one);
+            if (bottom)
+            {
+                Quad(face.At(u0, v0, front), face.At(u1, v0, front), face.At(u1 - b, v0 + b, o1), face.At(u0 + b, v0 + b, o1),
+                    (face.Normal + Vector3.down) * diagonal, material, color, Vector2.zero, Vector2.one);
+            }
+
+            if (sides)
+            {
+                Quad(face.At(u0, v0, front), face.At(u0 + b, v0 + low, o1), face.At(u0 + b, v1 - b, o1), face.At(u0, v1, front),
+                    (face.Normal - face.Right) * diagonal, material, color, Vector2.zero, Vector2.one);
+                Quad(face.At(u1 - b, v0 + low, o1), face.At(u1, v0, front), face.At(u1, v1, front), face.At(u1 - b, v1 - b, o1),
+                    (face.Normal + face.Right) * diagonal, material, color, Vector2.zero, Vector2.one);
             }
         }
 
         /// <summary>Superficie de revolución (torreones, cúpulas, agujas). Perfil de abajo arriba: x = radio, y = altura.</summary>
-        public void Revolve(Vector3 center, Vector2[] profile, int segments, FacadeMaterial material, Color color)
+        /// <param name="faceted">Caras planas (cada gajo con su normal): cúpulas y torreones de pocas caras.</param>
+        public void Revolve(Vector3 center, Vector2[] profile, int segments, FacadeMaterial material, Color color, bool faceted = false)
         {
-            if (Faceted)
-            {
-                RevolveFaceted(center, profile, Mathf.Min(segments, 12), material, color);
-                return;
-            }
-
             Color32 packed = Pack(color, material);
             for (int p = 0; p < profile.Length - 1; p++)
             {
@@ -193,6 +226,41 @@ namespace GranVia.Environment
                 Vector2 slope = (upper - lower).normalized;
                 var profileNormal = new Vector2(slope.y, -slope.x);
                 int start = _vertices.Count;
+                if (faceted)
+                {
+                    for (int s = 0; s < segments; s++)
+                    {
+                        float a0 = s * Mathf.PI * 2f / segments;
+                        float a1 = (s + 1) * Mathf.PI * 2f / segments;
+                        float middle = 0.5f * (a0 + a1);
+                        var d0 = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0));
+                        var d1 = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
+                        var dm = new Vector3(Mathf.Cos(middle), 0f, Mathf.Sin(middle));
+                        Vector3 normal = (dm * profileNormal.x + Vector3.up * profileNormal.y).normalized;
+                        int i = _vertices.Count;
+                        _vertices.Add(center + d0 * lower.x + Vector3.up * lower.y);
+                        _vertices.Add(center + d0 * upper.x + Vector3.up * upper.y);
+                        _vertices.Add(center + d1 * lower.x + Vector3.up * lower.y);
+                        _vertices.Add(center + d1 * upper.x + Vector3.up * upper.y);
+                        for (int k = 0; k < 4; k++)
+                        {
+                            _normals.Add(normal);
+                            _uv.Add(new Vector2((s + (k >> 1)) / (float)segments, k & 1));
+                            _uv1.Add(Vector4.zero);
+                            _colors.Add(packed);
+                        }
+
+                        _triangles.Add(i);
+                        _triangles.Add(i + 1);
+                        _triangles.Add(i + 3);
+                        _triangles.Add(i);
+                        _triangles.Add(i + 3);
+                        _triangles.Add(i + 2);
+                    }
+
+                    continue;
+                }
+
                 for (int s = 0; s <= segments; s++)
                 {
                     float angle = s * Mathf.PI * 2f / segments;
@@ -219,33 +287,6 @@ namespace GranVia.Environment
                     _triangles.Add(i + 3);
                     _triangles.Add(i + 2);
                 }
-            }
-        }
-
-        private void RevolveFaceted(Vector3 center, Vector2[] profile, int segments, FacadeMaterial material, Color color)
-        {
-            for (int p = 0; p < profile.Length - 1; p++)
-            {
-                Vector2 lower = profile[p];
-                Vector2 upper = profile[p + 1];
-                Vector2 slope = (upper - lower).normalized;
-                for (int s = 0; s < segments; s++)
-                {
-                    Vector3 d0 = Direction(s);
-                    Vector3 d1 = Direction(s + 1);
-                    Vector3 normal = ((d0 + d1).normalized * slope.y - Vector3.up * slope.x).normalized;
-
-                    // Vista desde fuera, la derecha es hacia los ángulos mayores.
-                    Quad(center + d0 * lower.x + Vector3.up * lower.y, center + d1 * lower.x + Vector3.up * lower.y,
-                        center + d1 * upper.x + Vector3.up * upper.y, center + d0 * upper.x + Vector3.up * upper.y,
-                        normal, material, color, Vector2.zero, Vector2.one);
-                }
-            }
-
-            Vector3 Direction(int s)
-            {
-                float angle = s * Mathf.PI * 2f / segments;
-                return new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
             }
         }
 

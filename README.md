@@ -2,8 +2,10 @@
 
 Prototipo de una multitud masiva de peatones (de miles a decenas de miles) caminando por una gran avenida con rampas, al estilo de la Gran Vía de Madrid en hora punta. Usa **ECS + Jobs + Burst** para simular y **Entities Graphics** para dibujar por GPU (instanciado con BatchRendererGroup). No hay GameObjects por agente.
 
-- Unity **6000.3.7f1**, URP 17.3 (Forward+), Input System.
-- Paquetes DOTS: `com.unity.entities` 1.4.2 y `com.unity.entities.graphics` 1.4.15. Burst, Collections y Mathematics llegan como dependencias.
+Sobre esta base va el juego **«Gran Vía: eres la Muerte»**. Su arte es low-poly estilizado y sigue `Docs/GuiaDeEstilo.md`. El apartado 5 explica de dónde sale cada cosa.
+
+- Unity **6000.5.3f1**, URP 17.5 (Forward+), Input System.
+- Paquetes DOTS: `com.unity.entities` 6.5.0 y `com.unity.entities.graphics` 6.5.0. Burst, Collections y Mathematics llegan como dependencias.
 
 ---
 
@@ -19,7 +21,7 @@ Prototipo de una multitud masiva de peatones (de miles a decenas de miles) camin
    - `Assets/_Project/ScriptableObjects`: `CrowdSimulationConfig`, `CrowdFlowConfig`, `CrowdRenderConfig` y `StreetEnvironmentConfig`.
    - `Assets/_Project/Settings/GranViaVolumeProfile.asset`: tonemapping neutro, viñeta suave y bloom leve. El SSAO ya viene en `PC_Renderer`.
    - `Assets/_Project/Scenes/GranViaCrowd.unity`: sol con sombras suaves, luz ambiental, niebla, entorno, multitud y cámara. La escena se añade a *Build Settings*.
-   - Además sube la distancia de sombras del URP Asset activo a 220 m, para que se vean sombras desde la vista aérea.
+   - Además, si la distancia de sombras del URP Asset activo es menor de 220 m, la sube a 220 m para que se vean sombras desde la vista aérea. El proyecto deja `PC_RPAsset` en 100 m con dos cascadas a propósito, por rendimiento. Si regeneras la escena, vuelve a ponerla en 100 m.
 
    Los assets que ya existen **no se sobrescriben**, así que tus ajustes se conservan al regenerar la escena.
 4. **Pulsa Play.**
@@ -121,3 +123,48 @@ StreetEnvironment ──(IWalkableSurfaceProvider)──► CrowdSimulationBoots
 | **Coches** | Otro conjunto de componentes y sistemas en su propio grupo. Pueden reutilizar `CrowdSpatialGrid` y `WalkableHeightField`. La interacción peatón–coche entra como una fuerza más en el steering, leyendo una rejilla de vehículos. |
 | **Contenido grande / streaming** | Migrar el entorno y los prototipos a **SubScenes con Bakers**, y el bootstrap a un sistema que lea singletons horneados. |
 | **Tests** | `CrowdSteering`, `CrowdRouteUtility` y `CrowdSpatialGrid` son código puro: se pueden cubrir con tests EditMode del Test Framework sin abrir escenas. |
+
+---
+
+## 5. Arte
+
+Todo sigue `Docs/GuiaDeEstilo.md`, que manda sobre cualquier decisión de arte: paleta, formas, triángulos y LOD, luz, contorno, postproceso e interfaz. Las capturas de cada tarea están en `Docs/Estilo/`. Las finales, con el resumen de la pasada de cohesión, están en `Docs/Estilo/final/` (`RESUMEN.md`).
+
+### De dónde sale cada cosa
+
+| Qué | Fuente | Cómo se regenera |
+|---|---|---|
+| Paleta (atlas de color) | `FILAS` en `Tools/Blender/estilo.py` → `Art/Estilo/Paleta.png` (la usa `Paleta.mat`) | Script de Blender. Un color nuevo va al final de su fila; nunca se reordena. |
+| Peatón (modelo, niveles de detalle y muertes) | `Tools/Blender/PeatonToon/peaton_toon.py` → `Art/Characters/PeatonToon/` | Blender, y luego **Tools > Gran Vía > Preparar el peatón low poly** (importa, hornea la VAT en `Art/Baked/PeatonToon/` y crea el ragdoll). |
+| Calle: mobiliario, árboles, farolas, quioscos, fuentes, monumentos | `Tools/Blender/City/` (`props.py`, `calle.py`, `landmarks.py`) → `Art/City/Models/` | Blender, y luego **Gran Vía > Preparar el arte de la calle** (`StreetArtPreparer`: materiales, prefabs y `StreetKit.asset`). |
+| Mano y armas de la Muerte | `Tools/Blender/create_hands_toon.py`, `create_arsenal_toon.py` → `Resources/DeathArm/`, `Resources/Arsenal/` | Blender. Los colores están en `WeaponSurface.cs`. |
+| Shaders de la ciudad | `Tools/Shaders/City/` (`CityCore.hlsl` y un `.body` por shader) → `Assets/_Project/Shaders/City/` | `bash Tools/Shaders/mkshaders.sh` tras tocar un `.body` o un `.hlsl`. |
+| Luz, cielo, niebla y postproceso | `Gameplay/CityAtmosphere.cs` (seis etapas, de la mañana a la medianoche, según la oscuridad 0..1), `Environment/CityLights.cs` (farolas) | En código. El volumen lo crea `CityAtmosphere` en Play (prioridad 50). `GranViaVolumeProfile.asset` es solo la base. |
+| Efectos (tinta, humo, agua, vapor) | `Gameplay/InkFx.cs` (materiales pintados por código), `CityLife.cs`, `WeaponEffects.cs`, `SoulCollectFx.cs` | En código. |
+| Interfaz | `Gameplay/HudPainter.cs` y el atlas del árbol de habilidades (`Upgrades/Tree/`) | En código (apartado 13 de la guía). |
+
+Al importar, `EstiloModelImporter` pone sola la paleta, las normales del archivo y los cortes de LOD a todo FBX que salga de `estilo.exportar`. No hay que tocar nada a mano. `ContornoPases` deja encendido el pase de contorno (`SRPDefaultUnlit`) solo en los materiales con `_OutlineWidth > 0`. Si no, URP lo dibuja en cada objeto aunque el grosor sea 0. También se aplica a mano: **Gran Vía > Arte > Ajustar pases de contorno**.
+
+Todo el arte es propio, sin texturas escaneadas: ver `Assets/_Project/Art/City/CREDITOS.md`.
+
+### Comprobar sin tocar el editor
+
+- **`EditorTaskBridge`**: escribe en `Temp/GranViaEditor/task.txt` una orden (`refresh`, `reimport RUTA`, `menu RUTA`, `escena RUTA`, `info RUTA`). El resultado aparece en `done.txt`.
+- **`DevCapture`**: escribe un guion en `Temp/GranViaCapture/request.txt`. El editor entra en Play, lo ejecuta y deja las PNG en esa carpeta, sin tocar la partida guardada. Las órdenes están en la cabecera de `Gameplay/DevCapture.cs`. Las más útiles para el arte:
+  - `oscuridad 0..1`: fuerza la hora.
+  - `relativa`: cámara libre.
+  - `sitio TEXTO`: encuadra una fuente, un quiosco o un monumento.
+  - `muestrario`.
+  - `fps` y `perfil`: tiempos.
+  - `contar`: renderers y triángulos por malla.
+  - `ocultar TEXTO`: apaga mallas para medir su coste.
+- La primera captura tras borrar `Library/` sale cian mientras compilan los shaders. Espera unos 40 s antes de la primera.
+
+### Rendimiento del arte
+
+Con 20.000 peatones, el arte final va igual que antes de rehacerlo: unos 135 FPS en el editor a 1600×900, con menos GPU (1,1 ms frente a 1,9 ms). Las medidas están en `Docs/Estilo/final/RESUMEN.md`. Para mantenerlo:
+
+- Nada de contorno en la ciudad.
+- LOD construidos con los topes de la guía.
+- Los shaders de la ciudad no tienen instanciado DOTS, así que el *GPU Resident Drawer* sigue apagado en `PC_RPAsset`.
+- En los sistemas ECS, escribe un componente de material solo cuando cambie, con `ComponentLookup.GetRefRW`. Un `ref` en un `IJobEntity` lo vuelve a subir a la GPU en cada frame.

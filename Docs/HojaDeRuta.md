@@ -269,6 +269,13 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
     Shader: `Tools/Shaders/City/CitySkyToon.shader` (se copia a Assets con `mkshaders.sh`); material `SkyToon`.
     Para cambiar de estilo: «Gran Vía/Cambiar cielo (low poly o realista)» (o `lowPolySky` en `Resources/StreetKit`).
     De noche y mirando arriba, la gráfica tarda lo mismo que con el realista (medido con batería: los FPS, con el portátil enchufado, sin medir).
+- [ ] **T14f. Unificación con el rediseño de Mikel (prueba en `feature/crowd-simulation`, sin merge).** Se han copiado sus archivos, de `arte/rediseno-estilo` (a9df2fe):
+  - De Mikel: ciudad, cielo, luz y entorno; el HUD y el árbol; los efectos de disparo y de los poderes (tinta, humo, manchas).
+  - De Egoitz: el peatón low poly y sus animaciones, la mano y las armas, la IA de la gente y las reglas de la partida.
+  - El peatón low poly usa el mismo sombreado que la ciudad (`_CROWD_STYLED` en `CrowdVertexAnimation.shader`).
+  - Su peatón, su mano, sus armas y sus andares (varios ritmos y huida) no se han traído.
+  - La ciudad low poly de T14e se ha quitado: está en el historial y en la rama local `respaldo/antes-de-unificar`. Sus menús ya no existen.
+  - Capturas: `Docs/Capturas/unificacion_dia.png` y `unificacion_ocaso.png`.
 - [x] **T14b. La Gran Vía de verdad (arte de la calle).** Edificios, mobiliario, cielo y vida.
   - **Edificios:** `CityBlocks` y `BuildingGenerator` levantan por código las dos aceras (fachadas,
     balcones, cornisas, tiendas con toldo y rótulos inventados, mansardas, cúpulas), las calles laterales

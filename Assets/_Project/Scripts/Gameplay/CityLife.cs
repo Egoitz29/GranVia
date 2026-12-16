@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GranVia.Core;
 using GranVia.Environment;
 using UnityEngine;
@@ -16,7 +17,12 @@ namespace GranVia.Gameplay
         private const int JetCount = 12;
 
         private static readonly int FlapId = Shader.PropertyToID("_Flap");
+        private static readonly int FlapTipId = Shader.PropertyToID("_FlapTip");
         private static readonly int DarkId = Shader.PropertyToID("_Dark");
+        private static readonly Color LeafDark = InkFx.Hex(0x4E7A3C);
+        private static readonly Color LeafLight = InkFx.Hex(0x8DB359);
+        private static readonly Color LeafRust = InkFx.Hex(0xC9773E);
+        private static readonly Color LeafAmber = InkFx.Hex(0xE0A04F);
 
         private struct Bird
         {
@@ -40,8 +46,8 @@ namespace GranVia.Gameplay
         private readonly Flock[] _flocks = new Flock[Flocks];
         private StreetEnvironment _street;
         private Mesh _birdMesh;
-        private Material _softMaterial;
-        private Texture2D _softTexture;
+        private Material _waterMaterial;
+        private Material _steamMaterial;
         private MaterialPropertyBlock _block;
         private ParticleSystem _leaves;
         private ParticleSystem _water;
@@ -63,15 +69,17 @@ namespace GranVia.Gameplay
         {
             _street = FindAnyObjectByType<StreetEnvironment>();
             StreetKit kit = _street != null ? _street.Kit : null;
-            if (kit == null || _street.Dresser == null || kit.bird == null || kit.softParticle == null || kit.leafParticle == null)
+            if (kit == null || _street.Dresser == null || kit.bird == null || kit.leafParticle == null)
             {
                 enabled = false;
                 return;
             }
 
             _block = new MaterialPropertyBlock();
-            _softTexture = SoftDot(64);
-            _softMaterial = new Material(kit.softParticle) { mainTexture = _softTexture };
+            // Agua y vapor de la misma familia que los efectos de la Muerte (InkFx, Docs/GuiaDeEstilo.md): goterones
+            // pintados que se comen desde el borde y bocanadas de humo con sombra lila y filo de tinta parda.
+            _waterMaterial = InkFx.Painted("Chorros", InkFx.Drop, 1f, 1f);
+            _steamMaterial = InkFx.PaintedSmoke("Vapor", InkFx.Hex(0xC4B8E0), 0.35f, InkFx.InkBrown);
             CreateBirds(kit.bird);
             CreateLeaves(kit.leafParticle);
             CreateWater();
@@ -82,8 +90,8 @@ namespace GranVia.Gameplay
         private void OnDestroy()
         {
             Destroy(_birdMesh);
-            Destroy(_softMaterial);
-            Destroy(_softTexture);
+            Destroy(_waterMaterial);
+            Destroy(_steamMaterial);
         }
 
         private void Update()
@@ -100,6 +108,13 @@ namespace GranVia.Gameplay
         }
 
         // ------------------------------------------------------------ Aves
+
+        /// <summary>Para las capturas de prueba (DevCapture): la paloma número index.</summary>
+        internal static Transform DebugBird(int index)
+        {
+            CityLife life = FindAnyObjectByType<CityLife>();
+            return life != null && life._ready ? life._birds[Mathf.Clamp(index, 0, life._birds.Length - 1)].Body : null;
+        }
 
         private void CreateBirds(Material material)
         {
@@ -186,45 +201,148 @@ namespace GranVia.Gameplay
                     // Aletea a rachas y planea entre medias.
                     float glide = Mathf.Clamp01(0.5f + 1.6f * Mathf.Sin(time * 0.6f + bird.Seed * 2f) + flock.Fright);
                     bird.Body.localScale = Vector3.one * Mathf.Lerp(1f, 1.7f, dark);
-                    _block.SetFloat(FlapId, Mathf.Sin(time * Mathf.Lerp(17f, 11f, dark) + bird.Seed * 6f) * Mathf.Lerp(0.12f, 1f, glide));
+                    // La punta va detrás del hombro (el ala se dobla); planeando, las alas algo levantadas en uve.
+                    float beat = time * Mathf.Lerp(17f, 11f, dark) + bird.Seed * 6f;
+                    float strength = Mathf.Lerp(0.12f, 1f, glide);
+                    float dihedral = (1f - glide) * 0.12f;
+                    _block.SetFloat(FlapId, Mathf.Sin(beat) * strength + dihedral);
+                    _block.SetFloat(FlapTipId, Mathf.Sin(beat - 0.9f) * strength * 1.15f + dihedral);
                     _block.SetFloat(DarkId, dark);
                     bird.Renderer.SetPropertyBlock(_block);
                 }
             }
         }
 
-        /// <summary>Un ave de pocos triángulos: cuerpo en rombo, cola y dos alas. En uv.x va cuánto se mueve cada punto al aletear.</summary>
+        /// <summary>
+        /// Una paloma de pocos triángulos con las caras planas y el color en los vértices (sRGB, de la paleta):
+        /// cabeza con pico, cuello con un brillo turquesa, cuerpo en dos tramos, cola en abanico con la punta
+        /// oscura y alas de dos piezas (cobertoras claras con la barra oscura, primarias oscuras). uv.x: cuánto
+        /// sube al aletear; uv.y: 1 en la punta del ala, que va con retraso.
+        /// </summary>
         private static Mesh BirdMesh()
         {
-            var vertices = new[]
+            Color head = Color.Lerp(InkFx.Asphalt, InkFx.Granite, 0.35f);
+            Color neck = Color.Lerp(InkFx.Asphalt, InkFx.AuraCyan, 0.2f);
+            Color back = Color.Lerp(InkFx.Granite, InkFx.Asphalt, 0.3f);
+            Color belly = Color.Lerp(InkFx.Granite, InkFx.Cornice, 0.25f);
+            Color beak = Color.Lerp(InkFx.InkBrown, InkFx.Granite, 0.25f);
+            Color covert = Color.Lerp(InkFx.Granite, InkFx.Cornice, 0.3f);
+            Color bar = Color.Lerp(InkFx.Asphalt, InkFx.Ink, 0.25f);
+            Color primary = Color.Lerp(InkFx.Asphalt, InkFx.Granite, 0.2f);
+
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var colors = new List<Color>();
+            var uv = new List<Vector2>();
+
+            // Caras del cuerpo: normal hacia fuera del eje del ave, para que el sombreado escalone el volumen.
+            void Face(Vector3 a, Vector3 b, Vector3 c, Color color)
             {
-                new Vector3(0f, 0.01f, 0.22f), new Vector3(0.055f, 0f, 0.04f), new Vector3(0f, -0.055f, 0.03f), new Vector3(-0.055f, 0f, 0.04f),
-                new Vector3(0f, 0.05f, 0.04f), new Vector3(0f, 0.01f, -0.16f), new Vector3(0.07f, 0.01f, -0.28f), new Vector3(-0.07f, 0.01f, -0.28f),
-                new Vector3(0.04f, 0.02f, 0.1f), new Vector3(0.04f, 0.02f, -0.08f), new Vector3(0.22f, 0.02f, 0.12f), new Vector3(0.22f, 0.02f, -0.06f), new Vector3(0.42f, 0.02f, -0.06f),
-                new Vector3(-0.04f, 0.02f, 0.1f), new Vector3(-0.04f, 0.02f, -0.08f), new Vector3(-0.22f, 0.02f, 0.12f), new Vector3(-0.22f, 0.02f, -0.06f), new Vector3(-0.42f, 0.02f, -0.06f),
-            };
-            var uv = new Vector2[vertices.Length];
-            for (int i = 8; i < vertices.Length; i++)
-            {
-                uv[i] = new Vector2(Mathf.Max(0f, Mathf.Abs(vertices[i].x) - 0.04f), 1f);
+                Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
+                Vector3 centroid = (a + b + c) / 3f;
+                if (Vector3.Dot(normal, centroid - new Vector3(0f, 0.025f, centroid.z)) < 0f)
+                {
+                    normal = -normal;
+                }
+
+                foreach (Vector3 p in new[] { a, b, c })
+                {
+                    vertices.Add(p);
+                    normals.Add(normal);
+                    colors.Add(color);
+                    uv.Add(Vector2.zero);
+                }
             }
 
-            var mesh = new Mesh { name = "Ave" };
-            mesh.vertices = vertices;
-            mesh.uv = uv;
-            mesh.triangles = new[]
+            // Piezas planas (alas y cola): normal hacia arriba; las alas, con su peso de aleteo.
+            void Flat(Vector3 a, Vector3 b, Vector3 c, Color color, bool wing)
             {
-                0, 4, 1, 0, 1, 2, 0, 2, 3, 0, 3, 4, 5, 1, 4, 5, 2, 1, 5, 3, 2, 5, 4, 3, 5, 7, 6,
-                8, 11, 10, 8, 9, 11, 10, 11, 12, 13, 15, 16, 13, 16, 14, 15, 17, 16,
-            };
-            var normals = new Vector3[vertices.Length];
-            for (int i = 0; i < normals.Length; i++)
-            {
-                normals[i] = Vector3.up;
+                foreach (Vector3 p in new[] { a, b, c })
+                {
+                    vertices.Add(p);
+                    normals.Add(Vector3.up);
+                    colors.Add(color);
+                    float reach = Mathf.Abs(p.x) - 0.035f;
+                    uv.Add(wing && reach > 0f ? new Vector2(reach, Mathf.Clamp01((Mathf.Abs(p.x) - 0.2f) / 0.24f)) : Vector2.zero);
+                }
             }
 
-            mesh.normals = normals;
-            mesh.bounds = new Bounds(Vector3.zero, Vector3.one);
+            void Ring(Vector3[] front, Vector3[] rear, Color top, Color bottom)
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    int n = (k + 1) % 4;
+                    Color color = k == 1 || k == 2 ? bottom : top; // las dos caras de abajo son la tripa
+                    Face(front[k], front[n], rear[n], color);
+                    Face(front[k], rear[n], rear[k], color);
+                }
+            }
+
+            // Secciones del cuerpo (arriba, derecha, abajo, izquierda), de delante atrás.
+            Vector3[] skull = { new(0f, 0.07f, 0.14f), new(0.032f, 0.04f, 0.14f), new(0f, 0.012f, 0.14f), new(-0.032f, 0.04f, 0.14f) };
+            Vector3[] chest = { new(0f, 0.075f, 0.07f), new(0.058f, 0.02f, 0.07f), new(0f, -0.045f, 0.07f), new(-0.058f, 0.02f, 0.07f) };
+            Vector3[] hips = { new(0f, 0.06f, -0.06f), new(0.05f, 0.012f, -0.06f), new(0f, -0.04f, -0.06f), new(-0.05f, 0.012f, -0.06f) };
+            var nose = new Vector3(0f, 0.042f, 0.195f);
+            var rump = new Vector3(0f, 0.025f, -0.15f);
+
+            for (int k = 0; k < 4; k++)
+            {
+                Face(skull[k], skull[(k + 1) % 4], nose, head);
+                Face(hips[k], hips[(k + 1) % 4], rump, k == 1 || k == 2 ? belly : back);
+            }
+
+            Ring(skull, chest, neck, neck);
+            Ring(chest, hips, back, belly);
+
+            // Pico: una pirámide fina.
+            var tip = new Vector3(0f, 0.034f, 0.245f);
+            Vector3[] beakBase = { new(0.009f, 0.046f, 0.188f), new(0f, 0.028f, 0.188f), new(-0.009f, 0.046f, 0.188f) };
+            for (int k = 0; k < 3; k++)
+            {
+                Face(beakBase[k], beakBase[(k + 1) % 3], tip, beak);
+            }
+
+            // Cola en abanico, con la punta oscura.
+            Vector3 tailL = new(-0.028f, 0.03f, -0.12f), tailR = new(0.028f, 0.03f, -0.12f);
+            Vector3 midL = new(-0.058f, 0.024f, -0.23f), midR = new(0.058f, 0.024f, -0.23f);
+            Vector3 endL = new(-0.075f, 0.02f, -0.29f), endR = new(0.075f, 0.02f, -0.29f);
+            Flat(tailL, tailR, midR, back, false);
+            Flat(tailL, midR, midL, back, false);
+            Flat(midL, midR, endR, bar, false);
+            Flat(midL, endR, endL, bar, false);
+
+            // Alas: espejo de la derecha.
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Vector3 W(float x, float y, float z) => new(x * s, y, z);
+                Vector3 rootFront = W(0.035f, 0.045f, 0.075f), rootBack = W(0.035f, 0.045f, -0.06f);
+                Vector3 elbowFront = W(0.2f, 0.05f, 0.07f), elbowBack = W(0.2f, 0.05f, -0.085f);
+                Vector3 rootBar = Vector3.Lerp(rootFront, rootBack, 0.62f), elbowBar = Vector3.Lerp(elbowFront, elbowBack, 0.62f);
+                Vector3 lead = W(0.33f, 0.05f, 0.04f), wingTip = W(0.44f, 0.045f, -0.07f), trail = W(0.3f, 0.05f, -0.105f);
+
+                Flat(rootFront, elbowFront, elbowBar, covert, true);
+                Flat(rootFront, elbowBar, rootBar, covert, true);
+                Flat(rootBar, elbowBar, elbowBack, bar, true);
+                Flat(rootBar, elbowBack, rootBack, bar, true);
+                Flat(elbowFront, lead, elbowBack, primary, true);
+                Flat(lead, wingTip, trail, primary, true);
+                Flat(lead, trail, elbowBack, primary, true);
+            }
+
+            var triangles = new int[vertices.Count];
+            for (int i = 0; i < triangles.Length; i++)
+            {
+                triangles[i] = i;
+            }
+
+            var mesh = new Mesh { name = "Paloma" };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetColors(colors);
+            mesh.SetUVs(0, uv);
+            mesh.triangles = triangles;
+            // El aleteo sube las alas fuera de la malla quieta.
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1.2f);
             return mesh;
         }
 
@@ -267,8 +385,15 @@ namespace GranVia.Gameplay
             rotation.y = new ParticleSystem.MinMaxCurve(-1.5f, 1.5f);
             rotation.z = new ParticleSystem.MinMaxCurve(-2f, 2f);
 
-            _leaves.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Mesh;
-            _leaves.GetComponent<ParticleSystemRenderer>().mesh = LeafMesh();
+            // Brotan y se van encogiendo: opacas, no pueden desvanecerse.
+            ParticleSystem.SizeOverLifetimeModule size = _leaves.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.05f, 1f), new Keyframe(0.86f, 1f), new Keyframe(1f, 0f)));
+
+            var leafRenderer = _leaves.GetComponent<ParticleSystemRenderer>();
+            leafRenderer.renderMode = ParticleSystemRenderMode.Mesh;
+            leafRenderer.mesh = LeafMesh();
+            leafRenderer.enableGPUInstancing = false; // el shader de la ciudad no lleva la instanciación de partículas
             _leaves.Play();
         }
 
@@ -284,20 +409,59 @@ namespace GranVia.Gameplay
             ParticleSystem.EmissionModule emission = _leaves.emission;
             emission.rateOverTime = fall;
             ParticleSystem.MainModule main = _leaves.main;
+            // Verdes de la paleta que se vuelven otoño según muere la ciudad (sRGB: el shader las pasa a lineal).
+            float autumn = Mathf.Clamp01(gone * 2.2f);
             main.startColor = new ParticleSystem.MinMaxGradient(
-                Color.Lerp(new Color(0.42f, 0.55f, 0.2f), new Color(0.72f, 0.36f, 0.12f), gone * 2.2f),
-                Color.Lerp(new Color(0.6f, 0.62f, 0.25f), new Color(0.82f, 0.55f, 0.2f), gone * 2.2f));
+                Color.Lerp(LeafDark, LeafRust, autumn),
+                Color.Lerp(LeafLight, LeafAmber, autumn));
         }
 
+        /// <summary>
+        /// Una hoja doblada por el nervio: cada mitad es una cara plana (una más oscura que la otra, el color de
+        /// vértice multiplica el de la partícula) y lleva un rabillo.
+        /// </summary>
         private static Mesh LeafMesh()
         {
-            var mesh = new Mesh { name = "Hoja" };
-            mesh.vertices = new[]
+            var tip = new Vector3(0f, 0f, 0.62f);
+            var stalk = new Vector3(0f, 0f, -0.5f);
+            var middle = new Vector3(0f, 0f, 0.05f);
+            Vector3 Side(float s, float x, float y, float z) => new(x * s, y, z);
+
+            var vertices = new List<Vector3>();
+            var colors = new List<Color>();
+            void Face(Vector3 a, Vector3 b, Vector3 c, float shade)
             {
-                new Vector3(0f, 0f, -0.6f), new Vector3(0.32f, 0.1f, -0.05f), new Vector3(0f, 0f, 0.6f), new Vector3(-0.32f, 0.1f, -0.05f),
-            };
-            mesh.uv = new Vector2[4];
-            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+                vertices.Add(a);
+                vertices.Add(b);
+                vertices.Add(c);
+                var color = new Color(shade, shade, shade, 1f);
+                colors.Add(color);
+                colors.Add(color);
+                colors.Add(color);
+            }
+
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float shade = s < 0 ? 1f : 0.8f;
+                Vector3 near = Side(s, 0.22f, 0.1f, -0.24f), far = Side(s, 0.3f, 0.13f, 0.18f);
+                Face(stalk, near, middle, shade);
+                Face(near, far, middle, shade);
+                Face(far, tip, middle, shade);
+            }
+
+            Face(new Vector3(0.014f, 0f, -0.48f), new Vector3(-0.014f, 0f, -0.48f), new Vector3(0f, 0.03f, -0.74f), 0.55f);
+
+            var triangles = new int[vertices.Count];
+            for (int i = 0; i < triangles.Length; i++)
+            {
+                triangles[i] = i;
+            }
+
+            var mesh = new Mesh { name = "Hoja" };
+            mesh.SetVertices(vertices);
+            mesh.SetColors(colors);
+            mesh.SetUVs(0, new Vector2[vertices.Count]);
+            mesh.triangles = triangles;
             mesh.RecalculateNormals();
             return mesh;
         }
@@ -306,7 +470,7 @@ namespace GranVia.Gameplay
 
         private void CreateWater()
         {
-            _water = NewSystem("Chorros", _softMaterial, 2600);
+            _water = NewSystem("Chorros", _waterMaterial, 2600);
             ParticleSystem.MainModule main = _water.main;
             main.startLifetime = 1.1f;
             main.gravityModifier = 1f;
@@ -339,7 +503,8 @@ namespace GranVia.Gameplay
             }
 
             _waterDebt = Mathf.Min(_waterDebt + 1500f * strength * Time.deltaTime, 120f);
-            float light = Mathf.Lerp(0.95f, 0.5f, CityState.Night);
+            // Agua de la paleta (#4FA3B8) aclarada hacia la crema: el material toma la luz de la escena, que la apaga de noche.
+            Color water = InkFx.Hex(0x9FCFDA);
             while (_waterDebt >= 1f)
             {
                 _waterDebt -= 1f;
@@ -351,7 +516,7 @@ namespace GranVia.Gameplay
                     velocity = (Vector3.up * 4.6f - outward * 2.7f) * Mathf.Sqrt(strength) + Random.insideUnitSphere * 0.22f,
                     startSize = Random.Range(0.05f, 0.11f),
                     startLifetime = 0.95f * Mathf.Sqrt(strength),
-                    startColor = new Color(light, light, light * 1.05f, 0.6f),
+                    startColor = water,
                 };
                 _water.Emit(emit, 1);
             }
@@ -362,15 +527,17 @@ namespace GranVia.Gameplay
             _steam = new ParticleSystem[_street.Dresser.Carts.Count];
             for (int i = 0; i < _steam.Length; i++)
             {
-                ParticleSystem steam = NewSystem("Vapor", _softMaterial, 60);
+                ParticleSystem steam = NewSystem("Vapor", _steamMaterial, 30);
                 steam.transform.position = _street.Dresser.Carts[i] + Vector3.up * 1.55f;
                 ParticleSystem.MainModule main = steam.main;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 2.8f);
+                main.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 2.6f);
                 main.startSpeed = 0f;
-                main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.35f);
-                main.startColor = new Color(1f, 1f, 1f, 0.2f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.24f);
+                main.startRotation = new ParticleSystem.MinMaxCurve(0f, 2f * Mathf.PI);
+                main.startColor = InkFx.Cornice; // Bocanadas pintadas (no transparentes): pocas, que se comen desde el borde.
+                InkFx.UsePuffSheet(steam);
                 ParticleSystem.EmissionModule emission = steam.emission;
-                emission.rateOverTime = 14f;
+                emission.rateOverTime = 6f;
                 ParticleSystem.VelocityOverLifetimeModule velocity = steam.velocityOverLifetime;
                 velocity.enabled = true;
                 velocity.x = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
@@ -378,7 +545,7 @@ namespace GranVia.Gameplay
                 velocity.z = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
                 ParticleSystem.SizeOverLifetimeModule size = steam.sizeOverLifetime;
                 size.enabled = true;
-                size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.5f, 1f, 2.6f));
+                size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.6f, 1f, 2.4f));
                 ParticleSystem.ColorOverLifetimeModule color = steam.colorOverLifetime;
                 color.enabled = true;
                 color.color = Fade(0.2f, 0.35f);
@@ -414,25 +581,6 @@ namespace GranVia.Gameplay
                 new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
                 new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, rise), new GradientAlphaKey(1f, fall), new GradientAlphaKey(0f, 1f) });
             return new ParticleSystem.MinMaxGradient(gradient);
-        }
-
-        private static Texture2D SoftDot(int size)
-        {
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Punto suave", wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float r = new Vector2((x + 0.5f) / size * 2f - 1f, (y + 0.5f) / size * 2f - 1f).magnitude;
-                    float a = Mathf.Clamp01(1f - r);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, a * a * (3f - 2f * a));
-                }
-            }
-
-            texture.SetPixels32(pixels);
-            texture.Apply(false, true);
-            return texture;
         }
     }
 }

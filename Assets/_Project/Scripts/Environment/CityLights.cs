@@ -16,7 +16,7 @@ namespace GranVia.Environment
         private const float MaxDistance = 105f;
         private const float RefreshInterval = 0.2f;
 
-        private static readonly Color LampColor = new Color(1f, 0.70f, 0.38f);
+        private static readonly Color LampColor = new Color(1f, 0.72f, 0.42f); // Farola #FFB86B (Docs/GuiaDeEstilo.md).
 
         private readonly List<(float distance, int lamp)> _sorted = new List<(float, int)>();
         private IReadOnlyList<Vector3> _lamps;

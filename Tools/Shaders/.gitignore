@@ -3,6 +3,4 @@ City/StreetGround.shader
 City/Facade.shader
 City/Foliage.shader
 City/Glow.shader
-City/StreetGroundToon.shader
-City/FacadeToon.shader
-City/PropToon.shader
+City/Prop.shader

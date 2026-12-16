@@ -25,6 +25,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
         Badge = 17,
         Vignette = 18,
         Smoke2 = 19,
+        InkBlot = 21,
     }
 
     /// <summary>
@@ -105,6 +106,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
 
             Fill(atlas, TreeSprite.Smoke, (x, y) => (1f, SmokeAlpha(x, y, 5)));
             Fill(atlas, TreeSprite.Smoke2, (x, y) => (1f, SmokeAlpha(x, y, 19)));
+            Fill(atlas, TreeSprite.InkBlot, InkBlotPixel);
 
             Shape droplet = G.Taper(-0.42f, 0f, 0.86f, 0f, 0.84f, 0.02f);
             Fill(atlas, TreeSprite.Droplet, (x, y) => (1f, Coverage(droplet, x, y)));
@@ -228,6 +230,29 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 lum *= 1f - 0.55f * Clamp01(1f - inside * PixelsPerUnit / 1.4f);
                 return (Clamp01(lum), alpha);
             });
+        }
+
+        /// <summary>Mancha de tinta: un charco redondo con gotas salpicadas alrededor.</summary>
+        private static (float lum, float alpha) InkBlotPixel(float x, float y)
+        {
+            float r = (float)Math.Sqrt(x * x + y * y);
+            float angle = (float)Math.Atan2(y, x);
+            float wobble = 0.08f * (float)Math.Sin(angle * 5f + 1.3f) + 0.05f * (float)Math.Sin(angle * 9f + 0.4f);
+            float distance = r - (0.5f + wobble + 0.06f * (Fbm(x * 4f, y * 4f, 53) - 0.5f));
+            float alpha = Clamp01(0.5f - distance * PixelsPerUnit);
+            uint state = 977u;
+            for (int i = 0; i < 9; i++)
+            {
+                state = state * 1664525u + 1013904223u;
+                float a = (state >> 8) % 1000 / 1000f * 2f * (float)Math.PI;
+                state = state * 1664525u + 1013904223u;
+                float d = 0.66f + 0.26f * ((state >> 8) % 1000 / 1000f);
+                float size = 0.035f + 0.05f * (1f - (d - 0.66f) / 0.26f);
+                float dx = x - d * (float)Math.Cos(a), dy = y - d * (float)Math.Sin(a);
+                alpha = Math.Max(alpha, Clamp01(0.5f - ((float)Math.Sqrt(dx * dx + dy * dy) - size) * PixelsPerUnit));
+            }
+
+            return (0.9f + 0.1f * Fbm(x * 5f, y * 5f, 59), alpha);
         }
 
         private static float SmokeAlpha(float x, float y, int seed)

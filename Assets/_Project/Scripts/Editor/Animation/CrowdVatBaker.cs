@@ -353,6 +353,12 @@ namespace GranVia.EditorTools.Animation
                 material.EnableKeyword("_CROWD_DETAIL");
             }
 
+            if (input.Settings.faceted)
+            {
+                // El low poly lleva el sombreado de la ciudad (dos tonos, sombras teñidas y borde de tinta).
+                material.EnableKeyword("_CROWD_STYLED");
+            }
+
             material.SetTexture("_VatPositionTex", positionTexture);
             material.SetTexture("_VatNormalTex", normalTexture);
             material.SetFloat("_VatFrameCount", input.WalkFrameCount);

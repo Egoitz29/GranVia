@@ -15,6 +15,9 @@ namespace GranVia.Core
         private static readonly int ClockId = Shader.PropertyToID("_CityClock");
         private static readonly int SkyTopId = Shader.PropertyToID("_CitySkyTop");
         private static readonly int SkyHorizonId = Shader.PropertyToID("_CitySkyHorizon");
+        private static readonly int ShadowTintId = Shader.PropertyToID("_CityShadowTint");
+        private static readonly int RampSoftnessId = Shader.PropertyToID("_CityRampSoftness");
+        private static readonly int InkId = Shader.PropertyToID("_CityInk");
 
         /// <summary>0 = de día, 1 = las luces de la calle encendidas.</summary>
         public static float Night { get; private set; }
@@ -30,6 +33,7 @@ namespace GranVia.Core
         {
             SetPeople(1f);
             SetLight(0f, 0f, new Color(0.16f, 0.34f, 0.68f), new Color(0.88f, 0.86f, 0.78f));
+            SetStyle(new Color(0.86f, 0.82f, 0.97f), 0.12f, 0f);
         }
 
         /// <summary>
@@ -53,6 +57,18 @@ namespace GranVia.Core
             Shader.SetGlobalFloat(WetId, Wet);
             Shader.SetGlobalColor(SkyTopId, skyTop);
             Shader.SetGlobalColor(SkyHorizonId, skyHorizon);
+        }
+
+        /// <summary>
+        /// El estilo de la luz (Docs/GuiaDeEstilo.md): tinte de las sombras, ancho del paso de luz a sombra y
+        /// cuánta tinta lleva ya la ciudad (0 = viva, 1 = apagada; refuerza el borde de tinta de los objetos).
+        /// </summary>
+        public static void SetStyle(Color shadowTint, float rampSoftness, float ink)
+        {
+            shadowTint.a = 1f; // Marca de «puesto» para los shaders.
+            Shader.SetGlobalColor(ShadowTintId, shadowTint);
+            Shader.SetGlobalFloat(RampSoftnessId, Mathf.Max(0.01f, rampSoftness));
+            Shader.SetGlobalFloat(InkId, Mathf.Clamp01(ink));
         }
     }
 }

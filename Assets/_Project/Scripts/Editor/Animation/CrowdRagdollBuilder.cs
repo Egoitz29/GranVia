@@ -445,6 +445,11 @@ namespace GranVia.EditorTools.Animation
                 material.EnableKeyword("_CROWD_DETAIL");
             }
 
+            if (vatMaterial.IsKeywordEnabled("_CROWD_STYLED"))
+            {
+                material.EnableKeyword("_CROWD_STYLED");
+            }
+
             material.SetColor("_BaseColor", Color.white);
             material.EnableKeyword("_SKINNED");
             EditorUtility.SetDirty(material);

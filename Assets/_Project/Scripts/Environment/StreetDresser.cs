@@ -101,7 +101,7 @@ namespace GranVia.Environment
                 {
                     Bench(x, z, yaw);
                 }
-                else if (Place(_kit.Planter, x, z, yaw) != null)
+                else if (Place(_kit.planter, x, z, yaw) != null)
                 {
                     Occupy(x, z, 0.7f);
                 }
@@ -136,7 +136,7 @@ namespace GranVia.Environment
                 {
                     float shifted = x + side * 12f;
                     float z = side * 33.2f;
-                    if (Place(_kit.busStop, shifted, z, side > 0 ? 0f : 180f) != null)
+                    if (Place(_kit.busStop, shifted, z, side > 0 ? 180f : 0f) != null) // El lado abierto, a la calzada.
                     {
                         Spot("La parada del autobús", shifted, z);
                         for (int i = -2; i <= 2; i++)
@@ -192,7 +192,7 @@ namespace GranVia.Environment
                             }
                             else
                             {
-                                Single(_kit.Planter, x - 2.1f, z, 0f, 0.6f);
+                                Single(_kit.planter, x - 2.1f, z, 0f, 0.6f);
                             }
 
                             break;
@@ -292,8 +292,8 @@ namespace GranVia.Environment
                     Place(_kit.parasol, px, z, Range(0f, 360f));
                 }
 
-                Single(_kit.Planter, x - 2.4f, side * 44.2f, 90f, 0.6f);
-                Single(_kit.Planter, x + sets * 3.5f - 1.1f, side * 44.2f, 90f, 0.6f);
+                Single(_kit.planter, x - 2.4f, side * 44.2f, 90f, 0.6f);
+                Single(_kit.planter, x + sets * 3.5f - 1.1f, side * 44.2f, 90f, 0.6f);
             }
         }
 
@@ -313,12 +313,12 @@ namespace GranVia.Environment
 
         private void Tree(float x, float z, float size)
         {
-            if (_kit.Trees == null || _kit.Trees.Length == 0 || !Free(x, z, 0.8f))
+            if (_kit.trees == null || _kit.trees.Length == 0 || !Free(x, z, 0.8f))
             {
                 return;
             }
 
-            GameObject tree = Place(_kit.Trees[_random.Next(_kit.Trees.Length)], x, z, Range(0f, 360f));
+            GameObject tree = Place(_kit.trees[_random.Next(_kit.trees.Length)], x, z, Range(0f, 360f));
             if (tree == null)
             {
                 return;
@@ -376,7 +376,7 @@ namespace GranVia.Environment
 
             float worldZ = _layout.AxisZ + z;
             var position = new Vector3(x, _layout.GroundHeight(x, worldZ), worldZ);
-            return Object.Instantiate(_kit.Styled(prefab), position, Quaternion.Euler(0f, yaw, 0f), _root);
+            return Object.Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f), _root);
         }
 
         /// <summary>¿Cabe algo de ese radio sin pisar lo ya puesto ni el sitio donde aparece el jugador?</summary>

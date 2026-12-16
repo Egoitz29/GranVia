@@ -19,10 +19,10 @@ cat <<P
 P
 }
 # Tras editar City/*.body o *.hlsl, ejecutar este script: escribe los .shader en Assets.
-for n in StreetGround:Back StreetGroundToon:Back Facade:Back FacadeToon:Back Foliage:Off Glow:Back PropToon:Back Bird:Off; do
+for n in StreetGround:Back Facade:Back Foliage:Back Glow:Back Bird:Off Prop:Back; do
 f=${n%%:*}; c=${n##*:}
-# Los que tienen recortes usan el alfa como cobertura de MSAA.
-case $f in Facade|FacadeToon|Foliage) a="AlphaToMask On";; *) a="";; esac
+# Las fachadas tienen recortes: usan el alfa como cobertura de MSAA.
+case $f in Facade) a="AlphaToMask On";; *) a="";; esac
 { cat $f.body; cat <<P
         Pass
         {

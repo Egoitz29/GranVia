@@ -55,7 +55,6 @@ namespace GranVia.Gameplay
         private Vector3 _velocity;
         private float _yaw;
         private float _pitch;
-        private GUIStyle _hintStyle;
 
         private float _speedMultiplier = 1f;
 
@@ -408,12 +407,16 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            // Punto de mira: el clic y la J apuntan al centro de la pantalla.
-            float size = Arsenal.Instance != null && Arsenal.Instance.UsingGun ? 2f : 4f;
-            var previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, 0.85f);
-            GUI.DrawTexture(new Rect(0.5f * (Screen.width - size), 0.5f * (Screen.height - size), size, size), Texture2D.whiteTexture);
-            GUI.color = previous;
+            // Punto de mira: el clic y la J apuntan al centro de la pantalla. Un punto de hueso con su borde de tinta.
+            if (Event.current.type == EventType.Repaint && HudPainter.Begin())
+            {
+                float u = HudPainter.Unit;
+                float size = (Arsenal.Instance != null && Arsenal.Instance.UsingGun ? 4f : 6f) * u;
+                var center = new Vector2(0.5f * Screen.width, 0.5f * Screen.height);
+                HudPainter.Sprite(Upgrades.Tree.TreeSprite.Medallion, center, size + 3.5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
+                HudPainter.Sprite(Upgrades.Tree.TreeSprite.Medallion, center, size, HudPainter.WithAlpha(HudPainter.Bone, 0.95f));
+                HudPainter.End();
+            }
 
             DrawHint(Cursor.lockState == CursorLockMode.Locked
                 ? (ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? PrimaryHint() + "[Clic dcho] sombra   " : PrimaryHint())
@@ -430,8 +433,9 @@ namespace GranVia.Gameplay
 
         private void DrawHint(string text)
         {
-            _hintStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.LowerLeft };
-            GUI.Label(new Rect(12f, Screen.height - 36f, 900f, 28f), text, _hintStyle);
+            float u = HudPainter.Unit;
+            HudPainter.Text(new Rect(18f * u, Screen.height - 42f * u, 1400f * u, 28f * u), text, 17f, TextAnchor.LowerLeft,
+                HudPainter.WithAlpha(HudPainter.Bone, 0.78f), FontStyle.Normal, 0.8f);
         }
 
         private static void SetCursorLocked(bool locked)

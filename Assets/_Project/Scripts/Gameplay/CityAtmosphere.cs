@@ -127,13 +127,25 @@ namespace GranVia.Gameplay
         // cero salta y sale como luna por la izquierda (el salto no se ve porque en ese instante no alumbra).
         private static readonly LightKey[] LightKeys =
         {
-            new LightKey { At = 0f, Pitch = 47f, Yaw = 322f, Color = C(1f, 0.96f, 0.89f), Intensity = 1.9f },
-            new LightKey { At = 0.25f, Pitch = 27f, Yaw = 303f, Color = C(1f, 0.82f, 0.58f), Intensity = 1.9f },
-            new LightKey { At = 0.5f, Pitch = 6.5f, Yaw = 279f, Color = C(1f, 0.50f, 0.22f), Intensity = 1.6f },
+            new LightKey { At = 0f, Pitch = 47f, Yaw = 322f, Color = C(1f, 0.93f, 0.82f), Intensity = 1.6f },
+            new LightKey { At = 0.25f, Pitch = 27f, Yaw = 303f, Color = C(1f, 0.80f, 0.56f), Intensity = 1.6f },
+            new LightKey { At = 0.5f, Pitch = 6.5f, Yaw = 279f, Color = C(1f, 0.50f, 0.22f), Intensity = 1.4f },
             new LightKey { At = 0.58f, Pitch = 0.5f, Yaw = 276f, Color = C(0.9f, 0.35f, 0.2f), Intensity = 0f },
             new LightKey { At = 0.5801f, Pitch = 16f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0f },
-            new LightKey { At = 0.68f, Pitch = 21f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0.35f },
-            new LightKey { At = 1f, Pitch = 31f, Yaw = 238f, Color = C(0.58f, 0.68f, 1f), Intensity = 0.5f },
+            new LightKey { At = 0.68f, Pitch = 21f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0.3f },
+            new LightKey { At = 1f, Pitch = 31f, Yaw = 238f, Color = C(0.58f, 0.68f, 1f), Intensity = 0.42f },
+        };
+
+        // Estilo de la luz (Docs/GuiaDeEstilo.md, «Luz»): el tinte de la parte en sombra va de un lila claro de
+        // día a la tinta violeta de medianoche, y el paso de luz a sombra se ablanda al caer la noche.
+        private static readonly (float at, Color shadowTint, float softness)[] StyleKeys =
+        {
+            (0f, C(0.86f, 0.82f, 0.97f), 0.12f),
+            (0.25f, C(0.88f, 0.78f, 0.92f), 0.12f),
+            (0.5f, C(0.80f, 0.66f, 0.86f), 0.14f),
+            (0.64f, C(0.66f, 0.62f, 0.90f), 0.16f),
+            (0.82f, C(0.55f, 0.52f, 0.82f), 0.18f),
+            (1f, C(0.45f, 0.42f, 0.70f), 0.2f),
         };
 
         [Tooltip("Lo rápido que la calle alcanza la oscuridad que le toca (1/s). Más bajo = transición más lenta y visible.")]
@@ -157,7 +169,6 @@ namespace GranVia.Gameplay
         private int _milestonesShown;
         private string _milestoneText;
         private float _milestoneTime = -100f;
-        private GUIStyle _milestoneStyle;
 
         /// <summary>Oscuridad actual (0 = día, 1 = noche cerrada).</summary>
         public float Darkness => Mathf.Max(_darkness, 0f);
@@ -203,9 +214,9 @@ namespace GranVia.Gameplay
             // Copia del cielo para no modificar el material del proyecto.
             _originalSky = RenderSettings.skybox;
             var kit = Resources.Load<StreetKit>(StreetKit.ResourcePath);
-            if (kit != null && kit.Sky != null)
+            if (kit != null && kit.sky != null)
             {
-                _sky = new Material(kit.Sky);
+                _sky = new Material(kit.sky);
                 RenderSettings.skybox = _sky;
             }
 
@@ -243,11 +254,19 @@ namespace GranVia.Gameplay
             _colorAdjustments.colorFilter.overrideState = true;
             _vignette = _profile.Add<Vignette>();
             _vignette.intensity.overrideState = true;
+            _vignette.color.Override(new Color(0.09f, 0.065f, 0.07f)); // Tinta (#171112), no negro.
+            _vignette.smoothness.Override(0.35f);
             _bloom = _profile.Add<Bloom>();
             _bloom.intensity.overrideState = true;
             _bloom.threshold.Override(1.05f);
             _bloom.scatter.Override(0.68f);
             _profile.Add<Tonemapping>().mode.Override(TonemappingMode.Neutral);
+
+            // Virado: sombras hacia la tinta violeta, luces hacia el oro cálido (guía, «Postproceso»).
+            var toning = _profile.Add<SplitToning>();
+            toning.shadows.Override(new Color(0.42f, 0.38f, 0.58f));
+            toning.highlights.Override(new Color(0.62f, 0.55f, 0.44f));
+            toning.balance.Override(-15f);
 
             var volume = gameObject.AddComponent<Volume>();
             volume.isGlobal = true;
@@ -349,6 +368,7 @@ namespace GranVia.Gameplay
             // El reflejo por defecto es el del cielo de día: baja con la luz.
             RenderSettings.reflectionIntensity = Mathf.Clamp(horizon.linear.grayscale * 1.2f, 0.03f, 1f);
             CityState.SetLight(Blend(a.Lights, b.Lights), Blend(a.Wet, b.Wet), top, horizon);
+            ApplyStyle(darkness);
 
             if (_sky != null)
             {
@@ -386,6 +406,20 @@ namespace GranVia.Gameplay
             }
         }
 
+        private static void ApplyStyle(float darkness)
+        {
+            int i = 1;
+            while (i < StyleKeys.Length - 1 && darkness > StyleKeys[i].at)
+            {
+                i++;
+            }
+
+            var a = StyleKeys[i - 1];
+            var b = StyleKeys[i];
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a.at, b.at, darkness));
+            CityState.SetStyle(Color.Lerp(a.shadowTint, b.shadowTint, k), Mathf.Lerp(a.softness, b.softness, k), darkness);
+        }
+
         private static LightKey SampleLight(float t)
         {
             int i = 1;
@@ -410,28 +444,26 @@ namespace GranVia.Gameplay
         private void OnGUI()
         {
             float age = Time.time - _milestoneTime;
-            if (string.IsNullOrEmpty(_milestoneText) || age > milestoneDuration)
+            if (string.IsNullOrEmpty(_milestoneText) || age > milestoneDuration || Event.current.type != EventType.Repaint)
             {
                 return;
             }
 
-            _milestoneStyle ??= new GUIStyle(GUI.skin.label)
-            {
-                font = GameFonts.Serif,
-                fontSize = Mathf.RoundToInt(Screen.height / 30f),
-                fontStyle = FontStyle.Italic,
-                alignment = TextAnchor.MiddleCenter,
-            };
-
-            // Aparece y se va despacio.
+            // Aparece y se va despacio, en letra de hueso sobre una sombra de tinta (HudPainter).
+            float u = HudPainter.Unit;
             float alpha = Mathf.Min(Mathf.Clamp01(age / 0.8f), Mathf.Clamp01((milestoneDuration - age) / 1.2f));
-            Color previous = GUI.color;
-            var rect = new Rect(0f, Screen.height * 0.30f, Screen.width, 50f);
-            GUI.color = new Color(0f, 0f, 0f, 0.6f * alpha);
-            GUI.Label(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), _milestoneText, _milestoneStyle);
-            GUI.color = new Color(0.92f, 0.9f, 0.88f, alpha);
-            GUI.Label(rect, _milestoneText, _milestoneStyle);
-            GUI.color = previous;
+            float y = Screen.height * 0.30f;
+            float width = HudPainter.Measure(_milestoneText, 36f, FontStyle.Italic).x;
+            if (HudPainter.Begin())
+            {
+                var center = new Vector2(0.5f * Screen.width, y + 30f * u);
+                HudPainter.Glow(center, new Vector2(width * 1.5f + 200f * u, 200f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.5f * alpha));
+                HudPainter.Ornament(new Vector2(center.x, y + 66f * u), Mathf.Max(120f * u, 0.35f * width), HudPainter.WithAlpha(HudPainter.Bone, 0.45f * alpha));
+                HudPainter.End();
+            }
+
+            HudPainter.Text(new Rect(0f, y, Screen.width, 54f * u), _milestoneText, 36f, TextAnchor.MiddleCenter,
+                HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Italic);
         }
     }
 }
