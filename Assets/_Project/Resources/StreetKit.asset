@@ -19,18 +19,18 @@ MonoBehaviour:
   - {fileID: 6560902590742756470, guid: 4b30a09b1f85132419a558ade45a3f63, type: 3}
   - {fileID: 7124277876593043635, guid: 418845111f9983249a1c92fdbfbcfb7b, type: 3}
   - {fileID: 287429536009514634, guid: 9da243c93bd36d746a4bbe1b2329ec19, type: 3}
-  planter: {fileID: 3383641225306025180, guid: 990cd96cc9ac29d46a461dac5e60db0a, type: 3}
-  streetLamp: {fileID: 6109228734793985972, guid: b704c4898f4e25d4194a6bb57ff87359, type: 3}
-  bench: {fileID: 319079699098947526, guid: 258232b5825fa454eae8ea3c6c28f734, type: 3}
-  bollard: {fileID: 2788966273338282361, guid: 28557cc4cb7427745be08477c9fccee4, type: 3}
-  litterBin: {fileID: 3012516196077835242, guid: f5ac1bfc85959294fb30b953fb793300, type: 3}
-  utilityBox: {fileID: 8541693779679954211, guid: 2adde3a9713b48c408660b747021e046, type: 3}
+  planter: {fileID: 3728112362855735137, guid: 08845d0e124ee9843b988dc44930a89c, type: 3}
+  streetLamp: {fileID: 4827181160933305475, guid: eeb9a48ec32590d4c93f52e4c22ac8f6, type: 3}
+  bench: {fileID: 177068453508901494, guid: 3271df4bd00287e478396464f856b7a6, type: 3}
+  bollard: {fileID: 7002462240669966212, guid: 06c365f2427085a40b505b200aef19d9, type: 3}
+  litterBin: {fileID: 3718367977964704729, guid: f9e074c4f6cb81a4788f4fb35ac19cbd, type: 3}
+  utilityBox: {fileID: 7098455722988011418, guid: 3b768e9aef6d9c44eb6e1dc86cacc7f1, type: 3}
   kiosk: {fileID: 1576501480305890015, guid: af7fd37f70045b54b952499ce81abd3c, type: 3}
   busStop: {fileID: 8149022045125293943, guid: 547db93ef6806fd46b514e06c5ad17a6, type: 3}
   metroEntrance: {fileID: 1623471954015125592, guid: 30f510f65f51b9d49bc2cf1b49fe3465, type: 3}
-  coffeeCart: {fileID: 5668733929001984677, guid: 6ae49d2da1800514d9fa3ff21899b3ae, type: 3}
-  terraceSet: {fileID: 3046676015940793390, guid: b0c6a1c40babb754b8f8a7a53677b08a, type: 3}
-  parasol: {fileID: 3919832896119060512, guid: 88a9d43d20f7cc949885007bf051c879, type: 3}
+  coffeeCart: {fileID: 1947451515174110599, guid: 6d0576436ad98e9418febac1999d63f2, type: 3}
+  terraceSet: {fileID: 7326835641751218296, guid: 5236d9ccf48ce8146a5ee8d23d2c4a95, type: 3}
+  parasol: {fileID: 13517609844092876, guid: b0f3cdf3312decc469031b97db8e196c, type: 3}
   bird: {fileID: 2100000, guid: 3acedf0387562c34fb1c37f4f41c6661, type: 2}
   leafParticle: {fileID: 2100000, guid: 4e67f98d08a6d2a4b851a09146a69b90, type: 2}
   softParticle: {fileID: 2100000, guid: 0a4e9d1e14c2d1e4db8b6a3673e36c21, type: 2}
