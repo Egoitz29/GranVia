@@ -583,6 +583,92 @@ namespace GranVia.Crowd
             return true;
         }
 
+        /// <summary>Lo que hace falta para reconstruir la malla VAT de un peatón vivo en la CPU (comprobaciones).</summary>
+        public struct AnimationSample
+        {
+            public Entity Agent;
+            public float3 Position;
+            public quaternion Rotation;
+            public float Scale;
+            public float Phase;
+            public int WalkClip;
+        }
+
+        /// <summary>
+        /// Los peatones vivos y animados a menos de <paramref name="radius"/> (XZ) de <paramref name="center"/>, como
+        /// mucho <paramref name="max"/>; y cuántos vivos usan cada andar en toda la calle (<paramref name="clipCounts"/>).
+        /// Para DevCapture («pasos»): recorre a todos en el hilo principal.
+        /// </summary>
+        public static void SampleLivingAnimations(float3 center, float radius, int max,
+            System.Collections.Generic.List<AnimationSample> samples, int[] clipCounts, World world = null)
+        {
+            samples.Clear();
+            System.Array.Clear(clipCounts, 0, clipCounts.Length);
+            if (!TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return;
+            }
+
+            using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentAnimationPhase, AgentAnimationClip>()
+                .WithDisabled<AgentDeath>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<AgentAnimationPhase> phases = query.ToComponentDataArray<AgentAnimationPhase>(Allocator.Temp);
+            using NativeArray<AgentAnimationClip> clips = query.ToComponentDataArray<AgentAnimationClip>(Allocator.Temp);
+            for (int i = 0; i < entities.Length; i++)
+            {
+                int clip = (int)clips[i].Value;
+                if (clip >= 0 && clip < clipCounts.Length)
+                {
+                    clipCounts[clip]++;
+                }
+
+                if (samples.Count < max && math.distancesq(transforms[i].Position.xz, center.xz) < radius * radius)
+                {
+                    samples.Add(new AnimationSample
+                    {
+                        Agent = entities[i],
+                        Position = transforms[i].Position,
+                        Rotation = transforms[i].Rotation,
+                        Scale = transforms[i].Scale,
+                        Phase = phases[i].Value,
+                        WalkClip = clip,
+                    });
+                }
+            }
+        }
+
+        /// <summary>La muestra de <see cref="SampleLivingAnimations"/> de un peatón concreto, si sigue vivo.</summary>
+        public static bool TryGetAnimationSample(Entity agent, out AnimationSample sample, World world = null)
+        {
+            sample = default;
+            world ??= World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return false;
+            }
+
+            EntityManager entityManager = world.EntityManager;
+            if (!entityManager.Exists(agent) || !entityManager.HasComponent<AgentAnimationClip>(agent)
+                || entityManager.IsComponentEnabled<AgentDeath>(agent))
+            {
+                return false;
+            }
+
+            LocalTransform transform = entityManager.GetComponentData<LocalTransform>(agent);
+            sample = new AnimationSample
+            {
+                Agent = agent,
+                Position = transform.Position,
+                Rotation = transform.Rotation,
+                Scale = transform.Scale,
+                Phase = entityManager.GetComponentData<AgentAnimationPhase>(agent).Value,
+                WalkClip = (int)entityManager.GetComponentData<AgentAnimationClip>(agent).Value,
+            };
+            return true;
+        }
+
         private static bool TryGetState(World world, out EntityManager entityManager, out Entity stateEntity)
         {
             world ??= World.DefaultGameObjectInjectionWorld;

@@ -25,6 +25,7 @@ namespace GranVia.Gameplay
     ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · relativa DX DY DZ GIRO CABECEO (respecto al jugador)
     ///   oscuridad 0..1 (-1 = la real) · fps etiqueta
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
+    ///   pasos [SEGUNDOS] [RADIO] (pies que patinan y saltos del ciclo de andar) · asustar RADIO (huyen los cercanos)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
@@ -281,6 +282,24 @@ namespace GranVia.Gameplay
                     MeasureDeathJump();
                     break;
 
+                case "pasos": // pasos [SEGUNDOS] [RADIO] : pies que patinan y saltos al repetir el ciclo (malla VAT de los cercanos).
+                    yield return MeasureFootSlip(parts.Length > 1 ? Number(parts[1]) : 3f, parts.Length > 2 ? Number(parts[2]) : 30f);
+                    break;
+
+                case "asustar": // asustar RADIO : asusta a los que están cerca de la cámara (huyen corriendo).
+                {
+                    Vector3 eye = Camera.main.transform.position;
+                    Log($"asustar: {CrowdCommands.Scare(new Unity.Mathematics.float3(eye.x, eye.y, eye.z), Number(parts[1]))}");
+                    break;
+                }
+
+                case "matar": // matar DX DZ RADIO : mata a todos en un círculo respecto a los pies del jugador (lejos = muertes VAT).
+                {
+                    Vector3 center = FindAnyObjectByType<FirstPersonPlayer>().transform.position + new Vector3(Number(parts[1]), 0f, Number(parts[2]));
+                    Log($"matar: {CrowdCommands.KillInRadius(new Unity.Mathematics.float3(center.x, center.y, center.z), Number(parts[3]))}");
+                    break;
+                }
+
                 case "open":
                     menu.SetOpen(true);
                     break;
@@ -509,33 +528,294 @@ namespace GranVia.Gameplay
 
         private static float Flat(Vector3 a, Unity.Mathematics.float3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
+        /// <summary>Posiciones VAT de un nivel de detalle, leídas de su textura (como las lee el shader).</summary>
+        private sealed class VatPositions
+        {
+            private readonly Color[] _pixels;
+            private readonly int _textureWidth;
+            private readonly int _width;
+            private readonly int _rows;
+            public readonly int VertexCount;
+            public readonly int WalkCount;
+            public readonly Vector4 WalkStarts;
+            public readonly Vector4 WalkFrames;
+
+            public VatPositions(Material material, Mesh mesh)
+            {
+                var texture = (Texture2D)material.GetTexture("_VatPositionTex");
+                _pixels = texture.GetPixels();
+                _textureWidth = texture.width;
+                _width = (int)material.GetFloat("_VatTextureWidth");
+                _rows = (int)material.GetFloat("_VatRowsPerFrame");
+                VertexCount = mesh.vertexCount;
+                WalkCount = Mathf.Max(1, (int)material.GetFloat("_VatWalkClipCount"));
+                WalkStarts = material.GetVector("_VatWalkStartFrames");
+                WalkFrames = material.GetVector("_VatWalkFrameCounts");
+                if (material.GetFloat("_VatWalkClipCount") < 1f)
+                {
+                    WalkStarts = Vector4.zero;
+                    WalkFrames = new Vector4(material.GetFloat("_VatFrameCount"), 0f, 0f, 0f);
+                }
+            }
+
+            public Vector3 Get(int frame, int vertex)
+            {
+                Color c = _pixels[(frame * _rows + vertex / _width) * _textureWidth + vertex % _width];
+                return new Vector3(c.r, c.g, c.b);
+            }
+
+            /// <summary>Vértice en la fase de andar dada, con el mismo reparto de fotogramas y la misma mezcla que el shader.</summary>
+            public Vector3 Walk(int clip, float phase, int vertex)
+            {
+                clip = Mathf.Clamp(clip, 0, WalkCount - 1);
+                int count = Mathf.Max((int)WalkFrames[clip], 1);
+                int start = (int)WalkStarts[clip];
+                float position = (phase - Mathf.Floor(phase)) * count;
+                int frame = (int)position % count;
+                return Vector3.Lerp(Get(start + frame, vertex), Get(start + (frame + 1) % count, vertex), position - Mathf.Floor(position));
+            }
+        }
+
+        /// <summary>
+        /// Reconstruye en la CPU la malla de los peatones vivos cercanos a la cámara (su fase y su andar, como el shader)
+        /// y mide cuánto se desliza sobre el suelo el pie apoyado frente a lo que avanza el peatón: 0 % = no patina.
+        /// Antes, en los tres niveles de detalle, el salto de cada andar al repetir el ciclo frente a su paso normal.
+        /// </summary>
+        private IEnumerator MeasureFootSlip(float seconds, float radius)
+        {
+            CrowdRenderConfig config = Resources.FindObjectsOfTypeAll<CrowdRenderConfig>()[0];
+            CrowdAnimationProfile profile = config.AnimationProfile;
+            var levels = new System.Collections.Generic.List<(string name, VatPositions vat)>();
+            if (profile.HasNearLevel) levels.Add(("cerca", new VatPositions(profile.NearMaterial, profile.NearMesh)));
+            levels.Add(("medio", new VatPositions(profile.Material, profile.Mesh)));
+            if (profile.HasLowLevel) levels.Add(("lejos", new VatPositions(profile.LowMaterial, profile.LowMesh)));
+
+            foreach ((string name, VatPositions vat) in levels)
+            {
+                var line = new StringBuilder($"pasos: ciclo {name} ({vat.VertexCount} vértices):");
+                for (int clip = 0; clip < vat.WalkCount; clip++)
+                {
+                    int start = (int)vat.WalkStarts[clip];
+                    int count = (int)vat.WalkFrames[clip];
+                    float maxStep = 0f, wrap = 0f;
+                    for (int f = 0; f < count; f++)
+                    {
+                        float step = 0f;
+                        for (int v = 0; v < vat.VertexCount; v++)
+                        {
+                            step = Mathf.Max(step, Vector3.Distance(vat.Get(start + f, v), vat.Get(start + (f + 1) % count, v)));
+                        }
+
+                        if (f == count - 1) wrap = step;
+                        else maxStep = Mathf.Max(maxStep, step);
+                    }
+
+                    line.Append($" andar {clip}: al repetir {wrap * 100f:0.0} cm, paso máximo {maxStep * 100f:0.0} cm;");
+                }
+
+                Log(line.ToString());
+            }
+
+            VatPositions near = levels[0].vat;
+            Vector3 eye = Camera.main.transform.position;
+            var samples = new System.Collections.Generic.List<CrowdCommands.AnimationSample>();
+            int[] clipCounts = new int[4];
+            CrowdCommands.SampleLivingAnimations(new Unity.Mathematics.float3(eye.x, eye.y, eye.z), radius, 40, samples, clipCounts);
+            Log($"pasos: vivos por andar (0 normal, 1 cansino, 2 brioso, 3 huida): {string.Join(" / ", clipCounts)}; midiendo {samples.Count} a menos de {radius:0} m");
+
+            // Por andar: deslizamiento del pie apoyado / avance del peatón, en cada fotograma con apoyo. Cada pie por su
+            // lado (x del modelo), y cuenta el que menos se mueve: el otro puede estar despegando la puntera.
+            var ratios = new System.Collections.Generic.List<float>[4];
+            var speeds = new System.Collections.Generic.List<float>[4];
+            for (int i = 0; i < 4; i++)
+            {
+                ratios[i] = new System.Collections.Generic.List<float>();
+                speeds[i] = new System.Collections.Generic.List<float>();
+            }
+
+            var previous = new System.Collections.Generic.Dictionary<Unity.Entities.Entity, (CrowdCommands.AnimationSample sample, Vector3[] world, bool[] contact)>();
+            var side = new bool[near.VertexCount];
+            for (int v = 0; v < near.VertexCount; v++)
+            {
+                side[v] = near.Get(0, v).x > 0f;
+            }
+
+            var slips = new[] { new System.Collections.Generic.List<float>(), new System.Collections.Generic.List<float>() };
+
+            // Referencia: un peatón ideal que va recto a la velocidad natural de cada andar. Lo que mida es del propio
+            // pie (que rueda sobre el talón y la bola); lo que la multitud dé de más, de girar y de cambiar de ritmo.
+            var ideal = new StringBuilder("pasos: ideal (recto, a su velocidad):");
+            for (int clip = 0; clip < near.WalkCount; clip++)
+            {
+                float cyclesPerMeter = 1f / Mathf.Max(profile.WalkCycleDistance(clip), 0.05f);
+                float speed = profile.WalkNaturalSpeed(clip);
+                const float Step = 1f / 60f;
+                var idealRatios = new System.Collections.Generic.List<float>();
+                Vector3[] lastWorld = null;
+                bool[] lastContact = null;
+                int steps = Mathf.CeilToInt(1f / (speed * cyclesPerMeter * Step));
+                for (int k = 0; k <= steps; k++)
+                {
+                    var world = new Vector3[near.VertexCount];
+                    var contact = new bool[near.VertexCount];
+                    PoseVertices(near, clip, speed * k * Step * cyclesPerMeter, new Vector3(0f, 0f, speed * k * Step), Quaternion.identity, 1f, world, contact);
+                    if (lastWorld != null)
+                    {
+                        float planted = PlantedSlip(world, contact, lastWorld, lastContact, side, slips);
+                        if (planted < float.MaxValue)
+                        {
+                            idealRatios.Add(planted / (speed * Step));
+                        }
+                    }
+
+                    lastWorld = world;
+                    lastContact = contact;
+                }
+
+                ideal.Append($" andar {clip}: {SlipSummary(idealRatios)};");
+            }
+
+            Log(ideal.ToString());
+            int teleports = 0;
+            int switches = 0;
+            float end = Time.realtimeSinceStartup + seconds;
+            while (Time.realtimeSinceStartup < end)
+            {
+                yield return null;
+                float deltaTime = Mathf.Max(Time.deltaTime, 1e-4f);
+                foreach (CrowdCommands.AnimationSample first in samples)
+                {
+                    if (!CrowdCommands.TryGetAnimationSample(first.Agent, out CrowdCommands.AnimationSample now))
+                    {
+                        previous.Remove(first.Agent);
+                        continue;
+                    }
+
+                    var world = new Vector3[near.VertexCount];
+                    var contact = new bool[near.VertexCount];
+                    PoseVertices(near, now.WalkClip, now.Phase, now.Position, now.Rotation, now.Scale, world, contact);
+                    if (previous.TryGetValue(now.Agent, out var before))
+                    {
+                        if (before.sample.WalkClip != now.WalkClip)
+                        {
+                            switches++;
+                        }
+                        else
+                        {
+                            float advance = new Vector2(now.Position.x - before.sample.Position.x, now.Position.z - before.sample.Position.z).magnitude;
+                            float planted = PlantedSlip(world, contact, before.world, before.contact, side, slips);
+                            int clip = Mathf.Clamp(now.WalkClip, 0, 3);
+                            float speed = advance / deltaTime;
+                            if (speed > 6f)
+                            {
+                                teleports++; // Ha reaparecido en otro sitio.
+                            }
+                            else if (planted < float.MaxValue && speed > 0.3f)
+                            {
+                                ratios[clip].Add(planted / advance);
+                                speeds[clip].Add(speed);
+                            }
+                        }
+                    }
+
+                    previous[now.Agent] = (now, world, contact);
+                }
+            }
+
+            for (int clip = 0; clip < 4; clip++)
+            {
+                if (ratios[clip].Count == 0)
+                {
+                    continue;
+                }
+
+                speeds[clip].Sort();
+                Log($"pasos: andar {clip}: {ratios[clip].Count} fotogramas con apoyo, mediana {speeds[clip][speeds[clip].Count / 2]:0.00} m/s; " +
+                    $"el pie apoyado se desliza respecto a lo que avanza: {SlipSummary(ratios[clip])}");
+            }
+
+            Log($"pasos: {switches} cambios de andar y {teleports} reapariciones durante la medida");
+        }
+
+        /// <summary>Malla VAT de un peatón en el mundo y qué vértices tocan el suelo (a menos de 4 mm).</summary>
+        private static void PoseVertices(VatPositions vat, int clip, float phase, Vector3 feet, Quaternion rotation, float scale,
+            Vector3[] world, bool[] contact)
+        {
+            for (int v = 0; v < vat.VertexCount; v++)
+            {
+                Vector3 local = vat.Walk(clip, phase, v);
+                contact[v] = local.y < 0.004f;
+                world[v] = feet + rotation * (local * scale);
+            }
+        }
+
+        /// <summary>
+        /// Cuánto se ha movido en el suelo el pie apoyado entre dos poses: la mediana de los vértices que tocan el suelo
+        /// en las dos, por pie, y el pie que menos (el otro puede estar despegando). float.MaxValue si no apoya ninguno.
+        /// </summary>
+        private static float PlantedSlip(Vector3[] world, bool[] contact, Vector3[] lastWorld, bool[] lastContact, bool[] side,
+            System.Collections.Generic.List<float>[] slips)
+        {
+            slips[0].Clear();
+            slips[1].Clear();
+            for (int v = 0; v < world.Length; v++)
+            {
+                if (contact[v] && lastContact[v])
+                {
+                    slips[side[v] ? 1 : 0].Add(new Vector2(world[v].x - lastWorld[v].x, world[v].z - lastWorld[v].z).magnitude);
+                }
+            }
+
+            float planted = float.MaxValue;
+            foreach (System.Collections.Generic.List<float> foot in slips)
+            {
+                if (foot.Count >= 3)
+                {
+                    foot.Sort();
+                    planted = Mathf.Min(planted, foot[foot.Count / 2]);
+                }
+            }
+
+            return planted;
+        }
+
+        private static string SlipSummary(System.Collections.Generic.List<float> ratios)
+        {
+            if (ratios.Count == 0)
+            {
+                return "sin apoyos";
+            }
+
+            ratios.Sort();
+            float mean = 0f;
+            foreach (float ratio in ratios) mean += ratio;
+            mean /= ratios.Count;
+            return $"media {mean * 100f:0.0} %, mediana {ratios[ratios.Count / 2] * 100f:0.0} %, percentil 90 {ratios[(int)(ratios.Count * 0.9f)] * 100f:0.0} %";
+        }
+
         private void MeasureDeathJump()
         {
             var config = Resources.FindObjectsOfTypeAll<CrowdRenderConfig>()[0];
             CrowdAnimationProfile profile = config.AnimationProfile;
-            var texture = (Texture2D)profile.NearMaterial.GetTexture("_VatPositionTex");
-            int frames = (int)profile.NearMaterial.GetFloat("_VatFrameCount");
-            int width = (int)profile.NearMaterial.GetFloat("_VatTextureWidth");
-            int rows = (int)profile.NearMaterial.GetFloat("_VatRowsPerFrame");
-            int[] triangles = profile.NearMesh.triangles;
+            var vat = new VatPositions(profile.NearMaterial, profile.NearMesh);
             var feet = new Vector3(3f, 200f, -7f);
             Quaternion rotation = Quaternion.Euler(0f, 35f, 0f);
             const float Scale = 1.1f;
-            for (int f = 0; f < frames; f += 5)
+            // En cada andar (el ragdoll arranca desde el que llevaba el peatón), unos cuantos fotogramas.
+            for (int walk = 0; walk < vat.WalkCount; walk++)
+            for (int f = 0; f < (int)vat.WalkFrames[walk]; f += 6)
             {
                 // Caja del peatón vivo en ese fotograma.
                 var living = new Bounds();
-                for (int t = 0; t < triangles.Length; t++)
+                for (int v = 0; v < vat.VertexCount; v++)
                 {
-                    int v = triangles[t];
-                    Color c = texture.GetPixel(v % width, f * rows + v / width);
-                    Vector3 point = feet + rotation * (new Vector3(c.r, c.g, c.b) * Scale);
-                    if (t == 0) living = new Bounds(point, Vector3.zero);
+                    Vector3 point = feet + rotation * (vat.Get((int)vat.WalkStarts[walk] + f, v) * Scale);
+                    if (v == 0) living = new Bounds(point, Vector3.zero);
                     else living.Encapsulate(point);
                 }
 
                 CrowdRagdoll ragdoll = Instantiate(config.RagdollPrefab);
-                ragdoll.Activate(feet, rotation, Scale, (float)f / frames, Vector3.zero, Vector3.zero, Color.white);
+                ragdoll.Activate(feet, rotation, Scale, (float)f / vat.WalkFrames[walk], Vector3.zero, Vector3.zero, Color.white, walk);
                 var dead = new Bounds();
                 bool first = true;
                 foreach (SkinnedMeshRenderer skinned in ragdoll.GetComponentsInChildren<SkinnedMeshRenderer>())
@@ -556,7 +836,7 @@ namespace GranVia.Gameplay
                 // El centro en planta y los pies (arriba no: el muerto va sin sombrero en esta medida).
                 Vector3 jump = dead.center - living.center;
                 jump.y = dead.min.y - living.min.y;
-                Log($"fotograma {f}: salto {new Vector2(jump.x, jump.z).magnitude * 100f:0.0} cm en planta, {jump.y * 100f:0.0} cm en altura");
+                Log($"andar {walk}, fotograma {f}: salto {new Vector2(jump.x, jump.z).magnitude * 100f:0.0} cm en planta, {jump.y * 100f:0.0} cm en altura");
                 Destroy(ragdoll.gameObject);
             }
         }

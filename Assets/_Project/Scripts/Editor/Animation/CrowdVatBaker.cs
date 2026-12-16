@@ -297,13 +297,20 @@ namespace GranVia.EditorTools.Animation
             AssetDatabase.SaveAssets();
 
             string walkSummary = string.Join(", ", Enumerable.Range(0, walkCount).Select(w =>
-                $"{walks.Clips[w].name}{(w == walks.FleeIndex ? " (huida)" : "")}: {(int)walks.FrameCounts[w]} fotogramas, " +
+                $"{ClipLabel(walks.Clips[w])}{(w == walks.FleeIndex ? " (huida)" : "")}: {(int)walks.FrameCounts[w]} fotogramas, " +
                 $"zancada {cycleDistances[w]:0.000} m/ciclo, {cycleDistances[w] / Mathf.Max(clipLengths[w], 0.01f):0.00} m/s"));
             Debug.Log($"VAT horneado: lejos {far.TriangleCount} triángulos" +
                       (near.Mesh != null ? $", cerca {near.TriangleCount} triángulos" : "") +
                       (low.Mesh != null ? $", mínimo {low.TriangleCount} triángulos" : "") +
                       $", {walkCount} andares ({walkSummary}), {deathDurations.Length} muertes → {profilePath}", profile);
             return profile;
+        }
+
+        /// <summary>Nombre para el registro: el del archivo, porque los clips de Blender se llaman todos «Scene».</summary>
+        private static string ClipLabel(AnimationClip clip)
+        {
+            string path = AssetDatabase.GetAssetPath(clip);
+            return string.IsNullOrEmpty(path) ? clip.name : Path.GetFileNameWithoutExtension(path);
         }
 
         /// <summary>Andares horneados: clips, dónde empieza cada uno en la textura y cuántos fotogramas tiene.</summary>
@@ -908,7 +915,7 @@ namespace GranVia.EditorTools.Animation
             }
 
             float fallback = FallbackWalkSpeed * clipLength;
-            Debug.LogWarning($"No se pudo medir la zancada de '{clipName}'; se usa {fallback:0.00} m/ciclo. Ajústala en el perfil si los pies patinan.");
+            Debug.LogWarning($"No se pudo medir la zancada de «{clipName}»; se usa {fallback:0.00} m/ciclo. Ajústala en el perfil si los pies patinan.");
             return fallback;
         }
 

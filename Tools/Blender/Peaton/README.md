@@ -126,3 +126,31 @@ variantes más la huida: el shader guarda cuatro andares).
 
 El FBX sale con los ajustes de siempre del peatón (sin `bake_space_transform`, que rompe la animación con huesos)
 y sin la marca `granvia_estilo`: lo importa `CrowdVatAutoBake`, no `EstiloModelImporter`.
+
+### Comprobado en Unity
+
+Horneado con *Tools > Gran Vía > Preparar el peatón* (la VAT lleva los cuatro andares seguidos y luego las tres
+muertes; el perfil guarda la zancada de cada uno, medida en la VAT) y probado en Play con `DevCapture`, que tiene
+órdenes para esto:
+
+- `pasos [SEGUNDOS] [RADIO]`: para cada LOD, el salto al cerrar el ciclo frente al mayor paso entre fotogramas;
+  luego sigue a 40 peatones y mide cuánto se desliza el pie apoyado respecto a lo que avanzan, por andar, y lo
+  mismo para un peatón ideal que va recto a su velocidad.
+- `asustar RADIO` asusta a la multitud alrededor de la cámara (para ver la huida); `matar DX DZ RADIO` mata en un
+  corro delante del jugador.
+- `medirmuertes`: el ragdoll arranca en la pose de la VAT, en cada andar.
+
+Resultados (diciembre de 2026):
+
+- Ciclo: al cerrarse salta menos que un paso normal entre fotogramas en los tres LOD (normal 4,7 cm frente a 12,2;
+  cansino 3,6/10,7; brioso 6,0/16,8; huida 8,1/22,1).
+- Pies: el peatón ideal no patina (0,1 %). En la multitud el pie apoyado se desliza una mediana del 1–5 % de lo que
+  avanza; el percentil 90 llega al 14–25 %, cuando el peatón gira o esquiva, porque la malla gira con él.
+- Ragdoll: arranca a menos de 3 cm de la pose del andar que llevaba. Las muertes de la VAT se quedan en el suelo:
+  como mucho se despegan 3 cm en un rebote.
+- Mallas: enteras en los tres LOD, de cerca, a media distancia y desde arriba.
+
+![Andares](../../../Docs/Estilo/peaton_b2_andares.jpg)
+![Huida](../../../Docs/Estilo/peaton_b2_huida.jpg)
+![Muriendo](../../../Docs/Estilo/peaton_b2_muriendo.jpg)
+![Muertos](../../../Docs/Estilo/peaton_b2_muertos.jpg)
