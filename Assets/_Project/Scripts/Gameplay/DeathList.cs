@@ -238,12 +238,8 @@ namespace GranVia.Gameplay
             switch (_state)
             {
                 case State.Idle:
-                    _started |= population.Dead >= 3; // Primero, que se aprenda a segar.
-                    if (_started && _stateTime > pause && population.Alive > 10)
-                    {
-                        Propose(population);
-                    }
-
+                    // Los encargos están quitados: ya no se proponen solos (solo desde las capturas, DebugPropose).
+                    _started |= population.Dead >= 3;
                     break;
 
                 case State.Active:

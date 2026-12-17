@@ -333,7 +333,6 @@ namespace GranVia.Gameplay
                 $"Cadena más larga|{(_longestChain > 0 ? _longestChain + (_longestChain == 1 ? " eslabón" : " eslabones") : "—")}",
                 $"Mayor masacre|{_bestSecond.ToString("N0", Spanish)} en un segundo",
                 $"Racha de almas|{streak.ToString("N0", Spanish)} seguidas",
-                $"Encargos de la Lista|{(DeathList.Instance != null ? DeathList.Instance.Completed : 0).ToString("N0", Spanish)}",
                 $"Niveles de mejora|{upgradeLevels.ToString("N0", Spanish)}",
             };
 
