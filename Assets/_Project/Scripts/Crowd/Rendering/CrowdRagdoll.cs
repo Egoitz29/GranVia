@@ -63,6 +63,15 @@ namespace GranVia.Crowd
         private bool _hasHat = true;
         private float _hatTime;
 
+        // Las gafas: como el sombrero, pero se crean la primera vez que hacen falta.
+        private const float GlassesFallTilt = 0.72f;
+        private const float GlassesMaxWearTime = 0.5f;
+        private CrowdLoosePiece _glassesPiece; // null = no llevaba.
+        private Rigidbody _glasses;
+        private Transform _glassesBone;
+        private bool _wearsGlasses;
+        private float _glassesTime;
+
         // Copia fija del cuerpo ya parado: se dibuja sin calcular huesos.
         private MeshRenderer[] _stillRenderers;
         private Mesh[] _stillMeshes;
@@ -148,12 +157,13 @@ namespace GranVia.Crowd
         public Material BaseMaterial => renderers[0].sharedMaterial;
 
         /// <summary>
-        /// Le pone el cuerpo, el sombrero (null = no llevaba) y los colores de quien acaba de morir. Antes de
+        /// Le pone el cuerpo, el sombrero y las gafas (null = no llevaba) y los colores de quien acaba de morir. Antes de
         /// <see cref="Activate"/>. Todas las combinaciones usan los mismos huesos, así que basta con cambiar la malla.
         /// </summary>
-        public void Dress(Mesh body, Mesh hatMesh, float look)
+        public void Dress(Mesh body, Mesh hatMesh, CrowdLoosePiece glasses, float look)
         {
             _properties ??= new MaterialPropertyBlock();
+            PrepareGlasses(glasses); // Antes de los colores: también son suyos.
             foreach (Renderer part in renderers)
             {
                 if (part is SkinnedMeshRenderer skinned)
@@ -175,6 +185,44 @@ namespace GranVia.Crowd
                     hat.GetComponent<MeshFilter>().sharedMesh = hatMesh;
                 }
             }
+        }
+
+        private void PrepareGlasses(CrowdLoosePiece piece)
+        {
+            _glassesPiece = piece;
+            if (_glasses != null)
+            {
+                _glasses.gameObject.SetActive(piece != null);
+            }
+
+            if (piece == null)
+            {
+                return;
+            }
+
+            if (_glasses == null)
+            {
+                var holder = new GameObject("Gafas") { layer = BodyLayer };
+                holder.transform.SetParent(transform, false);
+                holder.AddComponent<MeshFilter>();
+                var meshRenderer = holder.AddComponent<MeshRenderer>();
+                meshRenderer.sharedMaterial = BaseMaterial;
+                holder.AddComponent<BoxCollider>();
+                _glasses = holder.AddComponent<Rigidbody>();
+                _glasses.isKinematic = true;
+                _glasses.mass = 0.1f;
+                _glasses.angularDamping = 0.6f;
+                _glasses.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                System.Array.Resize(ref renderers, renderers.Length + 1);
+                renderers[renderers.Length - 1] = meshRenderer;
+            }
+
+            _glassesBone = System.Array.Find(renderers, part => part is SkinnedMeshRenderer) is SkinnedMeshRenderer skinned
+                ? skinned.bones[piece.Bone] : head;
+            _glasses.GetComponent<MeshFilter>().sharedMesh = piece.Mesh;
+            var box = _glasses.GetComponent<BoxCollider>();
+            box.center = piece.Mesh.bounds.center;
+            box.size = piece.Mesh.bounds.size;
         }
 
         private void RestoreBindPose()
@@ -263,10 +311,30 @@ namespace GranVia.Crowd
                 hat.interpolation = RigidbodyInterpolation.None;
                 WearHat();
             }
+
+            _wearsGlasses = _glassesPiece != null;
+            _glassesTime = 0f;
+            if (_wearsGlasses)
+            {
+                _glasses.isKinematic = true;
+                _glasses.interpolation = RigidbodyInterpolation.None;
+                _glasses.GetComponent<Collider>().enabled = false; // Dentro de la cabeza la empujarían.
+                WearGlasses();
+            }
         }
 
         private void LateUpdate()
         {
+            if (_wearsGlasses)
+            {
+                WearGlasses();
+                _glassesTime += Time.deltaTime;
+                if (head.TransformDirection(_headUp).y < GlassesFallTilt || _glassesTime > GlassesMaxWearTime)
+                {
+                    DropGlasses();
+                }
+            }
+
             if (!_wearsHat)
             {
                 return;
@@ -283,6 +351,36 @@ namespace GranVia.Crowd
         private void WearHat()
         {
             hat.transform.SetPositionAndRotation(head.TransformPoint(_hatOffset), head.rotation * _hatTurn);
+        }
+
+        private void WearGlasses()
+        {
+            Transform loose = _glasses.transform;
+            loose.SetPositionAndRotation(_glassesBone.TransformPoint(_glassesPiece.Center), _glassesBone.rotation);
+            loose.localScale = Vector3.one * (_glassesBone.lossyScale.y / Mathf.Max(transform.lossyScale.y, 1e-5f));
+        }
+
+        /// <summary>Las gafas se escurren hacia delante de la cara y caen dando vueltas.</summary>
+        private void DropGlasses()
+        {
+            _wearsGlasses = false;
+            _glasses.position = _glasses.transform.position;
+            _glasses.rotation = _glasses.transform.rotation;
+            _glasses.interpolation = RigidbodyInterpolation.Interpolate;
+            _glasses.isKinematic = false;
+            var box = _glasses.GetComponent<Collider>();
+            box.enabled = true;
+            foreach (Collider skull in _glassesBone.GetComponentsInChildren<Collider>())
+            {
+                Physics.IgnoreCollision(box, skull); // Las patillas la rodean: si chocaran, saldrían disparadas.
+            }
+
+            Vector3 up = head.TransformDirection(_headUp);
+            Vector3 ahead = Vector3.ProjectOnPlane(_glasses.worldCenterOfMass - head.position, up).normalized;
+            Vector3 carried = chest != null ? chest.linearVelocity : Vector3.zero;
+            _glasses.linearVelocity = carried * 1.15f + ahead * Random.Range(0.9f, 1.6f) + Vector3.up * Random.Range(0.6f, 1.4f)
+                + Random.insideUnitSphere * 0.4f;
+            _glasses.angularVelocity = Random.insideUnitSphere * 8f;
         }
 
         /// <summary>El sombrero salta de la cabeza con lo que llevaba el cuerpo y un poco de giro.</summary>
@@ -386,6 +484,14 @@ namespace GranVia.Crowd
                 hat.linearVelocity = Vector3.zero;
                 hat.angularVelocity = Vector3.zero;
                 hat.isKinematic = true;
+            }
+
+            _wearsGlasses = false;
+            if (_glasses != null && !_glasses.isKinematic)
+            {
+                _glasses.linearVelocity = Vector3.zero;
+                _glasses.angularVelocity = Vector3.zero;
+                _glasses.isKinematic = true;
             }
 
             gameObject.SetActive(false);

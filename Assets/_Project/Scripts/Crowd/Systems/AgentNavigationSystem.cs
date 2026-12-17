@@ -46,7 +46,7 @@ namespace GranVia.Crowd
                 Settings = settings,
                 ElapsedTime = (float)SystemAPI.Time.ElapsedTime,
                 DeltaTime = SystemAPI.Time.DeltaTime,
-                Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth),
+                Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth, environment.HeightField.Value.LargestObstacle),
                 PauseChance = UpdateAgentNavigationJob.PauseChanceFor(settings.StandingShare),
             }.ScheduleParallel(state.Dependency);
         }
@@ -99,8 +99,11 @@ namespace GranVia.Crowd
         /// <summary>A qué distancia (m) del final de la calle da la vuelta el que va por fuera de su hilera y el que va por dentro.</summary>
         private static readonly float2 TurnaroundDepth = new float2(2f, 15f);
 
-        /// <summary>Metros antes de cada punta en los que ya nadie cruza ni se gira por su cuenta: estorbaría a los que dan la vuelta.</summary>
+        /// <summary>Metros antes de cada punta en los que ya nadie cruza ni se gira sin estar atascado: estorbaría a los que dan la vuelta.</summary>
         private const float EndZone = 60f;
+
+        /// <summary>Metros antes de su punto de vuelta en los que un atascado se vuelve ya, sin esperar a llegar.</summary>
+        private const float EndDetour = 30f;
 
         /// <summary>Segundos que se queda parada la gente (mínimo y máximo).</summary>
         private static readonly float2 PauseDuration = new float2(4f, 16f);
@@ -348,19 +351,19 @@ namespace GranVia.Crowd
 
             float returnLane = Lanes.ReturnLane(lane, out float outside);
             float toTurn = toEnd - math.lerp(TurnaroundDepth.y, TurnaroundDepth.x, outside);
-            if (toTurn <= ArrivalDistance)
+            if (toTurn <= ArrivalDistance || (detour && toTurn < EndDetour))
             {
                 lane = returnLane;
                 step = ArrivalDistance + 1f;
             }
-            else if (!nearEnd && random.NextFloat() < (detour ? StuckTurnBack : TurnBackChance))
+            else if ((detour || !nearEnd) && random.NextFloat() < (detour ? StuckTurnBack : TurnBackChance))
             {
                 // Media vuelta: a la hilera de al lado, que va en el otro sentido. Se gira en corto, como al caer en
                 // que uno se ha pasado.
                 lane = NearestOpposite(lane, direction, ref random);
                 step = ArrivalDistance + 1f;
             }
-            else if (!nearEnd && (detour || random.NextFloat() < CrossingChance))
+            else if (detour || (!nearEnd && random.NextFloat() < CrossingChance))
             {
                 float2 range = detour ? DetourWidth : CrossingWidth;
                 float crossed = lane;
@@ -375,7 +378,7 @@ namespace GranVia.Crowd
                     }
                 }
 
-                float width = math.abs(Lanes.ToWorld(position.x, crossed) - position.y);
+                float width = math.abs(Lanes.ToWorld(position.x, crossed, position.y) - position.y);
                 step = math.max(ArrivalDistance + 1f, width * random.NextFloat(1f, 2.2f));
                 lane = crossed;
             }
@@ -391,7 +394,7 @@ namespace GranVia.Crowd
                 position.x + Lanes.Direction(lane) * step,
                 BoundsMin.x + CrowdLanes.FacadeMargin, BoundsMax.x - CrowdLanes.FacadeMargin);
             navigation.Lane = lane;
-            navigation.Target = new float2(x, Lanes.ToWorld(x, lane));
+            navigation.Target = new float2(x, Lanes.ToWorld(x, lane, position.y));
         }
 
         /// <summary>El carril más cercano que va en el otro sentido, metiéndose un poco en él.</summary>

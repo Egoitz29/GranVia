@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: contagion_chance
   displayName: "Marca de la muerte"
-  description: "Cada muerto tiene un 5 % más por nivel de marcar a cada vivo que tiene cerca. Los marcados se vuelven grises y caen poco después."
+  description: "Cada muerto puede marcar a los vivos que tiene cerca: un 20 % al principio y un 5 % más por nivel. Los marcados se vuelven grises y caen poco después."
   icon: {fileID: 0}
   branch: 2
   nodePosition: {x: 1.54, y: 0.38}
@@ -26,6 +26,6 @@ MonoBehaviour:
   maxLevel: 12
   stat: 5
   mode: 0
-  firstLevelValue: 0.05
+  firstLevelValue: 0.2
   perLevelValue: 0.05
   requirements: []

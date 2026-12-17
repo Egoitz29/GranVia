@@ -39,6 +39,7 @@ MonoBehaviour:
   wallStrength: 10
   recycleMode: 2
   recycleFadeDuration: 1.2
+  standingShare: 0
   keepBodies: 1
   deathFallDuration: 0.7
   deathFadeDuration: 1.5

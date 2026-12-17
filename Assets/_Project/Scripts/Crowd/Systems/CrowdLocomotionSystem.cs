@@ -177,6 +177,20 @@ namespace GranVia.Crowd
         /// <summary>Velocidad máxima (m/s) de un parado al que empujan.</summary>
         private const float StandingMaxSpeed = 0.3f;
 
+        /// <summary>Segundos en los que se promedia lo que avanza de verdad cada uno.</summary>
+        private const float TravelSmoothing = 0.15f;
+
+        // Quien no consigue avanzar se pone de lado y se cuela entre los demás, en vez de quedarse plantado.
+
+        /// <summary>Por debajo de esta parte de su velocidad empieza a colarse.</summary>
+        private const float SqueezeBelow = 0.6f;
+
+        /// <summary>Lo que ocupa, respecto a su cuerpo, quien se cuela del todo.</summary>
+        private const float SqueezedBody = 0.55f;
+
+        /// <summary>Lo que le importa el espacio de los demás a quien se cuela del todo.</summary>
+        private const float SqueezedManners = 0.3f;
+
         [ReadOnly] public NativeArray<AgentSnapshot> Snapshots;
         [ReadOnly] public NativeArray<AgentSnapshot> SortedSnapshots;
         [ReadOnly] public NativeArray<int> CellStart;
@@ -266,6 +280,9 @@ namespace GranVia.Crowd
             }
 
             float2 acceleration = CrowdSteering.GoalForce(desiredDirection * desiredSpeed, currentVelocity, Settings.RelaxationTime);
+            float squeeze = standing ? 0f : 1f - math.saturate(math.dot(velocity.Travel, desiredDirection) / (SqueezeBelow * locomotion.PreferredSpeed));
+            float body = math.lerp(1f, SqueezedBody, squeeze);
+            float manners = math.lerp(1f, SqueezedManners, squeeze);
 
             // 2. Vecinos: solo las celdas que solapan el radio de percepción.
             float2 contactCorrection = float2.zero;
@@ -312,7 +329,7 @@ namespace GranVia.Crowd
                             continue;
                         }
 
-                        float combinedRadius = self.Radius + other.Radius;
+                        float combinedRadius = (self.Radius + other.Radius) * body;
                         float comfortDistance = combinedRadius + Settings.PersonalSpace;
                         bool budgetExhausted = interactions >= Settings.MaxNeighbors;
 
@@ -331,13 +348,13 @@ namespace GranVia.Crowd
 
                         if (!budgetExhausted)
                         {
-                            acceleration += CrowdSteering.AnticipatoryForce(
+                            acceleration += manners * CrowdSteering.AnticipatoryForce(
                                 offset, currentVelocity - other.Velocity, combinedRadius, Settings, out float timeToCollision);
                             acceleration += CrowdSteering.SidePassingForce(heading, other.Velocity, timeToCollision, Settings);
                             interactions++;
                         }
 
-                        acceleration += CrowdSteering.SeparationForce(awayFromNeighbor, distance, combinedRadius, Settings);
+                        acceleration += manners * CrowdSteering.SeparationForce(awayFromNeighbor, distance, combinedRadius, Settings);
                         contactCorrection += CrowdSteering.ContactCorrection(awayFromNeighbor, distance, combinedRadius);
                     }
                 }
@@ -412,6 +429,7 @@ namespace GranVia.Crowd
 
             // 5. Escribir resultado: posición sobre el relieve y orientación suavizada.
             velocity.Value = newVelocity;
+            velocity.Travel = math.lerp(velocity.Travel, (newPosition - position) / DeltaTime, 1f - math.exp(-DeltaTime / TravelSmoothing));
             transform.Position = new float3(newPosition.x, surface.SampleHeight(newPosition) + corpseLift, newPosition.y);
 
             if (math.lengthsq(newVelocity) > MinSpeedToTurn * MinSpeedToTurn)

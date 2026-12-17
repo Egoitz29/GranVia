@@ -100,7 +100,7 @@ namespace GranVia.Crowd
                 HeightField = environment.HeightField,
                 Settings = settings,
                 Durations = gestures.Durations,
-                Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth),
+                Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth, environment.HeightField.Value.LargestObstacle),
                 Open = open,
                 Frame = _frame,
                 DeltaTime = deltaTime,
@@ -534,6 +534,7 @@ namespace GranVia.Crowd
             bool arrived = distance <= speed * DeltaTime;
             float2 position = arrived ? target : transform.Position.xz + direction * speed * DeltaTime;
             velocity.Value = direction * speed;
+            velocity.Travel = velocity.Value;
             transform.Position = new float3(position.x, HeightField.Value.SampleHeight(position), position.y);
             if (distance > 0.05f)
             {

@@ -450,6 +450,9 @@ namespace GranVia.Environment
 
         private int _lastGroup;
 
+        /// <summary>Metros desde el centro del cuerpo de quien está en un corrillo hasta donde ya se puede pasar.</summary>
+        private const float GatheringEdge = 0.3f;
+
         /// <summary>Corrillos de dos a cuatro personas en el paseo y en las aceras, nunca en la calzada.</summary>
         private void Gatherings()
         {
@@ -470,23 +473,26 @@ namespace GranVia.Environment
 
                     float radius = people == 2 ? 0.42f : 0.40f + 0.08f * people;
                     int group = Places.NextGroup();
+                    bool used = false;
                     for (int i = 0; i < people; i++)
                     {
                         float angle = turn + 2f * Mathf.PI * (i + 0.16f * ((float)_placeRandom.NextDouble() - 0.5f)) / people;
                         var outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                        Stand(StreetPlaceKind.Chat, cx + outward.x * radius, cz + outward.z * radius, -outward, group);
+                        used |= Stand(StreetPlaceKind.Chat, cx + outward.x * radius, cz + outward.z * radius, -outward, group, GatheringEdge + 0.5f);
+                    }
+
+                    if (used)
+                    {
+                        // Los que pasan lo rodean como a un árbol, sin meterse entre los que hablan ni frenarse contra
+                        // ellos. Sin colisión: la Muerte y los disparos sí pasan.
+                        _obstacles.Add(new Vector3(cx, _layout.AxisZ + cz, radius + GatheringEdge));
                     }
                 }
             }
         }
 
-        private void Stand(StreetPlaceKind kind, float x, float z, Vector3 facing, int group)
-        {
-            if (Free(x, z, 0.1f))
-            {
-                Places.Standing(kind, x, _layout.AxisZ + z, facing, group);
-            }
-        }
+        private bool Stand(StreetPlaceKind kind, float x, float z, Vector3 facing, int group, float access = 0f) =>
+            Free(x, z, 0.1f) && Places.Standing(kind, x, _layout.AxisZ + z, facing, group, access);
 
         // ---------------------------------------------------------------- Ayudas
 
@@ -598,7 +604,7 @@ namespace GranVia.Environment
 
         /// <summary>
         /// Lo que ocupa una pieza. Con <paramref name="bodiesFit"/> los muertos no chocan con ese cilindro, sino con las
-        /// cajas de <see cref="Furniture"/>: quien muere sentado se queda en el asiento en vez de salir despedido.
+        /// cajas de <see cref="Furniture"/> (y los disparos, ni con uno ni con otras): quien muere sentado se queda en el asiento en vez de salir despedido.
         /// </summary>
         private void Occupy(float x, float z, float radius, bool bodiesFit = false)
         {
@@ -614,10 +620,14 @@ namespace GranVia.Environment
             if (bodiesFit)
             {
                 capsule.excludeLayers = BodyMask;
+                holder.layer = UnseenLayer; // Envuelve también a quien está sentado: pararía las balas.
             }
 
             _colliders.Add(capsule);
         }
+
+        /// <summary>Capa que se saltan los rayos (disparos, mirilla) pero contra la que sí se choca.</summary>
+        private static int UnseenLayer => LayerMask.NameToLayer("Ignore Raycast");
 
         /// <summary>Capa de los muertos (TagManager).</summary>
         private static int BodyMask => LayerMask.GetMask("Muertos");
@@ -640,6 +650,7 @@ namespace GranVia.Environment
             box.center = center;
             box.size = size;
             box.excludeLayers = ~BodyMask;
+            holder.layer = UnseenLayer; // Los disparos pasan: si no, la silla de enfrente protege a quien está sentado.
             box.enabled = false;
             _colliders.Add(box);
         }

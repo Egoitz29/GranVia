@@ -99,8 +99,8 @@ namespace GranVia.Crowd
         [Tooltip("Calle cerrada: ancho medio (m) de las hileras de gente que va hacia el mismo lado. Estrechas = los dos sentidos más mezclados; anchas = más fluido. Por debajo de 5 se atasca.")]
         [SerializeField, Range(3f, 25f)] private float laneWidth = 8f;
 
-        [Tooltip("Calle cerrada: parte de la gente que está parada un rato (mirando algo, esperando).")]
-        [SerializeField, Range(0f, 0.3f)] private float standingShare = 0.05f;
+        [Tooltip("Calle cerrada: parte de la gente que está parada un rato en mitad de la acera. Quedan como pasmados: para ver gente quieta, mejor los bancos, terrazas y corrillos (placeUse).")]
+        [SerializeField, Range(0f, 0.3f)] private float standingShare = 0f;
 
         [Tooltip("Calle cerrada: parte de los bancos, terrazas, corrillos y escaparates que están ocupados. 0 = nadie los usa.")]
         [SerializeField, Range(0f, 0.95f)] private float placeUse = 0.75f;
