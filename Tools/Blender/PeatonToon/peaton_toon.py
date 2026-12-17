@@ -468,25 +468,30 @@ def preview(rig, objs):
         shot(name, visible, (hips.x, hips.y, height), (hips.x + offset[0], hips.y + offset[1], offset[2]), lens, frame)
 
 
-palette = OUT + 'PeatonToon_Color.png'
-for clip in ('Peaton_Death1', 'Peaton_Death2', 'Peaton_Death3'):
-    rig = load(clip)
-    export(clip.replace('Peaton', 'PeatonToon'), [], rig)
-rig = load('Peaton')
-palette_image(palette)
-objects = {}
-for name, q in (('Cerca', 2), ('Medio', 1), ('Lejos', 0)):
+def main():
+    palette = OUT + 'PeatonToon_Color.png'
+    for clip in ('Peaton_Death1', 'Peaton_Death2', 'Peaton_Death3'):
+        rig = load(clip)
+        export(clip.replace('Peaton', 'PeatonToon'), [], rig)
+    rig = load('Peaton')
+    palette_image(palette)
+    objects = {}
+    for name, q in (('Cerca', 2), ('Medio', 1), ('Lejos', 0)):
+        builder = Builder()
+        body(builder, q)
+        hat(builder, q)
+        objects[name] = builder.mesh(name, rig, smooth=q == 0)
     builder = Builder()
-    body(builder, q)
-    hat(builder, q)
-    objects[name] = builder.mesh(name, rig, smooth=q == 0)
-builder = Builder()
-body(builder, 2, dead=True)
-objects['Muerto'] = builder.mesh('Muerto', rig)
-builder = Builder()
-hat(builder, 2)
-objects['Sombrero'] = builder.mesh('Sombrero', rig)
-export('PeatonToon', list(objects.values()), rig)
-if PREVIEW:
-    os.makedirs(PREVIEW, exist_ok=True)
-    preview(rig, objects)
+    body(builder, 2, dead=True)
+    objects['Muerto'] = builder.mesh('Muerto', rig)
+    builder = Builder()
+    hat(builder, 2)
+    objects['Sombrero'] = builder.mesh('Sombrero', rig)
+    export('PeatonToon', list(objects.values()), rig)
+    if PREVIEW:
+        os.makedirs(PREVIEW, exist_ok=True)
+        preview(rig, objects)
+
+
+if __name__ == '__main__':     # PeatonVario/peaton_vario.py lo importa para aprovechar sus piezas.
+    main()

@@ -38,6 +38,35 @@ namespace GranVia.Crowd
         public float Value;
     }
 
+    /// <summary>
+    /// Fila de colores del peatón (piel, pelo, ropa) en la textura de <see cref="CrowdLookPalette"/>, subida a la GPU como
+    /// <c>_Look</c>. Se fija al nacer y no cambia, así que se sube una sola vez. Solo puede llevar este float (ver <see cref="AgentFade"/>).
+    /// </summary>
+    [MaterialProperty("_Look")]
+    public struct AgentLook : IComponentData
+    {
+        public float Value;
+    }
+
+    /// <summary>Qué combinación de piezas lleva: su malla entre las de <see cref="CrowdLookBook"/>. Solo CPU.</summary>
+    public struct AgentSilhouette : IComponentData
+    {
+        public int Index;
+    }
+
+    /// <summary>
+    /// Cómo se reparten siluetas y colores al crear la población. Las siluetas y las filas de color van con las de vestir
+    /// primero, para que un traje no salga con los colores de una camiseta.
+    /// </summary>
+    public struct CrowdLookSet : IComponentData
+    {
+        public int Silhouettes;
+        public int FormalSilhouettes;
+        public int Outfits;
+        public int FormalOutfits;
+        public uint Seed;
+    }
+
     /// <summary>Datos de la zancada del modelo animado.</summary>
     public struct AgentAnimationGait : IComponentData
     {

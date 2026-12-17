@@ -18,6 +18,7 @@ namespace GranVia.Crowd
         public const int BodyLayer = 9;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int LookId = Shader.PropertyToID("_Look");
 
         [Tooltip("Animator del personaje. Solo se usa para poner la pose inicial; después lo mueve la física.")]
         [SerializeField] private Animator animator;
@@ -56,6 +57,7 @@ namespace GranVia.Crowd
         private Quaternion _hatTurn;
         private Vector3 _headUp;
         private bool _wearsHat;
+        private bool _hasHat = true;
         private float _hatTime;
 
         // Copia fija del cuerpo ya parado: se dibuja sin calcular huesos.
@@ -128,6 +130,48 @@ namespace GranVia.Crowd
             }
         }
 
+        /// <summary>Material que lee los colores de cada persona (ver <see cref="CrowdLookBook.Colorize"/>).</summary>
+        public void SetMaterial(Material material)
+        {
+            foreach (Renderer part in renderers)
+            {
+                part.sharedMaterial = material;
+            }
+        }
+
+        /// <summary>Material con el que se generó el muñeco.</summary>
+        public Material BaseMaterial => renderers[0].sharedMaterial;
+
+        /// <summary>
+        /// Le pone el cuerpo, el sombrero (null = no llevaba) y los colores de quien acaba de morir. Antes de
+        /// <see cref="Activate"/>. Todas las combinaciones usan los mismos huesos, así que basta con cambiar la malla.
+        /// </summary>
+        public void Dress(Mesh body, Mesh hatMesh, float look)
+        {
+            _properties ??= new MaterialPropertyBlock();
+            foreach (Renderer part in renderers)
+            {
+                if (part is SkinnedMeshRenderer skinned)
+                {
+                    skinned.sharedMesh = body;
+                }
+
+                part.GetPropertyBlock(_properties);
+                _properties.SetFloat(LookId, look);
+                part.SetPropertyBlock(_properties);
+            }
+
+            if (hat != null)
+            {
+                _hasHat = hatMesh != null;
+                hat.gameObject.SetActive(_hasHat);
+                if (_hasHat)
+                {
+                    hat.GetComponent<MeshFilter>().sharedMesh = hatMesh;
+                }
+            }
+        }
+
         private void RestoreBindPose()
         {
             for (int i = 0; i < _bones.Length; i++)
@@ -192,7 +236,7 @@ namespace GranVia.Crowd
 
             SetTint(linearTint);
             IsSimulating = true;
-            _wearsHat = hat != null && head != null;
+            _wearsHat = hat != null && _hasHat && head != null;
             _hatTime = 0f;
             if (_wearsHat)
             {

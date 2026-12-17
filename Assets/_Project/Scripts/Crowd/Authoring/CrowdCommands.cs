@@ -487,6 +487,82 @@ namespace GranVia.Crowd
             return true;
         }
 
+        /// <summary>
+        /// Cómo se mueve la gente: velocidad media respecto a la que querrían llevar, parte de atascados (sin contar a
+        /// quien se ha parado porque quiere), parte de parados y cuánto se mezclan los dos sentidos en cada trozo de
+        /// 12×12 m (0 = todos hacia el mismo lado, 1 = mitad y mitad). <paramref name="jams"/>: los trozos con más atascados.
+        /// </summary>
+        public static bool TryMeasureFlow(out float speed, out float stuck, out float standing, out float mixing, out string jams, World world = null)
+        {
+            speed = stuck = standing = mixing = 0f;
+            jams = string.Empty;
+            if (!TryGetWalkableBounds(out Rect bounds, world) || !TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return false;
+            }
+
+            const float PatchSize = 12f;
+            int patchesX = Mathf.CeilToInt(bounds.width / PatchSize);
+            int patchesZ = Mathf.CeilToInt(bounds.height / PatchSize);
+            var forward = new int[patchesX * patchesZ];
+            var backward = new int[patchesX * patchesZ];
+            var blocked = new int[patchesX * patchesZ];
+            using EntityQuery query = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentVelocity, AgentLocomotion, AgentNavigation>()
+                .WithDisabled<AgentDeath>()
+                .Build(entityManager);
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<AgentVelocity> velocities = query.ToComponentDataArray<AgentVelocity>(Allocator.Temp);
+            using NativeArray<AgentLocomotion> locomotions = query.ToComponentDataArray<AgentLocomotion>(Allocator.Temp);
+            using NativeArray<AgentNavigation> navigations = query.ToComponentDataArray<AgentNavigation>(Allocator.Temp);
+            int walking = 0;
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                if (navigations[i].Pause > 0f)
+                {
+                    standing++;
+                    continue;
+                }
+
+                walking++;
+                float ratio = math.length(velocities[i].Value) / locomotions[i].PreferredSpeed;
+                speed += ratio;
+                int patchX = Mathf.Clamp((int)((transforms[i].Position.x - bounds.xMin) / PatchSize), 0, patchesX - 1);
+                int patchZ = Mathf.Clamp((int)((transforms[i].Position.z - bounds.yMin) / PatchSize), 0, patchesZ - 1);
+                (velocities[i].Value.x > 0f ? forward : backward)[patchZ * patchesX + patchX]++;
+                if (ratio < 0.25f)
+                {
+                    stuck++;
+                    blocked[patchZ * patchesX + patchX]++;
+                }
+            }
+
+            if (walking == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < forward.Length; i++)
+            {
+                mixing += 2f * math.min(forward[i], backward[i]);
+            }
+
+            for (int worst = 0; worst < 6; worst++)
+            {
+                int patch = System.Array.IndexOf(blocked, Mathf.Max(blocked));
+                float x = bounds.xMin + (patch % patchesX + 0.5f) * PatchSize;
+                float z = bounds.yMin + (patch / patchesX + 0.5f) * PatchSize;
+                jams += $" ({x:0}, {z:0}): {blocked[patch]} de {forward[patch] + backward[patch]}";
+                blocked[patch] = 0;
+            }
+
+            speed /= walking;
+            stuck /= walking;
+            mixing /= walking;
+            standing /= transforms.Length;
+            return true;
+        }
+
         /// <summary>Área transitable de la calle (plano XZ). Devuelve false si la multitud aún no existe.</summary>
         public static bool TryGetWalkableBounds(out Rect bounds, World world = null)
         {

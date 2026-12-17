@@ -165,6 +165,12 @@ namespace GranVia.Crowd
         /// <summary>Aceleración lateral (m/s²) al ir de cara a un obstáculo fijo.</summary>
         private const float ObstacleSidestep = 7f;
 
+        /// <summary>Cuánto se aparta un parado de quien le invade el espacio (los demás lo rodean a él).</summary>
+        private const float StandingYield = 0.3f;
+
+        /// <summary>Velocidad máxima (m/s) de un parado al que empujan.</summary>
+        private const float StandingMaxSpeed = 0.3f;
+
         [ReadOnly] public NativeArray<AgentSnapshot> Snapshots;
         [ReadOnly] public NativeArray<AgentSnapshot> SortedSnapshots;
         [ReadOnly] public NativeArray<int> CellStart;
@@ -205,6 +211,12 @@ namespace GranVia.Crowd
             float2 desiredDirection = CrowdSteering.Rotate(math.normalizesafe(navigation.Target - position), wander);
             float uphillSlope = math.max(0f, math.dot(surface.SampleGradient(position), desiredDirection));
             float desiredSpeed = locomotion.PreferredSpeed * math.saturate(1f - Settings.SlopeSpeedPenalty * uphillSlope);
+
+            bool standing = navigation.Pause > 0f && !(Settings.FearEnabled && fear.Value > 0f);
+            if (standing)
+            {
+                desiredSpeed = 0f;
+            }
 
             // Miedo: la dirección se tuerce hacia la huida y aprietan el paso (con mucho, corren).
             float panic = Settings.FearEnabled ? math.saturate(fear.Value * 1.4f) : 0f;
@@ -293,6 +305,12 @@ namespace GranVia.Crowd
                 }
             }
 
+            if (standing)
+            {
+                float2 braking = CrowdSteering.GoalForce(float2.zero, currentVelocity, Settings.RelaxationTime);
+                acceleration = braking + StandingYield * (acceleration - braking);
+            }
+
             // El jugador: se le esquiva con antelación y, si hay contacto, el peatón se aparta él
             // solo (corrección completa, no la mitad), porque el jugador no cede.
             if (Player.Active)
@@ -315,6 +333,12 @@ namespace GranVia.Crowd
             float2 newVelocity = currentVelocity + acceleration * DeltaTime;
             float trampleSpeedFactor = 1f - Settings.CorpseSlowdown * corpseOverlap;
             newVelocity = CrowdSteering.ClampLength(newVelocity, locomotion.PreferredSpeed * Settings.MaxSpeedFactor * trampleSpeedFactor * speedFactor);
+
+            if (standing)
+            {
+                // Se frena poco a poco, pero no lo arrastra la corriente.
+                newVelocity = CrowdSteering.ClampLength(newVelocity, math.max(StandingMaxSpeed, math.length(currentVelocity)));
+            }
 
             contactCorrection = CrowdSteering.ClampLength(
                 contactCorrection * Settings.ContactResolution, Settings.MaxCorrectionPerStep);

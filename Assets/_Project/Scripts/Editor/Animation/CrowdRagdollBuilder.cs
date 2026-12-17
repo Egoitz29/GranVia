@@ -96,6 +96,14 @@ namespace GranVia.EditorTools.Animation
                 instance.transform.localScale = Vector3.one;
                 instance.name = Path.GetFileNameWithoutExtension(PrefabPath);
 
+                // Por piezas (PeatonVario): el cuerpo es una sola malla con todas y cada muerto usa las suyas.
+                var wardrobe = AssetDatabase.LoadAssetAtPath<CrowdAnimationProfile>(ProfilePath)?.Wardrobe;
+                if (wardrobe != null)
+                {
+                    PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                    KeepNearPieces(instance);
+                }
+
                 // Si el modelo trae niveles de detalle, al ragdoll solo le hace falta el de cerca.
                 foreach (SkinnedMeshRenderer extra in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
                 {
@@ -115,8 +123,20 @@ namespace GranVia.EditorTools.Animation
                 }
 
                 // Altura del personaje en pose de reposo, en metros de mundo.
-                float height = MeasureHeight(renderers);
-                SkinnedMeshRenderer hatSource = renderers.FirstOrDefault(skinned => skinned.name == HatName);
+                SkinnedMeshRenderer[] measured = wardrobe == null
+                    ? renderers
+                    : renderers.Where(skinned => CrowdVatBaker.ReferencePieces.Contains(CrowdVatBaker.PieceName(skinned.name, 0))).ToArray();
+                float height = MeasureHeight(measured);
+                SkinnedMeshRenderer hatSource = renderers.FirstOrDefault(skinned =>
+                    skinned.name == HatName || (wardrobe != null && CrowdVatBaker.PieceName(skinned.name, 0) == ReferenceHat));
+                if (wardrobe != null)
+                {
+                    Mesh[] looseHats = BuildLooseHats(wardrobe, renderers, hatSource);
+                    renderers = new[] { CombinePieces(wardrobe, renderers, hatSource) };
+                    wardrobe.EditorAssignBody(renderers[0].sharedMesh, looseHats);
+                    EditorUtility.SetDirty(wardrobe);
+                }
+
                 renderers = renderers.Where(skinned => skinned != hatSource).ToArray();
                 Rigidbody[] bodies = BuildRagdoll(bones, height, out Rigidbody chest);
                 ConfigureRenderers(renderers);
@@ -169,35 +189,186 @@ namespace GranVia.EditorTools.Animation
             }
         }
 
-        /// <summary>El sombrero como objeto suelto con su física, colocado donde lo lleva la pose de reposo.</summary>
-        private static Rigidbody BuildHat(SkinnedMeshRenderer source, Transform root)
+        // ------------------------------------------------------------ Personaje por piezas
+
+        /// <summary>El sombrero que da la forma física y el punto de apoyo de todos los demás.</summary>
+        private const string ReferenceHat = "Sombrero_Bombin";
+
+        private static string BodyMeshPath => $"{OutputFolder}/{_character}_Cuerpo.asset";
+
+        private static void KeepNearPieces(GameObject instance)
+        {
+            foreach (SkinnedMeshRenderer skinned in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (CrowdVatBaker.PieceName(skinned.name, 0) == null)
+                {
+                    Object.DestroyImmediate(skinned.gameObject);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Une todas las piezas en una malla con huesos, una submalla por pieza en el orden del ropero, y quita las sueltas
+        /// (menos <paramref name="keep"/>, que aún hace falta). Cada pieza trae solo los huesos que usa: aquí se juntan.
+        /// </summary>
+        private static SkinnedMeshRenderer CombinePieces(CrowdWardrobe wardrobe, SkinnedMeshRenderer[] pieces, SkinnedMeshRenderer keep)
+        {
+            Transform frame = pieces[0].transform;
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var weights = new List<BoneWeight>();
+            var bones = new List<Transform>();
+            var bindposes = new List<Matrix4x4>();
+            var triangles = new int[wardrobe.PieceCount][];
+            for (int p = 0; p < triangles.Length; p++)
+            {
+                SkinnedMeshRenderer piece = pieces.First(skinned => CrowdVatBaker.PieceName(skinned.name, 0) == wardrobe.PieceName(p));
+                Mesh mesh = piece.sharedMesh;
+                Matrix4x4 toFrame = frame.worldToLocalMatrix * piece.transform.localToWorldMatrix;
+                Matrix4x4 fromFrame = toFrame.inverse;
+                var boneMap = new int[piece.bones.Length];
+                for (int b = 0; b < boneMap.Length; b++)
+                {
+                    boneMap[b] = bones.IndexOf(piece.bones[b]);
+                    if (boneMap[b] < 0)
+                    {
+                        boneMap[b] = bones.Count;
+                        bones.Add(piece.bones[b]);
+                        bindposes.Add(mesh.bindposes[b] * fromFrame);
+                    }
+                }
+
+                int start = vertices.Count;
+                vertices.AddRange(mesh.vertices.Select(toFrame.MultiplyPoint3x4));
+                normals.AddRange(mesh.normals.Select(normal => toFrame.MultiplyVector(normal).normalized));
+                uvs.AddRange(mesh.uv);
+                weights.AddRange(mesh.boneWeights.Select(weight =>
+                {
+                    weight.boneIndex0 = boneMap[weight.boneIndex0];
+                    weight.boneIndex1 = boneMap[weight.boneIndex1];
+                    weight.boneIndex2 = boneMap[weight.boneIndex2];
+                    weight.boneIndex3 = boneMap[weight.boneIndex3];
+                    return weight;
+                }));
+                triangles[p] = mesh.triangles.Select(index => start + index).ToArray();
+            }
+
+            Mesh combined = LoadOrCreateMesh(BodyMeshPath);
+            combined.name = DeadBodyName;
+            combined.SetVertices(vertices);
+            combined.SetNormals(normals);
+            combined.SetUVs(0, uvs);
+            combined.boneWeights = weights.ToArray();
+            combined.bindposes = bindposes.ToArray();
+            combined.subMeshCount = triangles.Length;
+            for (int p = 0; p < triangles.Length; p++)
+            {
+                combined.SetTriangles(triangles[p], p, false);
+            }
+
+            combined.RecalculateBounds();
+            EditorUtility.SetDirty(combined);
+
+            var body = new GameObject(DeadBodyName);
+            body.transform.SetParent(frame.parent, false);
+            body.transform.localPosition = frame.localPosition;
+            body.transform.localRotation = frame.localRotation;
+            body.transform.localScale = frame.localScale;
+            var renderer = body.AddComponent<SkinnedMeshRenderer>();
+            renderer.sharedMesh = combined;
+            renderer.bones = bones.ToArray();
+            renderer.rootBone = pieces[0].rootBone;
+            renderer.sharedMaterials = new Material[1]; // Cada muerto lleva su combinación en una sola submalla.
+            foreach (SkinnedMeshRenderer piece in pieces)
+            {
+                if (piece != keep)
+                {
+                    Object.DestroyImmediate(piece.gameObject);
+                }
+            }
+
+            return renderer;
+        }
+
+        /// <summary>
+        /// Cada sombrero como malla suelta, en el orden del ropero. Todos con el centro del bombín como origen: así
+        /// el muñeco cambia de sombrero sin recolocar nada.
+        /// </summary>
+        private static Mesh[] BuildLooseHats(CrowdWardrobe wardrobe, SkinnedMeshRenderer[] pieces, SkinnedMeshRenderer reference)
+        {
+            Vector3 center = BoundsOf(RestVertices(reference)).center;
+            var hats = new Mesh[wardrobe.PieceCount];
+            for (int p = 0; p < hats.Length; p++)
+            {
+                string pieceName = wardrobe.PieceName(p);
+                if (!pieceName.StartsWith(HatName + "_", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                SkinnedMeshRenderer source = pieces.First(skinned => CrowdVatBaker.PieceName(skinned.name, 0) == pieceName);
+                hats[p] = LoadOrCreateMesh($"{OutputFolder}/{_character}_{pieceName}.asset");
+                FillHat(hats[p], pieceName, source, RestVertices(source), center);
+            }
+
+            return hats;
+        }
+
+        private static Mesh LoadOrCreateMesh(string path)
+        {
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (mesh == null)
+            {
+                mesh = new Mesh();
+                AssetDatabase.CreateAsset(mesh, path);
+            }
+
+            mesh.Clear();
+            return mesh;
+        }
+
+        /// <summary>Vértices en el mundo, en la pose de reposo.</summary>
+        private static Vector3[] RestVertices(SkinnedMeshRenderer source)
         {
             var baked = new Mesh();
             source.BakeMesh(baked, true);
             Matrix4x4 toWorld = Matrix4x4.TRS(source.transform.position, source.transform.rotation, Vector3.one);
             Vector3[] vertices = baked.vertices.Select(toWorld.MultiplyPoint3x4).ToArray();
             Object.DestroyImmediate(baked);
+            return vertices;
+        }
+
+        private static Bounds BoundsOf(Vector3[] vertices)
+        {
             var bounds = new Bounds(vertices[0], Vector3.zero);
             foreach (Vector3 vertex in vertices)
             {
                 bounds.Encapsulate(vertex);
             }
 
-            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(HatMeshPath);
-            if (mesh == null)
-            {
-                mesh = new Mesh();
-                AssetDatabase.CreateAsset(mesh, HatMeshPath);
-            }
+            return bounds;
+        }
 
+        private static void FillHat(Mesh mesh, string name, SkinnedMeshRenderer source, Vector3[] vertices, Vector3 center)
+        {
             mesh.Clear();
-            mesh.name = HatName;
-            mesh.vertices = vertices.Select(vertex => vertex - bounds.center).ToArray();
+            mesh.name = name;
+            mesh.vertices = vertices.Select(vertex => vertex - center).ToArray();
             mesh.uv = source.sharedMesh.uv;
             mesh.normals = source.sharedMesh.normals.Select(normal => source.transform.TransformDirection(normal)).ToArray();
             mesh.triangles = source.sharedMesh.triangles;
             mesh.RecalculateBounds();
             EditorUtility.SetDirty(mesh);
+        }
+
+        /// <summary>El sombrero como objeto suelto con su física, colocado donde lo lleva la pose de reposo.</summary>
+        private static Rigidbody BuildHat(SkinnedMeshRenderer source, Transform root)
+        {
+            Vector3[] vertices = RestVertices(source);
+            Bounds bounds = BoundsOf(vertices);
+            Mesh mesh = LoadOrCreateMesh(HatMeshPath);
+            FillHat(mesh, HatName, source, vertices, bounds.center);
 
             var hat = new GameObject("Bombin");
             hat.layer = root.gameObject.layer;

@@ -23,6 +23,9 @@ namespace GranVia.EditorTools.Animation
         public const string Realistic = "Peaton";
         public const string LowPoly = "PeatonToon";
 
+        /// <summary>El low poly por piezas (Tools/Blender/PeatonVario): cada peatón lleva su cara, su pelo, su sombrero y su ropa.</summary>
+        public const string Varied = "PeatonVario";
+
         private static string FolderOf(string character) => $"Assets/_Project/Art/Characters/{character}";
 
         private static double _nextPoll;
@@ -57,7 +60,7 @@ namespace GranVia.EditorTools.Animation
                 return;
             }
 
-            Prepare(request == LowPoly ? LowPoly : Realistic);
+            Prepare(request == LowPoly || request == Varied ? request : Realistic);
         }
 
         [MenuItem("Tools/Gran Vía/Preparar el peatón")]
@@ -66,11 +69,17 @@ namespace GranVia.EditorTools.Animation
         [MenuItem("Tools/Gran Vía/Preparar el peatón low poly")]
         public static void PrepareLowPoly() => Prepare(LowPoly);
 
+        [MenuItem("Tools/Gran Vía/Preparar los peatones variados")]
+        public static void PrepareVaried() => Prepare(Varied);
+
         [MenuItem("Tools/Gran Vía/Usar el peatón realista")]
         public static void UseRealistic() => Use(Realistic);
 
         [MenuItem("Tools/Gran Vía/Usar el peatón low poly")]
         public static void UseLowPoly() => Use(LowPoly);
+
+        [MenuItem("Tools/Gran Vía/Usar los peatones variados")]
+        public static void UseVaried() => Use(Varied);
 
         /// <summary>Pone en la calle un peatón ya preparado, sin volver a hornear.</summary>
         private static void Use(string character)
@@ -117,7 +126,7 @@ namespace GranVia.EditorTools.Animation
                     model = model,
                     clip = CrowdVatBakerWindow.FindClip(model),
                     deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
-                    faceted = character == LowPoly,
+                    faceted = character != Realistic,
                 });
                 CrowdVatBakerWindow.AssignToRenderConfig(profile);
                 EditorUtility.DisplayProgressBar("Preparar el peatón", "Ragdoll…", 0.9f);

@@ -52,6 +52,12 @@ namespace GranVia.Crowd
         [Tooltip("Escala del modelo a la malla horneada.")]
         [SerializeField] private float modelScale = 1f;
 
+        [Header("Gente distinta (opcional)")]
+        [Tooltip("Piezas del personaje. Si lo tiene, las mallas de arriba llevan todas las piezas (una submalla cada una) y el juego combina las de cada peatón.")]
+        [SerializeField] private CrowdWardrobe wardrobe;
+
+        public CrowdWardrobe Wardrobe => wardrobe;
+        public bool HasWardrobe => wardrobe != null && wardrobe.PieceCount > 0;
         public Vector3 ModelOrigin => modelOrigin;
         public Vector3 ModelDrift => modelDrift;
         public float ModelScale => modelScale;
@@ -72,6 +78,8 @@ namespace GranVia.Crowd
         public bool IsValid => mesh != null && material != null;
 
 #if UNITY_EDITOR
+        public void EditorAssignWardrobe(CrowdWardrobe bakedWardrobe) => wardrobe = bakedWardrobe;
+
         public void EditorAssignModelFit(Vector3 origin, Vector3 driftPerCycle, float scale)
         {
             modelOrigin = origin;

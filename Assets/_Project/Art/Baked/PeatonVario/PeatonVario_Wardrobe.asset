@@ -1,0 +1,123 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2dca3596b033a4b4abace7e0d2010389, type: 3}
+  m_Name: PeatonVario_Wardrobe
+  m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdWardrobe
+  pieces:
+  - Barba_Bigote
+  - Barba_Manillar
+  - Barba_Perilla
+  - Barba_Poblada
+  - Boca_Seria
+  - Boca_Sonrisa
+  - Boca_Susto
+  - Cejas_Enfadadas
+  - Cejas_Preocupadas
+  - Cejas_Rectas
+  - Coronilla_Pelo
+  - Cuerpo_Base
+  - Extra_Bufanda
+  - Extra_Mochila
+  - Gafas_Redondas
+  - Gafas_Sol
+  - Nariz_Chata
+  - Nariz_Larga
+  - Nariz_Patata
+  - Ojos_Muertos
+  - Ojos_Pestanas
+  - Ojos_Susto
+  - Ojos_Tranquilos
+  - Pelo_Afro
+  - Pelo_Coleta
+  - Pelo_Corto
+  - Pelo_Cresta
+  - Pelo_Flequillo
+  - Pelo_Melena
+  - Pelo_Mono
+  - Pelo_Tupe
+  - Piernas_Corto
+  - Piernas_Medias
+  - Piernas_Pantalon
+  - Piernas_Pitillo
+  - Sombrero_Boina
+  - Sombrero_Bombin
+  - Sombrero_Chistera
+  - Sombrero_Gorra
+  - Sombrero_Gorro
+  - Sombrero_Pamela
+  - Sombrero_Panama
+  - Torso_Abrigo
+  - Torso_Camisa
+  - Torso_Camiseta
+  - Torso_Falda
+  - Torso_Jersey
+  - Torso_Sudadera
+  - Torso_Traje
+  - Torso_Vestido
+  - Zapatos_Bota
+  - Zapatos_Deportiva
+  - Zapatos_Zapato
+  skinnedMesh: {fileID: 4300000, guid: 8d65fb6f27a479047aeb2cd5057d35da, type: 2}
+  looseHats:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 4300000, guid: eb35339ad89617042b2fa1eca119702c, type: 2}
+  - {fileID: 4300000, guid: 0a728ac4591695a4ab66fea47568534e, type: 2}
+  - {fileID: 4300000, guid: f77f62a6305242b4d9d07b3cdb1469e2, type: 2}
+  - {fileID: 4300000, guid: 5e9617f6ff949674bb098929ff2435b4, type: 2}
+  - {fileID: 4300000, guid: d8f0e8a229f6a6244bed83bff1d249ca, type: 2}
+  - {fileID: 4300000, guid: aa25c0079f78d0144a531137d185add2, type: 2}
+  - {fileID: 4300000, guid: b21723fc178f8c747a8db2674d2bbe0c, type: 2}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}

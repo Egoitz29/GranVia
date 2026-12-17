@@ -1,0 +1,174 @@
+using System.Collections.Generic;
+using System.Linq;
+using Random = Unity.Mathematics.Random;
+
+namespace GranVia.Crowd
+{
+    /// <summary>Con qué frecuencia sale cada cosa al combinar las piezas (ver <see cref="CrowdRenderConfig"/>).</summary>
+    public struct CrowdLookOdds
+    {
+        public float Hat;
+        public float Beard;
+        public float Glasses;
+        public float Accessory;
+    }
+
+    /// <summary>Las piezas de un peatón (índices del <see cref="CrowdWardrobe"/>).</summary>
+    public sealed class CrowdLookRecipe
+    {
+        /// <summary>Las que se dibujan en vivo.</summary>
+        public int[] Living;
+
+        /// <summary>Las del cuerpo caído: ojos en aspa y sin sombrero, que se suelta aparte.</summary>
+        public int[] Fallen;
+
+        /// <summary>El sombrero, o -1.</summary>
+        public int Hat = -1;
+
+        /// <summary>De vestir (traje, abrigo, falda): usa los conjuntos de colores formales.</summary>
+        public bool Formal;
+    }
+
+    /// <summary>
+    /// Qué se combina con qué. Aquí se decide cómo es la gente: una pieza nueva de Blender solo tiene que añadirse a su
+    /// lista. Las que no existan en el ropero se ignoran, así que nunca rompe nada.
+    /// </summary>
+    public static class CrowdLookRecipes
+    {
+        private static readonly string[] Outfits =
+        {
+            "Traje", "Traje", "Abrigo", "Falda", "Vestido", "Vestido", "Camisa", "Camiseta", "Camiseta", "Jersey", "Sudadera",
+        };
+
+        private static readonly string[] LongHair = { "Melena", "Melena", "Flequillo", "Coleta", "Mono", "Afro", "Corto" };
+        private static readonly string[] AnyHair = { "Corto", "Corto", "Corto", "Tupe", "Calvo", "Corona", "Afro", "Cresta", "Melena", "Flequillo", "Coleta", "Mono" };
+        private static readonly string[] HairUnderHat = { "Corto", "Corto", "Melena", "Flequillo", "Coleta" };
+        private static readonly string[] FormalHats = { "Bombin", "Bombin", "Chistera", "Panama", "Boina" };
+        private static readonly string[] CasualHats = { "Gorra", "Gorra", "Gorro", "Boina", "Panama" };
+        private static readonly string[] DressHats = { "Pamela", "Pamela", "Boina", "Panama", "Gorro" };
+        private static readonly string[] Beards = { "Bigote", "Manillar", "Perilla", "Poblada" };
+
+        /// <summary>El señor del bombín de siempre: el único que hay con la variedad apagada.</summary>
+        private static readonly string[] Classic =
+        {
+            "Cuerpo_Base", "Ojos_Susto", "Cejas_Preocupadas", "Nariz_Patata", "Boca_Susto", "Barba_Bigote", "Pelo_Corto",
+            "Sombrero_Bombin", "Torso_Traje", "Piernas_Pantalon", "Zapatos_Zapato",
+        };
+
+        /// <summary>
+        /// <paramref name="count"/> siluetas distintas, primero las de vestir. La misma semilla da siempre la misma gente.
+        /// Si el ropero no da para tantas, salen menos.
+        /// </summary>
+        public static List<CrowdLookRecipe> Create(CrowdWardrobe wardrobe, int count, uint seed, in CrowdLookOdds odds)
+        {
+            var random = new Random(Unity.Mathematics.math.hash(new Unity.Mathematics.uint2(seed, 0x9E3779B9u)) | 1u);
+            var known = new HashSet<string>();
+            var recipes = new List<CrowdLookRecipe>();
+            for (int attempt = 0; recipes.Count < count && attempt < count * 20; attempt++)
+            {
+                // Las prendas por turno y no al azar: con pocas siluetas también se ven todas.
+                CrowdLookRecipe recipe = Compose(wardrobe, Outfits[recipes.Count % Outfits.Length], odds, ref random);
+                if (known.Add(string.Join(",", recipe.Living)))
+                {
+                    recipes.Add(recipe);
+                }
+            }
+
+            return recipes.OrderBy(recipe => recipe.Formal ? 0 : 1).ToList();
+        }
+
+        public static CrowdLookRecipe CreateClassic(CrowdWardrobe wardrobe) => Finish(wardrobe, new List<string>(Classic), true);
+
+        private static CrowdLookRecipe Compose(CrowdWardrobe wardrobe, string outfit, in CrowdLookOdds odds, ref Random random)
+        {
+            bool dress = outfit == "Falda" || outfit == "Vestido";
+            bool formal = outfit == "Traje" || outfit == "Abrigo" || outfit == "Falda";
+            var names = new List<string> { "Cuerpo_Base", "Torso_" + outfit };
+
+            // Piernas y calzado, según lo de arriba.
+            string legs = dress ? "Medias"
+                : outfit == "Traje" ? "Pantalon"
+                : outfit == "Abrigo" ? Pick(ref random, "Pantalon", "Pantalon", "Medias")
+                : outfit == "Camiseta" ? Pick(ref random, "Corto", "Pitillo", "Pantalon")
+                : outfit == "Sudadera" ? Pick(ref random, "Pitillo", "Pitillo", "Corto")
+                : Pick(ref random, "Pantalon", "Pitillo");
+            names.Add("Piernas_" + legs);
+            names.Add("Zapatos_" + (outfit == "Traje" ? "Zapato"
+                : formal || dress ? Pick(ref random, "Zapato", "Zapato", "Bota")
+                : Pick(ref random, "Deportiva", "Deportiva", "Zapato", "Bota")));
+
+            // Pelo y sombrero.
+            bool longHair = dress || legs == "Medias" || random.NextFloat() < 0.35f;
+            string hair;
+            if (random.NextFloat() < odds.Hat)
+            {
+                hair = longHair ? Pick(ref random, LongHair.Where(HairUnderHat.Contains).ToArray()) : Pick(ref random, HairUnderHat);
+                names.Add("Sombrero_" + Pick(ref random, dress ? DressHats : formal ? FormalHats : CasualHats));
+            }
+            else
+            {
+                hair = Pick(ref random, longHair ? LongHair : AnyHair);
+            }
+
+            // «Corona» es el corto sin coronilla; «Calvo», nada; afro y cresta van solos.
+            if (hair != "Calvo")
+            {
+                names.Add("Pelo_" + (hair == "Corona" ? "Corto" : hair));
+            }
+
+            if (hair != "Calvo" && hair != "Corona" && hair != "Afro" && hair != "Cresta")
+            {
+                names.Add("Coronilla_Pelo");
+            }
+
+            // Cara.
+            bool lashes = longHair && random.NextFloat() < 0.75f;
+            names.Add("Ojos_" + (lashes ? "Pestanas" : Pick(ref random, "Susto", "Susto", "Tranquilos")));
+            names.Add("Cejas_" + Pick(ref random, "Preocupadas", "Rectas", "Enfadadas"));
+            names.Add("Nariz_" + Pick(ref random, "Patata", "Larga", "Chata"));
+            names.Add("Boca_" + Pick(ref random, "Susto", "Sonrisa", "Seria"));
+            if (!longHair && random.NextFloat() < odds.Beard)
+            {
+                names.Add("Barba_" + Pick(ref random, Beards));
+            }
+
+            if (random.NextFloat() < odds.Glasses)
+            {
+                names.Add("Gafas_" + Pick(ref random, "Redondas", "Sol"));
+            }
+
+            // La bufanda taparía la capucha y el cuello vuelto; la mochila no pega con el traje.
+            if (random.NextFloat() < odds.Accessory)
+            {
+                if (outfit == "Abrigo" || outfit == "Camisa" || outfit == "Falda")
+                {
+                    names.Add("Extra_Bufanda");
+                }
+                else if (!formal)
+                {
+                    names.Add("Extra_Mochila");
+                }
+            }
+
+            return Finish(wardrobe, names, formal);
+        }
+
+        private static CrowdLookRecipe Finish(CrowdWardrobe wardrobe, List<string> names, bool formal)
+        {
+            string hat = names.Find(name => name.StartsWith("Sombrero_"));
+            return new CrowdLookRecipe
+            {
+                Formal = formal,
+                Hat = hat != null ? wardrobe.FindPiece(hat) : -1,
+                // Bajo el sombrero la coronilla no se ve (y asomaría por los bajos).
+                Living = Indices(wardrobe, names.Where(name => hat == null || name != "Coronilla_Pelo")),
+                Fallen = Indices(wardrobe, names.Where(name => name != hat).Select(name => name.StartsWith("Ojos_") ? "Ojos_Muertos" : name)),
+            };
+        }
+
+        private static int[] Indices(CrowdWardrobe wardrobe, IEnumerable<string> names) =>
+            names.Select(wardrobe.FindPiece).Where(piece => piece >= 0).Distinct().OrderBy(piece => piece).ToArray();
+
+        private static string Pick(ref Random random, params string[] options) => options[random.NextInt(options.Length)];
+    }
+}

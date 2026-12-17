@@ -35,13 +35,15 @@ Sobre esta base va el juego **«Gran Vía: eres la Muerte»**. Su arte es low-po
 | Q / E | Bajar / subir |
 | Shift / Ctrl | Rápido / lento |
 | Rueda | Cambiar la velocidad base |
-| 1 … 5 | Vistas: aérea, cenital, a pie de calle, rampa, cruce lateral |
+| 1 … 5 | Vistas: aérea, cenital, a pie de calle, rampa, desde la acera |
 
 La cámara nunca baja de 1,2 m sobre el suelo, así que puedes volar rasando las cabezas.
 
 ### Ajustes en caliente
 
 En Play Mode, cualquier cambio en `CrowdSimulationConfig` o `CrowdFlowConfig` se aplica al instante. Cambiar `Agent Count` regenera la población. Los cambios en `StreetEnvironmentConfig` y `CrowdRenderConfig` se aplican al volver a darle a Play.
+
+La avenida no tiene calles laterales: las fachadas van seguidas de punta a punta. Para abrir alguna, añade su posición (0..1 a lo largo de la calle; antes eran 0,3 y 0,7) a `Side Street Positions` en `StreetEnvironmentConfig`. Solo son decorado: la gente no entra en ellas.
 
 ### Rendimiento
 
@@ -135,7 +137,8 @@ Todo sigue `Docs/GuiaDeEstilo.md`, que manda sobre cualquier decisión de arte: 
 | Qué | Fuente | Cómo se regenera |
 |---|---|---|
 | Paleta (atlas de color) | `FILAS` en `Tools/Blender/estilo.py` → `Art/Estilo/Paleta.png` (la usa `Paleta.mat`) | Script de Blender. Un color nuevo va al final de su fila; nunca se reordena. |
-| Peatón (modelo, niveles de detalle y muertes) | `Tools/Blender/PeatonToon/peaton_toon.py` → `Art/Characters/PeatonToon/` | Blender, y luego **Tools > Gran Vía > Preparar el peatón low poly** (importa, hornea la VAT en `Art/Baked/PeatonToon/` y crea el ragdoll). |
+| Peatón del bombín (modelo, niveles de detalle y muertes) | `Tools/Blender/PeatonToon/peaton_toon.py` → `Art/Characters/PeatonToon/` | Blender, y luego **Tools > Gran Vía > Preparar el peatón low poly** (importa, hornea la VAT en `Art/Baked/PeatonToon/` y crea el ragdoll). |
+| **Gente distinta** (caras, pelo, barbas, sombreros y ropa por piezas) | `Tools/Blender/PeatonVario/peaton_vario.py` → `Art/Characters/PeatonVario/` | Blender, y luego **Tools > Gran Vía > Preparar los peatones variados**. Es el que está en uso; se cambia con los menús **Usar…**. |
 | Calle: mobiliario, árboles, farolas, quioscos, fuentes, monumentos | `Tools/Blender/City/` (`props.py`, `calle.py`, `landmarks.py`) → `Art/City/Models/` | Blender, y luego **Gran Vía > Preparar el arte de la calle** (`StreetArtPreparer`: materiales, prefabs y `StreetKit.asset`). |
 | Mano y armas de la Muerte | `Tools/Blender/create_hands_toon.py`, `create_arsenal_toon.py` → `Resources/DeathArm/`, `Resources/Arsenal/` | Blender. Los colores están en `WeaponSurface.cs`. |
 | Shaders de la ciudad | `Tools/Shaders/City/` (`CityCore.hlsl` y un `.body` por shader) → `Assets/_Project/Shaders/City/` | `bash Tools/Shaders/mkshaders.sh` tras tocar un `.body` o un `.hlsl`. |
@@ -146,6 +149,32 @@ Todo sigue `Docs/GuiaDeEstilo.md`, que manda sobre cualquier decisión de arte: 
 Al importar, `EstiloModelImporter` pone sola la paleta, las normales del archivo y los cortes de LOD a todo FBX que salga de `estilo.exportar`. No hay que tocar nada a mano. `ContornoPases` deja encendido el pase de contorno (`SRPDefaultUnlit`) solo en los materiales con `_OutlineWidth > 0`. Si no, URP lo dibuja en cada objeto aunque el grosor sea 0. También se aplica a mano: **Gran Vía > Arte > Ajustar pases de contorno**.
 
 Todo el arte es propio, sin texturas escaneadas: ver `Assets/_Project/Art/City/CREDITOS.md`.
+
+### Cómo anda la gente
+
+Con la calle cerrada se camina por **hileras** que serpentean, cada una en un sentido y alternadas (`CrowdLanes`), así que desde cualquier sitio se ve gente ir y venir. Además hay quien cruza en diagonal, da media vuelta o se queda parado un rato (`AgentNavigationSystem`).
+
+- Se ajusta en `CrowdSimulationConfig`: `laneWidth` (8 m; más estrecho mezcla más los sentidos, pero frena) y `standingShare` (5 % de gente parada).
+- Las hileras tienen que ser **igual de anchas** de ida que de vuelta, y los atascados tienen que girarse por igual en los dos sentidos. Si no, la gente se acumula y aparece un tapón a los pocos minutos.
+- Para medirlo, la orden `reparto` de `DevCapture` da velocidad, atascados, parados y mezcla de sentidos. Con 50.000 personas, tras casi ocho minutos: 86 %, 2,5 %, 5 % y 69 %.
+
+### Gente distinta
+
+Cada persona es una **silueta** (qué piezas lleva) y un **conjunto de colores** (piel, pelo, ropa). No hay una entidad por prenda: con 50.000 personas serían cientos de miles.
+
+- **Piezas.** Al darle a Play, `CrowdLookBook` junta las piezas del ropero en `silhouettes` mallas (64). Todas comparten material y texturas de animación, así que se dibujan por lotes como antes.
+- **Colores.** `CrowdLookPalette` pinta una textura pequeña con una fila por conjunto (`outfits`, 512). Cada persona solo guarda el número de su fila, que se aplica en el vértice.
+- **Muertes.** El cuerpo caído lleva la misma ropa y los mismos colores, y suelta su sombrero.
+
+Se ajusta en `CrowdRenderConfig`, apartado *Gente distinta*: encender o apagar, número de siluetas y de conjuntos, semilla, y proporción de sombreros, barbas, gafas y accesorios. Los cambios se aplican al darle a Play.
+
+| Para añadir… | Dónde |
+|---|---|
+| Un color de pelo, de piel o de ropa | Su lista en `CrowdLookPalette.cs`. No hay que hornear nada. |
+| Una pieza (sombrero, peinado, prenda…) | `PIEZAS` en `peaton_vario.py` y su nombre en `CrowdLookRecipes.cs`. Después, Blender y *Preparar los peatones variados*. |
+| Otra forma de combinarlas | `CrowdLookRecipes.cs`. |
+
+Con 50.000 personas en el editor a 1600×900, en la misma sesión, los variados y el peatón del bombín solo quedan a unos pocos FPS (84 frente a 80–87 a pie de calle, 95 frente a 97–100 desde lo alto). Subir `outfits` no cuesta; subir `silhouettes`, memoria y algunas llamadas de dibujo.
 
 ### Comprobar sin tocar el editor
 

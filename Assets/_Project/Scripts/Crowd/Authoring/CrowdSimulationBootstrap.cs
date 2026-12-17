@@ -29,6 +29,7 @@ namespace GranVia.Crowd
         private BlobAssetReference<WalkableHeightField> _heightField;
         private BlobAssetReference<CrowdRouteSet> _routes;
         private Mesh _generatedMesh;
+        private CrowdLookBook _looks;
         private Rect _walkableBounds;
 
         private int _appliedSimulationVersion;
@@ -73,14 +74,21 @@ namespace GranVia.Crowd
 
             Mesh mesh = ResolveAgentMesh();
             Material material = renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile.Material : renderConfig.AgentMaterial;
-            _prototype = CrowdAgentPrototypeFactory.Create(entityManager, mesh, material, renderConfig);
+            if (renderConfig.UsesWardrobe)
+            {
+                // Personaje por piezas: se combina la gente de esta partida.
+                _looks = new CrowdLookBook(renderConfig);
+                entityManager.AddComponentData(_stateEntity, _looks.ToLookSet());
+            }
+
+            _prototype = CrowdAgentPrototypeFactory.Create(entityManager, mesh, material, renderConfig, _looks);
 
             // Muertes con física cerca de la cámara (si hay prefab de ragdoll).
-            _world.GetExistingSystemManaged<CrowdRagdollSystem>()?.Configure(renderConfig);
+            _world.GetExistingSystemManaged<CrowdRagdollSystem>()?.Configure(renderConfig, _looks);
             _world.GetExistingSystemManaged<CrowdBloodEventSystem>()?.Configure(renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile : null);
 
             // Malla detallada cerca de la cámara (si el perfil VAT la tiene).
-            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig);
+            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig, _looks?.SilhouetteCount ?? 1);
 
             _appliedSimulationVersion = simulationConfig.Version;
             _appliedFlowVersion = flowConfig.Version;
@@ -135,6 +143,8 @@ namespace GranVia.Crowd
                 _routes.Dispose();
             }
 
+            _looks?.Dispose();
+            _looks = null;
             if (_generatedMesh != null)
             {
                 Destroy(_generatedMesh);

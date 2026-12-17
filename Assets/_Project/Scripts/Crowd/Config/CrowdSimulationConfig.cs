@@ -96,6 +96,12 @@ namespace GranVia.Crowd
         [Tooltip("Segundos que tarda un agente en desvanecerse al llegar y en aparecer al reaparecer. 0 = instantáneo.")]
         [SerializeField, Range(0f, 3f)] private float recycleFadeDuration = 1.2f;
 
+        [Tooltip("Calle cerrada: ancho medio (m) de las hileras de gente que va hacia el mismo lado. Estrechas = los dos sentidos más mezclados; anchas = más fluido. Por debajo de 5 se atasca.")]
+        [SerializeField, Range(3f, 25f)] private float laneWidth = 8f;
+
+        [Tooltip("Calle cerrada: parte de la gente que está parada un rato (mirando algo, esperando).")]
+        [SerializeField, Range(0f, 0.3f)] private float standingShare = 0.05f;
+
         [Header("Muerte")]
         [Tooltip("Si está activo, los muertos caen y se quedan tumbados en el suelo. Si no, se desvanecen y desaparecen.")]
         [SerializeField] private bool keepBodies = true;
@@ -206,6 +212,8 @@ namespace GranVia.Crowd
 
                 RecycleMode = recycleMode,
                 RecycleFadeDuration = recycleFadeDuration,
+                LaneWidth = laneWidth,
+                StandingShare = standingShare,
                 DeathFadeDuration = deathFadeDuration,
                 DeathFallDuration = deathFallDuration,
                 KeepBodies = keepBodies,

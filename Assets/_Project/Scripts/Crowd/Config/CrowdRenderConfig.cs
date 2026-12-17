@@ -32,6 +32,30 @@ namespace GranVia.Crowd
         [Tooltip("Anillos por cada semiesfera.")]
         [SerializeField, Range(1, 8)] private int capsuleHemisphereRings = 3;
 
+        [Header("Gente distinta (solo con un personaje por piezas, PeatonVario)")]
+        [Tooltip("Cada peatón con su cara, su pelo, su sombrero y su ropa. Apagado, todos son el señor del bombín. Se aplica al darle a Play.")]
+        [SerializeField] private bool variety = true;
+
+        [Tooltip("Combinaciones de piezas distintas (cara, pelo, sombrero, ropa). Cada una es una malla más: subirla cuesta memoria y algunas llamadas de dibujo.")]
+        [SerializeField, Range(1, 256)] private int silhouettes = 64;
+
+        [Tooltip("Conjuntos de colores (piel, pelo, ropa). Salen gratis: es el alto de una textura pequeña. Se combinan con las siluetas.")]
+        [SerializeField, Range(2, 1024)] private int outfits = 512;
+
+        [Tooltip("Cambia el número para tener otra gente. El mismo número da siempre la misma.")]
+        [SerializeField, Min(0)] private int lookSeed = 1;
+
+        [Tooltip("Proporción de gente con sombrero, gorra, boina...")]
+        [SerializeField, Range(0f, 1f)] private float hatChance = 0.5f;
+
+        [Tooltip("Proporción con barba o bigote (entre quienes pueden llevarlos).")]
+        [SerializeField, Range(0f, 1f)] private float beardChance = 0.45f;
+
+        [SerializeField, Range(0f, 1f)] private float glassesChance = 0.2f;
+
+        [Tooltip("Proporción con bufanda o mochila.")]
+        [SerializeField, Range(0f, 1f)] private float accessoryChance = 0.3f;
+
         [Header("Ragdoll (muertes con física)")]
         [Tooltip("Prefab generado con Tools > Gran Vía > Crear ragdoll del peatón. Asignado = todas las muertes caen como ragdoll. Vacío = animación de muerte VAT.")]
         [SerializeField] private CrowdRagdoll ragdollPrefab;
@@ -69,6 +93,12 @@ namespace GranVia.Crowd
         public CrowdAnimationProfile AnimationProfile => animationProfile;
         public bool UsesAnimatedModel => animationProfile != null && animationProfile.IsValid;
         public Mesh AgentMeshOverride => agentMeshOverride;
+        public bool UsesWardrobe => UsesAnimatedModel && animationProfile.HasWardrobe;
+        public bool Variety => variety;
+        public int Silhouettes => silhouettes;
+        public int Outfits => outfits;
+        public uint LookSeed => (uint)lookSeed;
+        public CrowdLookOdds LookOdds => new CrowdLookOdds { Hat = hatChance, Beard = beardChance, Glasses = glassesChance, Accessory = accessoryChance };
         public float CapsuleRadius => capsuleRadius;
         public float CapsuleHeight => Mathf.Max(capsuleHeight, 2f * capsuleRadius);
         public int CapsuleSegments => capsuleSegments;

@@ -22,6 +22,8 @@ Shader "GranVia/Crowd Vertex Animation"
         _VatDeathFrameCounts("Death Frame Counts (por clip)", Vector) = (0, 0, 0, 0)
         _AnimPhase("Animation Phase (por instancia)", Float) = 0
         _Fade("Fade (por instancia)", Range(0, 1)) = 1
+        _Look("Fila de colores (por instancia)", Float) = 0
+        _LookRows("Filas de colores del atlas (0 = atlas normal)", Float) = 0
 
         // Requeridos por los pases de Simple Lit.
         [HideInInspector] _Cutoff("Alpha Cutoff", Float) = 0.5
@@ -153,6 +155,7 @@ Shader "GranVia/Crowd Vertex Animation"
             #ifndef _SKINNED
                 input.texcoord = input.staticLightmapUV; // La UV1: coordenadas del atlas.
             #endif
+                input.texcoord = CrowdLookUv(input.texcoord);
                 return LitPassVertexSimple(input);
             }
 

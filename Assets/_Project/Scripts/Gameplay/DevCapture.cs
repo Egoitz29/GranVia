@@ -530,6 +530,11 @@ namespace GranVia.Gameplay
                     Log(CrowdCommands.TryCountLivingByZone(along, across, out int fading, out float densest)
                         ? $"Reparto {(parts.Length > 1 ? parts[1] : "")}: a lo largo {string.Join(" ", along)} | a lo ancho {string.Join(" ", across)} | desvaneciéndose {fading} | máximo {densest:0.0} por m²"
                         : "Reparto: no hay multitud");
+                    if (CrowdCommands.TryMeasureFlow(out float speed, out float stuck, out float standing, out float mixing, out string jams))
+                    {
+                        Log($"Marcha {(parts.Length > 1 ? parts[1] : "")}: velocidad {speed:P0}, atascados {stuck:P1}, parados {standing:P1}, mezcla de sentidos {mixing:P0} | peores:{jams}");
+                    }
+
                     break;
                 }
 
@@ -712,6 +717,7 @@ namespace GranVia.Gameplay
             int width = (int)profile.NearMaterial.GetFloat("_VatTextureWidth");
             int rows = (int)profile.NearMaterial.GetFloat("_VatRowsPerFrame");
             int[] triangles = profile.NearMesh.triangles;
+            Vector2[] vatIndices = profile.NearMesh.uv;
             var feet = new Vector3(3f, 200f, -7f);
             Quaternion rotation = Quaternion.Euler(0f, 35f, 0f);
             const float Scale = 1.1f;
@@ -721,7 +727,7 @@ namespace GranVia.Gameplay
                 var living = new Bounds();
                 for (int t = 0; t < triangles.Length; t++)
                 {
-                    int v = triangles[t];
+                    int v = (int)vatIndices[triangles[t]].x;
                     Color c = texture.GetPixel(v % width, f * rows + v / width);
                     Vector3 point = feet + rotation * (new Vector3(c.r, c.g, c.b) * Scale);
                     if (t == 0) living = new Bounds(point, Vector3.zero);

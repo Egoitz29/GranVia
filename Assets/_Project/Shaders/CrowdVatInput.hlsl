@@ -28,6 +28,8 @@ CBUFFER_START(UnityPerMaterial)
     float4 _VatDeathFrameCounts;
     float _AnimPhase;
     float _Fade;
+    float _Look;
+    float _LookRows;
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 
@@ -39,6 +41,7 @@ UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float , _Cutoff)
     UNITY_DOTS_INSTANCED_PROP(float , _AnimPhase)
     UNITY_DOTS_INSTANCED_PROP(float , _Fade)
+    UNITY_DOTS_INSTANCED_PROP(float , _Look)
 UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
 
 static float4 unity_DOTS_Sampled_BaseColor;
@@ -47,6 +50,7 @@ static float4 unity_DOTS_Sampled_EmissionColor;
 static float  unity_DOTS_Sampled_Cutoff;
 static float  unity_DOTS_Sampled_AnimPhase;
 static float  unity_DOTS_Sampled_Fade;
+static float  unity_DOTS_Sampled_Look;
 
 void SetupDOTSCrowdVatMaterialPropertyCaches()
 {
@@ -56,6 +60,7 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
     unity_DOTS_Sampled_Cutoff        = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Cutoff);
     unity_DOTS_Sampled_AnimPhase     = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _AnimPhase);
     unity_DOTS_Sampled_Fade          = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Fade);
+    unity_DOTS_Sampled_Look          = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Look);
 }
 
 #undef UNITY_SETUP_DOTS_MATERIAL_PROPERTY_CACHES
@@ -67,6 +72,7 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
 #define _Cutoff             unity_DOTS_Sampled_Cutoff
 #define _AnimPhase          unity_DOTS_Sampled_AnimPhase
 #define _Fade               unity_DOTS_Sampled_Fade
+#define _Look               unity_DOTS_Sampled_Look
 #endif
 
 TEXTURE2D(_SpecGlossMap);       SAMPLER(sampler_SpecGlossMap);
@@ -186,6 +192,14 @@ half3 CrowdSkyRim(float2 uv, float3 positionWS, half3 normalWS)
 
 // ---------------------------------------------------------------------------- VAT
 
+// Colores propios de cada peatón: el atlas tiene una columna por zona (piel, pelo, chaqueta...) y una fila por
+// conjunto de colores (CrowdLookPalette.cs). La malla trae la columna y aquí se elige la fila: un float por
+// instancia y nada más en el píxel. Con _LookRows = 0 el atlas es una textura normal.
+float2 CrowdLookUv(float2 atlasUv)
+{
+    return _LookRows > 0.5 ? float2(atlasUv.x, (_Look + 0.5) / _LookRows) : atlasUv;
+}
+
 // Posición en la textura VAT de un vértice en un fotograma. Cada fotograma ocupa
 // _VatRowsPerFrame filas de _VatTextureWidth texels.
 int2 VatTexel(uint vertexIndex, uint frame)
@@ -201,6 +215,8 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
 {
 #ifndef _SKINNED
     uint vertexIndex = (uint)(vatCoordinates.x + 0.5);
+    // Por piezas, posiciones y normales se guardan sin repetir y cada una tiene su índice (Y = índice + 1).
+    uint normalIndex = vatCoordinates.y > 0.5 ? (uint)(vatCoordinates.y - 0.5) : vertexIndex;
     uint frame0;
     uint frame1;
     float blend;
@@ -232,8 +248,8 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
 
     float3 position0 = LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, frame0), 0).xyz;
     float3 position1 = LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, frame1), 0).xyz;
-    float3 normal0 = LOAD_TEXTURE2D_LOD(_VatNormalTex, VatTexel(vertexIndex, frame0), 0).xyz;
-    float3 normal1 = LOAD_TEXTURE2D_LOD(_VatNormalTex, VatTexel(vertexIndex, frame1), 0).xyz;
+    float3 normal0 = LOAD_TEXTURE2D_LOD(_VatNormalTex, VatTexel(normalIndex, frame0), 0).xyz;
+    float3 normal1 = LOAD_TEXTURE2D_LOD(_VatNormalTex, VatTexel(normalIndex, frame1), 0).xyz;
 
     positionOS = lerp(position0, position1, blend);
 

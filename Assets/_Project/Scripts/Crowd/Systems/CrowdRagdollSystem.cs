@@ -84,6 +84,8 @@ namespace GranVia.Crowd
         private readonly List<Slot> _slots = new List<Slot>();
         private readonly List<Candidate> _candidates = new List<Candidate>();
         private CrowdRenderConfig _config;
+        private CrowdLookBook _looks;
+        private Material _lookMaterial;
         private Transform _poolRoot;
         private Entity _modeEntity;
         private EntityQuery _waitingQuery;
@@ -105,7 +107,8 @@ namespace GranVia.Crowd
         }
 
         /// <summary>Activa las muertes con ragdoll. Sin llamar a esto el sistema no hace nada.</summary>
-        public void Configure(CrowdRenderConfig config)
+        /// <param name="looks">La gente de la partida, o null si todos son iguales.</param>
+        public void Configure(CrowdRenderConfig config, CrowdLookBook looks = null)
         {
             // Solo chocan los vivos: los muertos caen al suelo, pero se atraviesan entre ellos.
             Physics.IgnoreLayerCollision(CrowdRagdoll.BodyLayer, CrowdRagdoll.BodyLayer, true);
@@ -117,6 +120,8 @@ namespace GranVia.Crowd
             }
 
             _config = config;
+            _looks = looks;
+            _lookMaterial = looks?.Colorize(config.RagdollPrefab.BaseMaterial);
             _poolRoot = new GameObject("CrowdRagdollPool").transform;
             for (int i = 0; i < math.min(PrewarmCount, config.MaxRagdolls); i++)
             {
@@ -144,6 +149,8 @@ namespace GranVia.Crowd
             _poolRoot = null;
             _slots.Clear();
             _config = null;
+            _looks = null;
+            _lookMaterial = null;
         }
 
         protected override void OnCreate()
@@ -336,6 +343,11 @@ namespace GranVia.Crowd
             CrowdRagdoll ragdoll = Object.Instantiate(_config.RagdollPrefab, _poolRoot);
             ragdoll.name = $"Ragdoll {_slots.Count:000}";
             ragdoll.gameObject.SetActive(false);
+            if (_lookMaterial != null)
+            {
+                ragdoll.SetMaterial(_lookMaterial);
+            }
+
             var slot = new Slot { Ragdoll = ragdoll, State = SlotState.Free, Agent = Entity.Null };
             _slots.Add(slot);
             return slot;
@@ -546,6 +558,12 @@ namespace GranVia.Crowd
             float3 push = death.HasImpact ? float3.zero : fallDirection * _config.RagdollPush;
 
             var feet = new Vector3(transform.Position.x, death.StartHeight, transform.Position.z);
+            if (_looks != null && EntityManager.HasComponent<AgentLook>(agent))
+            {
+                int silhouette = EntityManager.GetComponentData<AgentSilhouette>(agent).Index;
+                slot.Ragdoll.Dress(_looks.FallenBody(silhouette), _looks.LooseHat(silhouette), EntityManager.GetComponentData<AgentLook>(agent).Value);
+            }
+
             slot.Ragdoll.Activate(
                 feet,
                 death.StartRotation,
