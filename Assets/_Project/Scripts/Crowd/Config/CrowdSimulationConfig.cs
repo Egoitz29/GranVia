@@ -91,7 +91,7 @@ namespace GranVia.Crowd
         [SerializeField, Min(0f)] private float wallStrength = 10f;
 
         [Header("Navegación")]
-        [Tooltip("Qué hace un agente al llegar a su destino.")]
+        [Tooltip("Qué hace un agente al llegar a su destino. Closed Street: nadie entra ni sale, pasean por toda la calle sin usar las zonas de las rutas.")]
         [SerializeField] private CrowdRecycleMode recycleMode = CrowdRecycleMode.RespawnAtOrigin;
         [Tooltip("Segundos que tarda un agente en desvanecerse al llegar y en aparecer al reaparecer. 0 = instantáneo.")]
         [SerializeField, Range(0f, 3f)] private float recycleFadeDuration = 1.2f;

@@ -450,6 +450,43 @@ namespace GranVia.Crowd
             return true;
         }
 
+        /// <summary>
+        /// Cuántos vivos hay en cada tramo de la calle (a lo largo y a lo ancho) y cuántos se están desvaneciendo.
+        /// Recorre a toda la gente: solo para pruebas.
+        /// </summary>
+        public static bool TryCountLivingByZone(int[] along, int[] across, out int fading, out float maxPerSquareMeter, World world = null)
+        {
+            fading = 0;
+            maxPerSquareMeter = 0f;
+            if (!TryGetWalkableBounds(out Rect bounds, world) || !TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return false;
+            }
+
+            const float PatchSize = 4f;
+            int patchesX = Mathf.CeilToInt(bounds.width / PatchSize);
+            int patchesZ = Mathf.CeilToInt(bounds.height / PatchSize);
+            var patches = new int[patchesX * patchesZ];
+            using EntityQuery query = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentFade>()
+                .WithDisabled<AgentDeath>()
+                .Build(entityManager);
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<AgentFade> fades = query.ToComponentDataArray<AgentFade>(Allocator.Temp);
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                float u = Mathf.Clamp01((transforms[i].Position.x - bounds.xMin) / bounds.width);
+                float v = Mathf.Clamp01((transforms[i].Position.z - bounds.yMin) / bounds.height);
+                along[Mathf.Min((int)(u * along.Length), along.Length - 1)]++;
+                across[Mathf.Min((int)(v * across.Length), across.Length - 1)]++;
+                patches[Mathf.Min((int)(v * patchesZ), patchesZ - 1) * patchesX + Mathf.Min((int)(u * patchesX), patchesX - 1)]++;
+                fading += fades[i].Value < 1f ? 1 : 0;
+            }
+
+            maxPerSquareMeter = Mathf.Max(patches) / (PatchSize * PatchSize);
+            return true;
+        }
+
         /// <summary>Área transitable de la calle (plano XZ). Devuelve false si la multitud aún no existe.</summary>
         public static bool TryGetWalkableBounds(out Rect bounds, World world = null)
         {

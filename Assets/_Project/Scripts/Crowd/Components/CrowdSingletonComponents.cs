@@ -12,6 +12,12 @@ namespace GranVia.Crowd
 
         /// <summary>Se queda donde está y recibe el destino de una nueva ruta.</summary>
         ReassignDestination = 1,
+
+        /// <summary>
+        /// Calle cerrada: nadie entra, sale ni reaparece. Cada uno pasea de punto en punto por toda la calle
+        /// (no usa las zonas de las rutas) y se da la vuelta al llegar a una punta.
+        /// </summary>
+        ClosedStreet = 2,
     }
 
     /// <summary>

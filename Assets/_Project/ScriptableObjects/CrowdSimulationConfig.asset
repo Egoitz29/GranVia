@@ -37,7 +37,7 @@ MonoBehaviour:
   maxCorrectionPerStep: 0.03
   wallInfluenceDistance: 1
   wallStrength: 10
-  recycleMode: 0
+  recycleMode: 2
   recycleFadeDuration: 1.2
   keepBodies: 1
   deathFallDuration: 0.7

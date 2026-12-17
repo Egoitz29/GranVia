@@ -26,7 +26,7 @@ namespace GranVia.Gameplay
     ///   oscuridad 0..1 (-1 = la real) · fps etiqueta · contar [N] (renderers activos y vistos, por malla) · ocultar TEXTO
     ///   sitio TEXTO [DISTANCIA] [ALTURA] [GIRO] (la cámara libre ante un sitio de la calle: fuente, quiosco, carrito…)
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
-    ///   asustar RADIO (huyen los cercanos)
+    ///   asustar RADIO (huyen los cercanos) · reparto (vivos por tramo de calle, para ver si se forman tapones)
     ///   muestrario DX DY DZ GIRO CABECEO (la cámara a esa distancia del centro del muestrario)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
     ///   andar SEGUNDOS (anda hacia delante sin esperar) · tocar (el toque de la mano desnuda)
@@ -520,6 +520,16 @@ namespace GranVia.Gameplay
                     }
 
                     Log($"ocultar {parts[1]}: {hidden}");
+                    break;
+                }
+
+                case "reparto": // reparto [ETIQUETA] : vivos en cada décimo de la calle a lo largo y a lo ancho.
+                {
+                    var along = new int[10];
+                    var across = new int[10];
+                    Log(CrowdCommands.TryCountLivingByZone(along, across, out int fading, out float densest)
+                        ? $"Reparto {(parts.Length > 1 ? parts[1] : "")}: a lo largo {string.Join(" ", along)} | a lo ancho {string.Join(" ", across)} | desvaneciéndose {fading} | máximo {densest:0.0} por m²"
+                        : "Reparto: no hay multitud");
                     break;
                 }
 
