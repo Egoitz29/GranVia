@@ -30,6 +30,7 @@ namespace GranVia.Gameplay
     ///   muestrario DX DY DZ GIRO CABECEO (la cámara a esa distancia del centro del muestrario)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
     ///   andar SEGUNDOS (anda hacia delante sin esperar) · tocar (el toque de la mano desnuda)
+    ///   rafaga NOMBRE [N] (N fotogramas seguidos: para ver parpadeos)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
     {
@@ -609,6 +610,26 @@ namespace GranVia.Gameplay
 
                 case "resolucion":
                     break; // La aplica DevCaptureBridge antes de entrar en Play.
+
+                case "rafaga": // rafaga NOMBRE [N] : N fotogramas seguidos, para ver si algo parpadea (con «efecto lento 0», todo quieto).
+                {
+                    var burst = new Texture2D[parts.Length > 2 ? (int)Number(parts[2]) : 6];
+                    for (int i = 0; i < burst.Length; i++)
+                    {
+                        yield return new WaitForEndOfFrame();
+                        burst[i] = ScreenCapture.CaptureScreenshotAsTexture();
+                    }
+
+                    // Se escriben al final: guardar entre medias cambiaría el ritmo de los fotogramas.
+                    for (int i = 0; i < burst.Length; i++)
+                    {
+                        File.WriteAllBytes(Path.Combine(folder, $"{parts[1]}_{i}.png"), burst[i].EncodeToPNG());
+                        Destroy(burst[i]);
+                    }
+
+                    Log($"Ráfaga {parts[1]}: {burst.Length} fotogramas");
+                    break;
+                }
 
                 case "shot":
                 {

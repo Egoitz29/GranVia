@@ -109,6 +109,9 @@ Shader "GranVia/Crowd Vertex Animation"
 
                 float3 tint = _CityShadowTint.a > 0 ? _CityShadowTint.rgb : float3(0.71, 0.64, 0.93);
                 float softness = _CityRampSoftness > 0 ? _CityRampSoftness : 0.12;
+                // Más ancho que en la calle: la gente se balancea al andar y sus caras planas, con el paso estrecho,
+                // saltaban enteras de luz a sombra en dos o tres fotogramas (parpadeaban).
+                float sunSoftness = softness * 3.0;
 
                 BRDFData brdf;
                 InitializeBRDFData(surface, brdf);
@@ -117,7 +120,7 @@ Shader "GranVia/Crowd Vertex Animation"
                 float3 V = inputData.viewDirectionWS;
 
                 float shadow = smoothstep(0.3, 0.7, sun.shadowAttenuation) * sun.distanceAttenuation;
-                float lit = smoothstep(-softness, softness, dot(normalWS, sun.direction) - 0.04) * shadow;
+                float lit = smoothstep(-sunSoftness, sunSoftness, dot(normalWS, sun.direction) - 0.04) * shadow;
                 float band = saturate(4.0 * lit * (1.0 - lit));
                 float3 color = brdf.diffuse * sun.color * lit * lerp(1.0, float3(1.10, 0.97, 0.86), band);
                 float spec = min(DirectBRDFSpecular(brdf, normalWS, sun.direction, V), 8.0);
@@ -217,11 +220,29 @@ Shader "GranVia/Crowd Vertex Animation"
             #include "CrowdVatInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
 
+            // URP mete el cuerpo hacia dentro por su normal tanto como mide un punto del mapa de sombras. Lejos eso es
+            // más que un brazo o una pierna: la malla se da la vuelta y la sombra aparece y desaparece al andar. Aquí solo
+            // se mete un poco y el resto del margen va en la dirección de la luz, que no cambia la silueta.
+            float4 CrowdShadowPosition(float3 positionOS, float3 normalOS)
+            {
+                const float maxInset = 0.008;
+                float3 positionWS = TransformObjectToWorld(positionOS);
+                float3 normalWS = TransformObjectToWorldNormal(normalOS);
+                float wanted = (1.0 - saturate(dot(_LightDirection, normalWS))) * -_ShadowBias.y;
+                float inset = min(wanted, maxInset);
+                positionWS += _LightDirection * (_ShadowBias.x - (wanted - inset)) - normalWS * inset;
+                return ApplyShadowClamping(TransformWorldToHClip(positionWS));
+            }
+
             Varyings CrowdVatShadowVertex(Attributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyVertexAnimation(input.texcoord, input.positionOS.xyz, input.normalOS);
-                return ShadowPassVertex(input);
+                Varyings output = ShadowPassVertex(input);
+            #if !_CASTING_PUNCTUAL_LIGHT_SHADOW
+                output.positionCS = CrowdShadowPosition(input.positionOS.xyz, input.normalOS);
+            #endif
+                return output;
             }
 
             half4 CrowdVatShadowFragment(Varyings input) : SV_TARGET
