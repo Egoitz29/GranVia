@@ -5,6 +5,7 @@ using System.Linq;
 using GranVia.Crowd;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
@@ -26,6 +27,9 @@ namespace GranVia.EditorTools.Animation
         /// <summary>Clips de muerte válidos, sin huecos ni repetidos, como mucho <see cref="CrowdVatBaker.MaxDeathClips"/>.</summary>
         public List<AnimationClip> ValidDeathClips =>
             (deathClips ?? new List<AnimationClip>()).Where(clip => clip != null).Distinct().Take(CrowdVatBaker.MaxDeathClips).ToList();
+
+        [Tooltip("Opcional: los gestos de quien usa la ciudad, en el orden de CrowdGesture (sentarse, mirar, charlar...).")]
+        public List<AnimationClip> gestureClips = new List<AnimationClip>();
 
         [Min(1)] public int framesPerSecond = 30;
         [Min(0.1f)] public float targetHeight = DefaultHeight;
@@ -56,6 +60,9 @@ namespace GranVia.EditorTools.Animation
 
         /// <summary>Máximo de animaciones de muerte por modelo (el shader las guarda en un float4).</summary>
         public const int MaxDeathClips = 4;
+
+        /// <summary>Fotogramas de cada gesto. Son movimientos lentos: con estos, interpolados, sobra.</summary>
+        private const int GestureFrames = 32;
         private const int MaxTextureWidth = 2048;
         private const int MaxTextureHeight = 16384;
         private const int BoneKeyStride = 100000;
@@ -93,16 +100,35 @@ namespace GranVia.EditorTools.Animation
                 allFrames.AddRange(deathFrames);
             }
 
+            // Y después los gestos, todos con los mismos fotogramas. Solo sentarse no se repite en bucle.
+            int gestureStartFrame = allFrames.Count;
+            List<AnimationClip> gestureClips = settings.gestureClips ?? new List<AnimationClip>();
+            for (int g = 0; g < gestureClips.Count; g++)
+            {
+                SampleAnimation(settings, gestureClips[g], GestureFrames, g != (int)CrowdGesture.SitDown, out Vector3[][] gestureFrames, out _, out _, out _);
+                allFrames.AddRange(gestureFrames);
+            }
+
             Vector3[][] framePositions = allFrames.ToArray();
 
+            ReadyLevel[] ready = FindReadyLevels(settings.model, out string[] pieceNames, out int[] reference);
+
             // La altura se mide solo con el andar: las muertes pueden levantar los brazos o acabar más abajo.
-            NormalizeToFeet(framePositions, walkFrames, settings.targetHeight, out Vector3 modelOrigin, out float modelScale);
+            NormalizeToFeet(framePositions, walkFrames, reference, settings.targetHeight, out Vector3 modelOrigin, out float modelScale);
 
             // Solo el andar debe ser en el sitio; la muerte conserva su desplazamiento (cae hacia atrás, de lado...).
-            Vector3 cycleDrift = RemoveRootMotion(walkFrames, settings.targetHeight);
+            Vector3 cycleDrift = RemoveRootMotion(walkFrames, reference, settings.targetHeight);
             float rootMotionDistance = cycleDrift.magnitude;
 
-            ReadyLevel[] ready = FindReadyLevels(settings.model);
+            // Los gestos salen del paso en el que se para la gente: se les quita lo que el clip llevaba andado hasta ahí.
+            foreach (Vector3[] frame in framePositions.Skip(gestureStartFrame))
+            {
+                for (int i = 0; i < frame.Length; i++)
+                {
+                    frame[i] -= cycleDrift * AgentAnimationPhase.Stance;
+                }
+            }
+
             if (ready == null)
             {
                 triangles = RemoveCoveredTriangles(walkFrames, triangles, vertexOwners, settings.targetHeight);
@@ -120,6 +146,8 @@ namespace GranVia.EditorTools.Animation
                 DeathClipCount = deathClips.Count,
                 DeathStartFrames = deathStartFrames,
                 DeathFrameCounts = deathFrameCounts,
+                GestureStartFrame = gestureStartFrame,
+                GestureFrameCount = gestureClips.Count > 0 ? GestureFrames : 0,
                 Folder = folder,
                 Atlas = FindAtlas(settings.model),
                 Detail = FindDetail(settings.model),
@@ -131,7 +159,7 @@ namespace GranVia.EditorTools.Animation
                 LevelOutput middle = BakeReadyLevel(level, baseName, ready[1]);
                 LevelOutput distant = BakeReadyLevel(level, baseName + "_Low", ready[2]);
                 return SaveProfile(settings, folder, baseName, middle, close, distant, rootMotionDistance, walkFrameCount, deathDurations,
-                    modelOrigin, cycleDrift / modelScale, modelScale);
+                    modelOrigin, cycleDrift / modelScale, modelScale, pieceNames);
             }
 
             // Dos niveles de detalle con la misma animación: lejos, malla reducida (decenas de miles en
@@ -161,12 +189,12 @@ namespace GranVia.EditorTools.Animation
             }
 
             return SaveProfile(settings, folder, baseName, far, near, low, rootMotionDistance, walkFrameCount, deathDurations,
-                modelOrigin, cycleDrift / modelScale, modelScale);
+                modelOrigin, cycleDrift / modelScale, modelScale, null);
         }
 
         private static CrowdAnimationProfile SaveProfile(CrowdVatBakeSettings settings, string folder, string baseName,
             in LevelOutput far, in LevelOutput near, in LevelOutput low, float rootMotionDistance, int walkFrameCount, float[] deathDurations,
-            Vector3 modelOrigin, Vector3 modelDrift, float modelScale)
+            Vector3 modelOrigin, Vector3 modelDrift, float modelScale, string[] pieceNames)
         {
             // Si el clip traía desplazamiento, lo que avanzaba en un ciclo es justo la zancada.
             float cycleDistance = rootMotionDistance > 0f
@@ -183,6 +211,8 @@ namespace GranVia.EditorTools.Animation
             profile.EditorAssign(far.Mesh, far.Material, near.Mesh, near.Material, low.Mesh, low.Material,
                 cycleDistance, settings.clip.length, walkFrameCount, deathDurations);
             profile.EditorAssignModelFit(modelOrigin, modelDrift, modelScale);
+            profile.EditorAssignGestures((settings.gestureClips ?? new List<AnimationClip>()).Select(clip => clip.length).ToArray());
+            profile.EditorAssignWardrobe(SaveWardrobe(folder, baseName, pieceNames));
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
 
@@ -191,6 +221,26 @@ namespace GranVia.EditorTools.Animation
                       (low.Mesh != null ? $", mínimo {low.TriangleCount} triángulos" : "") +
                       $", {walkFrameCount} fotogramas de andar, {deathDurations.Length} muertes, zancada {cycleDistance:0.00} m/ciclo → {profilePath}", profile);
             return profile;
+        }
+
+        /// <summary>El ropero del personaje (qué pieza es cada submalla), o null si el modelo no viene por piezas.</summary>
+        private static CrowdWardrobe SaveWardrobe(string folder, string baseName, string[] pieceNames)
+        {
+            if (pieceNames == null)
+            {
+                return null;
+            }
+
+            string path = $"{folder}/{baseName}_Wardrobe.asset";
+            var wardrobe = AssetDatabase.LoadAssetAtPath<CrowdWardrobe>(path);
+            if (wardrobe == null)
+            {
+                wardrobe = SaveAsset(ScriptableObject.CreateInstance<CrowdWardrobe>(), path);
+            }
+
+            wardrobe.EditorAssignPieces(pieceNames);
+            EditorUtility.SetDirty(wardrobe);
+            return wardrobe;
         }
 
         private struct LevelInput
@@ -203,64 +253,128 @@ namespace GranVia.EditorTools.Animation
             public int DeathClipCount;
             public Vector4 DeathStartFrames;
             public Vector4 DeathFrameCounts;
+            public int GestureStartFrame;
+            public int GestureFrameCount;
             public string Folder;
             public Texture2D Atlas;
             public Texture2D Detail;
         }
 
-        /// <summary>Nivel de detalle hecho en Blender: un tramo de los vértices muestreados, con sus UV del atlas.</summary>
+        /// <summary>Nivel de detalle hecho en Blender: una parte de los vértices muestreados, con sus UV del atlas.</summary>
         private sealed class ReadyLevel
         {
-            public int FirstVertex;
-            public int VertexCount;
-            public int[] Triangles;
+            /// <summary>Por vértice del nivel, su índice entre todos los muestreados.</summary>
+            public int[] Vertices;
+
+            /// <summary>Triángulos de cada submalla: una sola, o una por pieza del ropero (vacía si el nivel no la tiene).</summary>
+            public int[][] Submeshes;
             public Vector2[] AtlasUv;
 
-            /// <summary>Por vértice, el primero que está en el mismo punto: los cortes de UV no deben verse en la luz.</summary>
+            /// <summary>Por vértice, el primero de su malla que está en el mismo punto: los cortes de UV no deben verse en la luz.</summary>
             public int[] Welded;
+
+            /// <summary>Por piezas: comparte en las texturas VAT los puntos y normales repetidos (ver <see cref="ShareTracks"/>).</summary>
+            public bool IsWardrobe;
         }
 
         /// <summary>Nombres de las mallas de un modelo que ya trae sus niveles de detalle (ver Tools/Blender/Peaton).</summary>
         public static readonly string[] ReadyLevelNames = { "Cerca", "Medio", "Lejos" };
 
-        /// <summary>Los tres niveles del modelo, o null si no los trae y hay que simplificarlo aquí.</summary>
-        private static ReadyLevel[] FindReadyLevels(GameObject model)
+        /// <summary>
+        /// Con qué piezas se mide un modelo por piezas: el señor del bombín, igual que el peatón low poly de siempre.
+        /// Si se midiera con todas, añadir un sombrero más alto encogería a toda la multitud.
+        /// </summary>
+        public static readonly string[] ReferencePieces =
+            { "Cuerpo_Base", "Sombrero_Bombin", "Torso_Traje", "Piernas_Pantalon", "Zapatos_Zapato" };
+
+        /// <summary>Nombre de la pieza de una malla «Nivel_Hueco_Pieza», o null si no es de ese nivel.</summary>
+        public static string PieceName(string meshName, int level)
         {
-            var levels = new ReadyLevel[ReadyLevelNames.Length];
-            int offset = 0;
-            // Mismo orden que en SampleAnimation.
-            foreach (SkinnedMeshRenderer skinned in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+            string prefix = ReadyLevelNames[level] + "_";
+            return meshName.StartsWith(prefix, StringComparison.Ordinal) ? meshName.Substring(prefix.Length) : null;
+        }
+
+        /// <summary>
+        /// Los tres niveles del modelo, o null si no los trae y hay que simplificarlo aquí. Si viene por piezas
+        /// (Tools/Blender/PeatonVario), cada nivel lleva todas y <paramref name="pieceNames"/> dice cuál es cada submalla.
+        /// </summary>
+        private static ReadyLevel[] FindReadyLevels(GameObject model, out string[] pieceNames, out int[] reference)
+        {
+            pieceNames = null;
+            reference = null;
+            SkinnedMeshRenderer[] renderers = model.GetComponentsInChildren<SkinnedMeshRenderer>(); // Mismo orden que en SampleAnimation.
+            var offsets = new int[renderers.Length];
+            for (int r = 1; r < renderers.Length; r++)
             {
-                Mesh mesh = skinned.sharedMesh;
-                int index = Array.IndexOf(ReadyLevelNames, skinned.name);
-                if (index >= 0)
-                {
-                    Vector3[] vertices = mesh.vertices;
-                    var welded = new int[vertices.Length];
-                    var first = new Dictionary<Vector3, int>();
-                    for (int v = 0; v < vertices.Length; v++)
-                    {
-                        if (!first.TryGetValue(vertices[v], out welded[v]))
-                        {
-                            first.Add(vertices[v], v);
-                            welded[v] = v;
-                        }
-                    }
-
-                    levels[index] = new ReadyLevel
-                    {
-                        FirstVertex = offset,
-                        VertexCount = vertices.Length,
-                        Triangles = mesh.triangles,
-                        AtlasUv = mesh.uv,
-                        Welded = welded,
-                    };
-                }
-
-                offset += mesh.vertexCount;
+                offsets[r] = offsets[r - 1] + renderers[r - 1].sharedMesh.vertexCount;
             }
 
-            return levels.Any(level => level == null) ? null : levels;
+            string[] pieces = renderers.Select(skinned => PieceName(skinned.name, 0)).Where(name => name != null).ToArray();
+            bool isWardrobe = pieces.Length > 0;
+            var levels = new ReadyLevel[ReadyLevelNames.Length];
+            for (int l = 0; l < levels.Length; l++)
+            {
+                // Por cada submalla, el renderer de donde sale (-1 = este nivel no la tiene).
+                int[] sources = isWardrobe
+                    ? pieces.Select(piece => Array.FindIndex(renderers, skinned => PieceName(skinned.name, l) == piece)).ToArray()
+                    : new[] { Array.FindIndex(renderers, skinned => skinned.name == ReadyLevelNames[l]) };
+                if (sources.All(source => source < 0))
+                {
+                    return null;
+                }
+
+                var vertices = new List<int>();
+                var atlasUv = new List<Vector2>();
+                var welded = new List<int>();
+                var submeshes = new int[sources.Length][];
+                for (int s = 0; s < sources.Length; s++)
+                {
+                    submeshes[s] = Array.Empty<int>();
+                    if (sources[s] < 0)
+                    {
+                        continue;
+                    }
+
+                    Mesh mesh = renderers[sources[s]].sharedMesh;
+                    int start = vertices.Count;
+                    submeshes[s] = mesh.triangles.Select(index => start + index).ToArray();
+                    atlasUv.AddRange(mesh.uv);
+                    var first = new Dictionary<Vector3, int>();
+                    Vector3[] points = mesh.vertices;
+                    for (int v = 0; v < points.Length; v++)
+                    {
+                        vertices.Add(offsets[sources[s]] + v);
+                        if (!first.TryGetValue(points[v], out int same))
+                        {
+                            same = start + v;
+                            first.Add(points[v], same);
+                        }
+
+                        welded.Add(same);
+                    }
+                }
+
+                levels[l] = new ReadyLevel
+                {
+                    Vertices = vertices.ToArray(),
+                    Submeshes = submeshes,
+                    AtlasUv = atlasUv.ToArray(),
+                    Welded = welded.ToArray(),
+                    IsWardrobe = isWardrobe,
+                };
+            }
+
+            if (isWardrobe)
+            {
+                pieceNames = pieces;
+                reference = renderers
+                    .SelectMany((skinned, r) => ReferencePieces.Contains(PieceName(skinned.name, 0))
+                        ? Enumerable.Range(offsets[r], skinned.sharedMesh.vertexCount)
+                        : Enumerable.Empty<int>())
+                    .ToArray();
+            }
+
+            return levels;
         }
 
         /// <summary>La textura de color que acompaña al modelo (Modelo_Color.png), si existe.</summary>
@@ -280,25 +394,30 @@ namespace GranVia.EditorTools.Animation
         private static LevelOutput BakeReadyLevel(in LevelInput input, string name, ReadyLevel level)
         {
             int frameCount = input.FramePositions.Length;
+            int vertexCount = level.Vertices.Length;
             var positions = new Vector3[frameCount][];
             var normals = new Vector3[frameCount][];
             // Facetado: los vértices ya vienen separados por cara, así que sin soldarlos cada una conserva su normal.
             // La versión más lejana va siempre suave: comparte vértices y es la que dibuja casi toda la multitud.
-            int[] welded = input.Settings.faceted && !name.EndsWith("_Low") ? Enumerable.Range(0, level.VertexCount).ToArray() : level.Welded;
-            int[] weldedTriangles = level.Triangles.Select(index => welded[index]).ToArray();
+            int[] welded = input.Settings.faceted && !name.EndsWith("_Low") ? Enumerable.Range(0, vertexCount).ToArray() : level.Welded;
+            int[] weldedTriangles = level.Submeshes.SelectMany(triangles => triangles).Select(index => welded[index]).ToArray();
             for (int f = 0; f < frameCount; f++)
             {
-                positions[f] = new Vector3[level.VertexCount];
-                Array.Copy(input.FramePositions[f], level.FirstVertex, positions[f], 0, level.VertexCount);
+                positions[f] = new Vector3[vertexCount];
+                for (int v = 0; v < vertexCount; v++)
+                {
+                    positions[f][v] = input.FramePositions[f][level.Vertices[v]];
+                }
+
                 Vector3[] shared = ComputeNormals(positions[f], weldedTriangles);
-                normals[f] = new Vector3[level.VertexCount];
-                for (int v = 0; v < level.VertexCount; v++)
+                normals[f] = new Vector3[vertexCount];
+                for (int v = 0; v < vertexCount; v++)
                 {
                     normals[f][v] = shared[welded[v]];
                 }
             }
 
-            return SaveLevel(input, name, positions, normals, level.Triangles, level.AtlasUv);
+            return SaveLevel(input, name, positions, normals, level.Submeshes, level.AtlasUv, level.IsWardrobe);
         }
 
         private struct LevelOutput
@@ -327,20 +446,46 @@ namespace GranVia.EditorTools.Animation
                     ComputeNormals(positions[f], simplified.Triangles));
             }
 
-            return SaveLevel(input, name, positions, normals, simplified.Triangles, null);
+            return SaveLevel(input, name, positions, normals, new[] { simplified.Triangles }, null, false);
         }
 
-        private static LevelOutput SaveLevel(in LevelInput input, string name, Vector3[][] positions, Vector3[][] normals, int[] triangles, Vector2[] atlasUv)
+        private static LevelOutput SaveLevel(in LevelInput input, string name, Vector3[][] positions, Vector3[][] normals,
+            int[][] submeshes, Vector2[] atlasUv, bool shareTracks)
         {
             string folder = input.Folder;
-            Texture2D positionTexture = CreateVatTexture(positions, out int textureWidth, out int rowsPerFrame);
-            Texture2D normalTexture = CreateVatTexture(normals, out _, out _);
+            int vertexCount = positions[0].Length;
+            var vatIndices = new Vector2[vertexCount];
+            Vector3[][] positionTracks = positions;
+            Vector3[][] normalTracks = normals;
+            if (shareTracks)
+            {
+                positionTracks = ShareTracks(positions, 1e-5f, out int[] positionTrack);
+                normalTracks = ShareTracks(normals, 1f / 256f, out int[] normalTrack);
+                for (int v = 0; v < vertexCount; v++)
+                {
+                    vatIndices[v] = new Vector2(positionTrack[v], normalTrack[v] + 1); // Y = 0: la normal va con la posición.
+                }
+
+                Debug.Log($"VAT {name}: {vertexCount} vértices en {positionTracks[0].Length} posiciones y {normalTracks[0].Length} normales.");
+            }
+            else
+            {
+                for (int v = 0; v < vertexCount; v++)
+                {
+                    vatIndices[v] = new Vector2(v, 0f);
+                }
+            }
+
+            // Las dos texturas con el mismo ancho y las mismas filas por fotograma, que es lo que lee el shader.
+            int tracks = Mathf.Max(positionTracks[0].Length, normalTracks[0].Length);
+            Texture2D positionTexture = CreateVatTexture(positionTracks, tracks, false, out int textureWidth, out int rowsPerFrame);
+            Texture2D normalTexture = CreateVatTexture(normalTracks, tracks, shareTracks, out _, out _);
             positionTexture.name = name + "_VatPositions";
             normalTexture.name = name + "_VatNormals";
             positionTexture = SaveAsset(positionTexture, $"{folder}/{positionTexture.name}.asset");
             normalTexture = SaveAsset(normalTexture, $"{folder}/{normalTexture.name}.asset");
 
-            Mesh mesh = SaveAsset(BuildMesh(name, positions, normals[0], triangles, atlasUv), $"{folder}/{name}_Crowd.asset");
+            Mesh mesh = SaveAsset(BuildMesh(name, positions, normals[0], submeshes, vatIndices, atlasUv), $"{folder}/{name}_Crowd.asset");
 
             var material = new Material(Shader.Find(ShaderName)) { name = name + "_Crowd" };
             // Con atlas el tinte de los vivos es blanco: no apaga nada.
@@ -365,6 +510,8 @@ namespace GranVia.EditorTools.Animation
             material.SetFloat("_VatDeathClipCount", input.DeathClipCount);
             material.SetVector("_VatDeathStartFrames", input.DeathStartFrames);
             material.SetVector("_VatDeathFrameCounts", input.DeathFrameCounts);
+            material.SetFloat("_VatGestureStart", input.GestureStartFrame);
+            material.SetFloat("_VatGestureFrames", input.GestureFrameCount);
             material.SetFloat("_VatTextureWidth", textureWidth);
             material.SetFloat("_VatRowsPerFrame", rowsPerFrame);
             material = SaveAsset(material, $"{folder}/{material.name}.mat");
@@ -374,8 +521,41 @@ namespace GranVia.EditorTools.Animation
                 Mesh = mesh,
                 Material = material,
                 Positions = positions,
-                TriangleCount = triangles.Length / 3,
+                TriangleCount = submeshes.Sum(triangles => triangles.Length) / 3,
             };
+        }
+
+        /// <summary>
+        /// Junta los vértices que hacen lo mismo en todos los fotogramas. Un modelo facetado repite cada punto en varias
+        /// caras y cada normal en varios puntos: guardándolos una sola vez caben todas las piezas del ropero en lo que
+        /// antes ocupaba un solo peatón.
+        /// </summary>
+        private static Vector3[][] ShareTracks(Vector3[][] frames, float tolerance, out int[] track)
+        {
+            int vertexCount = frames[0].Length;
+            float inverse = 1f / tolerance;
+            track = new int[vertexCount];
+            var known = new Dictionary<Hash128, int>();
+            var kept = new List<int>();
+            for (int v = 0; v < vertexCount; v++)
+            {
+                var hash = new Hash128();
+                foreach (Vector3[] frame in frames)
+                {
+                    hash.Append(Mathf.RoundToInt(frame[v].x * inverse));
+                    hash.Append(Mathf.RoundToInt(frame[v].y * inverse));
+                    hash.Append(Mathf.RoundToInt(frame[v].z * inverse));
+                }
+
+                if (!known.TryGetValue(hash, out track[v]))
+                {
+                    track[v] = kept.Count;
+                    known.Add(hash, track[v]);
+                    kept.Add(v);
+                }
+            }
+
+            return frames.Select(frame => kept.Select(v => frame[v]).ToArray()).ToArray();
         }
 
         // ---------------------------------------------------------------- Muestreo
@@ -684,22 +864,26 @@ namespace GranVia.EditorTools.Animation
             return distance > 0f && distance <= maxDistance;
         }
 
+        /// <summary>Los puntos con los que se mide el modelo (null = todos).</summary>
+        private static Vector3[] Pick(Vector3[] frame, int[] reference) =>
+            reference == null ? frame : Array.ConvertAll(reference, v => frame[v]);
+
         /// <summary>Escala a la altura objetivo, apoya los pies en y = 0 y centra en XZ (mismo ajuste en todos los fotogramas).</summary>
-        private static void NormalizeToFeet(Vector3[][] framePositions, Vector3[][] referenceFrames, float targetHeight,
+        private static void NormalizeToFeet(Vector3[][] framePositions, Vector3[][] referenceFrames, int[] reference, float targetHeight,
             out Vector3 origin, out float scale)
         {
             float minY = float.MaxValue;
             float maxY = float.MinValue;
             foreach (Vector3[] frame in referenceFrames)
             {
-                foreach (Vector3 p in frame)
+                foreach (Vector3 p in Pick(frame, reference))
                 {
                     minY = Mathf.Min(minY, p.y);
                     maxY = Mathf.Max(maxY, p.y);
                 }
             }
 
-            Bounds restBounds = BoundsOf(framePositions[0]);
+            Bounds restBounds = BoundsOf(Pick(framePositions[0], reference));
             scale = targetHeight / Mathf.Max(maxY - minY, 1e-4f);
             origin = new Vector3(restBounds.center.x, minY, restBounds.center.z);
 
@@ -719,19 +903,20 @@ namespace GranVia.EditorTools.Animation
         /// fotograma y la resta, así se conserva el balanceo natural. Devuelve el avance por ciclo,
         /// o cero si el clip ya era en el sitio.
         /// </summary>
-        private static Vector3 RemoveRootMotion(Vector3[][] framePositions, float targetHeight)
+        private static Vector3 RemoveRootMotion(Vector3[][] framePositions, int[] reference, float targetHeight)
         {
             int frameCount = framePositions.Length;
             var centers = new Vector2[frameCount];
             for (int f = 0; f < frameCount; f++)
             {
                 Vector3 sum = Vector3.zero;
-                foreach (Vector3 p in framePositions[f])
+                Vector3[] measured = Pick(framePositions[f], reference);
+                foreach (Vector3 p in measured)
                 {
                     sum += p;
                 }
 
-                sum /= Mathf.Max(framePositions[f].Length, 1);
+                sum /= Mathf.Max(measured.Length, 1);
                 centers[f] = new Vector2(sum.x, sum.z);
             }
 
@@ -821,16 +1006,41 @@ namespace GranVia.EditorTools.Animation
 
         // ---------------------------------------------------------------- Salida
 
-        private static Texture2D CreateVatTexture(Vector3[][] frames, out int width, out int rowsPerFrame)
+        private static Texture2D CreateVatTexture(Vector3[][] frames, int capacity, bool compactNormals, out int width, out int rowsPerFrame)
         {
             int vertexCount = frames[0].Length;
-            width = Mathf.Min(vertexCount, MaxTextureWidth);
-            rowsPerFrame = Mathf.CeilToInt((float)vertexCount / width);
+            width = Mathf.Min(capacity, MaxTextureWidth);
+            rowsPerFrame = Mathf.CeilToInt((float)capacity / width);
             int height = frames.Length * rowsPerFrame;
             if (height > MaxTextureHeight)
             {
                 throw new InvalidOperationException(
                     $"La textura VAT necesita {height} filas (máx. {MaxTextureHeight}). Reduce triángulos o fotogramas por segundo.");
+            }
+
+            if (compactNormals)
+            {
+                // A las normales les sobran 8 bits por eje: la mitad de memoria que en coma flotante.
+                var bytes = new sbyte[width * height * 4];
+                for (int f = 0; f < frames.Length; f++)
+                {
+                    for (int v = 0; v < vertexCount; v++)
+                    {
+                        int texel = 4 * ((f * rowsPerFrame + v / width) * width + v % width);
+                        bytes[texel] = (sbyte)Mathf.RoundToInt(Mathf.Clamp(frames[f][v].x, -1f, 1f) * 127f);
+                        bytes[texel + 1] = (sbyte)Mathf.RoundToInt(Mathf.Clamp(frames[f][v].y, -1f, 1f) * 127f);
+                        bytes[texel + 2] = (sbyte)Mathf.RoundToInt(Mathf.Clamp(frames[f][v].z, -1f, 1f) * 127f);
+                    }
+                }
+
+                var compact = new Texture2D(width, height, GraphicsFormat.R8G8B8A8_SNorm, TextureCreationFlags.None)
+                {
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp,
+                };
+                compact.SetPixelData(bytes, 0);
+                compact.Apply(false, false);
+                return compact;
             }
 
             var pixels = new Color[width * height];
@@ -855,15 +1065,9 @@ namespace GranVia.EditorTools.Animation
             return texture;
         }
 
-        private static Mesh BuildMesh(string baseName, Vector3[][] positions, Vector3[] restNormals, int[] triangles, Vector2[] atlasUv)
+        private static Mesh BuildMesh(string baseName, Vector3[][] positions, Vector3[] restNormals, int[][] submeshes, Vector2[] vatIndices, Vector2[] atlasUv)
         {
             int vertexCount = positions[0].Length;
-            var vertexIndices = new Vector2[vertexCount];
-            for (int i = 0; i < vertexCount; i++)
-            {
-                vertexIndices[i] = new Vector2(i, 0f);
-            }
-
             var mesh = new Mesh
             {
                 name = baseName + "_Crowd",
@@ -871,13 +1075,17 @@ namespace GranVia.EditorTools.Animation
             };
             mesh.SetVertices(positions[0]);
             mesh.SetNormals(restNormals);
-            mesh.SetUVs(0, vertexIndices);
+            mesh.SetUVs(0, vatIndices);
             if (atlasUv != null)
             {
                 mesh.SetUVs(1, atlasUv);
             }
 
-            mesh.SetTriangles(triangles, 0, false);
+            mesh.subMeshCount = submeshes.Length;
+            for (int s = 0; s < submeshes.Length; s++)
+            {
+                mesh.SetTriangles(submeshes[s], s, false);
+            }
 
             // Los límites deben cubrir todos los fotogramas o el culling recortaría brazos y piernas.
             Bounds bounds = BoundsOf(positions[0]);
@@ -981,7 +1189,12 @@ namespace GranVia.EditorTools.Animation
                 target.SetUVs(1, uvs);
             }
 
-            target.SetTriangles(source.triangles, 0, false);
+            target.subMeshCount = source.subMeshCount;
+            for (int s = 0; s < source.subMeshCount; s++)
+            {
+                target.SetTriangles(source.GetTriangles(s), s, false);
+            }
+
             target.bounds = source.bounds;
         }
 

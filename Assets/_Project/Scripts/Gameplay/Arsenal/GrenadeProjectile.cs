@@ -1,4 +1,5 @@
 using System;
+using GranVia.Crowd;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -28,6 +29,7 @@ namespace GranVia.Gameplay
             _bounced = bounced;
             var sphere = gameObject.AddComponent<SphereCollider>();
             sphere.radius = 0.05f;
+            sphere.excludeLayers = 1 << CrowdRagdoll.BodyLayer; // Los muertos no estorban: no rebota en ellos.
             sphere.sharedMaterial = new PhysicsMaterial { bounciness = 0.36f, dynamicFriction = 0.6f, staticFriction = 0.6f };
             var body = gameObject.AddComponent<Rigidbody>();
             body.mass = 0.5f;

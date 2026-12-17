@@ -1,0 +1,88 @@
+using Unity.Mathematics;
+
+namespace GranVia.Crowd
+{
+    /// <summary>
+    /// Las hileras por las que se anda en la calle cerrada: franjas de unos metros que serpentean a lo largo de la
+    /// avenida, cada una en un sentido y mezcladas unas con otras. Es lo que hace sola la gente de verdad cuando hay
+    /// mucha: cada cual sigue al que va hacia su lado. Desde cualquier sitio se ve gente ir y venir, y como nadie se
+    /// queda de frente a una multitud, no se forman tapones.
+    ///
+    /// Una hilera se identifica por su carril: -1 = una fachada, 1 = la otra. Código puro, compatible con Burst.
+    /// </summary>
+    public readonly struct CrowdLanes
+    {
+        /// <summary>Distancia mínima a la fachada.</summary>
+        public const float FacadeMargin = 1.5f;
+
+        private readonly float _axis;
+        private readonly float _halfWidth;
+        private readonly float _halfCount;
+
+        public CrowdLanes(float2 boundsMin, float2 boundsMax, float laneWidth)
+        {
+            _axis = 0.5f * (boundsMin.y + boundsMax.y);
+            _halfWidth = math.max(1f, 0.5f * (boundsMax.y - boundsMin.y) - FacadeMargin);
+
+            // Todas igual de anchas y en número par a cada lado del eje, para que cada hilera de ida tenga la suya de
+            // vuelta: si en una punta entrara más gente de la que puede salir, se formaría un tapón que no para de crecer.
+            _halfCount = 2f * math.max(1f, math.round(0.5f * _halfWidth / math.max(1f, laneWidth)));
+        }
+
+        /// <summary>Metros a lo ancho → parte del carril.</summary>
+        public float ToLane(float meters) => meters / _halfWidth;
+
+        /// <summary>Sentido en el que se anda por ese carril: 1 hacia +x, -1 hacia -x.</summary>
+        public float Direction(float lane) => IsForward(Row(lane)) ? 1f : -1f;
+
+        /// <summary>
+        /// Por dónde vuelve, al llegar a una punta, quien va por ese carril: las hileras van por parejas (una de ida y
+        /// otra de vuelta) y se vuelve por el sitio simétrico. <paramref name="outside"/>: 0 = va pegado a la de vuelta
+        /// y gira el primero, 1 = va por fuera y gira el último. Así las vueltas quedan una dentro de otra y nadie se
+        /// cruza.
+        /// </summary>
+        public float ReturnLane(float lane, out float outside)
+        {
+            int row = Row(lane);
+            float edge = (IsForward(row) ? row + 1 : row) / _halfCount;
+            outside = math.saturate(math.abs(lane - edge) * _halfCount);
+            return math.clamp(2f * edge - lane, -1f, 1f);
+        }
+
+        private static bool IsForward(int row) => (row & 1) == 0;
+
+        /// <summary>Número de hilera. Las de los bordes exactos cuentan como la última de cada lado.</summary>
+        private int Row(float lane) => (int)math.clamp(math.floor(lane * _halfCount), -_halfCount, _halfCount - 1f);
+
+        /// <summary>Dónde pasa ese carril (z) a esa altura de la avenida.</summary>
+        public float ToWorld(float x, float lane)
+        {
+            float2 bend = Bend(x);
+            return _axis + _halfWidth * (lane + (bend.x + bend.y * lane) * (1f - lane * lane));
+        }
+
+        /// <summary>En qué carril está esa posición (la inversa de <see cref="ToWorld"/>, por Newton).</summary>
+        public float FromWorld(float2 position)
+        {
+            float2 bend = Bend(position.x);
+            float goal = math.clamp((position.y - _axis) / _halfWidth, -1f, 1f);
+            float lane = goal;
+            for (int i = 0; i < 4; i++)
+            {
+                float value = lane + (bend.x + bend.y * lane) * (1f - lane * lane);
+                float slope = 1f - 2f * bend.x * lane + bend.y * (1f - 3f * lane * lane);
+                lane = math.clamp(lane - (value - goal) / slope, -1f, 1f);
+            }
+
+            return lane;
+        }
+
+        /// <summary>
+        /// Curvas de las hileras: unos metros a cada lado, cada vez menos hacia las fachadas. Suaves a propósito: con
+        /// más curva, junto a las fachadas las hileras se estrecharían y la gente se apretaría.
+        /// </summary>
+        private static float2 Bend(float x) => new float2(
+            0.07f * math.sin(0.037f * x) + 0.03f * math.sin(0.083f * x + 1.3f),
+            0.1f * math.sin(0.052f * x + 2.1f));
+    }
+}

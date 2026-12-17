@@ -13,7 +13,8 @@ namespace GranVia.Crowd
     /// </summary>
     public static class CrowdAgentPrototypeFactory
     {
-        public static Entity Create(EntityManager entityManager, Mesh mesh, Material material, CrowdRenderConfig renderConfig)
+        public static Entity Create(EntityManager entityManager, Mesh mesh, Material material, CrowdRenderConfig renderConfig,
+            CrowdLookBook looks = null)
         {
             Entity prototype = entityManager.CreateEntity();
             entityManager.SetName(prototype, "CrowdAgentPrototype");
@@ -21,21 +22,34 @@ namespace GranVia.Crowd
             var renderDescription = new RenderMeshDescription(
                 shadowCastingMode: renderConfig.ShadowCasting,
                 receiveShadows: renderConfig.ReceiveShadows);
-            // Índice 0: malla de media distancia. Después, si existen, la detallada (cerca de la cámara)
-            // y la mínima (lejos); CrowdDetailLevelSystem elige entre ellas (ver GetLevelIndices).
-            var materials = new System.Collections.Generic.List<Material> { material };
-            var meshes = new System.Collections.Generic.List<Mesh> { mesh };
+            // Un material por nivel: el 0 es el de media distancia y después, si existen, el detallado (cerca de la
+            // cámara) y el mínimo (lejos); CrowdDetailLevelSystem elige entre ellos (ver GetLevelIndices). Las mallas van
+            // en el mismo orden, con todas las siluetas de cada nivel seguidas (ver MeshIndex).
+            var materials = new System.Collections.Generic.List<Material>();
+            var meshes = new System.Collections.Generic.List<Mesh>();
+            void AddLevel(Mesh levelMesh, Material levelMaterial)
+            {
+                materials.Add(looks != null ? looks.Colorize(levelMaterial) : levelMaterial);
+                if (looks != null)
+                {
+                    meshes.AddRange(looks.BuildLevel(levelMesh));
+                }
+                else
+                {
+                    meshes.Add(levelMesh);
+                }
+            }
+
+            AddLevel(mesh, material);
             GetLevelIndices(renderConfig, out int nearIndex, out int lowIndex);
             if (nearIndex >= 0)
             {
-                materials.Add(renderConfig.AnimationProfile.NearMaterial);
-                meshes.Add(renderConfig.AnimationProfile.NearMesh);
+                AddLevel(renderConfig.AnimationProfile.NearMesh, renderConfig.AnimationProfile.NearMaterial);
             }
 
             if (lowIndex >= 0)
             {
-                materials.Add(renderConfig.AnimationProfile.LowMaterial);
-                meshes.Add(renderConfig.AnimationProfile.LowMesh);
+                AddLevel(renderConfig.AnimationProfile.LowMesh, renderConfig.AnimationProfile.LowMaterial);
             }
 
             var renderMeshArray = new RenderMeshArray(materials.ToArray(), meshes.ToArray());
@@ -54,6 +68,7 @@ namespace GranVia.Crowd
             entityManager.AddComponentData(prototype, new AgentVelocity());
             entityManager.AddComponentData(prototype, new AgentLocomotion());
             entityManager.AddComponentData(prototype, new AgentNavigation { RouteIndex = AgentNavigation.Unassigned });
+            entityManager.AddComponentData(prototype, new AgentActivity { Place = AgentActivity.NoPlace });
             entityManager.AddComponentData(prototype, new AgentRandom());
             entityManager.AddComponentData(prototype, new AgentFade { Value = 1f });
             entityManager.AddComponentData(prototype, new AgentFadeDirection { Value = 0f });
@@ -63,6 +78,11 @@ namespace GranVia.Crowd
             entityManager.AddComponentData(prototype, new AgentMark());
             entityManager.SetComponentEnabled<AgentMark>(prototype, false); // Y sin marcar.
             entityManager.AddComponentData(prototype, new AgentFear());
+            entityManager.AddComponentData(prototype, new AgentSilhouette());
+            if (looks != null)
+            {
+                entityManager.AddComponentData(prototype, new AgentLook());
+            }
 
             if (renderConfig.UsesAnimatedModel)
             {
@@ -79,10 +99,13 @@ namespace GranVia.Crowd
             return prototype;
         }
 
-        /// <summary>Índice de la malla de media distancia en el <see cref="RenderMeshArray"/> del prototipo.</summary>
+        /// <summary>Índice del nivel de media distancia en el <see cref="RenderMeshArray"/> del prototipo.</summary>
         public const int MidIndex = 0;
 
-        /// <summary>Índices de las mallas cercana y mínima en el <see cref="RenderMeshArray"/>, o -1 si no hay.</summary>
+        /// <summary>Posición en el <see cref="RenderMeshArray"/> de la malla de una silueta en un nivel.</summary>
+        public static int MeshIndex(int level, int silhouette, int silhouettes) => level * silhouettes + silhouette;
+
+        /// <summary>Índices de los niveles cercano y mínimo (el de su material en el <see cref="RenderMeshArray"/>), o -1 si no hay.</summary>
         public static void GetLevelIndices(CrowdRenderConfig renderConfig, out int nearIndex, out int lowIndex)
         {
             int next = MidIndex + 1;

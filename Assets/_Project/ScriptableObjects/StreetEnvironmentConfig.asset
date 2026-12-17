@@ -38,9 +38,7 @@ MonoBehaviour:
   buildingBlockLengthRange: {x: 14, y: 32}
   buildingDepth: 20
   buildingSetback: 1
-  sideStreetPositions:
-  - 0.3
-  - 0.7
+  sideStreetPositions: []
   sideStreetWidth: 16
   buildingRandomSeed: 7
   heightFieldCellSize: 0.5

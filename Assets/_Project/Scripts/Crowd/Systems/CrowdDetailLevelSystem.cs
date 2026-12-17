@@ -36,23 +36,24 @@ namespace GranVia.Crowd
         private float3 _boundaries; // Distancias cerca|media, media|lejos, lejos|oculto (infinito = no existe).
         private float _hysteresis;
         private float _maxRenderDistance;
-        private MaterialMeshInfo _near;
-        private MaterialMeshInfo _mid;
-        private MaterialMeshInfo _low;
+        private int3 _levelIndices; // Nivel del RenderMeshArray para cerca, media y lejos (el de media si falta).
+        private int _silhouettes = 1;
         private EntityQuery _query;
 
         protected override void OnCreate()
         {
             _query = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform>()
+                .WithAll<CrowdAgent, LocalTransform, AgentSilhouette>()
                 .WithAllRW<MaterialMeshInfo>()
                 .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState)
                 .Build(this);
         }
 
-        public void Configure(CrowdRenderConfig config)
+        /// <param name="silhouettes">Siluetas distintas por nivel (ver <see cref="CrowdLookBook"/>).</param>
+        public void Configure(CrowdRenderConfig config, int silhouettes = 1)
         {
             _active = false;
+            _silhouettes = math.max(silhouettes, 1);
             if (config == null)
             {
                 return;
@@ -67,9 +68,7 @@ namespace GranVia.Crowd
                 float.PositiveInfinity);
 
             int mid = CrowdAgentPrototypeFactory.MidIndex;
-            _mid = MaterialMeshInfo.FromRenderMeshArrayIndices(mid, mid);
-            _near = nearIndex >= 0 ? MaterialMeshInfo.FromRenderMeshArrayIndices(nearIndex, nearIndex) : _mid;
-            _low = lowIndex >= 0 ? MaterialMeshInfo.FromRenderMeshArrayIndices(lowIndex, lowIndex) : _mid;
+            _levelIndices = new int3(nearIndex >= 0 ? nearIndex : mid, mid, lowIndex >= 0 ? lowIndex : mid);
             _active = nearIndex >= 0 || lowIndex >= 0 || _maxRenderDistance > 0f;
         }
 
@@ -107,9 +106,9 @@ namespace GranVia.Crowd
                 CameraPosition = cameraPosition,
                 Boundaries = boundaries,
                 Hysteresis = _hysteresis,
-                Near = _near,
-                Mid = _mid,
-                Low = _low,
+                SilhouetteHandle = GetComponentTypeHandle<AgentSilhouette>(true),
+                LevelIndices = _levelIndices,
+                Silhouettes = _silhouettes,
             }.ScheduleParallel(_query, Dependency);
         }
 
@@ -121,22 +120,28 @@ namespace GranVia.Crowd
             public float3 CameraPosition;
             public float3 Boundaries;
             public float Hysteresis;
-            public MaterialMeshInfo Near;
-            public MaterialMeshInfo Mid;
-            public MaterialMeshInfo Low;
+            [ReadOnly] public ComponentTypeHandle<AgentSilhouette> SilhouetteHandle;
+            public int3 LevelIndices;
+            public int Silhouettes;
 
             public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
             {
                 NativeArray<MaterialMeshInfo> meshInfos = chunk.GetNativeArray(ref MeshInfoHandle);
                 NativeArray<LocalTransform> transforms = chunk.GetNativeArray(ref TransformHandle);
+                NativeArray<AgentSilhouette> silhouettes = chunk.GetNativeArray(ref SilhouetteHandle);
+
+                // Cada nivel tiene su material, así que el material dice en qué nivel está.
+                int near = MaterialMeshInfo.ArrayIndexToStaticIndex(LevelIndices.x);
+                int mid = MaterialMeshInfo.ArrayIndexToStaticIndex(LevelIndices.y);
+                int low = MaterialMeshInfo.ArrayIndexToStaticIndex(LevelIndices.z);
 
                 for (int i = 0; i < chunk.Count; i++)
                 {
                     bool visible = chunk.IsComponentEnabled(ref MeshInfoHandle, i);
                     MaterialMeshInfo meshInfo = meshInfos[i];
                     int current = !visible ? HiddenLevel
-                        : meshInfo.Mesh == Near.Mesh && Near.Mesh != Mid.Mesh ? NearLevel
-                        : meshInfo.Mesh == Low.Mesh && Low.Mesh != Mid.Mesh ? LowLevel
+                        : meshInfo.Material == near && near != mid ? NearLevel
+                        : meshInfo.Material == low && low != mid ? LowLevel
                         : MidLevel;
 
                     // Para alejarse de nivel hay que pasar el límite más el margen; para acercarse basta el límite.
@@ -167,7 +172,9 @@ namespace GranVia.Crowd
                         chunk.SetComponentEnabled(ref MeshInfoHandle, i, true);
                     }
 
-                    MaterialMeshInfo target = wanted == NearLevel ? Near : wanted == LowLevel ? Low : Mid;
+                    int level = LevelIndices[wanted];
+                    MaterialMeshInfo target = MaterialMeshInfo.FromRenderMeshArrayIndices(
+                        level, CrowdAgentPrototypeFactory.MeshIndex(level, silhouettes[i].Index, Silhouettes));
                     if (meshInfo.Mesh != target.Mesh || meshInfo.Material != target.Material)
                     {
                         meshInfo.Material = target.Material;

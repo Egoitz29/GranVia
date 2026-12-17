@@ -285,7 +285,8 @@ namespace GranVia.Crowd
             if (death.Elapsed <= 0f)
             {
                 int clipCount = Gaits.HasComponent(entity) ? Gaits[entity].DeathClipCount : 0;
-                death.WalkPhase = Phases.HasComponent(entity) ? math.frac(math.max(Phases[entity].Value, 0f)) : 0f;
+                float phase = Phases.HasComponent(entity) ? Phases[entity].Value : 0f;
+                death.WalkPhase = AgentAnimationPhase.IsGesture(phase) ? phase : math.frac(math.max(phase, 0f));
                 StartFalling(entity, clipCount, ref death, fade, transform);
                 death.Elapsed = 1e-4f; // Marca de "ya preparado".
             }

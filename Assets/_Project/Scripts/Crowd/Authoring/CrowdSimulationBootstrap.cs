@@ -28,7 +28,9 @@ namespace GranVia.Crowd
         private Entity _spawnRequest;
         private BlobAssetReference<WalkableHeightField> _heightField;
         private BlobAssetReference<CrowdRouteSet> _routes;
+        private BlobAssetReference<CrowdPlaceSet> _places;
         private Mesh _generatedMesh;
+        private CrowdLookBook _looks;
         private Rect _walkableBounds;
 
         private int _appliedSimulationVersion;
@@ -68,23 +70,54 @@ namespace GranVia.Crowd
                 BoundsMax = new float2(_walkableBounds.xMax, _walkableBounds.yMax),
             });
             entityManager.AddComponentData(_stateEntity, new CrowdRoutes { Value = _routes });
+            AddPlaces(entityManager, surfaceProvider);
             entityManager.AddComponentData(_stateEntity, new CrowdPopulation());
             entityManager.AddBuffer<CrowdKillCommand>(_stateEntity);
 
             Mesh mesh = ResolveAgentMesh();
             Material material = renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile.Material : renderConfig.AgentMaterial;
-            _prototype = CrowdAgentPrototypeFactory.Create(entityManager, mesh, material, renderConfig);
+            if (renderConfig.UsesWardrobe)
+            {
+                // Personaje por piezas: se combina la gente de esta partida.
+                _looks = new CrowdLookBook(renderConfig);
+                entityManager.AddComponentData(_stateEntity, _looks.ToLookSet());
+            }
+
+            _prototype = CrowdAgentPrototypeFactory.Create(entityManager, mesh, material, renderConfig, _looks);
 
             // Muertes con física cerca de la cámara (si hay prefab de ragdoll).
-            _world.GetExistingSystemManaged<CrowdRagdollSystem>()?.Configure(renderConfig);
+            _world.GetExistingSystemManaged<CrowdRagdollSystem>()?.Configure(renderConfig, _looks);
             _world.GetExistingSystemManaged<CrowdBloodEventSystem>()?.Configure(renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile : null);
 
             // Malla detallada cerca de la cámara (si el perfil VAT la tiene).
-            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig);
+            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig, _looks?.SilhouetteCount ?? 1);
 
             _appliedSimulationVersion = simulationConfig.Version;
             _appliedFlowVersion = flowConfig.Version;
             RequestSpawn(simulationConfig.AgentCount);
+        }
+
+        /// <summary>Los sitios que usa la gente, si el modelo sabe sentarse.</summary>
+        private void AddPlaces(EntityManager entityManager, IWalkableSurfaceProvider surfaceProvider)
+        {
+            CrowdAnimationProfile profile = renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile : null;
+            if (profile == null || !profile.HasGestures || surfaceProvider.Places.Count == 0)
+            {
+                return;
+            }
+
+            _places = CrowdPlaceSet.Create(
+                surfaceProvider.Places,
+                new float2(_walkableBounds.xMin, _walkableBounds.yMin),
+                new float2(_walkableBounds.xMax, _walkableBounds.yMax));
+            var gestures = new CrowdGestures();
+            for (int i = 0; i < CrowdGestures.Count; i++)
+            {
+                gestures.Durations.Add(math.max(profile.GestureDuration((CrowdGesture)i), 0.1f));
+            }
+
+            entityManager.AddComponentData(_stateEntity, new CrowdPlaces { Value = _places });
+            entityManager.AddComponentData(_stateEntity, gestures);
         }
 
         private void Update()
@@ -135,6 +168,13 @@ namespace GranVia.Crowd
                 _routes.Dispose();
             }
 
+            if (_places.IsCreated)
+            {
+                _places.Dispose();
+            }
+
+            _looks?.Dispose();
+            _looks = null;
             if (_generatedMesh != null)
             {
                 Destroy(_generatedMesh);

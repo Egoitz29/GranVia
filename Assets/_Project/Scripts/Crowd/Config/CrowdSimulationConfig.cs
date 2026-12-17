@@ -96,6 +96,15 @@ namespace GranVia.Crowd
         [Tooltip("Segundos que tarda un agente en desvanecerse al llegar y en aparecer al reaparecer. 0 = instantáneo.")]
         [SerializeField, Range(0f, 3f)] private float recycleFadeDuration = 1.2f;
 
+        [Tooltip("Calle cerrada: ancho medio (m) de las hileras de gente que va hacia el mismo lado. Estrechas = los dos sentidos más mezclados; anchas = más fluido. Por debajo de 5 se atasca.")]
+        [SerializeField, Range(3f, 25f)] private float laneWidth = 8f;
+
+        [Tooltip("Calle cerrada: parte de la gente que está parada un rato (mirando algo, esperando).")]
+        [SerializeField, Range(0f, 0.3f)] private float standingShare = 0.05f;
+
+        [Tooltip("Calle cerrada: parte de los bancos, terrazas, corrillos y escaparates que están ocupados. 0 = nadie los usa.")]
+        [SerializeField, Range(0f, 0.95f)] private float placeUse = 0.75f;
+
         [Header("Muerte")]
         [Tooltip("Si está activo, los muertos caen y se quedan tumbados en el suelo. Si no, se desvanecen y desaparecen.")]
         [SerializeField] private bool keepBodies = true;
@@ -109,7 +118,7 @@ namespace GranVia.Crowd
         [Tooltip("Color (en gamma) al que se apaga un peatón al morir.")]
         [SerializeField] private Color deathTint = new Color(0.56f, 0.56f, 0.60f);
 
-        [Header("Pasar por encima de los muertos")]
+        [Header("Pasar por encima de los muertos (altura, velocidad y ganas a 0 = los atraviesan como si no estuvieran)")]
         [Tooltip("Medio grosor (m) del cuerpo tumbado: a esta distancia de su eje un vivo ya lo está pisando.")]
         [SerializeField, Range(0.05f, 0.6f)] private float corpseThickness = 0.3f;
 
@@ -206,6 +215,9 @@ namespace GranVia.Crowd
 
                 RecycleMode = recycleMode,
                 RecycleFadeDuration = recycleFadeDuration,
+                LaneWidth = laneWidth,
+                StandingShare = standingShare,
+                PlaceUse = placeUse,
                 DeathFadeDuration = deathFadeDuration,
                 DeathFallDuration = deathFallDuration,
                 KeepBodies = keepBodies,

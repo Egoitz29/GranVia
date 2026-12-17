@@ -56,9 +56,10 @@ namespace GranVia.Crowd
             }
 
             using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform, AgentLocomotion>()
+                .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
                 .WithDisabled<AgentDeath>());
             using NativeArray<Entity> entities = aliveQuery.ToEntityArray(Allocator.Temp);
+            using NativeArray<AgentActivity> activities = aliveQuery.ToComponentDataArray<AgentActivity>(Allocator.Temp);
             using NativeArray<LocalTransform> transforms = aliveQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
             using NativeArray<AgentLocomotion> bodies = aliveQuery.ToComponentDataArray<AgentLocomotion>(Allocator.Temp);
 
@@ -69,8 +70,8 @@ namespace GranVia.Crowd
             {
                 LocalTransform transform = transforms[i];
                 float radius = bodies[i].Radius * PickRadiusFactor;
-                float height = PickBodyHeight * transform.Scale;
-                if (RayHitsVerticalCylinder(origin, direction, transform.Position, radius, height, out float distance)
+                float3 feet = PickBody(transform, activities[i], out float height);
+                if (RayHitsVerticalCylinder(origin, direction, feet, radius, height, out float distance)
                     && distance < bestDistance)
                 {
                     bestDistance = distance;
@@ -85,6 +86,19 @@ namespace GranVia.Crowd
 
             hitPoint = origin + direction * bestDistance;
             return true;
+        }
+
+        /// <summary>Base y altura del cuerpo para acertarle: quien está sentado queda por detrás de sus pies y más bajo.</summary>
+        private static float3 PickBody(in LocalTransform transform, in AgentActivity activity, out float height)
+        {
+            height = PickBodyHeight * transform.Scale;
+            if (!activity.IsSeated)
+            {
+                return transform.Position;
+            }
+
+            height *= 0.83f;
+            return transform.Position - math.forward(transform.Rotation) * (AgentActivity.SeatBack * transform.Scale);
         }
 
         /// <summary>Mata a un peatón concreto (si sigue vivo).</summary>
@@ -212,15 +226,17 @@ namespace GranVia.Crowd
             }
 
             using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform, AgentLocomotion>()
+                .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
                 .WithDisabled<AgentDeath>());
             using NativeArray<Entity> entities = aliveQuery.ToEntityArray(Allocator.TempJob);
+            using NativeArray<AgentActivity> activities = aliveQuery.ToComponentDataArray<AgentActivity>(Allocator.TempJob);
             using NativeArray<LocalTransform> transforms = aliveQuery.ToComponentDataArray<LocalTransform>(Allocator.TempJob);
             using NativeArray<AgentLocomotion> bodies = aliveQuery.ToComponentDataArray<AgentLocomotion>(Allocator.TempJob);
             using var found = new NativeList<RayHit>(16, Allocator.TempJob);
             new PickAlongRayJob
             {
                 Entities = entities,
+                Activities = activities,
                 Transforms = transforms,
                 Bodies = bodies,
                 Origin = ray.origin,
@@ -241,6 +257,7 @@ namespace GranVia.Crowd
         private struct PickAlongRayJob : IJob
         {
             [ReadOnly] public NativeArray<Entity> Entities;
+            [ReadOnly] public NativeArray<AgentActivity> Activities;
             [ReadOnly] public NativeArray<LocalTransform> Transforms;
             [ReadOnly] public NativeArray<AgentLocomotion> Bodies;
             public float3 Origin;
@@ -252,9 +269,9 @@ namespace GranVia.Crowd
             {
                 for (int i = 0; i < Entities.Length; i++)
                 {
-                    LocalTransform transform = Transforms[i];
-                    if (RayHitsVerticalCylinder(Origin, Direction, transform.Position, Bodies[i].Radius * PickRadiusFactor,
-                            PickBodyHeight * transform.Scale, out float distance) && distance < MaxDistance)
+                    float3 feet = PickBody(Transforms[i], Activities[i], out float height);
+                    if (RayHitsVerticalCylinder(Origin, Direction, feet, Bodies[i].Radius * PickRadiusFactor, height, out float distance)
+                        && distance < MaxDistance)
                     {
                         Found.Add(new RayHit { Agent = Entities[i], Distance = distance });
                     }
@@ -534,6 +551,117 @@ namespace GranVia.Crowd
             }
 
             maxPerSquareMeter = Mathf.Max(patches) / (PatchSize * PatchSize);
+            return true;
+        }
+
+        /// <summary>
+        /// Cómo se mueve la gente: velocidad media respecto a la que querrían llevar, parte de atascados (sin contar a
+        /// quien se ha parado porque quiere), parte de parados y cuánto se mezclan los dos sentidos en cada trozo de
+        /// 12×12 m (0 = todos hacia el mismo lado, 1 = mitad y mitad). <paramref name="jams"/>: los trozos con más atascados.
+        /// </summary>
+        public static bool TryMeasureFlow(out float speed, out float stuck, out float standing, out float mixing, out string jams, World world = null)
+        {
+            speed = stuck = standing = mixing = 0f;
+            jams = string.Empty;
+            if (!TryGetWalkableBounds(out Rect bounds, world) || !TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return false;
+            }
+
+            const float PatchSize = 12f;
+            int patchesX = Mathf.CeilToInt(bounds.width / PatchSize);
+            int patchesZ = Mathf.CeilToInt(bounds.height / PatchSize);
+            var forward = new int[patchesX * patchesZ];
+            var backward = new int[patchesX * patchesZ];
+            var blocked = new int[patchesX * patchesZ];
+            using EntityQuery query = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentVelocity, AgentLocomotion, AgentNavigation, AgentActivity>()
+                .WithDisabled<AgentDeath>()
+                .Build(entityManager);
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<AgentVelocity> velocities = query.ToComponentDataArray<AgentVelocity>(Allocator.Temp);
+            using NativeArray<AgentLocomotion> locomotions = query.ToComponentDataArray<AgentLocomotion>(Allocator.Temp);
+            using NativeArray<AgentNavigation> navigations = query.ToComponentDataArray<AgentNavigation>(Allocator.Temp);
+            using NativeArray<AgentActivity> activities = query.ToComponentDataArray<AgentActivity>(Allocator.Temp);
+            int walking = 0;
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                if (navigations[i].Pause > 0f || activities[i].IsPlaced)
+                {
+                    standing++;
+                    continue;
+                }
+
+                walking++;
+                float ratio = math.length(velocities[i].Value) / locomotions[i].PreferredSpeed;
+                speed += ratio;
+                int patchX = Mathf.Clamp((int)((transforms[i].Position.x - bounds.xMin) / PatchSize), 0, patchesX - 1);
+                int patchZ = Mathf.Clamp((int)((transforms[i].Position.z - bounds.yMin) / PatchSize), 0, patchesZ - 1);
+                (velocities[i].Value.x > 0f ? forward : backward)[patchZ * patchesX + patchX]++;
+                if (ratio < 0.25f)
+                {
+                    stuck++;
+                    blocked[patchZ * patchesX + patchX]++;
+                }
+            }
+
+            if (walking == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < forward.Length; i++)
+            {
+                mixing += 2f * math.min(forward[i], backward[i]);
+            }
+
+            for (int worst = 0; worst < 6; worst++)
+            {
+                int patch = System.Array.IndexOf(blocked, Mathf.Max(blocked));
+                float x = bounds.xMin + (patch % patchesX + 0.5f) * PatchSize;
+                float z = bounds.yMin + (patch / patchesX + 0.5f) * PatchSize;
+                jams += $" ({x:0}, {z:0}): {blocked[patch]} de {forward[patch] + backward[patch]}";
+                blocked[patch] = 0;
+            }
+
+            speed /= walking;
+            stuck /= walking;
+            mixing /= walking;
+            standing /= transforms.Length;
+            return true;
+        }
+
+        /// <summary>
+        /// Cuánta gente usa los sitios de la ciudad: por tipo (<see cref="GranVia.Core.StreetPlaceKind"/>), los que hay,
+        /// los que están en uso y los que van de camino. Recorre a toda la gente: solo para pruebas.
+        /// </summary>
+        public static bool TryCountPlaces(int[] places, int[] used, int[] going, World world = null)
+        {
+            if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity)
+                || !entityManager.HasComponent<CrowdPlaces>(stateEntity))
+            {
+                return false;
+            }
+
+            ref CrowdPlaceSet set = ref entityManager.GetComponentData<CrowdPlaces>(stateEntity).Value.Value;
+            for (int i = 0; i < set.Places.Length; i++)
+            {
+                places[(int)set.Places[i].Kind]++;
+            }
+
+            using EntityQuery query = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, AgentActivity>()
+                .WithDisabled<AgentDeath>()
+                .Build(entityManager);
+            using NativeArray<AgentActivity> activities = query.ToComponentDataArray<AgentActivity>(Allocator.Temp);
+            foreach (AgentActivity activity in activities)
+            {
+                if (activity.Stage != ActivityStage.None)
+                {
+                    (activity.Stage == ActivityStage.Using ? used : going)[(int)set.Places[activity.Place].Kind]++;
+                }
+            }
+
             return true;
         }
 

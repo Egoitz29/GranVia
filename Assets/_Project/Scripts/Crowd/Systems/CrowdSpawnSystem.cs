@@ -1,6 +1,7 @@
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Rendering;
 
 namespace GranVia.Crowd
 {
@@ -42,7 +43,34 @@ namespace GranVia.Crowd
                 return;
             }
 
-            state.EntityManager.Instantiate(request.Prototype, request.Count, Allocator.Temp).Dispose();
+            NativeArray<Entity> agents = state.EntityManager.Instantiate(request.Prototype, request.Count, Allocator.Temp);
+            if (SystemAPI.TryGetSingleton(out CrowdLookSet looks))
+            {
+                Dress(ref state, agents, looks);
+            }
+
+            agents.Dispose();
+        }
+
+        /// <summary>
+        /// Reparte siluetas y colores. Las siluetas van por tramos seguidos: quienes comparten malla quedan juntos en
+        /// memoria y se dibujan de una vez. No se nota en la calle, porque el sitio de cada uno se sortea aparte.
+        /// </summary>
+        private static void Dress(ref SystemState state, NativeArray<Entity> agents, in CrowdLookSet looks)
+        {
+            var random = new Random(math.hash(new uint2(looks.Seed, 0x165667B1u)) | 1u);
+            for (int i = 0; i < agents.Length; i++)
+            {
+                int silhouette = (int)((long)i * looks.Silhouettes / agents.Length);
+                int outfit = silhouette < looks.FormalSilhouettes
+                    ? random.NextInt(0, looks.FormalOutfits)
+                    : random.NextInt(math.min(looks.FormalOutfits, looks.Outfits - 1), looks.Outfits);
+                state.EntityManager.SetComponentData(agents[i], new AgentSilhouette { Index = silhouette });
+                state.EntityManager.SetComponentData(agents[i], new AgentLook { Value = outfit });
+                state.EntityManager.SetComponentData(agents[i], MaterialMeshInfo.FromRenderMeshArrayIndices(
+                    CrowdAgentPrototypeFactory.MidIndex,
+                    CrowdAgentPrototypeFactory.MeshIndex(CrowdAgentPrototypeFactory.MidIndex, silhouette, looks.Silhouettes)));
+            }
         }
     }
 }

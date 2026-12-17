@@ -44,18 +44,39 @@ namespace GranVia.Crowd
         public float DeltaTime;
         public uint Seed;
 
+        /// <summary>Los dos momentos del paso con los pies casi juntos y en el suelo: en ellos se queda quien se para.</summary>
+        private const float FirstStance = AgentAnimationPhase.Stance;
+        private const float SecondStance = 0.57f;
+
+        /// <summary>Ciclos por segundo del último paso antes de quedarse parado.</summary>
+        private const float SettleSpeed = 0.7f;
+
         private void Execute(
             Entity entity,
             ref AgentAnimationPhase phase,
             in AgentAnimationGait gait,
             in AgentVelocity velocity,
+            in AgentNavigation navigation,
+            in AgentActivity activity,
             in LocalTransform transform)
         {
+            if (activity.IsAnimated)
+            {
+                return; // Sentado, charlando...: la lleva AgentActivitySystem.
+            }
+
             if (phase.Value < 0f)
             {
                 // Fase inicial distinta por agente para que no caminen todos al compás.
                 uint hash = math.hash(new uint2((uint)entity.Index, Seed));
                 phase.Value = (hash & 0xFFFFFF) / (float)0x1000000;
+            }
+
+            if (navigation.Pause > 0f)
+            {
+                float toStance = math.min(math.frac(FirstStance - phase.Value + 1f), math.frac(SecondStance - phase.Value + 1f));
+                phase.Value = math.frac(phase.Value + math.min(toStance, SettleSpeed * DeltaTime));
+                return;
             }
 
             // Un agente más grande da zancadas proporcionalmente más largas.

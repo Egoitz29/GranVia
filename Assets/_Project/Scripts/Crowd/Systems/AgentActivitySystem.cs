@@ -1,0 +1,623 @@
+using GranVia.Core;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Jobs;
+using Unity.Mathematics;
+using Unity.Transforms;
+
+namespace GranVia.Crowd
+{
+    /// <summary>
+    /// La gente que usa la ciudad: quien pasa cerca de un banco, una terraza, un corrillo o un escaparate libre se lo
+    /// queda, está un rato y sigue su paseo. Con un susto se levanta y huye.
+    /// Cada sitio es de una sola persona: los que lo quieren lo piden en paralelo y un único job se lo da al primero,
+    /// así que dos no pueden sentarse en el mismo asiento.
+    /// </summary>
+    [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
+    [UpdateAfter(typeof(AgentNavigationSystem))]
+    [UpdateBefore(typeof(CrowdLocomotionSystem))]
+    [BurstCompile]
+    public partial struct AgentActivitySystem : ISystem
+    {
+        /// <summary>Segundos que se llenan los sitios de golpe, con la multitud recién creada.</summary>
+        private const float FillTime = 1.5f;
+
+        private BlobAssetReference<CrowdPlaceSet> _known;
+        private NativeArray<PlaceState> _places;
+        private NativeArray<byte> _company;
+        private NativeQueue<PlaceClaim> _claims;
+        private NativeReference<float> _fillLeft;
+        private uint _frame;
+
+        public void OnCreate(ref SystemState state)
+        {
+            _claims = new NativeQueue<PlaceClaim>(Allocator.Persistent);
+            _fillLeft = new NativeReference<float>(Allocator.Persistent);
+            state.RequireForUpdate<CrowdSimulationSettings>();
+            state.RequireForUpdate<CrowdEnvironment>();
+            state.RequireForUpdate<CrowdPlaces>();
+            state.RequireForUpdate<CrowdGestures>();
+            state.RequireForUpdate<CrowdAgent>();
+        }
+
+        public void OnDestroy(ref SystemState state)
+        {
+            state.Dependency.Complete();
+            _claims.Dispose();
+            _fillLeft.Dispose();
+            DisposeArrays();
+        }
+
+        private void DisposeArrays()
+        {
+            if (_places.IsCreated)
+            {
+                _places.Dispose();
+                _company.Dispose();
+            }
+        }
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            CrowdSimulationSettings settings = SystemAPI.GetSingleton<CrowdSimulationSettings>();
+            CrowdEnvironment environment = SystemAPI.GetSingleton<CrowdEnvironment>();
+            BlobAssetReference<CrowdPlaceSet> set = SystemAPI.GetSingleton<CrowdPlaces>().Value;
+            float deltaTime = math.min(SystemAPI.Time.DeltaTime, settings.MaxDeltaTime);
+            if (!set.IsCreated || set.Value.Places.Length == 0 || deltaTime <= 0f || !environment.HeightField.IsCreated)
+            {
+                return;
+            }
+
+            if (set != _known)
+            {
+                state.Dependency.Complete();
+                DisposeArrays();
+                _known = set;
+                _places = new NativeArray<PlaceState>(set.Value.Places.Length, Allocator.Persistent);
+                _company = new NativeArray<byte>(math.max(set.Value.Groups, 1), Allocator.Persistent);
+                _claims.Clear();
+            }
+
+            _frame++;
+            CrowdGestures gestures = SystemAPI.GetSingleton<CrowdGestures>();
+            bool open = settings.RecycleMode == CrowdRecycleMode.ClosedStreet && settings.PlaceUse > 0f;
+
+            state.Dependency = new UsePlacesJob
+            {
+                Set = set,
+                States = _places,
+                Company = _company,
+                Claims = _claims.AsParallelWriter(),
+                FillLeft = _fillLeft,
+                HeightField = environment.HeightField,
+                Settings = settings,
+                Durations = gestures.Durations,
+                Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth),
+                Open = open,
+                Frame = _frame,
+                DeltaTime = deltaTime,
+            }.ScheduleParallel(state.Dependency);
+
+            state.Dependency = new AssignPlacesJob
+            {
+                Set = set,
+                States = _places,
+                Company = _company,
+                Claims = _claims,
+                FillLeft = _fillLeft,
+                Activities = SystemAPI.GetComponentLookup<AgentActivity>(),
+                Deaths = SystemAPI.GetComponentLookup<AgentDeath>(true),
+                PlaceUse = math.clamp(settings.PlaceUse, 0.02f, 0.98f),
+                FillTime = FillTime,
+                DeltaTime = deltaTime,
+                Seed = math.hash(new uint2(settings.RandomSeed, _frame)) | 1u,
+            }.Schedule(state.Dependency);
+        }
+
+        public enum PlaceStatus : byte
+        {
+            /// <summary>Aún sin repartir (multitud nueva).</summary>
+            Fresh = 0,
+            Free = 1,
+            Taken = 2,
+
+            /// <summary>Vacío un rato antes de que lo quiera otro.</summary>
+            Waiting = 3,
+
+            /// <summary>Hay un muerto en él: nadie se sienta encima.</summary>
+            Closed = 4,
+        }
+
+        public struct PlaceState
+        {
+            public Entity Occupant;
+            public float Wait;
+            public PlaceStatus Status;
+        }
+
+        public struct PlaceClaim
+        {
+            public Entity Agent;
+            public int Place;
+        }
+    }
+
+    /// <summary>Cada vivo: si no hace nada, mira si le apetece un sitio; si ya tiene uno, sigue con lo suyo.</summary>
+    [BurstCompile]
+    [WithAll(typeof(CrowdAgent))]
+    [WithDisabled(typeof(AgentDeath))]
+    public partial struct UsePlacesJob : IJobEntity
+    {
+        /// <summary>A qué distancia (m) ve un sitio libre.</summary>
+        private const float SightDistance = 6.5f;
+
+        /// <summary>Cada cuántos frames mira cada uno, y con qué ganas lo coge.</summary>
+        private const uint LookEvery = 16;
+        private const float Eagerness = 0.5f;
+
+        /// <summary>Miedo a partir del cual se levanta. Por encima del que da tener cerca a la Muerte, que solo incomoda.</summary>
+        private const float ScaredEnough = 0.36f;
+
+        /// <summary>A esta distancia (m) de la entrada deja de andar como uno más.</summary>
+        private const float ArrivalDistance = 0.75f;
+
+        /// <summary>Segundos que insiste en llegar antes de dejarlo.</summary>
+        private const float GivesUpAfter = 14f;
+
+        /// <summary>Segundos que tarda en apetecerle otro sitio (mínimo y máximo).</summary>
+        private const float MinContentment = 20f;
+        private const float MaxContentment = 70f;
+
+        private const float GlideSpeed = 1.05f;
+        private const float TurnRate = 6f;
+        private const float StanceSpeed = 1.1f;
+
+        [ReadOnly] public BlobAssetReference<CrowdPlaceSet> Set;
+        [ReadOnly] public NativeArray<AgentActivitySystem.PlaceState> States;
+        [ReadOnly] public NativeArray<byte> Company;
+        [ReadOnly] public NativeReference<float> FillLeft;
+        public NativeQueue<AgentActivitySystem.PlaceClaim>.ParallelWriter Claims;
+        [ReadOnly] public BlobAssetReference<WalkableHeightField> HeightField;
+        public CrowdSimulationSettings Settings;
+        public FixedList32Bytes<float> Durations;
+        public CrowdLanes Lanes;
+        public bool Open;
+        public uint Frame;
+        public float DeltaTime;
+
+        private void Execute(
+            Entity entity,
+            ref AgentActivity activity,
+            ref AgentNavigation navigation,
+            ref AgentVelocity velocity,
+            ref LocalTransform transform,
+            ref AgentAnimationPhase phase,
+            ref AgentRandom random,
+            in AgentLocomotion locomotion,
+            in AgentFear fear)
+        {
+            if (activity.Stage == ActivityStage.None)
+            {
+                activity.Time = math.max(0f, activity.Time - DeltaTime);
+                if (Open)
+                {
+                    LookForPlace(entity, activity, navigation, velocity.Value, transform.Position.xz, fear.Value, ref random.Value);
+                }
+
+                return;
+            }
+
+            StreetPlace place = Set.Value.Places[activity.Place];
+            bool scared = Settings.FearEnabled && fear.Value > ScaredEnough;
+            float2 position = transform.Position.xz;
+            switch (activity.Stage)
+            {
+                case ActivityStage.Going:
+                    activity.Time += DeltaTime;
+                    navigation.Target = place.Access;
+                    navigation.Pause = 0f;
+                    if (scared || activity.Time > GivesUpAfter)
+                    {
+                        Release(position, ref activity, ref navigation, ref random.Value);
+                    }
+                    else if (math.distancesq(position, place.Access) < ArrivalDistance * ArrivalDistance)
+                    {
+                        Enter(ActivityStage.Entering, ref activity);
+                    }
+
+                    return;
+
+                case ActivityStage.Appearing:
+                    Place(place, 1f, ref transform);
+                    transform.Rotation = Facing(place.Facing);
+                    velocity.Value = float2.zero;
+                    StartUsing(place, ref activity, ref random.Value);
+                    // Cada uno por donde iba: si no, todos harían lo mismo a la vez.
+                    activity.Time = random.Value.NextFloat(0f, 0.95f);
+                    activity.Left *= random.Value.NextFloat(0.1f, 1f);
+                    phase.Value = AgentAnimationPhase.Gesture(activity.Gesture, activity.Time);
+                    return;
+
+                case ActivityStage.Entering:
+                    if (scared)
+                    {
+                        Enter(ActivityStage.Leaving, ref activity);
+                    }
+                    else if (Glide(place.Stand, math.min(GlideSpeed, locomotion.PreferredSpeed), ref transform, ref velocity))
+                    {
+                        Enter(ActivityStage.Settling, ref activity);
+                    }
+
+                    return;
+
+                case ActivityStage.Settling:
+                    Settle(place, scared, ref activity, ref velocity, ref transform, ref phase, ref random.Value);
+                    return;
+
+                case ActivityStage.Sitting:
+                    velocity.Value = float2.zero;
+                    activity.Time = math.min(1f, activity.Time + DeltaTime / Durations[(int)CrowdGesture.SitDown]);
+                    Place(place, activity.Time, ref transform);
+                    Turn(place.Facing, ref transform);
+                    phase.Value = SitPhase(activity.Time);
+                    if (scared)
+                    {
+                        activity.Stage = ActivityStage.Rising;
+                    }
+                    else if (activity.Time >= 1f)
+                    {
+                        StartUsing(place, ref activity, ref random.Value);
+                    }
+
+                    return;
+
+                case ActivityStage.Using:
+                    velocity.Value = float2.zero;
+                    activity.Left -= DeltaTime;
+                    activity.Time += DeltaTime / Durations[(int)activity.Gesture];
+                    bool finished = activity.Time >= 1f; // Los gestos acaban como empiezan: ahí se cambia sin saltos.
+                    if (scared || (finished && (activity.Left <= 0f || !Open)))
+                    {
+                        activity.Stage = place.IsSeat ? ActivityStage.Rising : ActivityStage.Leaving;
+                        activity.Time = place.IsSeat ? 1f : 0f;
+                        phase.Value = place.IsSeat ? SitPhase(1f) : AgentAnimationPhase.Stance;
+                        return;
+                    }
+
+                    if (finished)
+                    {
+                        activity.Time = 0f;
+                        activity.Gesture = PickGesture(place, ref random.Value);
+                    }
+
+                    phase.Value = AgentAnimationPhase.Gesture(activity.Gesture, activity.Time);
+                    return;
+
+                case ActivityStage.Rising:
+                    velocity.Value = float2.zero;
+                    float haste = scared ? 2.6f : 1f;
+                    activity.Time = math.max(0f, activity.Time - DeltaTime * haste / Durations[(int)CrowdGesture.SitDown]);
+                    Place(place, activity.Time, ref transform);
+                    phase.Value = SitPhase(activity.Time);
+                    if (activity.Time <= 0f)
+                    {
+                        phase.Value = AgentAnimationPhase.Stance;
+                        Enter(ActivityStage.Leaving, ref activity);
+                    }
+
+                    return;
+
+                case ActivityStage.Leaving:
+                    float speed = locomotion.PreferredSpeed * (scared ? Settings.FearSpeedBoost : 1f);
+                    if (Glide(place.Access, speed, ref transform, ref velocity))
+                    {
+                        Release(transform.Position.xz, ref activity, ref navigation, ref random.Value);
+                    }
+
+                    return;
+            }
+        }
+
+        private void LookForPlace(
+            Entity entity, in AgentActivity activity, in AgentNavigation navigation, float2 velocity, float2 position, float fear, ref Random random)
+        {
+            bool filling = FillLeft.Value > 0f;
+            if (navigation.RouteIndex == AgentNavigation.Unassigned || fear > 0f
+                || (!filling && (((uint)entity.Index + Frame) % LookEvery != 0 || navigation.Pause > 0f || activity.Time > 0f)))
+            {
+                return;
+            }
+
+            ref CrowdPlaceSet set = ref Set.Value;
+            int2 min = set.CellOf(position - SightDistance);
+            int2 max = set.CellOf(position + SightDistance);
+            int chosen = AgentActivity.NoPlace;
+            int seen = 0;
+            for (int z = min.y; z <= max.y; z++)
+            {
+                for (int x = min.x; x <= max.x; x++)
+                {
+                    int cell = z * set.Cells.x + x;
+                    for (int s = set.CellStart[cell]; s < set.CellStart[cell + 1]; s++)
+                    {
+                        int candidate = set.Sorted[s];
+                        if (States[candidate].Status != AgentActivitySystem.PlaceStatus.Free)
+                        {
+                            continue;
+                        }
+
+                        // De paso: nadie da media vuelta para sentarse.
+                        float2 offset = set.Places[candidate].Access - position;
+                        if (math.lengthsq(offset) > SightDistance * SightDistance || (!filling && math.dot(offset, velocity) < 0f))
+                        {
+                            continue;
+                        }
+
+                        seen++;
+                        if (random.NextInt(seen) == 0)
+                        {
+                            chosen = candidate;
+                        }
+                    }
+                }
+            }
+
+            if (chosen != AgentActivity.NoPlace && random.NextFloat() < Eagerness)
+            {
+                Claims.Enqueue(new AgentActivitySystem.PlaceClaim { Agent = entity, Place = chosen });
+            }
+        }
+
+        private static void Enter(ActivityStage stage, ref AgentActivity activity)
+        {
+            activity.Stage = stage;
+            activity.Time = 0f;
+        }
+
+        /// <summary>Junta los pies y se gira: de esa pose salen todos los gestos.</summary>
+        private void Settle(
+            in StreetPlace place, bool scared, ref AgentActivity activity, ref AgentVelocity velocity,
+            ref LocalTransform transform, ref AgentAnimationPhase phase, ref Random random)
+        {
+            velocity.Value = float2.zero;
+            activity.Time += DeltaTime;
+            Turn(place.Facing, ref transform);
+            float current = math.frac(math.max(phase.Value, 0f));
+            float left = math.frac(AgentAnimationPhase.Stance - current + 1f);
+            float step = StanceSpeed * DeltaTime;
+            bool still = left <= step || left > 0.9999f;
+            phase.Value = still ? AgentAnimationPhase.Stance : math.frac(current + step);
+            if (scared)
+            {
+                Enter(ActivityStage.Leaving, ref activity);
+                return;
+            }
+
+            bool turned = math.dot(math.forward(transform.Rotation).xz, place.Facing) > 0.995f;
+            if (!still || (!turned && activity.Time < 2f))
+            {
+                return;
+            }
+
+            if (place.IsSeat)
+            {
+                Enter(ActivityStage.Sitting, ref activity);
+            }
+            else
+            {
+                StartUsing(place, ref activity, ref random);
+            }
+        }
+
+        private void StartUsing(in StreetPlace place, ref AgentActivity activity, ref Random random)
+        {
+            Enter(ActivityStage.Using, ref activity);
+            activity.Gesture = PickGesture(place, ref random);
+            float2 stay = StayFor(place.Kind);
+            activity.Left = random.NextFloat(stay.x, stay.y);
+        }
+
+        /// <summary>Segundos que se queda la gente en cada tipo de sitio (mínimo y máximo).</summary>
+        public static float2 StayFor(StreetPlaceKind kind)
+        {
+            switch (kind)
+            {
+                case StreetPlaceKind.Terrace:
+                    return new float2(60f, 150f);
+                case StreetPlaceKind.Bench:
+                    return new float2(35f, 100f);
+                case StreetPlaceKind.Chat:
+                    return new float2(25f, 80f);
+                default:
+                    return new float2(10f, 35f);
+            }
+        }
+
+        /// <summary>Con compañía se charla; solo, se mira alrededor. En la terraza, además, se bebe.</summary>
+        private CrowdGesture PickGesture(in StreetPlace place, ref Random random)
+        {
+            bool accompanied = Company[place.Group] > 1;
+            float luck = random.NextFloat();
+            switch (place.Kind)
+            {
+                case StreetPlaceKind.Terrace:
+                    return luck < 0.4f ? CrowdGesture.SitDrink
+                        : accompanied && luck < 0.85f ? CrowdGesture.SitTalk
+                        : CrowdGesture.SitLook;
+                case StreetPlaceKind.Bench:
+                    return accompanied && luck < 0.5f ? CrowdGesture.SitTalk : CrowdGesture.SitLook;
+                case StreetPlaceKind.Chat:
+                    return accompanied && luck < 0.8f ? CrowdGesture.StandTalk : CrowdGesture.StandLook;
+                default:
+                    return accompanied && luck < 0.3f ? CrowdGesture.StandTalk : CrowdGesture.StandLook;
+            }
+        }
+
+        /// <summary>El clip de sentarse no se repite: su último fotograma (de 32) es estar sentado.</summary>
+        private static float SitPhase(float progress) =>
+            AgentAnimationPhase.Gesture(CrowdGesture.SitDown, progress * (31f / 32f));
+
+        /// <summary>Entre de pie (0) y sentado (1): cada uno apoya a la altura del asiento, sea alto o bajo.</summary>
+        private void Place(in StreetPlace place, float progress, ref LocalTransform transform)
+        {
+            var standing = new float3(place.Stand.x, HeightField.Value.SampleHeight(place.Stand), place.Stand.y);
+            if (!place.IsSeat)
+            {
+                transform.Position = standing;
+                return;
+            }
+
+            float2 feet = place.Position.xz + place.Facing * (AgentActivity.SeatBack * transform.Scale);
+            var seated = new float3(feet.x, place.Position.y - AgentActivity.SeatHeight * transform.Scale, feet.y);
+            transform.Position = math.lerp(standing, seated, math.smoothstep(0f, 1f, progress));
+        }
+
+        /// <summary>Anda en línea recta hasta un punto, entre los muebles. Devuelve true al llegar.</summary>
+        private bool Glide(float2 target, float speed, ref LocalTransform transform, ref AgentVelocity velocity)
+        {
+            speed = math.max(speed, 0.3f);
+            float2 offset = target - transform.Position.xz;
+            float distance = math.length(offset);
+            float2 direction = math.normalizesafe(offset);
+            bool arrived = distance <= speed * DeltaTime;
+            float2 position = arrived ? target : transform.Position.xz + direction * speed * DeltaTime;
+            velocity.Value = direction * speed;
+            transform.Position = new float3(position.x, HeightField.Value.SampleHeight(position), position.y);
+            if (distance > 0.05f)
+            {
+                Turn(direction, ref transform);
+            }
+
+            return arrived;
+        }
+
+        private void Turn(float2 direction, ref LocalTransform transform) =>
+            transform.Rotation = math.slerp(transform.Rotation, Facing(direction), 1f - math.exp(-TurnRate * DeltaTime));
+
+        /// <summary>Sigue su paseo desde donde está: al no tener destino, AgentNavigationSystem le da uno.</summary>
+        private void Release(float2 position, ref AgentActivity activity, ref AgentNavigation navigation, ref Random random)
+        {
+            activity.Place = AgentActivity.NoPlace;
+            activity.Stage = ActivityStage.None;
+            activity.Time = random.NextFloat(MinContentment, MaxContentment);
+            navigation.Lane = Lanes.FromWorld(position);
+            navigation.Target = position;
+        }
+
+        private static quaternion Facing(float2 direction) =>
+            quaternion.LookRotationSafe(new float3(direction.x, 0f, direction.y), math.up());
+    }
+
+    /// <summary>Lleva la cuenta de los sitios: reparte los pedidos y libera los que se quedan vacíos.</summary>
+    [BurstCompile]
+    public struct AssignPlacesJob : IJob
+    {
+        [ReadOnly] public BlobAssetReference<CrowdPlaceSet> Set;
+        public NativeArray<AgentActivitySystem.PlaceState> States;
+        public NativeArray<byte> Company;
+        public NativeQueue<AgentActivitySystem.PlaceClaim> Claims;
+        public NativeReference<float> FillLeft;
+        public ComponentLookup<AgentActivity> Activities;
+        [ReadOnly] public ComponentLookup<AgentDeath> Deaths;
+        public float PlaceUse;
+        public float FillTime;
+        public float DeltaTime;
+        public uint Seed;
+
+        public void Execute()
+        {
+            ref BlobArray<StreetPlace> places = ref Set.Value.Places;
+            var random = new Random(Seed);
+            for (int g = 0; g < Company.Length; g++)
+            {
+                Company[g] = 0;
+            }
+
+            bool renewed = false;
+            for (int i = 0; i < States.Length; i++)
+            {
+                AgentActivitySystem.PlaceState place = States[i];
+                bool occupied = place.Status == AgentActivitySystem.PlaceStatus.Taken
+                    || place.Status == AgentActivitySystem.PlaceStatus.Closed;
+                if (occupied && !Activities.HasComponent(place.Occupant))
+                {
+                    place.Status = AgentActivitySystem.PlaceStatus.Fresh; // Multitud nueva.
+                }
+
+                switch (place.Status)
+                {
+                    case AgentActivitySystem.PlaceStatus.Fresh:
+                        renewed = true;
+                        place.Occupant = Entity.Null;
+                        place.Status = random.NextFloat() < PlaceUse
+                            ? AgentActivitySystem.PlaceStatus.Free
+                            : AgentActivitySystem.PlaceStatus.Waiting;
+                        place.Wait = VacantFor(places[i].Kind, ref random);
+                        break;
+
+                    case AgentActivitySystem.PlaceStatus.Waiting:
+                        place.Wait -= DeltaTime;
+                        if (place.Wait <= 0f)
+                        {
+                            place.Status = AgentActivitySystem.PlaceStatus.Free;
+                        }
+
+                        break;
+
+                    case AgentActivitySystem.PlaceStatus.Taken:
+                        AgentActivity activity = Activities[place.Occupant];
+                        bool dead = Deaths.HasComponent(place.Occupant) && Deaths.IsComponentEnabled(place.Occupant);
+                        if (dead && activity.Place == i && activity.Stage > ActivityStage.Entering)
+                        {
+                            place.Status = AgentActivitySystem.PlaceStatus.Closed;
+                        }
+                        else if (dead || activity.Place != i)
+                        {
+                            place.Occupant = Entity.Null;
+                            place.Status = AgentActivitySystem.PlaceStatus.Waiting;
+                            place.Wait = VacantFor(places[i].Kind, ref random);
+                        }
+                        else if (activity.Stage == ActivityStage.Using)
+                        {
+                            Company[places[i].Group]++;
+                        }
+
+                        break;
+                }
+
+                States[i] = place;
+            }
+
+            FillLeft.Value = renewed ? FillTime : math.max(0f, FillLeft.Value - DeltaTime);
+            while (Claims.TryDequeue(out AgentActivitySystem.PlaceClaim claim))
+            {
+                AgentActivitySystem.PlaceState place = States[claim.Place];
+                if (place.Status != AgentActivitySystem.PlaceStatus.Free || !Activities.HasComponent(claim.Agent)
+                    || Activities[claim.Agent].Stage != ActivityStage.None)
+                {
+                    continue;
+                }
+
+                place.Status = AgentActivitySystem.PlaceStatus.Taken;
+                place.Occupant = claim.Agent;
+                States[claim.Place] = place;
+                Activities[claim.Agent] = new AgentActivity
+                {
+                    Place = claim.Place,
+                    Stage = FillLeft.Value > 0f ? ActivityStage.Appearing : ActivityStage.Going,
+                };
+            }
+        }
+
+        /// <summary>Segundos que un sitio se queda vacío, para que esté ocupado la parte del tiempo que se pide.</summary>
+        private float VacantFor(StreetPlaceKind kind, ref Random random)
+        {
+            const float Approach = 9f; // Lo que pasa, de media, desde que queda libre hasta que el siguiente se instala.
+            float2 stay = UsePlacesJob.StayFor(kind);
+            float vacant = 0.5f * (stay.x + stay.y) * (1f - PlaceUse) / PlaceUse * random.NextFloat(0.3f, 1.7f);
+            return math.max(0f, vacant - Approach);
+        }
+    }
+}

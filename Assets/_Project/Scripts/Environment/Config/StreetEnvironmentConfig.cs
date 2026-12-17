@@ -30,7 +30,7 @@ namespace GranVia.Environment
 
     /// <summary>
     /// Parámetros del entorno procedural: una avenida larga y ancha, con relieve, fachadas
-    /// a ambos lados y huecos para calles laterales.
+    /// a ambos lados y, si se quiere, huecos para calles laterales.
     /// </summary>
     [CreateAssetMenu(fileName = "StreetEnvironmentConfig", menuName = "Gran Vía/Street Environment Config")]
     public sealed class StreetEnvironmentConfig : ScriptableObject
@@ -62,8 +62,8 @@ namespace GranVia.Environment
         [SerializeField, Min(1f)] private float buildingDepth = 20f;
         [Tooltip("Separación entre el borde transitable y la fachada.")]
         [SerializeField, Min(0f)] private float buildingSetback = 1f;
-        [Tooltip("Posiciones normalizadas (0..1) a lo largo de la calle donde se abren calles laterales.")]
-        [SerializeField] private List<float> sideStreetPositions = new List<float> { 0.3f, 0.7f };
+        [Tooltip("Posiciones normalizadas (0..1) a lo largo de la calle donde se abren calles laterales. Vacía: fachadas seguidas, sin calles laterales. El suelo solo dibuja las dos primeras.")]
+        [SerializeField] private List<float> sideStreetPositions = new List<float>();
         [SerializeField, Min(1f)] private float sideStreetWidth = 16f;
         [SerializeField] private int buildingRandomSeed = 7;
 

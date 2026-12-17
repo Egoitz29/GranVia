@@ -18,12 +18,16 @@ namespace GranVia.Crowd
         public const int BodyLayer = 9;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int LookId = Shader.PropertyToID("_Look");
 
         [Tooltip("Animator del personaje. Solo se usa para poner la pose inicial; después lo mueve la física.")]
         [SerializeField] private Animator animator;
 
         [Tooltip("Clip de andar con el que se horneó la VAT: el ragdoll arranca desde la misma pose.")]
         [SerializeField] private AnimationClip walkClip;
+
+        [Tooltip("Gestos horneados (sentarse, charlar...): quien muere sentado cae desde esa postura.")]
+        [SerializeField] private AnimationClip[] gestureClips = new AnimationClip[0];
 
         [Tooltip("Hueso de la cadera (raíz del esqueleto).")]
         [SerializeField] private Transform hips;
@@ -56,6 +60,7 @@ namespace GranVia.Crowd
         private Quaternion _hatTurn;
         private Vector3 _headUp;
         private bool _wearsHat;
+        private bool _hasHat = true;
         private float _hatTime;
 
         // Copia fija del cuerpo ya parado: se dibuja sin calcular huesos.
@@ -74,6 +79,8 @@ namespace GranVia.Crowd
         public bool IsSimulating { get; private set; }
 
 #if UNITY_EDITOR
+        public void EditorAssignGestures(AnimationClip[] clips) => gestureClips = clips;
+
         /// <summary>Usado por el generador del editor.</summary>
         public void EditorAssign(Animator characterAnimator, AnimationClip clip, Transform hipsBone, Rigidbody chestBody,
             float scale, Rigidbody[] allBodies, Renderer[] allRenderers, Transform headBone, Rigidbody looseHat,
@@ -128,6 +135,48 @@ namespace GranVia.Crowd
             }
         }
 
+        /// <summary>Material que lee los colores de cada persona (ver <see cref="CrowdLookBook.Colorize"/>).</summary>
+        public void SetMaterial(Material material)
+        {
+            foreach (Renderer part in renderers)
+            {
+                part.sharedMaterial = material;
+            }
+        }
+
+        /// <summary>Material con el que se generó el muñeco.</summary>
+        public Material BaseMaterial => renderers[0].sharedMaterial;
+
+        /// <summary>
+        /// Le pone el cuerpo, el sombrero (null = no llevaba) y los colores de quien acaba de morir. Antes de
+        /// <see cref="Activate"/>. Todas las combinaciones usan los mismos huesos, así que basta con cambiar la malla.
+        /// </summary>
+        public void Dress(Mesh body, Mesh hatMesh, float look)
+        {
+            _properties ??= new MaterialPropertyBlock();
+            foreach (Renderer part in renderers)
+            {
+                if (part is SkinnedMeshRenderer skinned)
+                {
+                    skinned.sharedMesh = body;
+                }
+
+                part.GetPropertyBlock(_properties);
+                _properties.SetFloat(LookId, look);
+                part.SetPropertyBlock(_properties);
+            }
+
+            if (hat != null)
+            {
+                _hasHat = hatMesh != null;
+                hat.gameObject.SetActive(_hasHat);
+                if (_hasHat)
+                {
+                    hat.GetComponent<MeshFilter>().sharedMesh = hatMesh;
+                }
+            }
+        }
+
         private void RestoreBindPose()
         {
             for (int i = 0; i < _bones.Length; i++)
@@ -138,7 +187,8 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
-        /// Coloca el ragdoll en los pies del peatón con su pose de andar y lo suelta a la física.
+        /// Coloca el ragdoll en los pies del peatón con su pose y lo suelta a la física. <paramref name="walkPhase"/>
+        /// es su fase de animación: del andar (0..1) o de un gesto (ver <see cref="AgentAnimationPhase"/>).
         /// <paramref name="velocity"/> es la velocidad que llevaba andando; <paramref name="push"/>
         /// un empujón extra (m/s) en el pecho hacia donde cae.
         /// </summary>
@@ -159,15 +209,28 @@ namespace GranVia.Crowd
             SetKinematic(true);
             gameObject.SetActive(true);
 
-            if (walkClip != null)
+            AnimationClip clip = walkClip;
+            float progress = walkPhase;
+            float drifted = walkPhase;
+            if (AgentAnimationPhase.IsGesture(walkPhase))
             {
-                SamplePose(walkPhase * walkClip.length);
+                float gesture = -walkPhase - 2f;
+                int index = Mathf.FloorToInt(gesture);
+                bool known = index < gestureClips.Length && gestureClips[index] != null;
+                clip = known ? gestureClips[index] : walkClip;
+                progress = known ? gesture - index : AgentAnimationPhase.Stance;
+                drifted = AgentAnimationPhase.Stance; // Los gestos salen de ese paso del andar.
+            }
+
+            if (clip != null)
+            {
+                SamplePose(clip, progress * clip.length);
                 if (hips != null)
                 {
                     // La malla de la multitud anda en el sitio y con el pivote entre los pies: se quita lo mismo aquí,
                     // en el espacio de la raíz (los huesos del modelo tienen sus propios ejes).
                     Vector3 local = root.InverseTransformPoint(hips.position);
-                    hips.position = root.TransformPoint(local - modelOrigin - modelDrift * walkPhase);
+                    hips.position = root.TransformPoint(local - modelOrigin - modelDrift * drifted);
                 }
             }
 
@@ -192,7 +255,7 @@ namespace GranVia.Crowd
 
             SetTint(linearTint);
             IsSimulating = true;
-            _wearsHat = hat != null && head != null;
+            _wearsHat = hat != null && _hasHat && head != null;
             _hatTime = 0f;
             if (_wearsHat)
             {
@@ -443,10 +506,10 @@ namespace GranVia.Crowd
             }
         }
 
-        /// <summary>Pone los huesos en la pose del clip de andar en el instante dado (sin controlador de animación).</summary>
-        private void SamplePose(float time)
+        /// <summary>Pone los huesos en la pose del clip en el instante dado (sin controlador de animación).</summary>
+        private void SamplePose(AnimationClip clip, float time)
         {
-            if (animator == null || walkClip == null)
+            if (animator == null || clip == null)
             {
                 return;
             }
@@ -464,7 +527,7 @@ namespace GranVia.Crowd
             {
                 graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
                 var output = AnimationPlayableOutput.Create(graph, "Pose", animator);
-                var clipPlayable = AnimationClipPlayable.Create(graph, walkClip);
+                var clipPlayable = AnimationClipPlayable.Create(graph, clip);
                 clipPlayable.SetApplyFootIK(false);
                 clipPlayable.SetTime(time);
                 output.SetSourcePlayable(clipPlayable);

@@ -126,6 +126,28 @@ namespace GranVia.EditorTools.Animation
                 .ToArray();
         }
 
+        /// <summary>
+        /// Los gestos de la carpeta («…_Gesto1_Sentarse.fbx», hechos con Tools/Blender/PeatonVario/gestos.py), por su
+        /// número. Van todos o ninguno: el juego los pide por orden.
+        /// </summary>
+        internal static System.Collections.Generic.List<AnimationClip> FindGestureClipsInFolder(string folder)
+        {
+            var clips = AssetDatabase.FindAssets("t:Model", new[] { folder })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(path => System.IO.Path.GetFileNameWithoutExtension(path).Contains("_Gesto"))
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .Select(path => FindClip(AssetDatabase.LoadAssetAtPath<GameObject>(path)))
+                .Where(clip => clip != null)
+                .ToList();
+            if (clips.Count != 0 && clips.Count != CrowdGestures.Count)
+            {
+                Debug.LogWarning($"{folder}: hay {clips.Count} gestos y hacen falta {CrowdGestures.Count}. No se hornea ninguno.");
+                clips.Clear();
+            }
+
+            return clips;
+        }
+
         private void BakeAndAssign()
         {
             try

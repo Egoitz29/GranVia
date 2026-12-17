@@ -31,7 +31,7 @@ namespace GranVia.Crowd
             // Todos los jobs usan EXACTAMENTE esta consulta para que el índice de cada
             // agente dentro de ella (EntityIndexInQuery) sea coherente entre jobs.
             _agentQuery = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, AgentLocomotion, AgentNavigation, AgentFear>()
+                .WithAll<CrowdAgent, AgentLocomotion, AgentNavigation, AgentFear, AgentActivity>()
                 .WithAllRW<AgentVelocity, LocalTransform>()
                 .WithPresent<AgentDeath>() // Vivos y muertos: a los muertos se les pasa por encima.
                 .Build(ref state);
@@ -165,6 +165,12 @@ namespace GranVia.Crowd
         /// <summary>Aceleración lateral (m/s²) al ir de cara a un obstáculo fijo.</summary>
         private const float ObstacleSidestep = 7f;
 
+        /// <summary>Cuánto se aparta un parado de quien le invade el espacio (los demás lo rodean a él).</summary>
+        private const float StandingYield = 0.3f;
+
+        /// <summary>Velocidad máxima (m/s) de un parado al que empujan.</summary>
+        private const float StandingMaxSpeed = 0.3f;
+
         [ReadOnly] public NativeArray<AgentSnapshot> Snapshots;
         [ReadOnly] public NativeArray<AgentSnapshot> SortedSnapshots;
         [ReadOnly] public NativeArray<int> CellStart;
@@ -184,6 +190,7 @@ namespace GranVia.Crowd
             in AgentLocomotion locomotion,
             in AgentNavigation navigation,
             in AgentFear fear,
+            in AgentActivity activity,
             EnabledRefRO<AgentDeath> isDying)
         {
             if (isDying.ValueRO)
@@ -191,6 +198,11 @@ namespace GranVia.Crowd
                 // Un muerto se queda quieto donde cayó (los vivos le pasan por encima, ver AccumulateCorpse).
                 velocity.Value = float2.zero;
                 return;
+            }
+
+            if (activity.IsPlaced)
+            {
+                return; // Sentado o entre muebles: lo coloca AgentActivitySystem y los demás lo rodean.
             }
 
             ref WalkableHeightField surface = ref HeightField.Value;
@@ -205,6 +217,12 @@ namespace GranVia.Crowd
             float2 desiredDirection = CrowdSteering.Rotate(math.normalizesafe(navigation.Target - position), wander);
             float uphillSlope = math.max(0f, math.dot(surface.SampleGradient(position), desiredDirection));
             float desiredSpeed = locomotion.PreferredSpeed * math.saturate(1f - Settings.SlopeSpeedPenalty * uphillSlope);
+
+            bool standing = navigation.Pause > 0f && !(Settings.FearEnabled && fear.Value > 0f);
+            if (standing)
+            {
+                desiredSpeed = 0f;
+            }
 
             // Miedo: la dirección se tuerce hacia la huida y aprietan el paso (con mucho, corren).
             float panic = Settings.FearEnabled ? math.saturate(fear.Value * 1.4f) : 0f;
@@ -225,6 +243,7 @@ namespace GranVia.Crowd
             int2 minCell = Layout.CellCoordinates(position - Settings.NeighborRadius);
             int2 maxCell = Layout.CellCoordinates(position + Settings.NeighborRadius);
             int interactions = 0;
+            bool corpsesMatter = Settings.CorpseAvoidance > 0f || Settings.CorpseStepHeight > 0f || Settings.CorpseSlowdown > 0f;
 
             for (int cellY = minCell.y; cellY <= maxCell.y; cellY++)
             {
@@ -245,7 +264,12 @@ namespace GranVia.Crowd
                         {
                             // Un cuerpo en el suelo no bloquea: se pisa. Solo hay unas ligeras ganas de
                             // rodearlo; si no hay hueco, se pasa por encima subiendo un poco y más despacio.
-                            AccumulateCorpse(position, self.Radius, other, ref acceleration, ref corpseLift, ref corpseOverlap);
+                            // Con los tres ajustes a 0 los muertos no estorban nada y ni se miran.
+                            if (corpsesMatter)
+                            {
+                                AccumulateCorpse(position, self.Radius, other, ref acceleration, ref corpseLift, ref corpseOverlap);
+                            }
+
                             continue;
                         }
 
@@ -287,6 +311,12 @@ namespace GranVia.Crowd
                 }
             }
 
+            if (standing)
+            {
+                float2 braking = CrowdSteering.GoalForce(float2.zero, currentVelocity, Settings.RelaxationTime);
+                acceleration = braking + StandingYield * (acceleration - braking);
+            }
+
             // El jugador: se le esquiva con antelación y, si hay contacto, el peatón se aparta él
             // solo (corrección completa, no la mitad), porque el jugador no cede.
             if (Player.Active)
@@ -309,6 +339,12 @@ namespace GranVia.Crowd
             float2 newVelocity = currentVelocity + acceleration * DeltaTime;
             float trampleSpeedFactor = 1f - Settings.CorpseSlowdown * corpseOverlap;
             newVelocity = CrowdSteering.ClampLength(newVelocity, locomotion.PreferredSpeed * Settings.MaxSpeedFactor * trampleSpeedFactor * speedFactor);
+
+            if (standing)
+            {
+                // Se frena poco a poco, pero no lo arrastra la corriente.
+                newVelocity = CrowdSteering.ClampLength(newVelocity, math.max(StandingMaxSpeed, math.length(currentVelocity)));
+            }
 
             contactCorrection = CrowdSteering.ClampLength(
                 contactCorrection * Settings.ContactResolution, Settings.MaxCorrectionPerStep);

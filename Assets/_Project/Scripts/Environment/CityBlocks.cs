@@ -11,9 +11,6 @@ namespace GranVia.Environment
     /// </summary>
     public sealed class CityBlocks
     {
-        /// <summary>Hasta dónde llega la avenida más allá del área transitable.</summary>
-        private const float EndMargin = 42f;
-
         // Fachadas de la paleta (Docs/GuiaDeEstilo.md): revocos cálidos, ladrillo y algún edificio blanco.
         private static readonly Color[] Walls =
         {
@@ -52,8 +49,8 @@ namespace GranVia.Environment
             Rect walkable = _layout.Walkable;
             float north = walkable.yMax + _config.BuildingSetback;
             float south = walkable.yMin - _config.BuildingSetback;
-            float start = walkable.xMin - EndMargin;
-            float end = walkable.xMax + EndMargin;
+            float start = _layout.Street.xMin - StreetLayout.EndLength;
+            float end = _layout.Street.xMax + StreetLayout.EndLength;
 
             // Tramos entre calles laterales.
             float cursor = start;

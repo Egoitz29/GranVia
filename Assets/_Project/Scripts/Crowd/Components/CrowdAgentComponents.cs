@@ -42,6 +42,12 @@ namespace GranVia.Crowd
 
         /// <summary>Punto objetivo en el plano XZ.</summary>
         public float2 Target;
+
+        /// <summary>Calle cerrada: el carril por el que anda (ver <see cref="CrowdLanes"/>).</summary>
+        public float Lane;
+
+        /// <summary>Segundos que le quedan parado. 0 = andando.</summary>
+        public float Pause;
     }
 
     /// <summary>Generador aleatorio propio de cada agente (determinista y sin estado compartido entre hilos).</summary>

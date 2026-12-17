@@ -61,7 +61,8 @@ namespace GranVia.Crowd
                 return;
             }
 
-            Mesh mesh = profile.HasLowLevel ? profile.LowMesh : profile.Mesh;
+            // Dónde está cada vértice en la textura: los repetidos comparten sitio (UV0.x, ver CrowdVatBaker).
+            Vector2[] vertices = (profile.HasLowLevel ? profile.LowMesh : profile.Mesh).uv;
             int rowsPerFrame = (int)material.GetFloat("_VatRowsPerFrame");
             Vector4 starts = material.GetVector("_VatDeathStartFrames");
             Vector4 counts = material.GetVector("_VatDeathFrameCounts");
@@ -70,12 +71,12 @@ namespace GranVia.Crowd
             for (int clip = 0; clip < _landings.Count; clip++)
             {
                 int frames = math.max((int)counts[clip], 1);
-                float3 end = MeanPosition(texels, ((int)starts[clip] + frames - 1) * rowsPerFrame * texture.width, mesh.vertexCount);
+                float3 end = MeanPosition(texels, ((int)starts[clip] + frames - 1) * rowsPerFrame * texture.width, vertices);
 
                 // Está en el suelo desde el último fotograma en que su centro aún iba claramente más alto que al final.
                 int landed = frames - 1;
                 while (landed > 0
-                       && MeanPosition(texels, ((int)starts[clip] + landed - 1) * rowsPerFrame * texture.width, mesh.vertexCount).y < end.y + 0.12f)
+                       && MeanPosition(texels, ((int)starts[clip] + landed - 1) * rowsPerFrame * texture.width, vertices).y < end.y + 0.12f)
                 {
                     landed--;
                 }
@@ -86,15 +87,15 @@ namespace GranVia.Crowd
             }
         }
 
-        private static float3 MeanPosition(NativeArray<half4> texels, int first, int count)
+        private static float3 MeanPosition(NativeArray<half4> texels, int first, Vector2[] vertices)
         {
             float3 sum = float3.zero;
-            for (int i = 0; i < count; i++)
+            foreach (Vector2 vertex in vertices)
             {
-                sum += ((float4)texels[first + i]).xyz;
+                sum += ((float4)texels[first + (int)vertex.x]).xyz;
             }
 
-            return sum / math.max(count, 1);
+            return sum / math.max(vertices.Length, 1);
         }
 
         protected override void OnCreate()

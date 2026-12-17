@@ -1,0 +1,164 @@
+using UnityEngine;
+using Random = Unity.Mathematics.Random;
+
+namespace GranVia.Crowd
+{
+    /// <summary>
+    /// Zonas de color de las piezas: columnas del atlas. Mismo orden que ZONAS en
+    /// Tools/Blender/PeatonVario/peaton_vario.py; las nuevas, al final.
+    /// </summary>
+    public enum CrowdLookZone
+    {
+        Skin, Nose, Hair, Eye, Pupil, Mouth, Hat, HatBand, Torso, TorsoTrim, Shirt, Accent, Legs, Stockings, Shoe, Sole,
+        Button, Glasses, Bag, Scarf,
+    }
+
+    /// <summary>
+    /// Los colores de la gente: una textura con una columna por zona y una fila por conjunto. Cada peatón solo guarda el
+    /// número de su fila (<see cref="AgentLook"/>). Los colores salen de la paleta de Docs/GuiaDeEstilo.md y se combinan
+    /// con reglas (pantalón a juego con la chaqueta, cinta distinta del sombrero...), no del todo al azar.
+    /// </summary>
+    public static class CrowdLookPalette
+    {
+        /// <summary>Columnas del atlas (COLUMNAS en peaton_vario.py).</summary>
+        public const int Columns = 32;
+
+        private static readonly Color32[] Skins = Hex("F6CDAA", "ECB486", "E7B999", "D69E70", "C98E6A", "B07650", "8D5A3D", "7A4E36", "5C3A2A");
+        private static readonly Color32[] DarkHair = Hex("2A2228", "3B2A22", "4A2F22");
+        private static readonly Color32[] LightHair = Hex("5C3824", "8A5A34", "B98545", "D9B06A", "A8482E");
+        private static readonly Color32[] GreyHair = Hex("9E9480", "DED6C6", "7F7A78");
+        private static readonly Color32[] DyedHair = Hex("3F7A5A", "C8453A", "6C5A9C", "4FA3B8", "D98A9A");
+
+        private static readonly Color32[] Suits = Hex("2F4A7D", "3E63A0", "4A4C55", "6A4E3B", "3D3238", "4F5866", "3E5248", "7A3B3B", "B4A386", "D9B98E");
+        private static readonly Color32[] Tops = Hex("C8453A", "3F7A5A", "EFE3C8", "CF9B5C", "C9805F", "4FA3B8", "8DB359", "E0A04F", "6F7C8A", "5E4B7D", "D98A9A", "2F4A7D", "B0614A", "7FB0C9", "F1EBDD");
+        private static readonly Color32[] Trousers = Hex("3F5577", "5B7596", "4A4C55", "B4A386", "6A4E3B", "2F3542", "7A6A58", "6E4A4A");
+        private static readonly Color32[] Shirts = Hex("F1EBDD", "F1EBDD", "DCE6EC", "F3E2C0", "E9CFCB");
+        private static readonly Color32[] Accents = Hex("D6342E", "3F7A5A", "E0A04F", "4FA3B8", "5E4B7D", "EFE3C8", "2F4A7D", "C9805F");
+        private static readonly Color32[] Hats = Hex("382F38", "382F38", "4A4C55", "6A4E3B", "D9B98E", "EFE3C8", "7A3B3B", "3E5248", "2F4A7D", "C8453A");
+        private static readonly Color32[] Tights = Hex("3D3238", "4A4C55", "7A3B3B", "EFE3C8");
+        private static readonly Color32[] Shoes = Hex("683C26", "4A2F22", "2F2A2E", "7A4B32", "B4A386");
+        private static readonly Color32[] Sneakers = Hex("C8453A", "3F5577", "3F7A5A", "2F2A2E", "E0A04F", "6F7C8A", "D98A9A");
+        private static readonly Color32[] Frames = Hex("221E24", "221E24", "6A4E3B", "7A3B3B");
+        private static readonly Color32[] Bags = Hex("A8754B", "3E5248", "C8453A", "2F4A7D", "4A4C55", "E0A04F");
+
+        private static readonly Color32 Blush = new Color32(200, 84, 78, 255);
+        private static readonly Color32 EyeWhite = new Color32(252, 250, 242, 255);
+        private static readonly Color32 Ink = new Color32(26, 22, 26, 255);
+        private static readonly Color32 MouthRed = new Color32(112, 34, 42, 255);
+        private static readonly Color32 SoleBrown = new Color32(54, 38, 30, 255);
+
+        /// <summary>
+        /// Crea la textura con <paramref name="rows"/> conjuntos: los <paramref name="formalRows"/> primeros, de vestir; el resto, de calle.
+        /// </summary>
+        public static Texture2D Create(int rows, int formalRows, uint seed)
+        {
+            var random = new Random(Unity.Mathematics.math.hash(new Unity.Mathematics.uint2(seed, 0xC2B2AE35u)) | 1u);
+            var pixels = new Color32[Columns * rows];
+            var row = new Color32[Columns];
+            for (int r = 0; r < rows; r++)
+            {
+                Fill(row, r < formalRows, ref random);
+                row.CopyTo(pixels, r * Columns);
+            }
+
+            return Build(pixels, rows);
+        }
+
+        /// <summary>Una sola fila con el señor de azul de siempre (la variedad está apagada).</summary>
+        public static Texture2D CreateClassic()
+        {
+            var row = new Color32[Columns];
+            Color32[] classic = Hex("ECB486", "E28A70", "5C3824", "FCFAF2", "1A161A", "70222A", "382F38", "9E2A30", "3E63A0", "567EBC",
+                "F4EEDE", "D6342E", "2E487A", "ECB486", "683C26", "36261E", "223254", "221E24", "96603A", "C9805F");
+            classic.CopyTo(row, 0);
+            return Build(row, 1);
+        }
+
+        private static void Fill(Color32[] row, bool formal, ref Random random)
+        {
+            Color32 skin = Pick(Skins, ref random);
+            Set(row, CrowdLookZone.Skin, skin);
+            Set(row, CrowdLookZone.Nose, Color32.Lerp(skin, Blush, 0.32f));
+            Set(row, CrowdLookZone.Hair, PickHair(Luminance(skin) < 0.52f, ref random));
+            Set(row, CrowdLookZone.Eye, EyeWhite);
+            Set(row, CrowdLookZone.Pupil, Ink);
+            Set(row, CrowdLookZone.Mouth, MouthRed);
+
+            Color32 torso = Pick(formal ? Suits : Tops, ref random);
+            Color32 accent = PickOther(Accents, torso, ref random);
+            Set(row, CrowdLookZone.Torso, torso);
+            Set(row, CrowdLookZone.TorsoTrim, formal || random.NextFloat() < 0.5f ? Trim(torso) : PickOther(Tops, torso, ref random));
+            Set(row, CrowdLookZone.Shirt, Pick(Shirts, ref random));
+            Set(row, CrowdLookZone.Accent, accent);
+            Set(row, CrowdLookZone.Button, Darken(torso, 0.5f));
+
+            // De vestir, más de la mitad llevan el pantalón a juego.
+            Set(row, CrowdLookZone.Legs, formal && random.NextFloat() < 0.6f ? Darken(torso, 0.78f) : PickOther(Trousers, torso, ref random));
+            Set(row, CrowdLookZone.Stockings, random.NextFloat() < 0.55f ? skin : Pick(Tights, ref random));
+            Set(row, CrowdLookZone.Shoe, Pick(formal || random.NextFloat() < 0.4f ? Shoes : Sneakers, ref random));
+            Set(row, CrowdLookZone.Sole, SoleBrown);
+
+            Color32 hat = Pick(Hats, ref random);
+            Set(row, CrowdLookZone.Hat, hat);
+            Set(row, CrowdLookZone.HatBand, PickOther(Accents, hat, ref random));
+            Set(row, CrowdLookZone.Glasses, Pick(Frames, ref random));
+            Set(row, CrowdLookZone.Bag, PickOther(Bags, torso, ref random));
+            Set(row, CrowdLookZone.Scarf, PickOther(Accents, torso, ref random));
+        }
+
+        private static Color32 PickHair(bool darkSkin, ref Random random)
+        {
+            float dice = random.NextFloat();
+            return dice < 0.05f ? Pick(DyedHair, ref random)
+                : dice < 0.20f ? Pick(GreyHair, ref random)
+                : darkSkin || dice < 0.55f ? Pick(DarkHair, ref random)
+                : Pick(LightHair, ref random);
+        }
+
+        private static Color32 Pick(Color32[] options, ref Random random) => options[random.NextInt(options.Length)];
+
+        /// <summary>Uno que se distinga de <paramref name="other"/>: si no, la corbata o la cinta desaparecerían.</summary>
+        private static Color32 PickOther(Color32[] options, Color32 other, ref Random random)
+        {
+            Color32 picked = Pick(options, ref random);
+            for (int attempt = 0; attempt < 8 && Difference(picked, other) < 70; attempt++)
+            {
+                picked = Pick(options, ref random);
+            }
+
+            return picked;
+        }
+
+        private static int Difference(Color32 a, Color32 b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b);
+
+        private static float Luminance(Color32 c) => (0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b) / 255f;
+
+        /// <summary>Solapas, puños y ribetes: un tono más claro, o más oscuro si la prenda ya es clara.</summary>
+        private static Color32 Trim(Color32 c) => Luminance(c) > 0.6f ? Darken(c, 0.82f) : Color32.Lerp(c, new Color32(255, 250, 240, 255), 0.18f);
+
+        private static Color32 Darken(Color32 c, float k) => new Color32((byte)(c.r * k), (byte)(c.g * k), (byte)(c.b * k), 255);
+
+        private static void Set(Color32[] row, CrowdLookZone zone, Color32 color) => row[(int)zone] = color;
+
+        private static Texture2D Build(Color32[] pixels, int rows)
+        {
+            // Sin mipmaps ni filtro: cada texel es el color exacto de una zona de una persona.
+            var texture = new Texture2D(Columns, rows, TextureFormat.RGBA32, false, false)
+            {
+                name = "Colores de la gente",
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave,
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        private static Color32[] Hex(params string[] codes) => System.Array.ConvertAll(codes, code =>
+        {
+            int value = System.Convert.ToInt32(code, 16);
+            return new Color32((byte)(value >> 16), (byte)(value >> 8), (byte)value, 255);
+        });
+    }
+}

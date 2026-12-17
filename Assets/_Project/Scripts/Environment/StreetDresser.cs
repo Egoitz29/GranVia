@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GranVia.Core;
 using UnityEngine;
 
 namespace GranVia.Environment
@@ -17,6 +18,7 @@ namespace GranVia.Environment
         private readonly StreetLayout _layout;
         private readonly Transform _root;
         private readonly System.Random _random;
+        private readonly System.Random _placeRandom; // Aparte, para que los sitios de la gente no muevan el mobiliario.
         private readonly List<Vector3> _obstacles = new List<Vector3>();
         private readonly List<Vector3> _lamps = new List<Vector3>();
         private readonly List<Vector3> _trees = new List<Vector3>();
@@ -28,7 +30,12 @@ namespace GranVia.Environment
             _layout = layout;
             _root = root;
             _random = new System.Random(seed * 31 + 5);
+            _placeRandom = new System.Random(seed * 31 + 6);
+            Places = new StreetPlaces(layout);
         }
+
+        /// <summary>Sitios que usa la gente: asientos, corrillos, escaparates.</summary>
+        public StreetPlaces Places { get; }
 
         /// <summary>Lo que ocupa cada pieza: x, z, radio.</summary>
         public IReadOnlyList<Vector3> Obstacles => _obstacles;
@@ -54,6 +61,9 @@ namespace GranVia.Environment
             Landmarks();
             Promenade();
             Sidewalks();
+            Ends();
+            Sightseeing();
+            Gatherings();
         }
 
         public void EnableColliders()
@@ -68,7 +78,7 @@ namespace GranVia.Environment
 
         private void Monuments()
         {
-            Rect walkable = _layout.Walkable;
+            Rect walkable = _layout.Street;
             float plazaX = walkable.xMin + 0.84f * walkable.width;
             GameObject fountain = Place(_kit.fountain, plazaX, 0f, 0f);
             if (fountain != null)
@@ -136,13 +146,17 @@ namespace GranVia.Environment
                 {
                     float shifted = x + side * 12f;
                     float z = side * 33.2f;
-                    if (Place(_kit.busStop, shifted, z, side > 0 ? 180f : 0f) != null) // El lado abierto, a la calzada.
+                    GameObject stop = Place(_kit.busStop, shifted, z, side > 0 ? 180f : 0f); // El lado abierto, a la calzada.
+                    if (stop != null)
                     {
                         Spot("La parada del autobús", shifted, z);
+                        Places.BusStop(stop.transform.position, side > 0 ? 180f : 0f);
                         for (int i = -2; i <= 2; i++)
                         {
-                            Occupy(shifted + i * 0.95f, z, 0.75f);
+                            Occupy(shifted + i * 0.95f, z, 0.75f, true);
                         }
+
+                        Seating(stop.transform.position, side > 0 ? 180f : 0f, -0.32f, new Vector2(2.6f, 0.4f));
                     }
                 }
 
@@ -163,7 +177,7 @@ namespace GranVia.Environment
 
         private void Promenade()
         {
-            Rect walkable = _layout.Walkable;
+            Rect walkable = _layout.Street;
             int index = 0;
             for (float x = walkable.xMin + 6f; x < walkable.xMax - 4f; x += 6.5f, index++)
             {
@@ -203,7 +217,7 @@ namespace GranVia.Environment
 
         private void Sidewalks()
         {
-            Rect walkable = _layout.Walkable;
+            Rect walkable = _layout.Street;
             for (int side = -1; side <= 1; side += 2)
             {
                 int index = 0;
@@ -270,7 +284,7 @@ namespace GranVia.Environment
         private void Terraces(int side)
         {
             // Grupos de mesas con sombrillas, pegados a los cafés.
-            Rect walkable = _layout.Walkable;
+            Rect walkable = _layout.Street;
             for (float x = walkable.xMin + 22f; x < walkable.xMax - 20f; x += Range(36f, 58f))
             {
                 if (_layout.SideStreetDistance(x) < 24f)
@@ -278,22 +292,199 @@ namespace GranVia.Environment
                     continue;
                 }
 
-                int sets = 3 + _random.Next(2);
-                for (int i = 0; i < sets; i++)
+                Terrace(x, side);
+            }
+        }
+
+        private void Terrace(float x, int side)
+        {
+            int sets = 3 + _random.Next(2);
+            for (int i = 0; i < sets; i++)
+            {
+                float px = x + i * 3.5f;
+                float z = side * (44.2f + 0.4f * (i % 2));
+                float yaw = 0f;
+                GameObject table = Free(px, z, 1.4f) ? Place(_kit.terraceSet, px, z, yaw = Range(0f, 360f)) : null;
+                if (table == null)
                 {
-                    float px = x + i * 3.5f;
-                    float z = side * (44.2f + 0.4f * (i % 2));
-                    if (!Free(px, z, 1.4f) || Place(_kit.terraceSet, px, z, Range(0f, 360f)) == null)
+                    continue;
+                }
+
+                Places.Terrace(table.transform.position, yaw);
+                Occupy(px, z, 1.25f, true);
+                Furniture(table.transform.position, yaw, new Vector3(0f, 0.38f, 0f), new Vector3(0.5f, 0.76f, 0.5f));
+                for (int chair = Places.All.Count - 3; chair < Places.All.Count; chair++)
+                {
+                    StreetPlace place = Places.All[chair];
+                    Vector3 foot = new Vector3(place.Position.x, table.transform.position.y, place.Position.z);
+                    Seating(foot, Mathf.Atan2(place.Facing.x, place.Facing.y) * Mathf.Rad2Deg, 0f, new Vector2(0.46f, 0.43f));
+                }
+                Place(_kit.parasol, px, z, Range(0f, 360f));
+            }
+
+            Single(_kit.planter, x - 2.4f, side * 44.2f, 90f, 0.6f);
+            Single(_kit.planter, x + sets * 3.5f - 1.1f, side * 44.2f, 90f, 0.6f);
+        }
+
+        /// <summary>
+        /// Las plazoletas de las puntas: siguen las hileras del paseo y de las aceras hasta cerca de las casas que
+        /// cierran la avenida. Se visten al final para que el resto de la calle quede como estaba.
+        /// </summary>
+        private void Ends()
+        {
+            foreach (int end in new[] { -1, 1 })
+            {
+                float edge = end < 0 ? _layout.Street.xMin : _layout.Street.xMax;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    // Los últimos 13 m, libres: por ahí da la vuelta la gente.
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float x = edge + end * (3f + 6.5f * i);
+                        if (i % 4 == 1)
+                        {
+                            Lamp(x, side * TreeLine);
+                        }
+                        else if (i % 4 == 3)
+                        {
+                            Bench(x, side * 6.7f, side > 0 ? 180f : 0f);
+                            Single(_kit.planter, x - 2.1f, side * TreeLine, 0f, 0.6f);
+                        }
+                        else
+                        {
+                            Tree(x, side * TreeLine, 1f);
+                        }
+                    }
+
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float x = edge + end * (3f + 7.5f * i);
+                        if (i % 2 == 0)
+                        {
+                            Tree(x, side * SidewalkLine, 0.85f);
+                        }
+                        else if (i == 1)
+                        {
+                            Lamp(x, side * SidewalkLine);
+                        }
+                        else
+                        {
+                            Single(_kit.litterBin, x, side * SidewalkLine, 0f, 0.32f);
+                        }
+                    }
+
+                    Terrace(edge + (end > 0 ? 12f : -24f), side);
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- Gente que se para
+
+        /// <summary>Lo que se mira de pie: los monumentos, los quioscos, los carritos y los escaparates.</summary>
+        private void Sightseeing()
+        {
+            Rect walkable = _layout.Walkable;
+            foreach ((string name, Vector3 position) in Spots)
+            {
+                if (name.Contains("fuente"))
+                {
+                    Around(position, 7.1f, 12);
+                }
+                else if (name.Contains("jinete"))
+                {
+                    Around(position, 3.9f, 9);
+                }
+                else if (name.Contains("quiosco"))
+                {
+                    Around(position, 2.7f, 5);
+                }
+                else if (name.Contains("carrito"))
+                {
+                    Around(position, 2.3f, 4);
+                }
+            }
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (float x = walkable.xMin + 8f; x < walkable.xMax - 8f; x += Mathf.Lerp(6f, 15f, (float)_placeRandom.NextDouble()))
+                {
+                    float z = side * (0.5f * walkable.height - 1.1f);
+                    int group = Places.NextGroup();
+                    int people = 1 + _placeRandom.Next(2);
+                    for (int i = 0; i < people; i++)
+                    {
+                        Stand(StreetPlaceKind.Look, x + 0.75f * i, z, new Vector3(0.25f - 0.5f * i, 0f, side), group);
+                    }
+                }
+            }
+
+            // Y los de las casas que cierran la avenida, de acera a acera.
+            foreach (int end in new[] { -1, 1 })
+            {
+                float x = (end < 0 ? walkable.xMin : walkable.xMax) - end * 1.1f;
+                for (float z = walkable.height * -0.5f + 6f; z < 0.5f * walkable.height - 6f; z += Mathf.Lerp(5f, 11f, (float)_placeRandom.NextDouble()))
+                {
+                    int group = Places.NextGroup();
+                    int people = 1 + _placeRandom.Next(2);
+                    for (int i = 0; i < people; i++)
+                    {
+                        Stand(StreetPlaceKind.Look, x, z + 0.75f * i, new Vector3(end, 0f, 0.25f - 0.5f * i), group);
+                    }
+                }
+            }
+        }
+
+        private void Around(Vector3 center, float radius, int people)
+        {
+            float start = (float)_placeRandom.NextDouble();
+            for (int i = 0; i < people; i++)
+            {
+                // De dos en dos, más o menos: así algunos comentan lo que ven.
+                float angle = 2f * Mathf.PI * (start + (i / 2 + (i % 2) * 0.32f) / Mathf.Ceil(0.5f * people));
+                var outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                int group = i % 2 == 0 ? Places.NextGroup() : _lastGroup;
+                _lastGroup = group;
+                Stand(StreetPlaceKind.Look, center.x + outward.x * radius, center.z - _layout.AxisZ + outward.z * radius, -outward, group);
+            }
+        }
+
+        private int _lastGroup;
+
+        /// <summary>Corrillos de dos a cuatro personas en el paseo y en las aceras, nunca en la calzada.</summary>
+        private void Gatherings()
+        {
+            const float Spacing = 13f;
+            Rect walkable = _layout.Walkable;
+            foreach (float band in new[] { -40f, -35.5f, 0f, 35.5f, 40f })
+            {
+                for (float x = walkable.xMin + 14f; x < walkable.xMax - 14f; x += Spacing)
+                {
+                    float cx = x + Mathf.Lerp(-5f, 5f, (float)_placeRandom.NextDouble());
+                    float cz = band + Mathf.Lerp(-1.8f, 1.8f, (float)_placeRandom.NextDouble());
+                    int people = 2 + _placeRandom.Next(3);
+                    float turn = 2f * Mathf.PI * (float)_placeRandom.NextDouble();
+                    if (_placeRandom.NextDouble() < 0.45 || StreetLayout.CrossingDistance(cx) < 6f || !Free(cx, cz, 1.1f))
                     {
                         continue;
                     }
 
-                    Occupy(px, z, 1.25f);
-                    Place(_kit.parasol, px, z, Range(0f, 360f));
+                    float radius = people == 2 ? 0.42f : 0.40f + 0.08f * people;
+                    int group = Places.NextGroup();
+                    for (int i = 0; i < people; i++)
+                    {
+                        float angle = turn + 2f * Mathf.PI * (i + 0.16f * ((float)_placeRandom.NextDouble() - 0.5f)) / people;
+                        var outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                        Stand(StreetPlaceKind.Chat, cx + outward.x * radius, cz + outward.z * radius, -outward, group);
+                    }
                 }
+            }
+        }
 
-                Single(_kit.planter, x - 2.4f, side * 44.2f, 90f, 0.6f);
-                Single(_kit.planter, x + sets * 3.5f - 1.1f, side * 44.2f, 90f, 0.6f);
+        private void Stand(StreetPlaceKind kind, float x, float z, Vector3 facing, int group)
+        {
+            if (Free(x, z, 0.1f))
+            {
+                Places.Standing(kind, x, _layout.AxisZ + z, facing, group);
             }
         }
 
@@ -307,7 +498,7 @@ namespace GranVia.Environment
 
         private bool InPlaza(float x)
         {
-            Rect walkable = _layout.Walkable;
+            Rect walkable = _layout.Street;
             return Mathf.Abs(x - (walkable.xMin + 0.84f * walkable.width)) < 33f;
         }
 
@@ -346,15 +537,18 @@ namespace GranVia.Environment
 
         private void Bench(float x, float z, float yaw)
         {
-            if (!Free(x, z, 1f) || Place(_kit.bench, x, z, yaw) == null)
+            GameObject bench = Free(x, z, 1f) ? Place(_kit.bench, x, z, yaw) : null;
+            if (bench == null)
             {
                 return;
             }
 
+            Places.Bench(bench.transform.position, yaw);
+            Seating(bench.transform.position, yaw, 0.05f, new Vector2(1.9f, 0.4f));
             Vector3 along = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
             for (int i = -1; i <= 1; i++)
             {
-                Occupy(x + along.x * 0.6f * i, z + along.z * 0.6f * i, 0.42f);
+                Occupy(x + along.x * 0.6f * i, z + along.z * 0.6f * i, 0.42f, true);
             }
         }
 
@@ -383,7 +577,7 @@ namespace GranVia.Environment
         private bool Free(float x, float z, float radius)
         {
             float worldZ = _layout.AxisZ + z;
-            if (Mathf.Abs(x - (_layout.Walkable.xMin + 30f)) < 5f && Mathf.Abs(z) < 5f)
+            if (Mathf.Abs(x - (_layout.Street.xMin + 30f)) < 5f && Mathf.Abs(z) < 5f)
             {
                 return false;
             }
@@ -402,7 +596,11 @@ namespace GranVia.Environment
             return true;
         }
 
-        private void Occupy(float x, float z, float radius)
+        /// <summary>
+        /// Lo que ocupa una pieza. Con <paramref name="bodiesFit"/> los muertos no chocan con ese cilindro, sino con las
+        /// cajas de <see cref="Furniture"/>: quien muere sentado se queda en el asiento en vez de salir despedido.
+        /// </summary>
+        private void Occupy(float x, float z, float radius, bool bodiesFit = false)
         {
             float worldZ = _layout.AxisZ + z;
             _obstacles.Add(new Vector3(x, worldZ, radius));
@@ -413,7 +611,37 @@ namespace GranVia.Environment
             capsule.radius = radius;
             capsule.height = Mathf.Max(3.5f, 2f * radius + 1f);
             capsule.enabled = false;
+            if (bodiesFit)
+            {
+                capsule.excludeLayers = BodyMask;
+            }
+
             _colliders.Add(capsule);
+        }
+
+        /// <summary>Capa de los muertos (TagManager).</summary>
+        private static int BodyMask => LayerMask.GetMask("Muertos");
+
+        /// <summary>Asiento y respaldo: centrado a <paramref name="z"/> del origen y mirando a +Z.</summary>
+        private void Seating(Vector3 position, float yaw, float z, Vector2 size)
+        {
+            const float Back = 0.16f; // Más gordo que el de verdad, para que nadie lo atraviese.
+            Furniture(position, yaw, new Vector3(0f, 0.235f, z), new Vector3(size.x, 0.47f, size.y));
+            Furniture(position, yaw, new Vector3(0f, 0.5f, z - 0.5f * size.y - 0.5f * Back), new Vector3(size.x, 1f, Back));
+        }
+
+        /// <summary>Caja con la forma del mueble, solo para los cuerpos que caen encima.</summary>
+        private void Furniture(Vector3 position, float yaw, Vector3 center, Vector3 size)
+        {
+            var holder = new GameObject("Mueble");
+            holder.transform.SetParent(_root, false);
+            holder.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            var box = holder.AddComponent<BoxCollider>();
+            box.center = center;
+            box.size = size;
+            box.excludeLayers = ~BodyMask;
+            box.enabled = false;
+            _colliders.Add(box);
         }
 
         private float Range(float min, float max)

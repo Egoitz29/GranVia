@@ -35,6 +35,7 @@ namespace GranVia.Crowd
             }
 
             CrowdEnvironment environment = SystemAPI.GetSingleton<CrowdEnvironment>();
+            CrowdSimulationSettings settings = SystemAPI.GetSingleton<CrowdSimulationSettings>();
 
             state.Dependency = new UpdateAgentNavigationJob
             {
@@ -42,9 +43,11 @@ namespace GranVia.Crowd
                 HeightField = environment.HeightField,
                 BoundsMin = environment.BoundsMin,
                 BoundsMax = environment.BoundsMax,
-                Settings = SystemAPI.GetSingleton<CrowdSimulationSettings>(),
+                Settings = settings,
                 ElapsedTime = (float)SystemAPI.Time.ElapsedTime,
                 DeltaTime = SystemAPI.Time.DeltaTime,
+                Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth),
+                PauseChance = UpdateAgentNavigationJob.PauseChanceFor(settings.StandingShare),
             }.ScheduleParallel(state.Dependency);
         }
     }
@@ -64,32 +67,62 @@ namespace GranVia.Crowd
         public CrowdSimulationSettings Settings;
         public float ElapsedTime;
         public float DeltaTime;
+        public CrowdLanes Lanes;
+
+        /// <summary>Probabilidad de pararse al final de un tramo para que haya la parte de gente parada que se pide.</summary>
+        public float PauseChance;
 
         /// <summary>Distancia a la que se prolonga el objetivo mientras se desvanece, para que siga andando.</summary>
         private const float ExitWalkDistance = 6f;
 
-        // Calle cerrada: paseos de punto en punto.
+        // Calle cerrada: paseos por las hileras de CrowdLanes, de punto en punto.
 
-        /// <summary>A esta distancia del punto ya ha llegado: no hace falta pisarlo, así nadie se atasca por alcanzarlo.</summary>
+        /// <summary>A esta distancia del punto, a lo largo de la avenida, ya ha llegado.</summary>
         private const float ArrivalDistance = 2.5f;
 
-        /// <summary>Metros de avenida que recorre en cada paseo (mínimo y máximo).</summary>
-        private static readonly float2 StrollLength = new float2(60f, 220f);
+        /// <summary>Lo mismo a lo ancho, con más manga: no hace falta pisar el punto exacto.</summary>
+        private const float ArrivalWidth = 4f;
 
-        /// <summary>Metros que se desvía como mucho a lo ancho en cada paseo.</summary>
-        private const float StrollDrift = 15f;
+        /// <summary>Metros de avenida entre un punto y el siguiente. Cortos, para que sigan las curvas de su hilera.</summary>
+        private static readonly float2 StepLength = new float2(10f, 18f);
 
-        /// <summary>Probabilidad de cruzar la calle en vez de seguir por la avenida.</summary>
-        private const float CrossingChance = 0.15f;
+        /// <summary>Metros que se desvía como mucho a lo ancho en cada tramo, sin salirse de los que van hacia su lado.</summary>
+        private const float StepDrift = 1.5f;
 
-        /// <summary>Probabilidad de dar media vuelta sin haber llegado a la punta.</summary>
-        private const float TurnBackChance = 0.1f;
+        /// <summary>Probabilidad de cruzar a otra hilera en cada tramo, y a qué distancia (mínima y máxima, en metros).</summary>
+        private const float CrossingChance = 0.045f;
+        private static readonly float2 CrossingWidth = new float2(5f, 18f);
 
-        /// <summary>En los últimos metros de cada punta se dan la vuelta, cada uno a una altura distinta.</summary>
-        private const float TurnaroundDepth = 15f;
+        /// <summary>Probabilidad de dar media vuelta en cada tramo.</summary>
+        private const float TurnBackChance = 0.01f;
 
-        /// <summary>Distancia mínima del punto de destino a la fachada.</summary>
-        private const float FacadeMargin = 1.5f;
+        /// <summary>A qué distancia (m) del final de la calle da la vuelta el que va por fuera de su hilera y el que va por dentro.</summary>
+        private static readonly float2 TurnaroundDepth = new float2(2f, 15f);
+
+        /// <summary>Metros antes de cada punta en los que ya nadie cruza ni se gira por su cuenta: estorbaría a los que dan la vuelta.</summary>
+        private const float EndZone = 60f;
+
+        /// <summary>Segundos que se queda parada la gente (mínimo y máximo).</summary>
+        private static readonly float2 PauseDuration = new float2(4f, 16f);
+
+        /// <summary>Segundos que se tarda más o menos en andar un tramo: para que los parados salgan los que se piden.</summary>
+        private const float StepDuration = 10f;
+
+        /// <summary>Por debajo de esta parte de su velocidad se considera que está atascado.</summary>
+        private const float StuckSpeedFraction = 0.25f;
+
+        /// <summary>Segundos que aguanta de media un atascado antes de irse por otro lado.</summary>
+        private const float StuckPatience = 4f;
+
+        /// <summary>
+        /// Parte de los atascados que se da la vuelta; los demás buscan hueco en otra hilera. Es lo que vacía los
+        /// tapones: si nadie volviera sobre sus pasos, seguiría llegando gente por los dos lados. Tiene que ser igual
+        /// en los dos sentidos: si no, la gente se va acumulando en un sitio.
+        /// </summary>
+        private const float StuckTurnBack = 0.6f;
+
+        /// <summary>Metros que se aparta un atascado (mínimo y máximo).</summary>
+        private static readonly float2 DetourWidth = new float2(3f, 12f);
 
         /// <summary>Hueco que se deja entre el punto de destino y el mobiliario.</summary>
         private const float ObstacleMargin = 1f;
@@ -102,8 +135,14 @@ namespace GranVia.Crowd
             ref AgentVelocity velocity,
             ref LocalTransform transform,
             ref AgentFade fade,
-            ref AgentFadeDirection fadeDirection)
+            ref AgentFadeDirection fadeDirection,
+            in AgentActivity activity)
         {
+            if (activity.Stage != ActivityStage.None)
+            {
+                return; // Va a un banco, a una terraza...: lo lleva AgentActivitySystem.
+            }
+
             ref BlobArray<CrowdRoute> routes = ref Routes.Value.Routes;
 
             if (navigation.RouteIndex == AgentNavigation.Unassigned)
@@ -139,9 +178,23 @@ namespace GranVia.Crowd
 
             if (Settings.RecycleMode == CrowdRecycleMode.ClosedStreet)
             {
-                if (math.distancesq(transform.Position.xz, navigation.Target) <= ArrivalDistance * ArrivalDistance)
+                if (navigation.Pause > 0f)
                 {
-                    navigation.Target = PickStrollTarget(transform.Position.xz, velocity.Value.x, ref random.Value);
+                    navigation.Pause = math.max(0f, navigation.Pause - DeltaTime);
+                }
+                else if (HasArrived(transform.Position.xz, navigation))
+                {
+                    PickStrollTarget(transform.Position.xz, false, ref navigation, ref random.Value);
+                    if (random.Value.NextFloat() < PauseChance)
+                    {
+                        navigation.Pause = random.Value.NextFloat(PauseDuration.x, PauseDuration.y);
+                    }
+                }
+                else if (math.length(velocity.Value) < StuckSpeedFraction * locomotion.PreferredSpeed
+                    && random.Value.NextFloat() < DeltaTime / StuckPatience)
+                {
+                    // Atascado: se va por otro lado. Como cada uno se cansa en un momento distinto, el tapón se deshace solo.
+                    PickStrollTarget(transform.Position.xz, true, ref navigation, ref random.Value);
                 }
 
                 return;
@@ -183,7 +236,8 @@ namespace GranVia.Crowd
             if (Settings.RecycleMode == CrowdRecycleMode.ClosedStreet)
             {
                 // Solo pasa si se cierra la calle en pleno Play: el que se estaba yendo se queda donde está.
-                navigation.Target = PickStrollTarget(transform.Position.xz, velocity.Value.x, ref random.Value);
+                navigation.Lane = Lanes.FromWorld(transform.Position.xz);
+                PickStrollTarget(transform.Position.xz, false, ref navigation, ref random.Value);
                 return;
             }
 
@@ -226,69 +280,149 @@ namespace GranVia.Crowd
             float2 position = random.Value.NextFloat2(BoundsMin + inset, BoundsMax - inset);
             if (Settings.RecycleMode == CrowdRecycleMode.ClosedStreet)
             {
-                navigation.Target = PickStrollTarget(position, random.Value.NextBool() ? 1f : -1f, ref random.Value);
+                navigation.Lane = Lanes.FromWorld(position);
+                PickStrollTarget(position, false, ref navigation, ref random.Value);
             }
 
             PlaceAgent(position, locomotion, ref velocity, ref transform, navigation.Target);
         }
 
-        /// <summary>
-        /// Siguiente punto del paseo. Casi siempre sigue avenida adelante, así se mantienen las dos corrientes, y al
-        /// llegar a una punta da la vuelta. Como cada uno va y viene por su cuenta, la gente queda repartida por toda
-        /// la calle en vez de juntarse en unos pocos sitios.
-        /// </summary>
-        private float2 PickStrollTarget(float2 position, float directionX, ref Random random)
+        public static float PauseChanceFor(float standingShare)
         {
-            ref WalkableHeightField surface = ref HeightField.Value;
-            const int Attempts = 4;
-            float2 target = position;
-            for (int attempt = 0; attempt < Attempts; attempt++)
+            float share = math.clamp(standingShare, 0f, 0.5f);
+            return math.saturate(share / (1f - share) * StepDuration / (0.5f * (PauseDuration.x + PauseDuration.y)));
+        }
+
+        /// <summary>Está a la altura del punto, o ya lo ha pasado (entonces no vuelve a por él: iría a contracorriente).</summary>
+        private bool HasArrived(float2 position, in AgentNavigation navigation)
+        {
+            float ahead = (navigation.Target.x - position.x) * Lanes.Direction(navigation.Lane);
+            return ahead <= -ArrivalDistance
+                || (ahead <= ArrivalDistance && math.abs(navigation.Target.y - position.y) <= ArrivalWidth);
+        }
+
+        /// <summary>
+        /// Siguiente tramo del paseo: casi siempre, seguir por su hilera; a veces cruzar a otra o dar media vuelta, y en
+        /// las puntas, volver. <paramref name="detour"/>: está atascado y solo quiere irse a una hilera cercana.
+        /// </summary>
+        private void PickStrollTarget(float2 position, bool detour, ref AgentNavigation navigation, ref Random random)
+        {
+            NextStrollPoint(position, detour, ref navigation, ref random);
+
+            // Si hay un árbol o la fuente a mitad de camino o en el punto, primero al lado.
+            if (!TryGoAround(0.5f * (position + navigation.Target), position, ref navigation, ref random))
             {
-                target = NextStrollPoint(position, directionX, ref random);
-                bool blocked = surface.TryGetObstacle(target, out float3 obstacle)
-                    && math.distance(target, obstacle.xy) < obstacle.z + ObstacleMargin;
-                if (!blocked)
+                TryGoAround(navigation.Target, position, ref navigation, ref random);
+            }
+        }
+
+        /// <summary>Si <paramref name="point"/> cae dentro de un obstáculo, pone el destino a su lado, por donde le pille más a mano.</summary>
+        private bool TryGoAround(float2 point, float2 position, ref AgentNavigation navigation, ref Random random)
+        {
+            if (!HeightField.Value.TryGetObstacle(point, out float3 obstacle))
+            {
+                return false;
+            }
+
+            float clearance = obstacle.z + ObstacleMargin;
+            if (math.distancesq(point, obstacle.xy) >= clearance * clearance)
+            {
+                return false;
+            }
+
+            float side = 0.5f * (position.y + point.y) < obstacle.y ? -1f : 1f;
+            float z = obstacle.y + side * (clearance + random.NextFloat(0f, 3f));
+            navigation.Target = new float2(
+                point.x,
+                math.clamp(z, BoundsMin.y + CrowdLanes.FacadeMargin, BoundsMax.y - CrowdLanes.FacadeMargin));
+            return true;
+        }
+
+        private void NextStrollPoint(float2 position, bool detour, ref AgentNavigation navigation, ref Random random)
+        {
+            float lane = navigation.Lane;
+            float direction = Lanes.Direction(lane);
+            float toEnd = direction > 0f ? BoundsMax.x - position.x : position.x - BoundsMin.x;
+            bool nearEnd = math.min(position.x - BoundsMin.x, BoundsMax.x - position.x) < EndZone;
+            float step = random.NextFloat(StepLength.x, StepLength.y);
+
+            float returnLane = Lanes.ReturnLane(lane, out float outside);
+            float toTurn = toEnd - math.lerp(TurnaroundDepth.y, TurnaroundDepth.x, outside);
+            if (toTurn <= ArrivalDistance)
+            {
+                lane = returnLane;
+                step = ArrivalDistance + 1f;
+            }
+            else if (!nearEnd && random.NextFloat() < (detour ? StuckTurnBack : TurnBackChance))
+            {
+                // Media vuelta: a la hilera de al lado, que va en el otro sentido. Se gira en corto, como al caer en
+                // que uno se ha pasado.
+                lane = NearestOpposite(lane, direction, ref random);
+                step = ArrivalDistance + 1f;
+            }
+            else if (!nearEnd && (detour || random.NextFloat() < CrossingChance))
+            {
+                float2 range = detour ? DetourWidth : CrossingWidth;
+                float crossed = lane;
+                for (int attempt = 0; attempt < 3; attempt++)
                 {
-                    break;
+                    // Mejor una que vaya hacia su mismo lado: cruza en diagonal y sigue su camino.
+                    float offset = Lanes.ToLane(random.NextFloat(range.x, range.y));
+                    crossed = Reflect(lane + (random.NextBool() ? offset : -offset));
+                    if (Lanes.Direction(crossed) == direction)
+                    {
+                        break;
+                    }
+                }
+
+                float width = math.abs(Lanes.ToWorld(position.x, crossed) - position.y);
+                step = math.max(ArrivalDistance + 1f, width * random.NextFloat(1f, 2.2f));
+                lane = crossed;
+            }
+            else
+            {
+                float drift = Lanes.ToLane(StepDrift);
+                float drifted = Reflect(lane + random.NextFloat(-drift, drift));
+                lane = Lanes.Direction(drifted) == direction ? drifted : lane;
+                step = math.min(step, toTurn);
+            }
+
+            float x = math.clamp(
+                position.x + Lanes.Direction(lane) * step,
+                BoundsMin.x + CrowdLanes.FacadeMargin, BoundsMax.x - CrowdLanes.FacadeMargin);
+            navigation.Lane = lane;
+            navigation.Target = new float2(x, Lanes.ToWorld(x, lane));
+        }
+
+        /// <summary>El carril más cercano que va en el otro sentido, metiéndose un poco en él.</summary>
+        private float NearestOpposite(float lane, float direction, ref Random random)
+        {
+            const int MaxMeters = 60;
+            float meter = Lanes.ToLane(1f);
+            float side = random.NextBool() ? 1f : -1f;
+            for (int i = 1; i <= MaxMeters; i++)
+            {
+                for (int turn = 0; turn < 2; turn++, side = -side)
+                {
+                    float candidate = lane + side * i * meter;
+                    if (math.abs(candidate) >= 1f || Lanes.Direction(candidate) == direction)
+                    {
+                        continue;
+                    }
+
+                    float deeper = candidate + side * random.NextFloat(0f, 3f) * meter;
+                    return math.abs(deeper) < 1f && Lanes.Direction(deeper) != direction ? deeper : candidate;
                 }
             }
 
-            return target;
+            return lane;
         }
 
-        private float2 NextStrollPoint(float2 position, float directionX, ref Random random)
+        /// <summary>Rebota en las fachadas: si se recortara, la gente se iría pegando a ellas.</summary>
+        private static float Reflect(float lane)
         {
-            float minZ = BoundsMin.y + FacadeMargin;
-            float maxZ = BoundsMax.y - FacadeMargin;
-            if (random.NextFloat() < CrossingChance)
-            {
-                float crossingX = position.x + random.NextFloat(-StrollDrift, StrollDrift);
-                return new float2(
-                    math.clamp(crossingX, BoundsMin.x + FacadeMargin, BoundsMax.x - FacadeMargin),
-                    random.NextFloat(minZ, maxZ));
-            }
-
-            float direction = directionX < 0f ? -1f : 1f;
-            if (random.NextFloat() < TurnBackChance)
-            {
-                direction = -direction;
-            }
-
-            // La punta a la que se acerca. Si ya está en ella, da la vuelta.
-            float turnaround = random.NextFloat(FacadeMargin, TurnaroundDepth);
-            float west = BoundsMin.x + turnaround;
-            float east = BoundsMax.x - turnaround;
-            if (direction > 0f ? position.x >= BoundsMax.x - TurnaroundDepth - ArrivalDistance : position.x <= BoundsMin.x + TurnaroundDepth + ArrivalDistance)
-            {
-                direction = -direction;
-            }
-
-            float x = math.clamp(position.x + direction * random.NextFloat(StrollLength.x, StrollLength.y), west, east);
-
-            // A lo ancho, el desvío rebota en las fachadas: si se recortara, se irían pegando a ellas.
-            float z = position.y + random.NextFloat(-StrollDrift, StrollDrift);
-            z = z < minZ ? 2f * minZ - z : z > maxZ ? 2f * maxZ - z : z;
-            return new float2(x, math.clamp(z, minZ, maxZ));
+            lane = lane > 1f ? 2f - lane : lane < -1f ? -2f - lane : lane;
+            return math.clamp(lane, -1f, 1f);
         }
 
         private void PlaceAgent(
