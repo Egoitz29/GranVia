@@ -44,9 +44,9 @@ MonoBehaviour:
   deathFadeDuration: 1.5
   deathTint: {r: 0.56, g: 0.56, b: 0.6, a: 1}
   corpseThickness: 0.3
-  corpseStepHeight: 0.18
-  corpseSlowdown: 0.35
-  corpseAvoidance: 1.5
+  corpseStepHeight: 0
+  corpseSlowdown: 0
+  corpseAvoidance: 0
   contagionChance: 0.15
   contagionRadius: 1.6
   contagionDelay: {x: 3, y: 6}

@@ -225,6 +225,7 @@ namespace GranVia.Crowd
             int2 minCell = Layout.CellCoordinates(position - Settings.NeighborRadius);
             int2 maxCell = Layout.CellCoordinates(position + Settings.NeighborRadius);
             int interactions = 0;
+            bool corpsesMatter = Settings.CorpseAvoidance > 0f || Settings.CorpseStepHeight > 0f || Settings.CorpseSlowdown > 0f;
 
             for (int cellY = minCell.y; cellY <= maxCell.y; cellY++)
             {
@@ -245,7 +246,12 @@ namespace GranVia.Crowd
                         {
                             // Un cuerpo en el suelo no bloquea: se pisa. Solo hay unas ligeras ganas de
                             // rodearlo; si no hay hueco, se pasa por encima subiendo un poco y más despacio.
-                            AccumulateCorpse(position, self.Radius, other, ref acceleration, ref corpseLift, ref corpseOverlap);
+                            // Con los tres ajustes a 0 los muertos no estorban nada y ni se miran.
+                            if (corpsesMatter)
+                            {
+                                AccumulateCorpse(position, self.Radius, other, ref acceleration, ref corpseLift, ref corpseOverlap);
+                            }
+
                             continue;
                         }
 

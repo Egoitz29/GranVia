@@ -109,7 +109,7 @@ namespace GranVia.Crowd
         [Tooltip("Color (en gamma) al que se apaga un peatón al morir.")]
         [SerializeField] private Color deathTint = new Color(0.56f, 0.56f, 0.60f);
 
-        [Header("Pasar por encima de los muertos")]
+        [Header("Pasar por encima de los muertos (altura, velocidad y ganas a 0 = los atraviesan como si no estuvieran)")]
         [Tooltip("Medio grosor (m) del cuerpo tumbado: a esta distancia de su eje un vivo ya lo está pisando.")]
         [SerializeField, Range(0.05f, 0.6f)] private float corpseThickness = 0.3f;
 

@@ -107,6 +107,9 @@ namespace GranVia.Crowd
         /// <summary>Activa las muertes con ragdoll. Sin llamar a esto el sistema no hace nada.</summary>
         public void Configure(CrowdRenderConfig config)
         {
+            // Solo chocan los vivos: los muertos caen al suelo, pero se atraviesan entre ellos.
+            Physics.IgnoreLayerCollision(CrowdRagdoll.BodyLayer, CrowdRagdoll.BodyLayer, true);
+
             Shutdown();
             if (config == null || !config.UsesRagdolls)
             {
