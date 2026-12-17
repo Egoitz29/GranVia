@@ -15,12 +15,23 @@ namespace GranVia.Crowd
         /// <summary>Distancia mínima a la fachada: deja sitio a los que miran los escaparates.</summary>
         public const float FacadeMargin = 2.2f;
 
+        /// <summary>Radio (m) desde el que un obstáculo abre las hileras. Los más pequeños se rodean al llegar.</summary>
+        private const float IslandRadius = 5f;
+
+        /// <summary>Metros libres entre el borde de la isla y la primera hilera.</summary>
+        private const float IslandMargin = 0.3f;
+
+        /// <summary>A lo largo de la avenida, hasta dónde están abiertas del todo y dónde empiezan a abrirse (m desde su centro).</summary>
+        private static readonly float2 IslandReach = new float2(4f, 30f);
+
+        private readonly float3 _island;
         private readonly float _axis;
         private readonly float _halfWidth;
         private readonly float _halfCount;
 
-        public CrowdLanes(float2 boundsMin, float2 boundsMax, float laneWidth)
+        public CrowdLanes(float2 boundsMin, float2 boundsMax, float laneWidth, float3 largestObstacle)
         {
+            _island = largestObstacle.z >= IslandRadius ? largestObstacle : float3.zero;
             _axis = 0.5f * (boundsMin.y + boundsMax.y);
             _halfWidth = math.max(1f, 0.5f * (boundsMax.y - boundsMin.y) - FacadeMargin);
 
@@ -54,16 +65,48 @@ namespace GranVia.Crowd
         /// <summary>Número de hilera. Las de los bordes exactos cuentan como la última de cada lado.</summary>
         private int Row(float lane) => (int)math.clamp(math.floor(lane * _halfCount), -_halfCount, _halfCount - 1f);
 
-        /// <summary>Dónde pasa ese carril (z) a esa altura de la avenida.</summary>
-        public float ToWorld(float x, float lane)
+        /// <summary>
+        /// Dónde pasa ese carril (z) a esa altura de la avenida. <paramref name="from"/>: la z de quien lo sigue; junto a
+        /// la fuente nadie cambia de lado, que sería atravesarla.
+        /// </summary>
+        public float ToWorld(float x, float lane, float from)
         {
             float2 bend = Bend(x);
-            return _axis + _halfWidth * (lane + (bend.x + bend.y * lane) * (1f - lane * lane));
+            float z = _axis + _halfWidth * (lane + (bend.x + bend.y * lane) * (1f - lane * lane));
+            float opening = Opening(x);
+            if (opening <= 0f)
+            {
+                return z;
+            }
+
+            // Las hileras se abren como el agua ante una isla y todas se estrechan por igual hasta la fachada. Si solo
+            // se apartaran las que chocan con ella, esa gente se apretaría contra el borde.
+            float side = from < _island.y ? -1f : 1f;
+            float room = RoomBeside(side);
+            return _island.y + side * (opening + math.min(math.abs(z - _island.y), room) * (1f - opening / room));
         }
+
+        /// <summary>Metros que se apartan las hileras del centro de la isla a esa altura de la avenida.</summary>
+        private float Opening(float x)
+        {
+            return _island.z <= 0f ? 0f
+                : (_island.z + IslandMargin) * (1f - math.smoothstep(IslandReach.x, IslandReach.y, math.abs(x - _island.x)));
+        }
+
+        /// <summary>Metros entre el centro de la isla y la última hilera de ese lado.</summary>
+        private float RoomBeside(float side) => side > 0f ? _axis + _halfWidth - _island.y : _island.y - _axis + _halfWidth;
 
         /// <summary>En qué carril está esa posición (la inversa de <see cref="ToWorld"/>, por Newton).</summary>
         public float FromWorld(float2 position)
         {
+            float opening = Opening(position.x);
+            if (opening > 0f)
+            {
+                float side = position.y < _island.y ? -1f : 1f;
+                float beyond = math.max(0f, math.abs(position.y - _island.y) - opening);
+                position.y = _island.y + side * beyond / (1f - opening / RoomBeside(side));
+            }
+
             float2 bend = Bend(position.x);
             float goal = math.clamp((position.y - _axis) / _halfWidth, -1f, 1f);
             float lane = goal;

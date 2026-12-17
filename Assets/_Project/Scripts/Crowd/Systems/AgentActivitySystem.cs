@@ -94,7 +94,7 @@ namespace GranVia.Crowd
                 HeightField = environment.HeightField,
                 Settings = settings,
                 Durations = gestures.Durations,
-                Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth),
+                Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth, environment.HeightField.Value.LargestObstacle),
                 Open = open,
                 Frame = _frame,
                 DeltaTime = deltaTime,

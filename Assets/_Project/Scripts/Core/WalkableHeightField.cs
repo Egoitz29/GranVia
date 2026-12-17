@@ -27,6 +27,9 @@ namespace GranVia.Core
         /// <summary>Obstáculos fijos (árboles, farolas, quioscos...) como círculos: x, z, radio.</summary>
         public BlobArray<float3> Obstacles;
 
+        /// <summary>El obstáculo más grande (la fuente de la plaza): x, z, radio. Radio 0 = no hay ninguno.</summary>
+        public float3 LargestObstacle;
+
         /// <summary>Por muestra, el obstáculo más cercano (-1 = ninguno a menos de <see cref="ObstacleReach"/>).</summary>
         public BlobArray<short> NearestObstacle;
 
@@ -135,6 +138,11 @@ namespace GranVia.Core
             {
                 float3 circle = obstacles[i];
                 circles[i] = circle;
+                if (circle.z > root.LargestObstacle.z)
+                {
+                    root.LargestObstacle = circle;
+                }
+
                 float reach = circle.z + ObstacleReach;
                 int2 min = math.clamp((int2)math.floor((circle.xy - reach - root.Origin) / root.CellSize), int2.zero, resolution - 1);
                 int2 max = math.clamp((int2)math.ceil((circle.xy + reach - root.Origin) / root.CellSize), int2.zero, resolution - 1);
