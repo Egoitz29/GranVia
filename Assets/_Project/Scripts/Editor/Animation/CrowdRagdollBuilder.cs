@@ -174,6 +174,8 @@ namespace GranVia.EditorTools.Animation
 
                 ragdoll.EditorAssign(animator, walkClip, bones.Hips, chest, profile.ModelScale, bodies,
                     allRenderers.ToArray(), bones.Head, hat, profile.ModelOrigin, profile.ModelDrift);
+                ragdoll.EditorAssignGestures(CrowdVatBakerWindow
+                    .FindGestureClipsInFolder(Path.GetDirectoryName(AssetDatabase.GetAssetPath(model)).Replace('\\', '/')).ToArray());
 
                 GameObject saved = PrefabUtility.SaveAsPrefabAsset(instance, PrefabPath, out bool success);
                 if (!success)

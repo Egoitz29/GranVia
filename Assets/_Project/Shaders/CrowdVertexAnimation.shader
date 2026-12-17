@@ -20,6 +20,8 @@ Shader "GranVia/Crowd Vertex Animation"
         _VatDeathClipCount("Death Clip Count", Float) = 0
         _VatDeathStartFrames("Death Start Frames (por clip)", Vector) = (0, 0, 0, 0)
         _VatDeathFrameCounts("Death Frame Counts (por clip)", Vector) = (0, 0, 0, 0)
+        _VatGestureStart("Gesture Start Frame", Float) = 0
+        _VatGestureFrames("Gesture Frames (cada gesto)", Float) = 0
         _AnimPhase("Animation Phase (por instancia)", Float) = 0
         _Fade("Fade (por instancia)", Range(0, 1)) = 1
         _Look("Fila de colores (por instancia)", Float) = 0

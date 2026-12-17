@@ -51,8 +51,8 @@ namespace GranVia.Gameplay
 
             yield return new WaitForFixedUpdate(); // Que el suelo tenga ya sus colisiones.
 
-            // El jugador sale a 30 m del principio de la calle, en el centro, mirando hacia +X.
-            float x = Mathf.Min(bounds.xMin + 30f, bounds.center.x) + distanceAhead;
+            // El jugador sale a 71 m de la fachada del principio (FirstPersonPlayer), en el centro, mirando hacia +X.
+            float x = Mathf.Min(bounds.xMin + 71f, bounds.center.x) + distanceAhead;
             float z = bounds.center.y - sideOffset;
             int count = transform.childCount;
             for (int i = 0; i < count; i++)

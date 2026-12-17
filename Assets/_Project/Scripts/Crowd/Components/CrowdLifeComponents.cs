@@ -36,7 +36,7 @@ namespace GranVia.Crowd
         /// <summary>Animación de muerte elegida al azar (si el modelo tiene varias).</summary>
         public int DeathClip;
 
-        /// <summary>Fase del ciclo de andar (0..1) en el momento de morir. El ragdoll arranca desde esa pose.</summary>
+        /// <summary>Fase del ciclo de andar (0..1), o del gesto que hacía, en el momento de morir. El ragdoll arranca desde esa pose.</summary>
         public float WalkPhase;
 
         /// <summary>

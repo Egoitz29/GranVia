@@ -10,11 +10,21 @@ namespace GranVia.Crowd
     /// Un valor negativo indica "sin inicializar" (se le asigna una fase aleatoria).
     /// A partir de 1 reproduce una animación de muerte, si el modelo las tiene:
     /// valor = 1 + 2 * clip + progreso (progreso 0 = empieza a caer, 1 = tumbado).
+    /// Por debajo de -1,5 reproduce un gesto (ver <see cref="CrowdGesture"/>): valor = -(2 + gesto + progreso).
     /// </summary>
     [MaterialProperty("_AnimPhase")]
     public struct AgentAnimationPhase : IComponentData
     {
         public const float Uninitialized = -1f;
+
+        /// <summary>Momento del paso con los pies casi juntos y en el suelo: ahí se para la gente y ahí empiezan los gestos.</summary>
+        public const float Stance = 0.07f;
+
+        /// <summary>Valor que reproduce un gesto; <paramref name="progress"/> va de 0 a 1 (sin llegar).</summary>
+        public static float Gesture(CrowdGesture gesture, float progress) =>
+            -(2f + (int)gesture + math.clamp(progress, 0f, 0.999f));
+
+        public static bool IsGesture(float value) => value < -1.5f;
 
         public float Value;
     }

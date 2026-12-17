@@ -530,9 +530,68 @@ namespace GranVia.Gameplay
                     Log(CrowdCommands.TryCountLivingByZone(along, across, out int fading, out float densest)
                         ? $"Reparto {(parts.Length > 1 ? parts[1] : "")}: a lo largo {string.Join(" ", along)} | a lo ancho {string.Join(" ", across)} | desvaneciéndose {fading} | máximo {densest:0.0} por m²"
                         : "Reparto: no hay multitud");
+                    if (CrowdCommands.TryGetWalkableBounds(out Rect street))
+                    {
+                        // Las dos puntas en tramos de unos 10 m, desde la fachada: si la gente no llega a ellas, se ve aquí.
+                        var fine = new int[Mathf.RoundToInt(street.width / 10f)];
+                        CrowdCommands.TryCountLivingByZone(fine, new int[1], out _, out _);
+                        string west = string.Empty, east = string.Empty;
+                        for (int i = 0; i < 8; i++)
+                        {
+                            west += " " + fine[i];
+                            east += " " + fine[fine.Length - 1 - i];
+                        }
+
+                        Log($"Puntas: oeste{west} | este{east}");
+                    }
+
                     if (CrowdCommands.TryMeasureFlow(out float speed, out float stuck, out float standing, out float mixing, out string jams))
                     {
                         Log($"Marcha {(parts.Length > 1 ? parts[1] : "")}: velocidad {speed:P0}, atascados {stuck:P1}, parados {standing:P1}, mezcla de sentidos {mixing:P0} | peores:{jams}");
+                    }
+
+                    break;
+                }
+
+                case "sitios": // sitios [ETIQUETA] : cuánta gente usa los bancos, las terrazas, los corrillos y los miradores.
+                {
+                    int kinds = Enum.GetValues(typeof(GranVia.Core.StreetPlaceKind)).Length;
+                    int[] places = new int[kinds], used = new int[kinds], going = new int[kinds];
+                    string text = "no hay";
+                    if (CrowdCommands.TryCountPlaces(places, used, going))
+                    {
+                        text = string.Empty;
+                        for (int i = 0; i < kinds; i++)
+                        {
+                            text += $" {(GranVia.Core.StreetPlaceKind)i}: {used[i]} en uso, {going[i]} llegando o saliendo, de {places[i]} |";
+                        }
+                    }
+
+                    Log($"Sitios {(parts.Length > 1 ? parts[1] : "")}:{text}");
+                    break;
+                }
+
+                case "uso": // uso TIPO [N] [DISTANCIA] [ALTURA] [GIRO] : la cámara delante del sitio N de ese tipo (Bench, Terrace, Chat, Look).
+                {
+                    var street = FindAnyObjectByType<GranVia.Environment.StreetEnvironment>();
+                    var kind = (GranVia.Core.StreetPlaceKind)Enum.Parse(typeof(GranVia.Core.StreetPlaceKind), parts[1], true);
+                    int skip = parts.Length > 2 ? (int)Number(parts[2]) : 0;
+                    foreach (GranVia.Core.StreetPlace place in street.Places)
+                    {
+                        if (place.Kind != kind || skip-- > 0)
+                        {
+                            continue;
+                        }
+
+                        float distance = parts.Length > 3 ? Number(parts[3]) : 3.5f;
+                        float height = parts.Length > 4 ? Number(parts[4]) : 1.9f;
+                        float yaw = parts.Length > 5 ? Number(parts[5]) : 25f;
+                        Vector3 target = new Vector3(place.Stand.x, place.Position.y - (place.IsSeat ? 0.49f : 0f), place.Stand.y);
+                        Vector3 eye = target + Quaternion.Euler(0f, yaw, 0f) * new Vector3(place.Facing.x, 0f, place.Facing.y) * distance + Vector3.up * height;
+                        Vector3 look = (target + Vector3.up * 0.8f - eye).normalized;
+                        FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                        Log($"uso: {kind} en {place.Stand.x:0.0} {place.Stand.y:0.0}");
+                        break;
                     }
 
                     break;

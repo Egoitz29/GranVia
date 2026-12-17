@@ -50,6 +50,8 @@ Material:
     - _LookRows: 0
     - _VatDeathClipCount: 3
     - _VatFrameCount: 31
+    - _VatGestureFrames: 32
+    - _VatGestureStart: 311
     - _VatRowsPerFrame: 4
     - _VatTextureWidth: 2048
     m_Colors:

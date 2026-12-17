@@ -34,7 +34,17 @@ namespace GranVia.Environment
 
         public StreetEnvironmentConfig Config => config;
 
-        public Rect WalkableBounds
+        public IReadOnlyList<StreetPlace> Places
+        {
+            get
+            {
+                EnsureBuilt();
+                return Dresser != null ? Dresser.Places.All : System.Array.Empty<StreetPlace>();
+            }
+        }
+
+        /// <summary>El trazado de la avenida, sin las plazoletas de las puntas (ver <see cref="StreetLayout.Street"/>).</summary>
+        public Rect StreetBounds
         {
             get
             {
@@ -46,6 +56,22 @@ namespace GranVia.Environment
                 var size = new Vector2(config.StreetLength, config.StreetWidth);
                 var center = new Vector2(transform.position.x, transform.position.z);
                 return new Rect(center - 0.5f * size, size);
+            }
+        }
+
+        public Rect WalkableBounds
+        {
+            get
+            {
+                Rect street = StreetBounds;
+                if (config == null)
+                {
+                    return street;
+                }
+
+                // Hasta las casas que cierran la avenida, dejando la misma separación que con las de los lados.
+                float end = StreetLayout.EndLength - config.BuildingSetback;
+                return new Rect(street.xMin - end, street.yMin, street.width + 2f * end, street.height);
             }
         }
 
@@ -84,14 +110,14 @@ namespace GranVia.Environment
                 return;
             }
 
-            Rect walkable = WalkableBounds;
-            _profile = new StreetTerrainProfile(config, walkable, transform.position.y);
+            Rect street = StreetBounds;
+            _profile = new StreetTerrainProfile(config, street, transform.position.y);
 
-            Layout = new StreetLayout(config, _profile, walkable);
+            Layout = new StreetLayout(config, _profile, street, WalkableBounds);
             _kit = Resources.Load<StreetKit>(StreetKit.ResourcePath);
             bool dressed = _kit != null && _kit.ground != null;
 
-            BuildGround(walkable, dressed);
+            BuildGround(street, dressed);
 
             if (config.GenerateBuildings)
             {
@@ -104,7 +130,7 @@ namespace GranVia.Environment
                 }
                 else
                 {
-                    StreetGeometryBuilder.BuildBuildings(buildingsRoot, config, _profile, walkable);
+                    StreetGeometryBuilder.BuildBuildings(buildingsRoot, config, _profile, street);
                 }
             }
 
@@ -134,12 +160,13 @@ namespace GranVia.Environment
             return field;
         }
 
-        private void BuildGround(Rect walkable, bool dressed)
+        private void BuildGround(Rect street, bool dressed)
         {
-            float margin = config.SurroundingMargin;
+            // Nunca menos que las plazoletas: si no, la gente andaría sobre el vacío.
+            float margin = Mathf.Max(config.SurroundingMargin, StreetLayout.EndLength + 1f);
             var groundArea = new Rect(
-                walkable.xMin - margin, walkable.yMin - margin,
-                walkable.width + 2f * margin, walkable.height + 2f * margin);
+                street.xMin - margin, street.yMin - margin,
+                street.width + 2f * margin, street.height + 2f * margin);
 
             _groundMesh = dressed
                 ? StreetGeometryBuilder.BuildStreetMesh(_profile, Layout, groundArea, config.GroundMeshResolution)

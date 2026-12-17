@@ -68,6 +68,7 @@ namespace GranVia.Crowd
         public float RecycleFadeDuration;
         public float LaneWidth;
         public float StandingShare;
+        public float PlaceUse;
 
         // Muerte
         public float DeathFadeDuration;

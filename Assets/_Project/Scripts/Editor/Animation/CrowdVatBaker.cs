@@ -28,6 +28,9 @@ namespace GranVia.EditorTools.Animation
         public List<AnimationClip> ValidDeathClips =>
             (deathClips ?? new List<AnimationClip>()).Where(clip => clip != null).Distinct().Take(CrowdVatBaker.MaxDeathClips).ToList();
 
+        [Tooltip("Opcional: los gestos de quien usa la ciudad, en el orden de CrowdGesture (sentarse, mirar, charlar...).")]
+        public List<AnimationClip> gestureClips = new List<AnimationClip>();
+
         [Min(1)] public int framesPerSecond = 30;
         [Min(0.1f)] public float targetHeight = DefaultHeight;
         [Tooltip("Triángulos de la malla lejana (la mayoría de la multitud).")]
@@ -57,6 +60,9 @@ namespace GranVia.EditorTools.Animation
 
         /// <summary>Máximo de animaciones de muerte por modelo (el shader las guarda en un float4).</summary>
         public const int MaxDeathClips = 4;
+
+        /// <summary>Fotogramas de cada gesto. Son movimientos lentos: con estos, interpolados, sobra.</summary>
+        private const int GestureFrames = 32;
         private const int MaxTextureWidth = 2048;
         private const int MaxTextureHeight = 16384;
         private const int BoneKeyStride = 100000;
@@ -94,6 +100,15 @@ namespace GranVia.EditorTools.Animation
                 allFrames.AddRange(deathFrames);
             }
 
+            // Y después los gestos, todos con los mismos fotogramas. Solo sentarse no se repite en bucle.
+            int gestureStartFrame = allFrames.Count;
+            List<AnimationClip> gestureClips = settings.gestureClips ?? new List<AnimationClip>();
+            for (int g = 0; g < gestureClips.Count; g++)
+            {
+                SampleAnimation(settings, gestureClips[g], GestureFrames, g != (int)CrowdGesture.SitDown, out Vector3[][] gestureFrames, out _, out _, out _);
+                allFrames.AddRange(gestureFrames);
+            }
+
             Vector3[][] framePositions = allFrames.ToArray();
 
             ReadyLevel[] ready = FindReadyLevels(settings.model, out string[] pieceNames, out int[] reference);
@@ -104,6 +119,15 @@ namespace GranVia.EditorTools.Animation
             // Solo el andar debe ser en el sitio; la muerte conserva su desplazamiento (cae hacia atrás, de lado...).
             Vector3 cycleDrift = RemoveRootMotion(walkFrames, reference, settings.targetHeight);
             float rootMotionDistance = cycleDrift.magnitude;
+
+            // Los gestos salen del paso en el que se para la gente: se les quita lo que el clip llevaba andado hasta ahí.
+            foreach (Vector3[] frame in framePositions.Skip(gestureStartFrame))
+            {
+                for (int i = 0; i < frame.Length; i++)
+                {
+                    frame[i] -= cycleDrift * AgentAnimationPhase.Stance;
+                }
+            }
 
             if (ready == null)
             {
@@ -122,6 +146,8 @@ namespace GranVia.EditorTools.Animation
                 DeathClipCount = deathClips.Count,
                 DeathStartFrames = deathStartFrames,
                 DeathFrameCounts = deathFrameCounts,
+                GestureStartFrame = gestureStartFrame,
+                GestureFrameCount = gestureClips.Count > 0 ? GestureFrames : 0,
                 Folder = folder,
                 Atlas = FindAtlas(settings.model),
                 Detail = FindDetail(settings.model),
@@ -185,6 +211,7 @@ namespace GranVia.EditorTools.Animation
             profile.EditorAssign(far.Mesh, far.Material, near.Mesh, near.Material, low.Mesh, low.Material,
                 cycleDistance, settings.clip.length, walkFrameCount, deathDurations);
             profile.EditorAssignModelFit(modelOrigin, modelDrift, modelScale);
+            profile.EditorAssignGestures((settings.gestureClips ?? new List<AnimationClip>()).Select(clip => clip.length).ToArray());
             profile.EditorAssignWardrobe(SaveWardrobe(folder, baseName, pieceNames));
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
@@ -226,6 +253,8 @@ namespace GranVia.EditorTools.Animation
             public int DeathClipCount;
             public Vector4 DeathStartFrames;
             public Vector4 DeathFrameCounts;
+            public int GestureStartFrame;
+            public int GestureFrameCount;
             public string Folder;
             public Texture2D Atlas;
             public Texture2D Detail;
@@ -481,6 +510,8 @@ namespace GranVia.EditorTools.Animation
             material.SetFloat("_VatDeathClipCount", input.DeathClipCount);
             material.SetVector("_VatDeathStartFrames", input.DeathStartFrames);
             material.SetVector("_VatDeathFrameCounts", input.DeathFrameCounts);
+            material.SetFloat("_VatGestureStart", input.GestureStartFrame);
+            material.SetFloat("_VatGestureFrames", input.GestureFrameCount);
             material.SetFloat("_VatTextureWidth", textureWidth);
             material.SetFloat("_VatRowsPerFrame", rowsPerFrame);
             material = SaveAsset(material, $"{folder}/{material.name}.mat");

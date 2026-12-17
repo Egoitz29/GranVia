@@ -28,6 +28,9 @@ namespace GranVia.Crowd
         [Tooltip("Duración (s) de cada clip de muerte horneado. Vacío = sin animación de muerte (el cuerpo cae rígido).")]
         [SerializeField] private float[] deathDurations = new float[0];
 
+        [Tooltip("Duración (s) de cada gesto horneado, en el orden de CrowdGesture. Vacío = la gente no se sienta ni charla.")]
+        [SerializeField] private float[] gestureDurations = new float[0];
+
         [Header("Detalle cercano (opcional)")]
         [Tooltip("Malla con más triángulos para los peatones cerca de la cámara. Misma animación que la de arriba.")]
         [SerializeField] private Mesh nearMesh;
@@ -75,10 +78,16 @@ namespace GranVia.Crowd
         public int DeathClipCount => deathDurations?.Length ?? 0;
         public float DeathDuration(int clip) => deathDurations[clip];
 
+        /// <summary>¿Trae todos los gestos? Sin ellos nadie usa los bancos.</summary>
+        public bool HasGestures => gestureDurations != null && gestureDurations.Length >= CrowdGestures.Count;
+        public float GestureDuration(CrowdGesture gesture) => gestureDurations[(int)gesture];
+
         public bool IsValid => mesh != null && material != null;
 
 #if UNITY_EDITOR
         public void EditorAssignWardrobe(CrowdWardrobe bakedWardrobe) => wardrobe = bakedWardrobe;
+
+        public void EditorAssignGestures(float[] durations) => gestureDurations = durations;
 
         public void EditorAssignModelFit(Vector3 origin, Vector3 driftPerCycle, float scale)
         {

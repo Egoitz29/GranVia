@@ -126,6 +126,7 @@ namespace GranVia.EditorTools.Animation
                     model = model,
                     clip = CrowdVatBakerWindow.FindClip(model),
                     deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
+                    gestureClips = CrowdVatBakerWindow.FindGestureClipsInFolder(folder),
                     faceted = character != Realistic,
                 });
                 CrowdVatBakerWindow.AssignToRenderConfig(profile);

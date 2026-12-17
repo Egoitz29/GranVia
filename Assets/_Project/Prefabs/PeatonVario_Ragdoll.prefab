@@ -2063,6 +2063,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdRagdoll
   animator: {fileID: 4370207967807053637}
   walkClip: {fileID: -623603649343465320, guid: f397329b98110da409ad1a828b65f319, type: 3}
+  gestureClips:
+  - {fileID: -623603649343465320, guid: 6f2cab4397727cf4f8d4001cf4829645, type: 3}
+  - {fileID: -623603649343465320, guid: 858386b8c143dbf4195ab21545b66240, type: 3}
+  - {fileID: -623603649343465320, guid: 568dd99e12584d541bfdaf9990137523, type: 3}
+  - {fileID: -623603649343465320, guid: 447a8e0bc1eaa054bb68f9d3c70857fd, type: 3}
+  - {fileID: -623603649343465320, guid: 5bdffafe2bdd0a94b9ea01b86875f108, type: 3}
+  - {fileID: -623603649343465320, guid: 1042cdc86e4837d49be085487eac9d20, type: 3}
   hips: {fileID: 4166130347380546332}
   chest: {fileID: 3191125735040934431}
   heightScale: 0.8581808

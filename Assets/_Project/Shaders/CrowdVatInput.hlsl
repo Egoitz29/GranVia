@@ -26,6 +26,8 @@ CBUFFER_START(UnityPerMaterial)
     float _VatDeathClipCount;
     float4 _VatDeathStartFrames;
     float4 _VatDeathFrameCounts;
+    float _VatGestureStart;
+    float _VatGestureFrames;
     float _AnimPhase;
     float _Fade;
     float _Look;
@@ -235,6 +237,19 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
         frame0 = (uint)deathStart + deathFrame;
         frame1 = frame0 + 1;
         blend = saturate(deathPosition - deathFrame);
+    }
+    else if (_AnimPhase < -1.5 && _VatGestureFrames >= 1.0)
+    {
+        // Gesto (sentarse, charlar...): _AnimPhase = -(2 + gesto + progreso). Todos duran los mismos fotogramas.
+        float gestureValue = -_AnimPhase - 2.0;
+        float gesture = floor(gestureValue);
+        uint gestureFrames = (uint)_VatGestureFrames;
+        uint gestureStart = (uint)_VatGestureStart + (uint)gesture * gestureFrames;
+        float gesturePosition = (gestureValue - gesture) * gestureFrames;
+        uint gestureFrame = (uint)gesturePosition % gestureFrames;
+        frame0 = gestureStart + gestureFrame;
+        frame1 = gestureStart + (gestureFrame + 1) % gestureFrames;
+        blend = frac(gesturePosition);
     }
     else
     {

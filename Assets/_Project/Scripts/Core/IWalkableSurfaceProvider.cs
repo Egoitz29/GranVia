@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Entities;
 using UnityEngine;
 
@@ -18,5 +19,8 @@ namespace GranVia.Core
         /// BlobAsset devuelto y debe liberarlo con Dispose() cuando ya no se use.
         /// </summary>
         BlobAssetReference<WalkableHeightField> BuildHeightField();
+
+        /// <summary>Sitios que la gente puede usar (bancos, terrazas, escaparates...). Vacío si no hay.</summary>
+        IReadOnlyList<StreetPlace> Places { get; }
     }
 }

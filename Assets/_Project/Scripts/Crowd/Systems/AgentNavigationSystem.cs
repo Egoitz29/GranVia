@@ -97,7 +97,7 @@ namespace GranVia.Crowd
         private const float TurnBackChance = 0.01f;
 
         /// <summary>A qué distancia (m) del final de la calle da la vuelta el que va por fuera de su hilera y el que va por dentro.</summary>
-        private static readonly float2 TurnaroundDepth = new float2(4f, 34f);
+        private static readonly float2 TurnaroundDepth = new float2(2f, 15f);
 
         /// <summary>Metros antes de cada punta en los que ya nadie cruza ni se gira por su cuenta: estorbaría a los que dan la vuelta.</summary>
         private const float EndZone = 60f;
@@ -135,8 +135,14 @@ namespace GranVia.Crowd
             ref AgentVelocity velocity,
             ref LocalTransform transform,
             ref AgentFade fade,
-            ref AgentFadeDirection fadeDirection)
+            ref AgentFadeDirection fadeDirection,
+            in AgentActivity activity)
         {
+            if (activity.Stage != ActivityStage.None)
+            {
+                return; // Va a un banco, a una terraza...: lo lleva AgentActivitySystem.
+            }
+
             ref BlobArray<CrowdRoute> routes = ref Routes.Value.Routes;
 
             if (navigation.RouteIndex == AgentNavigation.Unassigned)

@@ -45,7 +45,7 @@ namespace GranVia.Gameplay
 
         [Header("Inicio")]
         [Tooltip("Metros desde el principio de la calle (oeste) donde aparece.")]
-        [SerializeField, Min(0f)] private float startDistanceAlongStreet = 30f;
+        [SerializeField, Min(0f)] private float startDistanceAlongStreet = 71f;
 
         private CharacterController _controller;
         private Camera _camera;

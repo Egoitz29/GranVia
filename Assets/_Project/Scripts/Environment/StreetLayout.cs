@@ -20,27 +20,35 @@ namespace GranVia.Environment
 
         public const float KerbHeight = 0.14f;
 
+        /// <summary>Plazoleta de cada punta: lo que sigue la avenida desde el final del trazado hasta las casas que la cierran.</summary>
+        public const float EndLength = 42f;
+
         /// <summary>Pasos de cebra (x). Los mismos que en el material del suelo.</summary>
         public static readonly float[] Crossings = { -330f, -160f, 40f, 160f };
 
         private readonly StreetTerrainProfile _profile;
 
-        public StreetLayout(StreetEnvironmentConfig config, StreetTerrainProfile profile, Rect walkable)
+        public StreetLayout(StreetEnvironmentConfig config, StreetTerrainProfile profile, Rect street, Rect walkable)
         {
             _profile = profile;
+            Street = street;
             Walkable = walkable;
             AxisZ = walkable.center.y;
             SideHalfWidth = 0.5f * config.SideStreetWidth;
             var positions = new List<float>();
             foreach (float normalized in config.SideStreetPositions)
             {
-                positions.Add(walkable.xMin + normalized * walkable.width);
+                positions.Add(street.xMin + normalized * street.width);
             }
 
             positions.Sort();
             SideStreets = positions;
         }
 
+        /// <summary>El trazado, sin las plazoletas de las puntas: de él salen el relieve, los monumentos y lo demás que va en un sitio fijo.</summary>
+        public Rect Street { get; }
+
+        /// <summary>Por donde anda la gente: el trazado y las plazoletas, hasta las fachadas.</summary>
         public Rect Walkable { get; }
         public float AxisZ { get; }
         public float SideHalfWidth { get; }

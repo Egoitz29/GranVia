@@ -45,6 +45,8 @@ En Play Mode, cualquier cambio en `CrowdSimulationConfig` o `CrowdFlowConfig` se
 
 La avenida no tiene calles laterales: las fachadas van seguidas de punta a punta. Para abrir alguna, añade su posición (0..1 a lo largo de la calle; antes eran 0,3 y 0,7) a `Side Street Positions` en `StreetEnvironmentConfig`. Solo son decorado: la gente no entra en ellas.
 
+La gente llega hasta las casas que cierran la avenida. `Street Length` mide el trazado (monumentos, relieve, quioscos); a cada punta le sigue una plazoleta de 42 m (`StreetLayout.EndLength`) con sus árboles, bancos y terrazas. A qué distancia de la fachada dan la vuelta se ajusta en `TurnaroundDepth` (`AgentNavigationSystem`).
+
 ### Rendimiento
 
 Para medir el rendimiento de verdad, desactiva en el editor *Jobs > Burst > Safety Checks* y *Jobs > Leak Detection*, o mide en una build. Para builds: *Project Settings > Graphics > BatchRendererGroup Variants* → **Keep All**, para que no se eliminen las variantes de shader que usa Entities Graphics.
@@ -156,7 +158,15 @@ Con la calle cerrada se camina por **hileras** que serpentean, cada una en un se
 
 - Se ajusta en `CrowdSimulationConfig`: `laneWidth` (8 m; más estrecho mezcla más los sentidos, pero frena) y `standingShare` (5 % de gente parada).
 - Las hileras tienen que ser **igual de anchas** de ida que de vuelta, y los atascados tienen que girarse por igual en los dos sentidos. Si no, la gente se acumula y aparece un tapón a los pocos minutos.
-- Para medirlo, la orden `reparto` de `DevCapture` da velocidad, atascados, parados y mezcla de sentidos. Con 50.000 personas, tras casi ocho minutos: 86 %, 2,5 %, 5 % y 69 %.
+
+La gente también **usa la ciudad** (`AgentActivitySystem`): quien pasa cerca de un sitio libre se lo queda, está un rato y sigue su paseo.
+
+- Sitios: bancos, terrazas, marquesinas, corrillos, escaparates, quioscos, carritos y monumentos. Los apunta `StreetPlaces` al colocar cada pieza, así que una pieza nueva solo tiene que añadir los suyos en `StreetDresser`.
+- Quien tiene compañía charla; solo, mira alrededor; en las terrazas, además, se bebe. Quien muere sentado cae desde esa postura y su sitio no se vuelve a ocupar. Con el miedo activado (`fearEnabled`), se levantan y huyen.
+- `placeUse` en `CrowdSimulationConfig` es la parte de sitios ocupados (0,75; 0 = nadie los usa). Cuánto se queda cada uno está en `UsePlacesJob.StayFor`.
+- Los gestos se hacen con `Tools/Blender/PeatonVario/gestos.py` y se hornean con *Preparar los peatones variados*, en la misma textura que el andar. Para verlos: órdenes `sitios` y `uso TIPO [N]` de `DevCapture`.
+
+- Para medir la marcha, la orden `reparto` de `DevCapture` da velocidad, atascados, parados y mezcla de sentidos. Con 50.000 personas, tras casi ocho minutos: 86 %, 2,5 %, 5 % y 69 %.
 
 ### Gente distinta
 

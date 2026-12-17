@@ -68,6 +68,7 @@ namespace GranVia.Crowd
             entityManager.AddComponentData(prototype, new AgentVelocity());
             entityManager.AddComponentData(prototype, new AgentLocomotion());
             entityManager.AddComponentData(prototype, new AgentNavigation { RouteIndex = AgentNavigation.Unassigned });
+            entityManager.AddComponentData(prototype, new AgentActivity { Place = AgentActivity.NoPlace });
             entityManager.AddComponentData(prototype, new AgentRandom());
             entityManager.AddComponentData(prototype, new AgentFade { Value = 1f });
             entityManager.AddComponentData(prototype, new AgentFadeDirection { Value = 0f });

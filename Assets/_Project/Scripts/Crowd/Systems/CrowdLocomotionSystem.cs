@@ -31,7 +31,7 @@ namespace GranVia.Crowd
             // Todos los jobs usan EXACTAMENTE esta consulta para que el índice de cada
             // agente dentro de ella (EntityIndexInQuery) sea coherente entre jobs.
             _agentQuery = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, AgentLocomotion, AgentNavigation, AgentFear>()
+                .WithAll<CrowdAgent, AgentLocomotion, AgentNavigation, AgentFear, AgentActivity>()
                 .WithAllRW<AgentVelocity, LocalTransform>()
                 .WithPresent<AgentDeath>() // Vivos y muertos: a los muertos se les pasa por encima.
                 .Build(ref state);
@@ -190,6 +190,7 @@ namespace GranVia.Crowd
             in AgentLocomotion locomotion,
             in AgentNavigation navigation,
             in AgentFear fear,
+            in AgentActivity activity,
             EnabledRefRO<AgentDeath> isDying)
         {
             if (isDying.ValueRO)
@@ -197,6 +198,11 @@ namespace GranVia.Crowd
                 // Un muerto se queda quieto donde cayó (los vivos le pasan por encima, ver AccumulateCorpse).
                 velocity.Value = float2.zero;
                 return;
+            }
+
+            if (activity.IsPlaced)
+            {
+                return; // Sentado o entre muebles: lo coloca AgentActivitySystem y los demás lo rodean.
             }
 
             ref WalkableHeightField surface = ref HeightField.Value;
