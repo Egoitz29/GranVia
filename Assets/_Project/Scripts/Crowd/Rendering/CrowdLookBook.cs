@@ -7,6 +7,16 @@ using Object = UnityEngine.Object;
 
 namespace GranVia.Crowd
 {
+    /// <summary>Una pieza del cuerpo suelta, para que se caiga: su malla, centrada, y dónde va en su hueso.</summary>
+    public sealed class CrowdLoosePiece
+    {
+        public Mesh Mesh;
+
+        /// <summary>Índice del hueso que la lleva y sitio del centro de la malla respecto a él.</summary>
+        public int Bone;
+        public Vector3 Center;
+    }
+
     /// <summary>
     /// La gente de esta partida: combina las piezas del <see cref="CrowdWardrobe"/> en unas cuantas siluetas
     /// (<see cref="CrowdLookRecipes"/>) y prepara los conjuntos de colores (<see cref="CrowdLookPalette"/>).
@@ -31,6 +41,7 @@ namespace GranVia.Crowd
         private readonly int _formalOutfits;
         private readonly uint _seed;
         private Mesh[] _fallen;
+        private readonly Dictionary<int, CrowdLoosePiece> _loose = new Dictionary<int, CrowdLoosePiece>();
         private Source _skinned;
 
         public int SilhouetteCount => _recipes.Count;
@@ -106,6 +117,26 @@ namespace GranVia.Crowd
 
         /// <summary>El sombrero suelto de una silueta, o null si no lleva.</summary>
         public Mesh LooseHat(int silhouette) => _wardrobe.LooseHat(_recipes[silhouette].Hat);
+
+        /// <summary>Las gafas sueltas de una silueta, o null si no lleva.</summary>
+        public CrowdLoosePiece LooseGlasses(int silhouette)
+        {
+            int piece = _recipes[silhouette].Glasses;
+            if (piece < 0)
+            {
+                return null;
+            }
+
+            if (!_loose.TryGetValue(piece, out CrowdLoosePiece loose))
+            {
+                _skinned ??= new Source(_wardrobe.SkinnedMesh, true);
+                loose = _skinned.Detach(piece);
+                _loose.Add(piece, loose);
+                _owned.Add(loose.Mesh);
+            }
+
+            return loose;
+        }
 
         public void Dispose()
         {
@@ -192,6 +223,35 @@ namespace GranVia.Crowd
                 mesh.SetTriangles(triangles, 0, false);
                 mesh.bounds = _bounds; // Cubre todos los fotogramas de la animación.
                 return mesh;
+            }
+
+            /// <summary>Una pieza sola y sin huesos, en el espacio del hueso que la lleva y con el origen en su centro.</summary>
+            public CrowdLoosePiece Detach(int piece)
+            {
+                Mesh mesh = Combine(new[] { piece }, "Pieza suelta");
+                int bone = mesh.boneWeights[0].boneIndex0;
+                Matrix4x4 toBone = _bindposes[bone];
+                Vector3[] vertices = mesh.vertices;
+                Vector3[] normals = mesh.normals;
+                var bounds = new Bounds(toBone.MultiplyPoint3x4(vertices[0]), Vector3.zero);
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    vertices[i] = toBone.MultiplyPoint3x4(vertices[i]);
+                    normals[i] = toBone.MultiplyVector(normals[i]).normalized;
+                    bounds.Encapsulate(vertices[i]);
+                }
+
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    vertices[i] -= bounds.center;
+                }
+
+                mesh.boneWeights = null;
+                mesh.bindposes = null;
+                mesh.vertices = vertices;
+                mesh.normals = normals;
+                mesh.RecalculateBounds();
+                return new CrowdLoosePiece { Mesh = mesh, Bone = bone, Center = bounds.center };
             }
 
             private static T[] Gather<T>(T[] values, List<int> kept)

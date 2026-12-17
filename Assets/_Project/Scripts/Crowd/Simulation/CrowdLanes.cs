@@ -12,8 +12,8 @@ namespace GranVia.Crowd
     /// </summary>
     public readonly struct CrowdLanes
     {
-        /// <summary>Distancia mínima a la fachada.</summary>
-        public const float FacadeMargin = 1.5f;
+        /// <summary>Distancia mínima a la fachada: deja sitio a los que miran los escaparates.</summary>
+        public const float FacadeMargin = 2.2f;
 
         private readonly float _axis;
         private readonly float _halfWidth;

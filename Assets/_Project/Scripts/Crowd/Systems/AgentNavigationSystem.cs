@@ -102,6 +102,9 @@ namespace GranVia.Crowd
         /// <summary>Metros antes de cada punta en los que ya nadie cruza ni se gira por su cuenta: estorbaría a los que dan la vuelta.</summary>
         private const float EndZone = 60f;
 
+        /// <summary>Metros antes de su punto de vuelta en los que un atascado se vuelve ya, sin esperar a llegar.</summary>
+        private const float EndDetour = 30f;
+
         /// <summary>Segundos que se queda parada la gente (mínimo y máximo).</summary>
         private static readonly float2 PauseDuration = new float2(4f, 16f);
 
@@ -348,7 +351,7 @@ namespace GranVia.Crowd
 
             float returnLane = Lanes.ReturnLane(lane, out float outside);
             float toTurn = toEnd - math.lerp(TurnaroundDepth.y, TurnaroundDepth.x, outside);
-            if (toTurn <= ArrivalDistance)
+            if (toTurn <= ArrivalDistance || (detour && toTurn < EndDetour))
             {
                 lane = returnLane;
                 step = ArrivalDistance + 1f;

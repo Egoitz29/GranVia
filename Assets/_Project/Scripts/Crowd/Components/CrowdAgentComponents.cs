@@ -16,6 +16,12 @@ namespace GranVia.Crowd
     public struct AgentVelocity : IComponentData
     {
         public float2 Value;
+
+        /// <summary>
+        /// Lo que avanza de verdad (m/s, suavizado): con los empujones y los choques, que <see cref="Value"/> no cuenta.
+        /// Las piernas van con esto: si no, resbalan.
+        /// </summary>
+        public float2 Travel;
     }
 
     /// <summary>Rasgos físicos individuales, fijados al crear el agente.</summary>

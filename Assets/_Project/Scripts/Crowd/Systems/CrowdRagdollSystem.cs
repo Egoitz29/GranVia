@@ -561,7 +561,7 @@ namespace GranVia.Crowd
             if (_looks != null && EntityManager.HasComponent<AgentLook>(agent))
             {
                 int silhouette = EntityManager.GetComponentData<AgentSilhouette>(agent).Index;
-                slot.Ragdoll.Dress(_looks.FallenBody(silhouette), _looks.LooseHat(silhouette), EntityManager.GetComponentData<AgentLook>(agent).Value);
+                slot.Ragdoll.Dress(_looks.FallenBody(silhouette), _looks.LooseHat(silhouette), _looks.LooseGlasses(silhouette), EntityManager.GetComponentData<AgentLook>(agent).Value);
             }
 
             slot.Ragdoll.Activate(

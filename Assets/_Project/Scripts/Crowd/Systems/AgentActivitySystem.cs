@@ -484,6 +484,7 @@ namespace GranVia.Crowd
             bool arrived = distance <= speed * DeltaTime;
             float2 position = arrived ? target : transform.Position.xz + direction * speed * DeltaTime;
             velocity.Value = direction * speed;
+            velocity.Travel = velocity.Value;
             transform.Position = new float3(position.x, HeightField.Value.SampleHeight(position), position.y);
             if (distance > 0.05f)
             {

@@ -19,11 +19,14 @@ namespace GranVia.Crowd
         /// <summary>Las que se dibujan en vivo.</summary>
         public int[] Living;
 
-        /// <summary>Las del cuerpo caído: ojos en aspa y sin sombrero, que se suelta aparte.</summary>
+        /// <summary>Las del cuerpo caído: ojos en aspa y sin sombrero ni gafas, que se sueltan aparte.</summary>
         public int[] Fallen;
 
         /// <summary>El sombrero, o -1.</summary>
         public int Hat = -1;
+
+        /// <summary>Las gafas, o -1.</summary>
+        public int Glasses = -1;
 
         /// <summary>De vestir (traje, abrigo, falda): usa los conjuntos de colores formales.</summary>
         public bool Formal;
@@ -156,13 +159,15 @@ namespace GranVia.Crowd
         private static CrowdLookRecipe Finish(CrowdWardrobe wardrobe, List<string> names, bool formal)
         {
             string hat = names.Find(name => name.StartsWith("Sombrero_"));
+            string glasses = names.Find(name => name.StartsWith("Gafas_"));
             return new CrowdLookRecipe
             {
                 Formal = formal,
                 Hat = hat != null ? wardrobe.FindPiece(hat) : -1,
+                Glasses = glasses != null ? wardrobe.FindPiece(glasses) : -1,
                 // Bajo el sombrero la coronilla no se ve (y asomaría por los bajos).
                 Living = Indices(wardrobe, names.Where(name => hat == null || name != "Coronilla_Pelo")),
-                Fallen = Indices(wardrobe, names.Where(name => name != hat).Select(name => name.StartsWith("Ojos_") ? "Ojos_Muertos" : name)),
+                Fallen = Indices(wardrobe, names.Where(name => name != hat && name != glasses).Select(name => name.StartsWith("Ojos_") ? "Ojos_Muertos" : name)),
             };
         }
 

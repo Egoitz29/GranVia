@@ -611,6 +611,88 @@ namespace GranVia.Gameplay
                 case "resolucion":
                     break; // La aplica DevCaptureBridge antes de entrar en Play.
 
+                case "quietos": // quietos ETIQUETA SEGUNDOS [DX DZ RADIO] : quién se queda quieto y cuánto; aparte, la zona a DX DZ del jugador.
+                {
+                    Vector3 feet = FindAnyObjectByType<FirstPersonPlayer>().transform.position;
+                    var zone = new Unity.Mathematics.float2(feet.x, feet.z);
+                    if (parts.Length > 4)
+                    {
+                        zone += new Unity.Mathematics.float2(Number(parts[3]), Number(parts[4]));
+                    }
+
+                    var stillness = new CrowdStillness(zone, parts.Length > 5 ? Number(parts[5]) : 6f);
+                    float end = Time.time + Number(parts[2]);
+                    while (Time.time < end)
+                    {
+                        float before = Time.time;
+                        yield return new WaitForSeconds(0.2f);
+                        stillness.Sample(Time.time - before);
+                    }
+
+                    Log($"Quietos {parts[1]}: {stillness.Summary()}");
+                    break;
+                }
+
+                case "sentados": // Dispara de mentira a cada persona sentada, de frente, de lado y por detrás: a cuántas se les puede dar.
+                {
+                    var hits = new System.Collections.Generic.List<CrowdCommands.RayHit>();
+                    bool Reaches(Vector3 from, Vector3 to, int mask)
+                    {
+                        var shot = new Ray(from, (to - from).normalized);
+                        float reach = Physics.Raycast(shot, out RaycastHit wall, 60f, mask, QueryTriggerInteraction.Ignore) ? wall.distance : 60f;
+                        CrowdCommands.PickAgentsAlongRay(shot, reach, hits);
+                        return hits.Exists(hit => CrowdCommands.TryGetLivingAgentPosition(hit.Agent, out Unity.Mathematics.float3 feet)
+                            && Vector2.Distance(new Vector2(feet.x, feet.z), new Vector2(to.x, to.z)) < 0.6f);
+                    }
+
+                    var blockers = new System.Collections.Generic.Dictionary<string, int>();
+                    int seated = 0;
+                    var reached = new int[4];
+                    foreach (GranVia.Core.StreetPlace place in FindAnyObjectByType<GranVia.Environment.StreetEnvironment>().Places)
+                    {
+                        Vector3 chest = (Vector3)place.Position + Vector3.up * 0.45f;
+                        if (!place.IsSeat || seated >= 300 || !Reaches(chest + Vector3.up * 0.8f, chest, 0))
+                        {
+                            continue;
+                        }
+
+                        seated++;
+                        for (int side = 0; side < 4; side++)
+                        {
+                            Vector3 away = Quaternion.Euler(0f, 90f * side, 0f) * new Vector3(place.Facing.x, 0f, place.Facing.y);
+                            Vector3 gun = chest + away * 4f + Vector3.up * 0.8f;
+                            if (Reaches(gun, chest, Physics.DefaultRaycastLayers))
+                            {
+                                reached[side]++;
+                            }
+                            else
+                            {
+                                string blocker = Physics.Raycast(gun, (chest - gun).normalized, out RaycastHit wall, 60f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                                    ? $"{place.Kind} {wall.collider.name} {wall.collider.bounds.size:0.0}" : $"{place.Kind} nada";
+                                blockers[blocker] = blockers.TryGetValue(blocker, out int times) ? times + 1 : 1;
+                            }
+                        }
+                    }
+
+                    Log($"sentados: {seated}; se les da de frente {reached[0]}, de lado {reached[1]} y {reached[3]}, por detrás {reached[2]}; tapan: " + string.Join(" · ", blockers));
+                    break;
+                }
+
+                case "suelto": // suelto NOMBRE [N] [DISTANCIA] : la cámara ante el objeto activo N con ese nombre (Gafas, Bombin), p. ej. lo que se le cae a un muerto.
+                {
+                    var loose = Array.FindAll(FindObjectsByType<Rigidbody>(), body => body.name == parts[1]);
+                    int which = parts.Length > 2 ? (int)Number(parts[2]) : 0;
+                    Log($"suelto: {loose.Length} {parts[1]}");
+                    if (which < loose.Length)
+                    {
+                        float far = parts.Length > 3 ? Number(parts[3]) : 1.6f;
+                        FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(loose[which].position + new Vector3(-0.64f, 0.77f, 0f) * far, 90f, 50f);
+                        Log($"suelto: a {loose[which].position}, cinemático {loose[which].isKinematic}");
+                    }
+
+                    break;
+                }
+
                 case "rafaga": // rafaga NOMBRE [N] : N fotogramas seguidos, para ver si algo parpadea (con «efecto lento 0», todo quieto).
                 {
                     var burst = new Texture2D[parts.Length > 2 ? (int)Number(parts[2]) : 6];
