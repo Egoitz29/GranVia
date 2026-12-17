@@ -32,6 +32,7 @@ CBUFFER_START(UnityPerMaterial)
     float _Fade;
     float _Look;
     float _LookRows;
+    float4 _Grey;
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 
@@ -44,6 +45,7 @@ UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float , _AnimPhase)
     UNITY_DOTS_INSTANCED_PROP(float , _Fade)
     UNITY_DOTS_INSTANCED_PROP(float , _Look)
+    UNITY_DOTS_INSTANCED_PROP(float4, _Grey)
 UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
 
 static float4 unity_DOTS_Sampled_BaseColor;
@@ -53,6 +55,7 @@ static float  unity_DOTS_Sampled_Cutoff;
 static float  unity_DOTS_Sampled_AnimPhase;
 static float  unity_DOTS_Sampled_Fade;
 static float  unity_DOTS_Sampled_Look;
+static float4 unity_DOTS_Sampled_Grey;
 
 void SetupDOTSCrowdVatMaterialPropertyCaches()
 {
@@ -63,6 +66,7 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
     unity_DOTS_Sampled_AnimPhase     = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _AnimPhase);
     unity_DOTS_Sampled_Fade          = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Fade);
     unity_DOTS_Sampled_Look          = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Look);
+    unity_DOTS_Sampled_Grey          = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Grey);
 }
 
 #undef UNITY_SETUP_DOTS_MATERIAL_PROPERTY_CACHES
@@ -75,6 +79,7 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
 #define _AnimPhase          unity_DOTS_Sampled_AnimPhase
 #define _Fade               unity_DOTS_Sampled_Fade
 #define _Look               unity_DOTS_Sampled_Look
+#define _Grey               unity_DOTS_Sampled_Grey
 #endif
 
 TEXTURE2D(_SpecGlossMap);       SAMPLER(sampler_SpecGlossMap);
@@ -100,11 +105,41 @@ half4 SampleSpecularSmoothness(float2 uv, half alpha, half4 specColor, TEXTURE2D
 
 // ---------------------------------------------------------------------------- Color
 
+// ---------------------------------------------------------------------------- Toque de la Muerte
+
+// Al tocar con el dedo, el gris de los muertos crece desde ese punto hasta cubrir el cuerpo (AgentGrey).
+// _Grey: xyz = punto en el mundo, w = radio (m); 0 = sin toque. Por delante del gris avanza una franja clara.
+float4 _CrowdDeathTint; // El color de los muertos (lo pone CrowdRagdollSystem).
+static half CrowdGreyAmount = 0; // Lo que este píxel ya es gris del toque (lo fija CrowdGreyTouch).
+static const half3 CrowdGreyAuraColor = half3(0.62, 0.63, 0.68);
+
+// Fija CrowdGreyAmount y devuelve cuánto brilla aquí la franja del borde (0..1).
+half CrowdGreyTouch(float3 positionWS)
+{
+    CrowdGreyAmount = 0;
+    if (_Grey.w <= 0)
+    {
+        return 0;
+    }
+
+    // Un borde algo irregular: avanza como una mancha, no como una esfera perfecta.
+    float3 p = positionWS * 9.0;
+    float wobble = sin(p.x + 1.7 * p.y) * sin(1.3 * p.z - p.y) + 0.5 * sin(2.1 * p.y + p.x - 0.7 * p.z);
+    float edge = distance(positionWS, _Grey.xyz) + wobble * 0.05 - _Grey.w;
+    CrowdGreyAmount = saturate(0.5 - edge / 0.08);
+    // La franja va justo por delante y se apaga cuando el gris ya lo cubre todo (AgentGrey.MaxRadius = 1,9 m).
+    half fadeOut = saturate((1.9 - _Grey.w) * 2.5) * saturate(_Grey.w * 8.0);
+    return exp(-pow((edge - 0.03) / 0.07, 2.0)) * fadeOut;
+}
+
+// ---------------------------------------------------------------------------- Color
+
 // Color del atlas del peatón. _BaseColor (AgentTint) es blanco en los vivos; al marcar o morir se
 // vuelve gris: la ropa pierde el color y se apaga.
 half3 CrowdAlbedo(float2 uv)
 {
-    half3 tint = _BaseColor.rgb;
+    half3 deathTint = _CrowdDeathTint.a > 0 ? _CrowdDeathTint.rgb : half3(0.27, 0.27, 0.31);
+    half3 tint = lerp(_BaseColor.rgb, deathTint, CrowdGreyAmount);
     half3 color = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
     half alive = saturate(dot(tint, half3(0.2126, 0.7152, 0.0722)));
     half grey = dot(color, half3(0.2126, 0.7152, 0.0722));

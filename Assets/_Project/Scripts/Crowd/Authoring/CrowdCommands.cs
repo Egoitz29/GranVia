@@ -138,6 +138,26 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
+        /// El toque de la Muerte: muere sin sangre y el gris le crece desde <paramref name="point"/>
+        /// (donde llegó el dedo) hasta cubrirle entero (ver <see cref="AgentGrey"/>).
+        /// </summary>
+        public static bool KillWithTouch(Entity agent, float3 point, World world = null)
+        {
+            world ??= World.DefaultGameObjectInjectionWorld;
+            if (!Kill(agent, true, world))
+            {
+                return false;
+            }
+
+            if (world.EntityManager.HasComponent<AgentGrey>(agent))
+            {
+                world.EntityManager.SetComponentData(agent, new AgentGrey { Value = new float4(point, 0.01f) });
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Mata a un peatón con un golpe: <paramref name="velocity"/> (m/s) es el empujón que recibe la parte
         /// del cuerpo más cercana a <paramref name="point"/> cuando pasa a ser un muñeco.
         /// </summary>

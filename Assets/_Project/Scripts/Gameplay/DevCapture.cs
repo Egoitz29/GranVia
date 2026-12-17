@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -278,9 +279,31 @@ namespace GranVia.Gameplay
                     FindAnyObjectByType<ScytheAttack>().StartSwing(Arsenal.Instance.View);
                     break;
 
-                case "andar": // andar SEGUNDOS : el jugador anda hacia delante sin esperar (sin foco el teclado no llega al juego)
-                    StartCoroutine(WalkForward(Number(parts[1])));
+                case "andar": // andar SEGUNDOS [M/S] : el jugador anda hacia delante sin esperar (sin foco el teclado no llega al juego)
+                    StartCoroutine(WalkForward(Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 2.2f));
                     break;
+
+                case "picos": // picos ETIQUETA SEGUNDOS : tirones (media, el 5 % peor, el peor y los de más de 33 ms)
+                {
+                    var times = new List<float>();
+                    for (float end = Time.realtimeSinceStartup + Number(parts[2]); Time.realtimeSinceStartup < end;)
+                    {
+                        yield return null;
+                        times.Add(Time.unscaledDeltaTime * 1000f);
+                    }
+
+                    float average = 0f;
+                    int slow = 0;
+                    foreach (float ms in times)
+                    {
+                        average += ms / times.Count;
+                        slow += ms > 33.3f ? 1 : 0;
+                    }
+
+                    times.Sort();
+                    Log($"Picos {parts[1]}: {times.Count} fotogramas, media {average:0.0} ms, 5 % peor {times[(int)(times.Count * 0.95f)]:0.0} ms, peor {times[times.Count - 1]:0.0} ms, más de 33 ms {slow}");
+                    break;
+                }
 
                 case "tocar": // el toque de la mano desnuda, sin objetivo
                     Log($"tocar: {(DeathArmView.Instance != null && DeathArmView.Instance.TryStartTouch(null) ? "sí" : "no")}");
@@ -317,6 +340,39 @@ namespace GranVia.Gameplay
                     }
 
                     break;
+
+                case "munecos": // munecos sombra|ocultos|fuera|cuenta : experimentos con los muñecos activos para ver qué cuesta dibujarlos
+                {
+                    int count = 0, skinnedCount = 0, vertices = 0;
+                    foreach (CrowdRagdoll body in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
+                    {
+                        foreach (Renderer part in body.GetComponentsInChildren<Renderer>())
+                        {
+                            count++;
+                            if (part is SkinnedMeshRenderer skin && skin.enabled)
+                            {
+                                skinnedCount++;
+                                vertices += skin.sharedMesh != null ? skin.sharedMesh.vertexCount : 0;
+                                if (parts[1] == "fuera")
+                                {
+                                    skin.updateWhenOffscreen = false;
+                                }
+                            }
+
+                            if (parts[1] == "sombra")
+                            {
+                                part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                            }
+                            else if (parts[1] == "ocultos")
+                            {
+                                part.enabled = false;
+                            }
+                        }
+                    }
+
+                    Log($"munecos {parts[1]}: {count} renderers, {skinnedCount} con huesos, {vertices:N0} vértices con huesos");
+                    break;
+                }
 
                 case "cuerpos": // Velocidad y separación de los muñecos: para ver si algo sale disparado.
                     ReportBodies();
@@ -855,14 +911,14 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>Anda hacia delante a paso normal: mueve el CharacterController después del jugador, así su velocidad es la de andar.</summary>
-        private static IEnumerator WalkForward(float seconds)
+        private static IEnumerator WalkForward(float seconds, float speed)
         {
             var controller = FindAnyObjectByType<FirstPersonPlayer>().GetComponent<CharacterController>();
             for (float end = Time.time + seconds; Time.time < end;)
             {
                 yield return null;
                 Vector3 ahead = Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up).normalized;
-                controller.Move((ahead * 2.2f + Vector3.down * 2f) * Time.deltaTime);
+                controller.Move((ahead * speed + Vector3.down * 2f) * Time.deltaTime);
             }
         }
 

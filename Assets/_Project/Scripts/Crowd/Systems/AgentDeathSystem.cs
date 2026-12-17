@@ -30,6 +30,7 @@ namespace GranVia.Crowd
         private EntityQuery _ragdollModeQuery;
         private ComponentLookup<AgentAnimationPhase> _phaseLookup;
         private ComponentLookup<AgentAnimationGait> _gaitLookup;
+        private ComponentLookup<AgentGrey> _greyLookup;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -70,6 +71,7 @@ namespace GranVia.Crowd
 
             _phaseLookup = state.GetComponentLookup<AgentAnimationPhase>();
             _gaitLookup = state.GetComponentLookup<AgentAnimationGait>(true);
+            _greyLookup = state.GetComponentLookup<AgentGrey>();
 
             state.RequireForUpdate(_settingsQuery);
             state.RequireForUpdate(_stateQuery);
@@ -120,11 +122,13 @@ namespace GranVia.Crowd
 
             _phaseLookup.Update(ref state);
             _gaitLookup.Update(ref state);
+            _greyLookup.Update(ref state);
 
             state.Dependency = new AdvanceDyingAgentsJob
             {
                 Phases = _phaseLookup,
                 Gaits = _gaitLookup,
+                Greys = _greyLookup,
                 DeltaTime = deltaTime,
                 FadeDuration = math.max(settings.DeathFadeDuration, 0.01f),
                 FallDuration = math.max(settings.DeathFallDuration, 0.01f),
@@ -274,6 +278,9 @@ namespace GranVia.Crowd
         [NativeDisableParallelForRestriction] public ComponentLookup<AgentAnimationPhase> Phases;
         [ReadOnly] public ComponentLookup<AgentAnimationGait> Gaits;
 
+        /// <summary>El gris del toque (ver <see cref="AgentGrey"/>). Cada agente escribe solo el suyo.</summary>
+        [NativeDisableParallelForRestriction] public ComponentLookup<AgentGrey> Greys;
+
         private void Execute(
             Entity entity,
             [ChunkIndexInQuery] int chunkIndex,
@@ -289,6 +296,22 @@ namespace GranVia.Crowd
                 death.WalkPhase = AgentAnimationPhase.IsGesture(phase) ? phase : math.frac(math.max(phase, 0f));
                 StartFalling(entity, clipCount, ref death, fade, transform);
                 death.Elapsed = 1e-4f; // Marca de "ya preparado".
+            }
+
+            // Tocado por la Muerte: el gris crece desde el dedo y, hasta que le cubre, no se apaga entero.
+            bool greying = false;
+            if (Greys.HasComponent(entity) && Greys[entity].Value.w > 0f)
+            {
+                float4 grey = Greys[entity].Value;
+                grey.w += AgentGrey.Speed * DeltaTime;
+                greying = grey.w < AgentGrey.MaxRadius;
+                if (!greying)
+                {
+                    grey.w = 0f;
+                    tint.Value = DeathTint;
+                }
+
+                Greys[entity] = new AgentGrey { Value = grey };
             }
 
             if (RagdollMode && !death.Rigid)
@@ -336,13 +359,13 @@ namespace GranVia.Crowd
             if (KeepBodies)
             {
                 // Se apaga y, si estaba a medio desvanecer al morir, vuelve a verse entero.
-                tint.Value = math.lerp(tint.Value, DeathTint, fadeProgress);
+                tint.Value = greying ? tint.Value : math.lerp(tint.Value, DeathTint, fadeProgress);
                 fade.Value = math.lerp(death.StartFade, 1f, fadeProgress);
                 return;
             }
 
             float darken = math.saturate(fadeProgress / DarkenFraction);
-            tint.Value = math.lerp(tint.Value, DeathTint, darken);
+            tint.Value = greying ? tint.Value : math.lerp(tint.Value, DeathTint, darken);
             float vanish = math.saturate((fadeProgress - DarkenFraction) / (1f - DarkenFraction));
             fade.Value = death.StartFade * (1f - vanish);
 

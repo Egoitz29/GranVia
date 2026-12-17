@@ -216,6 +216,23 @@ namespace GranVia.Crowd
         public float4 Value;
     }
 
+    /// <summary>
+    /// Toque de la Muerte: el gris de los muertos crece desde donde tocó el dedo hasta cubrir el cuerpo,
+    /// con una franja clara por delante. Se sube a la GPU como <c>_Grey</c>: xyz = punto en el mundo,
+    /// w = radio (m); 0 = sin toque. Mientras crece, el resto del cuerpo conserva su color.
+    /// </summary>
+    [MaterialProperty("_Grey")]
+    public struct AgentGrey : IComponentData
+    {
+        /// <summary>Metros por segundo que crece el gris.</summary>
+        public const float Speed = 1.5f;
+
+        /// <summary>Radio (m) con el que ya cubre a cualquiera, tumbado o de pie. El shader lo repite.</summary>
+        public const float MaxRadius = 1.9f;
+
+        public float4 Value;
+    }
+
     /// <summary>Recuento de población (singleton). Lo mantienen los sistemas de spawn y de muerte.</summary>
     public struct CrowdPopulation : IComponentData
     {

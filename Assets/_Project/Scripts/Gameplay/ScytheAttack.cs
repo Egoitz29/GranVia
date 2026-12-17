@@ -48,6 +48,9 @@ namespace GranVia.Gameplay
         /// <summary>Altura (m) sobre los pies del peatón a la que va el dedo: más o menos el pecho.</summary>
         private const float TouchHeight = 1.25f;
 
+        /// <summary>Metros del centro del pecho a la ropa, por delante: ahí empieza el gris del toque.</summary>
+        private const float TouchSurface = 0.14f;
+
         [Header("Golpe")]
         [Tooltip("Radio (m) alrededor del punto apuntado en el que mueren los peatones. 0 = solo muere aquel al que apuntas (el comienzo; el radio llega como mejora).")]
         [SerializeField, Min(0f)] private float radius = 0f;
@@ -358,9 +361,12 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            // El gris del toque sale de donde llega el dedo: el pecho, por el lado que mira a la Muerte.
+            Vector3 chest = (Vector3)feet + Vector3.up * TouchHeight;
+            Vector3 toEye = Vector3.ProjectOnPlane(eye - chest, Vector3.up).normalized;
             Vector3 center = feet;
             TryProjectToGround(center, out center);
-            Strike(target, center);
+            Strike(target, center, chest + toEye * TouchSurface);
         }
 
         // ------------------------------------------------------------ Golpe a distancia (cámara libre)
@@ -376,17 +382,33 @@ namespace GranVia.Gameplay
 
             // En la cámara libre se puede estar muy lejos: el alcance cuenta solo para el jugador.
             float maxDistance = firstPerson ? reach : 2000f;
-            return TryFindTarget(ray, maxDistance, out Vector3 center, out Entity agent) && Strike(agent, center);
+            if (!TryFindTarget(ray, maxDistance, out Vector3 center, out Entity agent))
+            {
+                return false;
+            }
+
+            // También a distancia el gris sale del pecho, por el lado desde el que se mira.
+            Vector3? touch = null;
+            if (agent != Entity.Null && CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+            {
+                Vector3 chest = (Vector3)feet + Vector3.up * TouchHeight;
+                touch = chest + Vector3.ProjectOnPlane(ray.origin - chest, Vector3.up).normalized * TouchSurface;
+            }
+
+            return Strike(agent, center, touch);
         }
 
         /// <summary>
         /// Aplica el golpe en <paramref name="center"/>: mata a <paramref name="agent"/> y, con radio o
         /// crítico, a los que le rodean. Devuelve false si no ha matado (fallo sin radio).
+        /// Con <paramref name="touch"/>, a <paramref name="agent"/> se le vuelve gris desde ese punto.
         /// </summary>
-        private bool Strike(Entity agent, Vector3 center)
+        private bool Strike(Entity agent, Vector3 center, Vector3? touch = null)
         {
+            bool touched = touch.HasValue && agent != Entity.Null && CrowdCommands.KillWithTouch(agent, touch.Value);
+
             // Sin la mejora de radio solo cuenta acertar a alguien (y, salvo crítico, solo cae él).
-            if (KillsSingleTarget && (agent == Entity.Null || !CrowdCommands.Kill(agent, bloodless: true)))
+            if (KillsSingleTarget && !touched && (agent == Entity.Null || !CrowdCommands.Kill(agent, bloodless: true)))
             {
                 return false;
             }

@@ -19,6 +19,7 @@ namespace GranVia.Crowd
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int LookId = Shader.PropertyToID("_Look");
+        private static readonly int GreyId = Shader.PropertyToID("_Grey");
 
         [Tooltip("Animator del personaje. Solo se usa para poner la pose inicial; después lo mueve la física.")]
         [SerializeField] private Animator animator;
@@ -134,6 +135,23 @@ namespace GranVia.Crowd
             {
                 _bindPositions[i] = _bones[i].localPosition;
                 _bindRotations[i] = _bones[i].localRotation;
+            }
+
+            // Sin recalcular la malla fuera de cámara: sus límites son una caja fija alrededor de la cadera (ver Activate).
+            _shadowModes = new UnityEngine.Rendering.ShadowCastingMode[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null)
+                {
+                    continue;
+                }
+
+                _shadowModes[i] = renderers[i].shadowCastingMode;
+                if (renderers[i] is SkinnedMeshRenderer skinned && hips != null)
+                {
+                    skinned.updateWhenOffscreen = false;
+                    skinned.rootBone = hips;
+                }
             }
 
             if (hat != null && head != null)
@@ -256,6 +274,7 @@ namespace GranVia.Crowd
             RestoreBindPose();
             SetKinematic(true);
             gameObject.SetActive(true);
+            FitBounds();
 
             AnimationClip clip = walkClip;
             float progress = walkPhase;
@@ -320,6 +339,45 @@ namespace GranVia.Crowd
                 _glasses.interpolation = RigidbodyInterpolation.None;
                 _glasses.GetComponent<Collider>().enabled = false; // Dentro de la cabeza la empujarían.
                 WearGlasses();
+            }
+        }
+
+        /// <summary>Metros de la caja de cada malla alrededor de la cadera: cabe el cuerpo estirado en cualquier postura.</summary>
+        private const float BoundsSize = 2.6f;
+
+        private UnityEngine.Rendering.ShadowCastingMode[] _shadowModes;
+
+        /// <summary>La caja de dibujo sigue a la cadera: así no hace falta deformar la malla cuando no se ve.</summary>
+        private void FitBounds()
+        {
+            if (hips == null)
+            {
+                return;
+            }
+
+            Vector3 scale = hips.lossyScale;
+            float size = BoundsSize / Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 1e-4f);
+            foreach (Renderer part in renderers)
+            {
+                if (part is SkinnedMeshRenderer skinned)
+                {
+                    skinned.localBounds = new Bounds(Vector3.zero, Vector3.one * size);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Sombra del cuerpo mientras cae (cuesta mucho con huesos: la deja solo a los más cercanos
+        /// <see cref="CrowdRagdollSystem"/>). Quieto en el suelo siempre la tiene.
+        /// </summary>
+        public void CastShadows(bool cast)
+        {
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] is SkinnedMeshRenderer skinned && _shadowModes != null)
+                {
+                    skinned.shadowCastingMode = cast ? _shadowModes[i] : UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
             }
         }
 
@@ -543,7 +601,7 @@ namespace GranVia.Crowd
                         copy.AddComponent<MeshFilter>().sharedMesh = _stillMeshes[i];
                         _stillRenderers[i] = copy.AddComponent<MeshRenderer>();
                         _stillRenderers[i].sharedMaterials = skinned.sharedMaterials;
-                        _stillRenderers[i].shadowCastingMode = skinned.shadowCastingMode;
+                        _stillRenderers[i].shadowCastingMode = _shadowModes != null ? _shadowModes[i] : skinned.shadowCastingMode;
                         _stillRenderers[i].receiveShadows = skinned.receiveShadows;
                         _stillRenderers[i].renderingLayerMask = skinned.renderingLayerMask;
                     }
@@ -566,6 +624,15 @@ namespace GranVia.Crowd
         /// <summary>Color base en espacio lineal (igual que <see cref="AgentTint"/> en la malla VAT).</summary>
         public void SetTint(Color linearTint)
         {
+            SetTint(linearTint, Vector4.zero);
+        }
+
+        /// <summary>
+        /// Color base y, a la vez, el gris del toque de la Muerte (<see cref="AgentGrey"/>: punto en el
+        /// mundo y radio; cero = sin toque).
+        /// </summary>
+        public void SetTint(Color linearTint, Vector4 grey)
+        {
             _properties ??= new MaterialPropertyBlock();
             foreach (Renderer meshRenderer in renderers)
             {
@@ -577,6 +644,7 @@ namespace GranVia.Crowd
                 meshRenderer.GetPropertyBlock(_properties);
                 // SetVector no convierte de gamma a lineal: el valor ya es lineal.
                 _properties.SetVector(BaseColorId, new Vector4(linearTint.r, linearTint.g, linearTint.b, linearTint.a));
+                _properties.SetVector(GreyId, grey);
                 meshRenderer.SetPropertyBlock(_properties);
             }
 

@@ -33,7 +33,10 @@ namespace GranVia.Crowd
     [UpdateAfter(typeof(AgentDeathSystem))]
     public partial class CrowdRagdollSystem : SystemBase
     {
-        /// <summary>Ragdolls creados de antemano al empezar; el resto se crean al necesitarlos.</summary>
+        /// <summary>
+        /// Ragdolls creados de antemano al empezar; el resto se van creando de uno en uno en los fotogramas
+        /// siguientes (ver OnUpdate): crearlos en plena matanza, 24 a la vez, daba tirones.
+        /// </summary>
         private const int PrewarmCount = 32;
 
         /// <summary>Ragdolls que se activan como mucho por frame, para no dar tirones con muertes masivas.</summary>
@@ -44,6 +47,21 @@ namespace GranVia.Crowd
 
         /// <summary>Segundos seguidos por debajo de la velocidad de reposo para dar el cuerpo por parado.</summary>
         private const float RestConfirmTime = 0.5f;
+
+        /// <summary>
+        /// Muñecos cayendo que proyectan sombra: los más cercanos a la cámara. Con huesos, cada sombra es cara
+        /// y con decenas cayendo a la vez se hundían los fotogramas; quietos en el suelo, todos la tienen.
+        /// </summary>
+        private const int MaxShadowedFalling = 12;
+
+        /// <summary>
+        /// Segundos entre tandas de cuerpos que se quedan quietos. Al quedarse quieto, el cuerpo copia su malla
+        /// (<see cref="CrowdRagdoll.Freeze"/>) y eso obliga a esperar a la tarjeta gráfica: de uno en uno, tras
+        /// una matanza, se esperaba en cada fotograma durante segundos. En tandas se espera una vez por tanda.
+        /// </summary>
+        private const float FreezeBatchInterval = 1f;
+
+        private float _nextFreezeBatch;
 
         /// <summary>Profundidad (m) a la que se hunde un cuerpo que no se conserva antes de desaparecer.</summary>
         private const float SinkDepth = 0.6f;
@@ -73,6 +91,13 @@ namespace GranVia.Crowd
 
             /// <summary>Ya se ha apuntado dónde cayó (ver <see cref="AgentDeath.HasLanded"/>).</summary>
             public bool Landed;
+
+            /// <summary>Radio (m) del gris del toque de la Muerte; 0 = sin toque (ver <see cref="AgentGrey"/>).</summary>
+            public float GreyRadius;
+
+            /// <summary>Hueso tocado y el punto del toque en su espacio: el gris sale de ahí aunque el cuerpo caiga.</summary>
+            public Transform GreyBone;
+            public Vector3 GreyLocal;
         }
 
         private struct Candidate
@@ -81,8 +106,10 @@ namespace GranVia.Crowd
             public float DistanceSq;
         }
 
+        private static readonly int DeathTintId = Shader.PropertyToID("_CrowdDeathTint");
         private readonly List<Slot> _slots = new List<Slot>();
         private readonly List<Candidate> _candidates = new List<Candidate>();
+        private readonly List<(float distanceSq, Slot slot)> _falling = new List<(float, Slot)>();
         private CrowdRenderConfig _config;
         private CrowdLookBook _looks;
         private Material _lookMaterial;
@@ -181,12 +208,18 @@ namespace GranVia.Crowd
             }
 
             CrowdSimulationSettings settings = _settingsQuery.GetSingleton<CrowdSimulationSettings>();
+            Shader.SetGlobalVector(DeathTintId, (Vector4)settings.DeathTint);
             float deltaTime = SystemAPI.Time.DeltaTime;
             Camera camera = Camera.main;
             Vector3 cameraPosition = camera != null ? camera.transform.position : Vector3.zero;
 
             UpdateSlots(settings, deltaTime);
+            ShadeNearestFalling(cameraPosition);
             RagdollNewDeaths(settings, cameraPosition);
+            if (_slots.Count < _config.MaxRagdolls)
+            {
+                CreateSlot(); // Va llenando el pool sin prisa, para tenerlo listo antes de la primera matanza.
+            }
         }
 
         // ------------------------------------------------------------ Ragdolls en uso
@@ -194,6 +227,8 @@ namespace GranVia.Crowd
         private void UpdateSlots(in CrowdSimulationSettings settings, float deltaTime)
         {
             float fadeDuration = math.max(settings.DeathFadeDuration, 0.01f);
+            bool freezeBatch = UnityEngine.Time.time >= _nextFreezeBatch;
+            bool frozeAny = false;
             foreach (Slot slot in _slots)
             {
                 if (slot.State == SlotState.Free)
@@ -211,7 +246,27 @@ namespace GranVia.Crowd
                 slot.Age += deltaTime;
                 float darken = math.saturate(slot.Age / fadeDuration);
                 float4 tint = math.lerp(slot.StartTint, settings.DeathTint, darken);
-                slot.Ragdoll.SetTint(new Color(tint.x, tint.y, tint.z, tint.w));
+                Vector4 grey = Vector4.zero;
+                if (slot.GreyRadius > 0f)
+                {
+                    // Tocado por la Muerte: conserva su color salvo donde ya ha llegado el gris.
+                    slot.GreyRadius += AgentGrey.Speed * deltaTime;
+                    if (slot.GreyRadius < AgentGrey.MaxRadius && slot.GreyBone != null)
+                    {
+                        Vector3 point = slot.GreyBone.TransformPoint(slot.GreyLocal);
+                        grey = new Vector4(point.x, point.y, point.z, slot.GreyRadius);
+                        tint = slot.StartTint;
+                        slot.Age = 0f;
+                    }
+                    else
+                    {
+                        slot.GreyRadius = 0f;
+                        slot.Age = fadeDuration; // Ya está gris entero.
+                        tint = settings.DeathTint;
+                    }
+                }
+
+                slot.Ragdoll.SetTint(new Color(tint.x, tint.y, tint.z, tint.w), grey);
 
                 if (slot.State == SlotState.Falling)
                 {
@@ -222,8 +277,9 @@ namespace GranVia.Crowd
                     }
 
                     slot.RestTime = slot.Ragdoll.MaxSpeed() < _config.RagdollRestSpeed ? slot.RestTime + deltaTime : 0f;
-                    if (slot.RestTime >= RestConfirmTime || slot.SimulationTime >= _config.RagdollMaxSimulationTime)
+                    if (freezeBatch && (slot.RestTime >= RestConfirmTime || slot.SimulationTime >= _config.RagdollMaxSimulationTime))
                     {
+                        frozeAny = true;
                         if (!slot.Landed)
                         {
                             StoreLanding(slot, true); // Se paró en alto (un banco, encima de otros) o no llegó a parar.
@@ -248,6 +304,30 @@ namespace GranVia.Crowd
                         RemoveBody(slot);
                     }
                 }
+            }
+
+            if (frozeAny)
+            {
+                _nextFreezeBatch = UnityEngine.Time.time + FreezeBatchInterval;
+            }
+        }
+
+        /// <summary>Solo los <see cref="MaxShadowedFalling"/> muñecos cayendo más cercanos a la cámara proyectan sombra.</summary>
+        private void ShadeNearestFalling(Vector3 cameraPosition)
+        {
+            _falling.Clear();
+            foreach (Slot slot in _slots)
+            {
+                if (slot.State == SlotState.Falling && slot.Ragdoll.Hips != null)
+                {
+                    _falling.Add(((slot.Ragdoll.Hips.position - cameraPosition).sqrMagnitude, slot));
+                }
+            }
+
+            _falling.Sort((a, b) => a.distanceSq.CompareTo(b.distanceSq));
+            for (int i = 0; i < _falling.Count; i++)
+            {
+                _falling[i].slot.Ragdoll.CastShadows(i < MaxShadowedFalling);
             }
         }
 
@@ -553,6 +633,11 @@ namespace GranVia.Crowd
                     EntityManager.SetComponentData(agent, new AgentTint { Value = _settingsQuery.GetSingleton<CrowdSimulationSettings>().DeathTint });
                 }
 
+                if (EntityManager.HasComponent<AgentGrey>(agent))
+                {
+                    EntityManager.SetComponentData(agent, new AgentGrey());
+                }
+
                 EntityManager.RemoveComponent<AgentRagdolled>(agent);
                 EntityManager.RemoveComponent<DisableRendering>(agent);
             }
@@ -600,10 +685,48 @@ namespace GranVia.Crowd
             slot.RestTime = 0f;
             slot.StartTint = tint;
             slot.Landed = false;
+            StartGrey(slot, agent);
 
             // La malla VAT deja de dibujarse; el peatón sigue existiendo (recuento, obstáculo, órdenes).
             EntityManager.AddComponentData(agent, new AgentRagdolled { Slot = _slots.IndexOf(slot) });
             EntityManager.AddComponent<DisableRendering>(agent);
+        }
+
+        /// <summary>Si le tocó la Muerte, el gris sigue creciendo en el muñeco desde el hueso más cercano al dedo.</summary>
+        private void StartGrey(Slot slot, Entity agent)
+        {
+            slot.GreyRadius = 0f;
+            slot.GreyBone = null;
+            if (!EntityManager.HasComponent<AgentGrey>(agent))
+            {
+                return;
+            }
+
+            float4 grey = EntityManager.GetComponentData<AgentGrey>(agent).Value;
+            if (grey.w <= 0f)
+            {
+                return;
+            }
+
+            var point = new Vector3(grey.x, grey.y, grey.z);
+            float best = float.MaxValue;
+            foreach (Rigidbody body in slot.Ragdoll.Bodies)
+            {
+                float distance = body != null ? (body.position - point).sqrMagnitude : float.MaxValue;
+                if (distance < best)
+                {
+                    best = distance;
+                    slot.GreyBone = body.transform;
+                }
+            }
+
+            if (slot.GreyBone != null)
+            {
+                slot.GreyLocal = slot.GreyBone.InverseTransformPoint(point);
+                slot.GreyRadius = grey.w;
+            }
+
+            EntityManager.SetComponentData(agent, new AgentGrey());
         }
     }
 }
