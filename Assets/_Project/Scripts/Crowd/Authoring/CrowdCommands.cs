@@ -707,6 +707,7 @@ namespace GranVia.Crowd
         /// </summary>
         public static bool SetPlayerObstacle(float3 position, float3 velocity, float radius, bool active, World world = null)
         {
+            world ??= World.DefaultGameObjectInjectionWorld;
             if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity))
             {
                 return false;
@@ -719,6 +720,15 @@ namespace GranVia.Crowd
                 Radius = radius,
                 Active = active,
             };
+
+            // Se aplica al empezar la simulación del frame siguiente, que es cuando la multitud lo lee. Escribirlo ya
+            // (se llama desde LateUpdate) haría esperar al hilo principal a los jobs de la multitud que lo leen.
+            CrowdViewpointSystem viewpoint = world.GetExistingSystemManaged<CrowdViewpointSystem>();
+            if (viewpoint != null)
+            {
+                viewpoint.QueuePlayerObstacle(obstacle);
+                return true;
+            }
 
             if (entityManager.HasComponent<CrowdPlayerObstacle>(stateEntity))
             {

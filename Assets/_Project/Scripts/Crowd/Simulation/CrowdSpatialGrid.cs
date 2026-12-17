@@ -2,6 +2,7 @@ using System;
 using System.Runtime.CompilerServices;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 
@@ -53,12 +54,23 @@ namespace GranVia.Crowd
     /// los agentes se reordenan por celda en un array contiguo y cada celda guarda el
     /// rango [CellStart[c], CellStart[c+1]). Coste O(N), sin hashing ni colisiones,
     /// y con todos los buffers persistentes: cero asignaciones en régimen estable.
+    /// La ordenación se reparte entre los hilos (ver <see cref="ScheduleBuild"/>) y deja exactamente el mismo
+    /// orden que hecha en un solo hilo.
     /// Se puede reutilizar para cualquier otro tipo de entidad móvil (coches, bicis...).
     /// </summary>
     public struct CrowdSpatialGrid : IDisposable
     {
         /// <summary>Holgura al redimensionar para no reasignar con pequeñas variaciones de población.</summary>
         private const float CapacityGrowthFactor = 1.25f;
+
+        /// <summary>Agentes por bloque al repartirlos por franjas: con 50.000 salen 25 bloques.</summary>
+        private const int AgentsPerBlock = 2048;
+
+        /// <summary>Tope de bloques de agentes.</summary>
+        public const int MaxBlocks = 32;
+
+        /// <summary>Franjas de celdas (seguidas) en que se divide la rejilla: cada una la ordena un hilo.</summary>
+        public const int MaxBands = 64;
 
         public SpatialGridLayout Layout;
 
@@ -74,7 +86,16 @@ namespace GranVia.Crowd
         /// <summary>Inicio de cada celda en <see cref="SortedSnapshots"/>; longitud CellCount + 1.</summary>
         public NativeArray<int> CellStart;
 
-        /// <summary>Buffer auxiliar de escritura del counting sort.</summary>
+        /// <summary>Cuántos agentes de cada bloque caen en cada franja: [bloque × <see cref="MaxBands"/> + franja].</summary>
+        public NativeArray<int> BlockBandCounts;
+
+        /// <summary>Celda de cada agente, agrupados por franja (y, dentro de cada una, por índice).</summary>
+        public NativeArray<int> BandCells;
+
+        /// <summary>Datos de cada agente, en el mismo orden que <see cref="BandCells"/>.</summary>
+        public NativeArray<AgentSnapshot> BandSnapshots;
+
+        /// <summary>Auxiliar de cada franja al ordenar sus celdas: el siguiente hueco libre de cada celda.</summary>
         public NativeArray<int> CellCursor;
 
         public bool IsCreated => Snapshots.IsCreated;
@@ -112,32 +133,84 @@ namespace GranVia.Crowd
                 CellCursor = new NativeArray<int>(Layout.CellCount, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             }
 
+            if (!BlockBandCounts.IsCreated)
+            {
+                BlockBandCounts = new NativeArray<int>(MaxBlocks * MaxBands, Allocator.Persistent);
+            }
+
             if (needsAgentCapacity || !Snapshots.IsCreated)
             {
                 int capacity = math.max(1, (int)math.ceil(agentCount * CapacityGrowthFactor));
                 DisposeIfCreated(ref Snapshots);
                 DisposeIfCreated(ref SortedSnapshots);
                 DisposeIfCreated(ref AgentCells);
+                DisposeIfCreated(ref BandCells);
+                DisposeIfCreated(ref BandSnapshots);
                 Snapshots = new NativeArray<AgentSnapshot>(capacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 SortedSnapshots = new NativeArray<AgentSnapshot>(capacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 AgentCells = new NativeArray<int>(capacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                BandCells = new NativeArray<int>(capacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                BandSnapshots = new NativeArray<AgentSnapshot>(capacity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             }
 
             return true;
         }
 
-        /// <summary>Programa la reconstrucción (counting sort) de los primeros <paramref name="agentCount"/> agentes.</summary>
+        /// <summary>
+        /// Programa la reconstrucción (counting sort) de los primeros <paramref name="agentCount"/> agentes, repartida
+        /// entre los hilos en tres pasos cortos. La rejilla se parte en franjas de celdas seguidas, y los agentes, en
+        /// bloques por índice:
+        ///  1. <see cref="CountGridBandsJob"/>: cada bloque cuenta cuántos de los suyos caen en cada franja.
+        ///  2. <see cref="ScatterGridBandsJob"/>: cada bloque copia a los suyos a su tramo de cada franja.
+        ///  3. <see cref="SortGridBandsJob"/>: cada franja ordena a los suyos por celda en su propio tramo del array.
+        /// Así cada hilo escribe en una zona suya (sin pelearse por la caché con los demás) y en cada celda los agentes
+        /// quedan por índice, como en un solo hilo. Antes era un único job de un hilo de casi 1 ms con 50.000 peatones,
+        /// y la dirección lo tenía que esperar.
+        /// </summary>
         public JobHandle ScheduleBuild(int agentCount, JobHandle dependency)
         {
-            return new BuildSpatialGridJob
+            int cellCount = Layout.CellCount;
+            int cellsPerBand = (cellCount + MaxBands - 1) / MaxBands;
+            int bands = (cellCount + cellsPerBand - 1) / cellsPerBand;
+            int blocks = math.clamp((agentCount + AgentsPerBlock - 1) / AgentsPerBlock, 1, MaxBlocks);
+            int agentsPerBlock = (agentCount + blocks - 1) / blocks;
+
+            dependency = new CountGridBandsJob
             {
                 AgentCount = agentCount,
-                Snapshots = Snapshots,
+                AgentsPerBlock = agentsPerBlock,
+                CellsPerBand = cellsPerBand,
+                Bands = bands,
                 AgentCells = AgentCells,
+                BlockBandCounts = BlockBandCounts,
+            }.Schedule(blocks, 1, dependency);
+
+            dependency = new ScatterGridBandsJob
+            {
+                AgentCount = agentCount,
+                AgentsPerBlock = agentsPerBlock,
+                CellsPerBand = cellsPerBand,
+                Bands = bands,
+                Blocks = blocks,
+                AgentCells = AgentCells,
+                Snapshots = Snapshots,
+                BlockBandCounts = BlockBandCounts,
+                BandCells = BandCells,
+                BandSnapshots = BandSnapshots,
+            }.Schedule(blocks, 1, dependency);
+
+            return new SortGridBandsJob
+            {
+                CellCount = cellCount,
+                CellsPerBand = cellsPerBand,
+                Blocks = blocks,
+                BlockBandCounts = BlockBandCounts,
+                BandCells = BandCells,
+                BandSnapshots = BandSnapshots,
                 CellStart = CellStart,
                 CellCursor = CellCursor,
                 SortedSnapshots = SortedSnapshots,
-            }.Schedule(dependency);
+            }.Schedule(bands, 1, dependency);
         }
 
         public void Dispose()
@@ -145,8 +218,11 @@ namespace GranVia.Crowd
             DisposeIfCreated(ref Snapshots);
             DisposeIfCreated(ref SortedSnapshots);
             DisposeIfCreated(ref AgentCells);
+            DisposeIfCreated(ref BandCells);
+            DisposeIfCreated(ref BandSnapshots);
             DisposeIfCreated(ref CellStart);
             DisposeIfCreated(ref CellCursor);
+            DisposeIfCreated(ref BlockBandCounts);
             Layout = default;
         }
 
@@ -179,54 +255,148 @@ namespace GranVia.Crowd
         }
     }
 
-    /// <summary>
-    /// Counting sort de agentes por celda. Monohilo pero lineal y muy barato con Burst
-    /// (~0,1 ms para decenas de miles de agentes). Si en el futuro fuese un cuello de botella,
-    /// se puede paralelizar el conteo con un prefix-sum por bloques.
-    /// </summary>
+    /// <summary>Rejilla, paso 1/3: cada bloque de agentes cuenta cuántos de los suyos caen en cada franja de celdas.</summary>
     [BurstCompile]
-    public struct BuildSpatialGridJob : IJob
+    public struct CountGridBandsJob : IJobParallelFor
     {
         public int AgentCount;
-        [ReadOnly] public NativeArray<AgentSnapshot> Snapshots;
+        public int AgentsPerBlock;
+        public int CellsPerBand;
+        public int Bands;
         [ReadOnly] public NativeArray<int> AgentCells;
-        public NativeArray<int> CellStart;
-        public NativeArray<int> CellCursor;
-        [WriteOnly] public NativeArray<AgentSnapshot> SortedSnapshots;
+        [NativeDisableParallelForRestriction] public NativeArray<int> BlockBandCounts;
 
-        public void Execute()
+        public unsafe void Execute(int block)
         {
-            int cellCount = CellCursor.Length;
+            int* counts = (int*)BlockBandCounts.GetUnsafePtr() + block * CrowdSpatialGrid.MaxBands;
+            UnsafeUtility.MemClear(counts, Bands * sizeof(int));
 
-            // 1. Contar agentes por celda (desplazado en 1 para el prefix sum).
-            for (int c = 0; c <= cellCount; c++)
+            int* cells = (int*)AgentCells.GetUnsafeReadOnlyPtr();
+            int end = math.min(AgentCount, (block + 1) * AgentsPerBlock);
+            for (int i = block * AgentsPerBlock; i < end; i++)
             {
-                CellStart[c] = 0;
+                counts[cells[i] / CellsPerBand]++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rejilla, paso 2/3: cada bloque copia a sus agentes, con su celda, a su tramo de cada franja. Los lee en orden
+    /// (los saltos van en las escrituras, que no hacen esperar). Las franjas van seguidas y, dentro de cada una, los
+    /// bloques en orden, así que en cada franja los agentes quedan por índice.
+    /// </summary>
+    [BurstCompile]
+    public struct ScatterGridBandsJob : IJobParallelFor
+    {
+        public int AgentCount;
+        public int AgentsPerBlock;
+        public int CellsPerBand;
+        public int Bands;
+        public int Blocks;
+        [ReadOnly] public NativeArray<int> AgentCells;
+        [ReadOnly] public NativeArray<AgentSnapshot> Snapshots;
+        [ReadOnly] public NativeArray<int> BlockBandCounts;
+        [NativeDisableParallelForRestriction] public NativeArray<int> BandCells;
+        [NativeDisableParallelForRestriction] public NativeArray<AgentSnapshot> BandSnapshots;
+
+        public unsafe void Execute(int block)
+        {
+            int* counts = (int*)BlockBandCounts.GetUnsafeReadOnlyPtr();
+            int* next = stackalloc int[CrowdSpatialGrid.MaxBands];
+            int start = 0;
+            for (int band = 0; band < Bands; band++)
+            {
+                for (int other = 0; other < Blocks; other++)
+                {
+                    if (other == block)
+                    {
+                        next[band] = start;
+                    }
+
+                    start += counts[other * CrowdSpatialGrid.MaxBands + band];
+                }
             }
 
-            for (int i = 0; i < AgentCount; i++)
+            int* cells = (int*)AgentCells.GetUnsafeReadOnlyPtr();
+            var source = (AgentSnapshot*)Snapshots.GetUnsafeReadOnlyPtr();
+            int* bandCells = (int*)BandCells.GetUnsafePtr();
+            var bandSnapshots = (AgentSnapshot*)BandSnapshots.GetUnsafePtr();
+            int end = math.min(AgentCount, (block + 1) * AgentsPerBlock);
+            for (int i = block * AgentsPerBlock; i < end; i++)
             {
-                CellStart[AgentCells[i] + 1]++;
+                int cell = cells[i];
+                int slot = next[cell / CellsPerBand]++;
+                bandCells[slot] = cell;
+                bandSnapshots[slot] = source[i];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rejilla, paso 3/3: cada franja ordena a sus agentes por celda (counting sort estable) en su propio tramo del array
+    /// ordenado y deja dónde empieza cada una de sus celdas. Lee y escribe solo su tramo.
+    /// </summary>
+    [BurstCompile]
+    public struct SortGridBandsJob : IJobParallelFor
+    {
+        public int CellCount;
+        public int CellsPerBand;
+        public int Blocks;
+        [ReadOnly] public NativeArray<int> BlockBandCounts;
+        [ReadOnly] public NativeArray<int> BandCells;
+        [ReadOnly] public NativeArray<AgentSnapshot> BandSnapshots;
+        [NativeDisableParallelForRestriction] public NativeArray<int> CellStart;
+        [NativeDisableParallelForRestriction] public NativeArray<int> CellCursor;
+        [NativeDisableParallelForRestriction] public NativeArray<AgentSnapshot> SortedSnapshots;
+
+        public unsafe void Execute(int band)
+        {
+            // Tramo de la franja: los de las franjas anteriores van delante.
+            int* counts = (int*)BlockBandCounts.GetUnsafeReadOnlyPtr();
+            int start = 0;
+            int size = 0;
+            for (int block = 0; block < Blocks; block++)
+            {
+                int* row = counts + block * CrowdSpatialGrid.MaxBands;
+                for (int previous = 0; previous < band; previous++)
+                {
+                    start += row[previous];
+                }
+
+                size += row[band];
             }
 
-            // 2. Prefix sum: CellStart[c] = primer índice de la celda c.
-            for (int c = 1; c <= cellCount; c++)
+            int firstCell = band * CellsPerBand;
+            int endCell = math.min(CellCount, firstCell + CellsPerBand);
+            int* bandCells = (int*)BandCells.GetUnsafeReadOnlyPtr() + start;
+            var bandSnapshots = (AgentSnapshot*)BandSnapshots.GetUnsafeReadOnlyPtr() + start;
+            int* cellStart = (int*)CellStart.GetUnsafePtr();
+            int* cursor = (int*)CellCursor.GetUnsafePtr();
+
+            UnsafeUtility.MemClear(cursor + firstCell, (long)(endCell - firstCell) * sizeof(int));
+            for (int k = 0; k < size; k++)
             {
-                CellStart[c] += CellStart[c - 1];
+                cursor[bandCells[k]]++;
             }
 
-            // 3. Dispersar cada agente en su hueco.
-            for (int c = 0; c < cellCount; c++)
+            int slot = start;
+            for (int c = firstCell; c < endCell; c++)
             {
-                CellCursor[c] = CellStart[c];
+                int count = cursor[c];
+                cellStart[c] = slot;
+                cursor[c] = slot;
+                slot += count;
             }
 
-            for (int i = 0; i < AgentCount; i++)
+            if (endCell == CellCount)
             {
-                int cell = AgentCells[i];
-                int slot = CellCursor[cell];
-                CellCursor[cell] = slot + 1;
-                SortedSnapshots[slot] = Snapshots[i];
+                cellStart[CellCount] = slot; // Fin de la última celda: el número de agentes.
+            }
+
+            var sorted = (AgentSnapshot*)SortedSnapshots.GetUnsafePtr();
+            for (int k = 0; k < size; k++)
+            {
+                sorted[cursor[bandCells[k]]++] = bandSnapshots[k];
             }
         }
     }

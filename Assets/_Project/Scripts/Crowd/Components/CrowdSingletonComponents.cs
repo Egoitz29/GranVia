@@ -91,6 +91,22 @@ namespace GranVia.Crowd
         public float FearSpeedBoost;
 
         public float MaxDeltaTime;
+
+        /// <summary>
+        /// Más allá de esta distancia (m) a la cámara el paso de vecinos se calcula en frames alternos
+        /// (ver <see cref="CrowdLocomotionSystem"/>). 0 = todos cada frame.
+        /// </summary>
+        public float FullRateDistance;
+    }
+
+    /// <summary>
+    /// Dónde está la cámara este frame (singleton). Lo escribe <see cref="CrowdViewpointSystem"/> al empezar la
+    /// simulación de la multitud para que los sistemas con Burst puedan ahorrar trabajo lejos de la vista.
+    /// </summary>
+    public struct CrowdViewpoint : IComponentData
+    {
+        public float3 Position;
+        public bool Valid;
     }
 
     /// <summary>Superficie y límites del área transitable (singleton).</summary>

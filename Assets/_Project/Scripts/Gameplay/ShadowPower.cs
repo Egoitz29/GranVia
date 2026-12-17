@@ -1,4 +1,5 @@
 using GranVia.Crowd;
+using GranVia.Environment;
 using Unity.Mathematics;
 using UnityEngine;
 using Random = UnityEngine.Random;
@@ -54,6 +55,7 @@ namespace GranVia.Gameplay
         private float _readyTime;
         private ShadowCloud _active;
         private GUIStyle _style;
+        private static StreetEnvironment _street;
 
         public static ShadowPower Instance { get; private set; }
 
@@ -185,7 +187,7 @@ namespace GranVia.Gameplay
         internal bool TryReapAround(Vector3 center, uint seed)
         {
             if (!CrowdCommands.TryFindRandomAgentInRadius(center, radius, seed, out Unity.Entities.Entity victim, out float3 feet)
-                || !CrowdCommands.Kill(victim))
+                || !CrowdCommands.Kill(victim, bloodless: true))
             {
                 return false;
             }
@@ -207,8 +209,23 @@ namespace GranVia.Gameplay
             }
         }
 
+        /// <summary>
+        /// Baja el punto al suelo de la calle. Dentro de la avenida manda el trazado (un rayo desde arriba se quedaba
+        /// en copas de árbol, toldos o sombrillas y el charco flotaba sobre la gente); fuera, un rayo hacia abajo.
+        /// </summary>
         internal static void ProjectToGround(ref Vector3 point)
         {
+            if (_street == null)
+            {
+                _street = FindAnyObjectByType<StreetEnvironment>();
+            }
+
+            if (_street != null && _street.Layout != null && _street.WalkableBounds.Contains(new Vector2(point.x, point.z)))
+            {
+                point.y = _street.Layout.GroundHeight(point.x, point.z);
+                return;
+            }
+
             if (Physics.Raycast(point + Vector3.up * 20f, Vector3.down, out RaycastHit hit, 60f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 point = hit.point;

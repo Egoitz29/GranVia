@@ -115,7 +115,7 @@ namespace GranVia.Gameplay
                 // Cada muerte se aplica en el acto: la siguiente búsqueda ya no la encuentra.
                 uint seed = math.hash(new uint3(_pulseCount, (uint)Time.frameCount, (uint)i)) | 1u;
                 if (!CrowdCommands.TryFindRandomAgentInRadius(center, radius, seed, out Unity.Entities.Entity victim, out float3 feet)
-                    || !CrowdCommands.Kill(victim))
+                    || !CrowdCommands.Kill(victim, bloodless: true))
                 {
                     break;
                 }

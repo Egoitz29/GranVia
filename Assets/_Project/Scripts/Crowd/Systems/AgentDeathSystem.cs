@@ -56,12 +56,17 @@ namespace GranVia.Crowd
                 .WithAll<CrowdSimulationSettings>()
                 .Build(ref state);
 
+            // De solo lectura aunque el recuento se escriba (con EntityManager, en el hilo principal): si se declarase
+            // de escritura, los jobs de este sistema contarían como escritores de CrowdPopulation y quien lo leyera
+            // después (DeathList en LateUpdate) tendría que esperar a que acabara toda la multitud.
             _stateQuery = new EntityQueryBuilder(Allocator.Temp)
-                .WithAllRW<CrowdPopulation>()
+                .WithAll<CrowdPopulation>()
                 .Build(ref state);
 
+            // Las órdenes (quitar a los que ya se han desvanecido) se aplican al principio del frame siguiente. Con
+            // EndSimulation el hilo principal se quedaba esperando a la multitud al final de la simulación.
             _commandBufferSystemQuery = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<EndSimulationEntityCommandBufferSystem.Singleton>()
+                .WithAll<BeginSimulationEntityCommandBufferSystem.Singleton>()
                 .WithOptions(EntityQueryOptions.IncludeSystems)
                 .Build(ref state);
 
@@ -116,7 +121,7 @@ namespace GranVia.Crowd
 
             // 2. Avanzar a los que están muriendo.
             EntityCommandBuffer.ParallelWriter commandsWriter = _commandBufferSystemQuery
-                .GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>()
+                .GetSingleton<BeginSimulationEntityCommandBufferSystem.Singleton>()
                 .CreateCommandBuffer(state.WorldUnmanaged)
                 .AsParallelWriter();
 

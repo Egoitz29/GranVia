@@ -22,9 +22,13 @@ namespace GranVia.Crowd
     /// Cada límite tiene histéresis (<see cref="CrowdRenderConfig.NearDetailHysteresis"/>) para que un
     /// peatón en el borde no alterne cada frame. Con la cámara en alto (vista aérea) la distancia de
     /// ocultación crece con la altura, para seguir viendo la multitud entera desde arriba.
+    ///
+    /// Va después de las muertes: las dos leen o escriben la posición, así que una espera a la otra, y en este orden
+    /// el paso de los que caen (cortísimo) va primero y las matrices de dibujado no esperan a este.
     /// </summary>
     [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
     [UpdateAfter(typeof(CrowdLocomotionSystem))]
+    [UpdateAfter(typeof(AgentDeathSystem))]
     public partial class CrowdDetailLevelSystem : SystemBase
     {
         private const int NearLevel = 0;
@@ -124,9 +128,13 @@ namespace GranVia.Crowd
             public int3 LevelIndices;
             public int Silhouettes;
 
-            public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
+            public unsafe void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
             {
-                NativeArray<MaterialMeshInfo> meshInfos = chunk.GetNativeArray(ref MeshInfoHandle);
+                // Se lee sin pedir escritura: pedirla marca el chunk como cambiado aunque nadie cambie de nivel, y
+                // Entities Graphics revisa entonces mallas y materiales de los 50 000 cada frame. El array de escritura
+                // solo se pide cuando alguien del chunk cambia de malla de verdad.
+                MaterialMeshInfo* stored = chunk.GetComponentDataPtrRO(ref MeshInfoHandle);
+                NativeArray<MaterialMeshInfo> meshInfos = default;
                 NativeArray<LocalTransform> transforms = chunk.GetNativeArray(ref TransformHandle);
                 NativeArray<AgentSilhouette> silhouettes = chunk.GetNativeArray(ref SilhouetteHandle);
 
@@ -138,7 +146,7 @@ namespace GranVia.Crowd
                 for (int i = 0; i < chunk.Count; i++)
                 {
                     bool visible = chunk.IsComponentEnabled(ref MeshInfoHandle, i);
-                    MaterialMeshInfo meshInfo = meshInfos[i];
+                    MaterialMeshInfo meshInfo = stored[i];
                     int current = !visible ? HiddenLevel
                         : meshInfo.Material == near && near != mid ? NearLevel
                         : meshInfo.Material == low && low != mid ? LowLevel
@@ -177,6 +185,11 @@ namespace GranVia.Crowd
                         level, CrowdAgentPrototypeFactory.MeshIndex(level, silhouettes[i].Index, Silhouettes));
                     if (meshInfo.Mesh != target.Mesh || meshInfo.Material != target.Material)
                     {
+                        if (!meshInfos.IsCreated)
+                        {
+                            meshInfos = chunk.GetNativeArray(ref MeshInfoHandle);
+                        }
+
                         meshInfo.Material = target.Material;
                         meshInfo.Mesh = target.Mesh;
                         meshInfos[i] = meshInfo;

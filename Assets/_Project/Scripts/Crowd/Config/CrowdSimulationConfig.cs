@@ -170,6 +170,9 @@ namespace GranVia.Crowd
         [Tooltip("Paso de tiempo máximo (s). Evita inestabilidad cuando un frame tarda mucho.")]
         [SerializeField, Range(0.005f, 0.1f)] private float maxDeltaTime = 1f / 30f;
 
+        [Tooltip("Rendimiento: a partir de esta distancia (m) a la cámara cada peatón mira a sus vecinos un frame sí y otro no (entre medias sigue andando a su velocidad). 0 = todos cada frame.")]
+        [SerializeField, Range(0f, 200f)] private float fullRateDistance = 35f;
+
         [NonSerialized] private int _version;
 
         public int AgentCount => agentCount;
@@ -233,6 +236,7 @@ namespace GranVia.Crowd
                 FearDecay = fearDecay,
                 FearSpeedBoost = fearSpeedBoost,
                 MaxDeltaTime = maxDeltaTime,
+                FullRateDistance = fullRateDistance,
             };
         }
 
