@@ -9,9 +9,17 @@ namespace GranVia.Crowd
     /// Avanza la fase de la animación de cada agente según la distancia que recorre de verdad:
     /// quien va lento da pasos lentos y quien está parado no mueve los pies (sin patinar).
     /// Solo afecta a agentes con modelo animado (componente <see cref="AgentAnimationPhase"/>).
+    ///
+    /// Va justo después de las muertes y antes del contagio, la sangre y el miedo: su job solo mira si el agente está
+    /// muerto, y detrás de esos sistemas (que también escriben <see cref="AgentDeath"/>) tenía que esperarlos a todos,
+    /// y el dibujado de la multitud, a él. Lo que contagia el frame lo recoge el siguiente.
     /// </summary>
     [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
     [UpdateAfter(typeof(CrowdLocomotionSystem))]
+    [UpdateAfter(typeof(AgentDeathSystem))]
+    [UpdateBefore(typeof(AgentContagionSystem))]
+    [UpdateBefore(typeof(CrowdBloodEventSystem))]
+    [UpdateBefore(typeof(AgentFearSystem))]
     [BurstCompile]
     public partial struct AgentAnimationSystem : ISystem
     {

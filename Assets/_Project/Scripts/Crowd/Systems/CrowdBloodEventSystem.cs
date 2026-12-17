@@ -13,7 +13,8 @@ namespace GranVia.Crowd
     /// Sangre (T12, en prueba). Recoge cada frame, con Burst, dónde hay que dibujar sangre: una
     /// salpicadura en el instante de la muerte y, cuando el cuerpo ya está en el suelo, una mancha
     /// bajo él. El dibujo lo hace el juego (<c>BloodStains</c>), que lee <see cref="GetEvents"/> después
-    /// de la simulación. Si nadie los lee, los eventos se descartan al frame siguiente.
+    /// de la simulación. Los eventos llegan con un frame de retraso (doble búfer): así leerlos no obliga a
+    /// esperar a los jobs de la multitud. Si nadie los lee, se descartan al frame siguiente.
     /// </summary>
     [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
     [UpdateAfter(typeof(AgentDeathSystem))]
@@ -39,7 +40,12 @@ namespace GranVia.Crowd
 
         private Landings _landings;
         private EntityQuery _deadQuery;
+
+        /// <summary>Los que recoge el job de este frame.</summary>
         private NativeList<CrowdBloodEvent> _events;
+
+        /// <summary>Los del frame anterior, ya terminados: los que devuelve <see cref="GetEvents"/>.</summary>
+        private NativeList<CrowdBloodEvent> _ready;
 
         /// <summary>
         /// Si está desactivado no se dejan manchas (la sangre está quitada). Los avisos de cada muerte
@@ -105,19 +111,27 @@ namespace GranVia.Crowd
                 .WithAllRW<AgentDeath>()
                 .Build(this);
             _events = new NativeList<CrowdBloodEvent>(256, Allocator.Persistent);
+            _ready = new NativeList<CrowdBloodEvent>(256, Allocator.Persistent);
         }
 
         protected override void OnDestroy()
         {
             Dependency.Complete();
             _events.Dispose();
+            _ready.Dispose();
         }
 
         protected override void OnUpdate()
         {
-            Dependency.Complete();
-            _events.Clear();
-            if (_deadQuery.IsEmpty)
+            // Sin esperar en ningún momento: antes se completaba aquí todo lo anterior (dirección de 50 000 peatones
+            // incluida) y el hilo principal se quedaba parado ~3,5 ms. Los jobs del frame anterior ya están
+            // completados (SystemBase lo hace antes de cada OnUpdate): su lista pasa a ser la que lee el juego y la
+            // otra se vacía, en un job encadenado, para recoger las de este frame.
+            (_events, _ready) = (_ready, _events);
+            Dependency = new ClearEventsJob { Events = _events }.Schedule(Dependency);
+
+            // IsEmpty miraría los bits de AgentDeath y obligaría a esperar a quien los escribe; esto solo mira chunks.
+            if (_deadQuery.IsEmptyIgnoreFilter)
             {
                 return;
             }
@@ -137,11 +151,24 @@ namespace GranVia.Crowd
             }.Schedule(_deadQuery, Dependency);
         }
 
-        /// <summary>Eventos de sangre de este frame. Espera a que el job termine.</summary>
+        /// <summary>
+        /// Eventos de sangre que se recogieron en el frame anterior (cada uno sale una sola vez). No espera a nada.
+        /// Valen hasta la siguiente actualización de la multitud.
+        /// </summary>
         public NativeArray<CrowdBloodEvent> GetEvents()
         {
-            Dependency.Complete();
-            return _events.AsArray();
+            return _ready.AsArray();
+        }
+
+        [BurstCompile]
+        private struct ClearEventsJob : IJob
+        {
+            public NativeList<CrowdBloodEvent> Events;
+
+            public void Execute()
+            {
+                Events.Clear();
+            }
         }
 
         [BurstCompile]

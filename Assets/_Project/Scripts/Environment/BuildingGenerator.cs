@@ -780,22 +780,37 @@ namespace GranVia.Environment
             }
         }
 
+        // Celdas de los neones en Signs_Color.png (2048², 512x256 cada una, filas 1536..1792 desde arriba).
+        // Pegadas encima están los carteles opacos y debajo la pantalla de tónica: el quad no llega a sus
+        // bordes, o el filtrado (y los mipmaps) mete esa fila opaca como una raya flotante. Además se recorta
+        // al contorno de las letras (medido en el atlas, con margen): menos píxeles con recorte que pintar.
+        private const float NeonCellX0 = 12f, NeonCellX1 = 500f, NeonCellBottom = 250f;
+        private static readonly float[] NeonCellTop = { 76f, 56f, 66f, 70f };
+
         /// <summary>
         /// Neón de azotea: solo las letras, recortadas del atlas, sobre una celosía fina de hierro. Por detrás
         /// se ve la espalda de chapa de las mismas letras.
         /// </summary>
         private static void Neon(CityMesh mesh, in CityFace front, float width, float deck, int index, float seed)
         {
-            float w = Mathf.Min(13f, width - 2f);
+            float w = Mathf.Min(13f, width - 2f); // Ancho de la celda entera, 512 px.
             float h = w * 0.5f;
             float u0 = 0.5f * (width - w);
-            float v0 = deck + 0.6f;
+            float v0 = deck + 0.6f; // Pie de la celda (fila 256).
             const float o = -3.2f;
-            var uvMin = new Vector2(index * 0.25f, 1f - 1792f / 2048f);
-            var uvMax = new Vector2((index + 1) * 0.25f, 1f - 1536f / 2048f);
-            mesh.Panel(front, u0, u0 + w, v0, v0 + h, o, FacadeMaterial.Neon, Color.white, uvMin, uvMax, new Vector4(seed, 0f, 0f, 0f));
-            var back = new CityFace(front.At(u0 + w, 0f, o - 0.12f), -front.Normal);
-            mesh.Panel(back, 0f, w, v0, v0 + h, 0f, FacadeMaterial.Neon, CityPalette.Fundicion,
+
+            // Letras: solo su recuadro dentro de la celda, a la misma escala y en el mismo sitio que antes.
+            float meters = w / 512f;
+            float top = NeonCellTop[index];
+            float lu0 = u0 + NeonCellX0 * meters;
+            float lu1 = u0 + NeonCellX1 * meters;
+            float lv0 = v0 + (256f - NeonCellBottom) * meters;
+            float lv1 = v0 + (256f - top) * meters;
+            var uvMin = new Vector2((index * 512f + NeonCellX0) / 2048f, 1f - (1536f + NeonCellBottom) / 2048f);
+            var uvMax = new Vector2((index * 512f + NeonCellX1) / 2048f, 1f - (1536f + top) / 2048f);
+            mesh.Panel(front, lu0, lu1, lv0, lv1, o, FacadeMaterial.Neon, Color.white, uvMin, uvMax, new Vector4(seed, 0f, 0f, 0f));
+            var back = new CityFace(front.At(lu1, 0f, o - 0.12f), -front.Normal);
+            mesh.Panel(back, 0f, lu1 - lu0, lv0, lv1, 0f, FacadeMaterial.Neon, CityPalette.Fundicion,
                 new Vector2(uvMax.x, uvMin.y), new Vector2(uvMin.x, uvMax.y), new Vector4(seed, 1f, 0f, 0f));
 
             // Celosía: montantes delgados hasta media altura de las letras y un larguero que las sostiene.

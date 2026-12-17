@@ -70,7 +70,7 @@ namespace GranVia.Crowd
         /// <summary>0 = nada aún, 1 = ya salpicó, 2 = ya dejó su mancha.</summary>
         public byte BloodStage;
 
-        /// <summary>Muere sin sangre (lo tocó el dedo de la Muerte o cayó por la marca del contagio): ni salpicadura ni mancha.</summary>
+        /// <summary>Muere sin sangre (lo tocó el dedo o el aura de la Muerte, lo segó el charco de la Sombra o cayó por la marca del contagio): ni salpicadura ni mancha.</summary>
         public bool Bloodless;
 
         /// <summary>Ya ha asustado a los que lo han visto caer (ver <see cref="AgentFearSystem"/>).</summary>

@@ -32,6 +32,9 @@ namespace GranVia.Crowd
         private EntityQuery _scareQuery;
         private NativeList<CrowdScare> _scares;
 
+        /// <summary>El frame anterior hubo sustos: este hay que vaciar la lista aunque no lleguen nuevos.</summary>
+        private bool _hadScares;
+
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
@@ -89,26 +92,34 @@ namespace GranVia.Crowd
                 player = _playerQuery.GetSingleton<CrowdPlayerObstacle>();
             }
 
-            // Los sustos del frame anterior los puede estar leyendo aún su job: se espera solo si hay nuevos que copiar.
+            // Los sustos del frame anterior los puede estar leyendo aún su job, así que los nuevos se copian en otro job
+            // detrás de él. Esperarlo aquí paraba el hilo principal hasta que acababa toda la multitud, en cada disparo.
             bool hasScares = !_scareQuery.IsEmptyIgnoreFilter && _scareQuery.GetSingletonBuffer<CrowdScare>().Length > 0;
-            if (hasScares || _scares.Length > 0)
+            if (hasScares || _hadScares)
             {
-                state.Dependency.Complete();
-                _scares.Clear();
+                NativeArray<CrowdScare> pending;
                 if (hasScares)
                 {
-                    DynamicBuffer<CrowdScare> pending = _scareQuery.GetSingletonBuffer<CrowdScare>();
-                    _scares.AddRange(pending.AsNativeArray());
-                    pending.Clear();
+                    DynamicBuffer<CrowdScare> buffer = _scareQuery.GetSingletonBuffer<CrowdScare>();
+                    pending = new NativeArray<CrowdScare>(buffer.AsNativeArray(), Allocator.TempJob);
+                    buffer.Clear();
                 }
+                else
+                {
+                    pending = new NativeArray<CrowdScare>(0, Allocator.TempJob);
+                }
+
+                JobHandle copy = new CopyScaresJob { Pending = pending, Scares = _scares }.Schedule(state.Dependency);
+                state.Dependency = pending.Dispose(copy);
+                _hadScares = hasScares;
             }
 
             state.Dependency = new ClearFearSourcesJob { Sources = _sources }.Schedule(state.Dependency);
             state.Dependency = new CollectFearSourcesJob
             {
                 Sources = _sources,
-                DeathHandle = state.GetComponentTypeHandle<AgentDeath>(),
-                TransformHandle = state.GetComponentTypeHandle<LocalTransform>(true),
+                DeathHandle = SystemAPI.GetComponentTypeHandle<AgentDeath>(),
+                TransformHandle = SystemAPI.GetComponentTypeHandle<LocalTransform>(true),
                 MaxSources = settings.FearEnabled ? MaxSourcesPerFrame : 0,
                 Enabled = settings.FearEnabled,
             }.Schedule(_dyingQuery, state.Dependency);
@@ -116,7 +127,7 @@ namespace GranVia.Crowd
             state.Dependency = new UpdateFearJob
             {
                 Sources = _sources.AsDeferredJobArray(),
-                Scares = _scares.AsArray(),
+                Scares = _scares.AsDeferredJobArray(),
                 Settings = settings,
                 Player = player,
                 DeltaTime = math.min(SystemAPI.Time.DeltaTime, settings.MaxDeltaTime),
@@ -130,6 +141,20 @@ namespace GranVia.Crowd
         public NativeList<float2> Sources;
 
         public void Execute() => Sources.Clear();
+    }
+
+    /// <summary>Cambia los sustos del frame anterior por los nuevos (que pueden ser ninguno).</summary>
+    [BurstCompile]
+    public struct CopyScaresJob : IJob
+    {
+        [ReadOnly] public NativeArray<CrowdScare> Pending;
+        public NativeList<CrowdScare> Scares;
+
+        public void Execute()
+        {
+            Scares.Clear();
+            Scares.AddRange(Pending);
+        }
     }
 
     /// <summary>Muertos que aún no han asustado a nadie (y se dan por vistos).</summary>

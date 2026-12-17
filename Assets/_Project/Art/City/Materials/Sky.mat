@@ -25,7 +25,7 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Birds: 1
+    - _Birds: 0
     - _Cirrus: 0.55
     - _CloudCover: 0.44
     - _CloudDensity: 12

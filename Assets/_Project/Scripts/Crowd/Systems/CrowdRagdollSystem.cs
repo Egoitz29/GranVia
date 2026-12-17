@@ -28,9 +28,16 @@ namespace GranVia.Crowd
     ///
     /// Es un sistema gestionado (GameObjects). Se activa cuando <see cref="CrowdSimulationBootstrap"/>
     /// llama a <see cref="Configure"/>.
+    ///
+    /// Va al principio del grupo, antes de que se programen los jobs de la multitud, y trabaja con lo que
+    /// <see cref="AgentDeathSystem"/> dejó preparado en el frame anterior (un frame más tarde no se nota; la
+    /// paciencia de <see cref="AdvanceDyingAgentsJob"/> cuenta igual). Si fuera detrás, como antes, cada vez que mira
+    /// a los muertos o toca un peatón el hilo principal tendría que esperar a que acabaran todos los jobs de la
+    /// multitud de este frame: unos 3 ms parado en cada frame.
     /// </summary>
-    [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
-    [UpdateAfter(typeof(AgentDeathSystem))]
+    [UpdateInGroup(typeof(CrowdSimulationSystemGroup), OrderFirst = true)]
+    [UpdateAfter(typeof(CrowdSpawnSystem))]
+    [UpdateAfter(typeof(CrowdViewpointSystem))]
     public partial class CrowdRagdollSystem : SystemBase
     {
         /// <summary>Ragdolls creados de antemano al empezar; el resto se crean al necesitarlos.</summary>
