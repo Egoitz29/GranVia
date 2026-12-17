@@ -8,8 +8,7 @@ namespace GranVia.Gameplay
     /// <summary>
     /// HUD (T4), arriba a la izquierda, sobre una pincelada de tinta:
     ///  - almas disponibles en un medallón de hueso, con un "+N" dorado que aparece al ganarlas y se desvanece,
-    ///  - vivos / población,
-    ///  - % de la ciudad apagada (muertos / población) con una barra y el reloj de la torre.
+    ///  - muertos / población, con una barra de progreso.
     /// Se dibuja como el árbol de mejoras (<see cref="HudPainter"/>). Se oculta en la cámara libre de
     /// depuración. Se crea sola al cargar la escena.
     /// </summary>
@@ -161,21 +160,18 @@ namespace GranVia.Gameplay
             string souls = FormatAmount(shownSouls);
             float bump = _fx != null ? _fx.Bump : 0f; // Al llegar un alma el número da un salto y destella.
             float faded = Mathf.Clamp01((float)population.Dead / population.Spawned);
-            int minutes = Mathf.Min(Mathf.FloorToInt(faded * 720f), 720); // La hora de la torre: de mediodía a medianoche.
 
             var medal = new Vector2(70f, 70f) * u;
             float medalSize = 86f * u * (1f + 0.07f * bump * bump);
             float textX = 126f * u;
             var crowdIcon = new Vector2(48f, 151f) * u;
-            var hourIcon = new Vector2(48f, 184f) * u;
-            var clock = new Vector2(372f, 172f) * u;
 
             if (!HudPainter.Begin())
             {
                 return;
             }
 
-            HudPainter.InkBacking(new Vector2(190f, 118f) * u, new Vector2(620f, 340f) * u, 0.85f, Vector2.zero);
+            HudPainter.InkBacking(new Vector2(160f, 106f) * u, new Vector2(520f, 310f) * u, 0.85f, Vector2.zero);
 
             // Medallón del alma, como la calavera del árbol.
             HudPainter.Glow(medal + new Vector2(0f, 6f * u), Vector2.one * medalSize * 1.75f, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
@@ -188,11 +184,9 @@ namespace GranVia.Gameplay
             HudPainter.Medal(medal, medalSize, HudPainter.MedalFace, HudPainter.WithAlpha(HudPainter.Bone, 0.88f));
             HudPainter.Glyph(UpgradeGlyph.Soul, medal, medalSize * 0.56f, Color.Lerp(HudPainter.Bone, HudPainter.BoneWarm, bump));
 
-            // Filas: gente y hora.
-            HudPainter.Glyph(UpgradeGlyph.Crowd, crowdIcon, 28f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.8f));
-            HudPainter.Glyph(UpgradeGlyph.Hourglass, hourIcon, 26f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.8f));
-            HudPainter.Bar(new Vector2(36f * u, 218f * u), 272f * u, faded, 3.2f * u, HudPainter.Gold, 1f);
-            DrawClock(clock, 76f * u, minutes, faded);
+            // Fila: muertos, con la barra de progreso debajo (muertos / población).
+            HudPainter.Glyph(UpgradeGlyph.Skull, crowdIcon, 26f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.8f));
+            HudPainter.Bar(new Vector2(36f * u, 184f * u), 272f * u, faded, 3.2f * u, HudPainter.Gold, 1f);
             HudPainter.End();
 
             // Número de almas (con su salto).
@@ -221,37 +215,8 @@ namespace GranVia.Gameplay
             }
 
             HudPainter.Text(new Rect(crowdIcon.x + 24f * u, crowdIcon.y - 13f * u, 300f * u, 26f * u),
-                $"Vivos  {population.Alive.ToString("N0", Spanish)} / {population.Spawned.ToString("N0", Spanish)}",
+                $"Muertos  {population.Dead.ToString("N0", Spanish)} / {population.Spawned.ToString("N0", Spanish)}",
                 19f, TextAnchor.MiddleLeft, HudPainter.Bone);
-            HudPainter.Text(new Rect(hourIcon.x + 24f * u, hourIcon.y - 13f * u, 300f * u, 26f * u),
-                $"Ciudad apagada  {(100f * faded).ToString("0.0", Spanish)} %", 19f, TextAnchor.MiddleLeft, HudPainter.Bone);
-            HudPainter.Text(new Rect(clock.x - 60f * u, clock.y + 40f * u, 120f * u, 24f * u), $"{(12 + minutes / 60) % 24:00}:{minutes % 60:00}",
-                18f, TextAnchor.MiddleCenter, HudPainter.Gold, FontStyle.Bold);
-        }
-
-        /// <summary>El reloj de la torre: esfera de hueso que se apaga con la ciudad, marcas y agujas de tinta.</summary>
-        private static void DrawClock(Vector2 center, float size, int minutes, float faded)
-        {
-            float u = HudPainter.Unit;
-            HudPainter.Glow(center + new Vector2(0f, 5f * u), Vector2.one * size * 1.7f, HudPainter.WithAlpha(HudPainter.Ink, 0.55f));
-            Color face = Color.Lerp(HudPainter.Bone, HudPainter.BoneDim, 0.6f * faded);
-            HudPainter.Medal(center, size, face, HudPainter.WithAlpha(HudPainter.OldGold, 0.95f));
-            Color ink = HudPainter.PenInk;
-            for (int i = 0; i < 12; i++)
-            {
-                float angle = i * 30f * Mathf.Deg2Rad;
-                var direction = new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle));
-                bool major = i % 3 == 0;
-                HudPainter.Line(center + direction * size * (major ? 0.27f : 0.31f), center + direction * size * 0.37f,
-                    (major ? 2.4f : 1.4f) * u, HudPainter.WithAlpha(ink, major ? 0.85f : 0.55f));
-            }
-
-            float hours = minutes / 60f;
-            float hourAngle = hours % 12f / 12f * 2f * Mathf.PI;
-            float minuteAngle = minutes % 60 / 60f * 2f * Mathf.PI;
-            HudPainter.Line(center, center + new Vector2(Mathf.Sin(hourAngle), -Mathf.Cos(hourAngle)) * size * 0.2f, 3.4f * u, ink);
-            HudPainter.Line(center, center + new Vector2(Mathf.Sin(minuteAngle), -Mathf.Cos(minuteAngle)) * size * 0.3f, 2.2f * u, ink);
-            HudPainter.Sprite(TreeSprite.Medallion, center, 7f * u, HudPainter.RedInk);
         }
     }
 }

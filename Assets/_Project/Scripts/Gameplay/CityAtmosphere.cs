@@ -64,8 +64,8 @@ namespace GranVia.Gameplay
             new Look // Mañana clara de Madrid.
             {
                 At = 0f,
-                SkyTop = C(0.15f, 0.36f, 0.72f), SkyMiddle = C(0.40f, 0.64f, 0.92f), SkyHorizon = C(0.83f, 0.89f, 0.93f),
-                CloudLit = C(1f, 0.98f, 0.95f), CloudShade = C(0.68f, 0.75f, 0.85f), CloudCover = 0.40f,
+                SkyTop = C(0.24f, 0.47f, 0.76f), SkyMiddle = C(0.45f, 0.68f, 0.89f), SkyHorizon = C(0.78f, 0.87f, 0.94f),
+                CloudLit = C(0.96f, 0.98f, 1f), CloudShade = C(0.56f, 0.70f, 0.86f), CloudCover = 0.44f,
                 SunGlow = C(1f, 0.90f, 0.70f), Stars = 0f,
                 AmbientSky = C(0.64f, 0.72f, 0.84f), AmbientEquator = C(0.62f, 0.61f, 0.60f), AmbientGround = C(0.47f, 0.42f, 0.37f),
                 Fog = C(0.80f, 0.86f, 0.91f), FogStart = 140f, FogEnd = 1500f, Lights = 0f, Wet = 0f,
@@ -74,8 +74,8 @@ namespace GranVia.Gameplay
             new Look // Tarde dorada.
             {
                 At = 0.25f,
-                SkyTop = C(0.20f, 0.36f, 0.64f), SkyMiddle = C(0.56f, 0.66f, 0.80f), SkyHorizon = C(0.98f, 0.84f, 0.62f),
-                CloudLit = C(1f, 0.90f, 0.74f), CloudShade = C(0.66f, 0.62f, 0.68f), CloudCover = 0.48f,
+                SkyTop = C(0.22f, 0.40f, 0.68f), SkyMiddle = C(0.52f, 0.64f, 0.82f), SkyHorizon = C(0.98f, 0.84f, 0.66f),
+                CloudLit = C(1f, 0.92f, 0.80f), CloudShade = C(0.62f, 0.62f, 0.74f), CloudCover = 0.5f,
                 SunGlow = C(1f, 0.74f, 0.40f), Stars = 0f,
                 AmbientSky = C(0.60f, 0.62f, 0.72f), AmbientEquator = C(0.62f, 0.54f, 0.48f), AmbientGround = C(0.46f, 0.37f, 0.30f),
                 Fog = C(0.93f, 0.80f, 0.63f), FogStart = 100f, FogEnd = 1150f, Lights = 0f, Wet = 0f,
@@ -85,7 +85,7 @@ namespace GranVia.Gameplay
             {
                 At = 0.5f,
                 SkyTop = C(0.18f, 0.20f, 0.42f), SkyMiddle = C(0.62f, 0.40f, 0.50f), SkyHorizon = C(1f, 0.56f, 0.26f),
-                CloudLit = C(1f, 0.56f, 0.34f), CloudShade = C(0.40f, 0.30f, 0.44f), CloudCover = 0.56f,
+                CloudLit = C(1f, 0.60f, 0.36f), CloudShade = C(0.42f, 0.32f, 0.46f), CloudCover = 0.54f,
                 SunGlow = C(1f, 0.48f, 0.16f), Stars = 0.05f,
                 AmbientSky = C(0.46f, 0.40f, 0.56f), AmbientEquator = C(0.52f, 0.37f, 0.36f), AmbientGround = C(0.32f, 0.23f, 0.22f),
                 Fog = C(0.82f, 0.48f, 0.33f), FogStart = 70f, FogEnd = 900f, Lights = 0.35f, Wet = 0f,
