@@ -678,6 +678,70 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "tirosentados": // tirosentados N [METROS] : se pone ante N personas sentadas, apunta y dispara una vez el arma que lleve; cuántas mueren.
+                {
+                    var player = FindAnyObjectByType<FirstPersonPlayer>();
+                    var hits = new System.Collections.Generic.List<CrowdCommands.RayHit>();
+                    float away = parts.Length > 2 ? Number(parts[2]) : 3.5f;
+                    int tried = 0, killed = 0, other = 0, missed = 0, next = 0;
+                    GranVia.Core.StreetPlace[] places = System.Linq.Enumerable.ToArray(FindAnyObjectByType<GranVia.Environment.StreetEnvironment>().Places);
+                    for (; next < places.Length && tried < (int)Number(parts[1]); next += 7)
+                    {
+                        GranVia.Core.StreetPlace place = places[next];
+                        Vector3 chest = (Vector3)place.Position + Vector3.up * 0.45f;
+                        Vector3 stand = chest + new Vector3(place.Facing.x, 0f, place.Facing.y) * away;
+                        if (!place.IsSeat || !player.DebugPlace(stand.x, stand.z, 0f, 0f))
+                        {
+                            continue;
+                        }
+
+                        yield return new WaitForSeconds(1.2f); // Que acabe el disparo anterior y, si toca, la recarga.
+                        CrowdCommands.PickAgentsAlongRay(new Ray(chest + Vector3.up * 2f, Vector3.down), 3f, hits);
+                        if (hits.Count == 0)
+                        {
+                            continue;
+                        }
+
+                        Unity.Entities.Entity target = hits[0].Agent;
+                        Vector3 look = Quaternion.LookRotation(chest - Camera.main.transform.position).eulerAngles;
+                        player.DebugPlace(stand.x, stand.z, look.y, Mathf.DeltaAngle(0f, look.x));
+                        yield return null;
+                        yield return null;
+                        Transform eye = Camera.main.transform;
+                        CrowdCommands.PickAgentsAlongRay(new Ray(eye.position, eye.forward), 60f, hits);
+                        bool blocked = hits.Count > 0 && hits[0].Agent != target;
+                        Arsenal.Instance.DebugFire(0.05f);
+                        yield return new WaitForSeconds(0.3f);
+                        tried++;
+                        if (tried <= 12)
+                        {
+                            bool wall = Physics.Raycast(eye.position, eye.forward, out RaycastHit solid, 60f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                            Log($"  {place.Kind} arma {Arsenal.Instance.Current} {Arsenal.Instance.GunInfo.ammo}; ojo {eye.position} pecho {chest} desvío {Vector3.Angle(eye.forward, chest - eye.position):0.0}; en la línea {hits.Count}, objetivo {hits.FindIndex(hit => hit.Agent == target)}, sólido {(wall ? solid.collider.name + $" {solid.distance:0.0}" : "nada")}");
+                        }
+
+                        if (!CrowdCommands.TryGetLivingAgentPosition(target, out _))
+                        {
+                            killed++;
+                        }
+                        else if (blocked)
+                        {
+                            other++;
+                        }
+                        else
+                        {
+                            missed++;
+                        }
+                    }
+
+                    Log($"tirosentados: {tried} disparos a {away} m; muertos {killed}, con otra persona delante {other}, fallados {missed}");
+                    break;
+                }
+
+                case "muertos": // muertos [ETIQUETA] : cuántos han caído y las almas que hay.
+                    CrowdCommands.TryGetPopulation(out CrowdPopulation fallen);
+                    Log($"muertos {(parts.Length > 1 ? parts[1] : string.Empty)}: {fallen.Dead}, almas {SoulBank.Instance.Souls:0}");
+                    break;
+
                 case "suelto": // suelto NOMBRE [N] [DISTANCIA] : la cámara ante el objeto activo N con ese nombre (Gafas, Bombin), p. ej. lo que se le cae a un muerto.
                 {
                     var loose = Array.FindAll(FindObjectsByType<Rigidbody>(), body => body.name == parts[1]);

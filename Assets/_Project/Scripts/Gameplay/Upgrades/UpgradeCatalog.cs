@@ -29,7 +29,7 @@ namespace GranVia.Gameplay.Upgrades
             new UpgradeStatBase { stat = UpgradeStat.SoulsPerDeath, value = 1f },
             new UpgradeStatBase { stat = UpgradeStat.CritChance, value = 0f },
             new UpgradeStatBase { stat = UpgradeStat.HoldToReap, value = 0f },
-            new UpgradeStatBase { stat = UpgradeStat.ContagionChance, value = 0.15f },
+            new UpgradeStatBase { stat = UpgradeStat.ContagionChance, value = 0f },
             new UpgradeStatBase { stat = UpgradeStat.ContagionRadius, value = 1.6f },
             new UpgradeStatBase { stat = UpgradeStat.ContagionDelayScale, value = 1f },
             new UpgradeStatBase { stat = UpgradeStat.ContagionChain, value = 2f },
