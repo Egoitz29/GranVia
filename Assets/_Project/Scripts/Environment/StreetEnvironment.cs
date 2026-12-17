@@ -13,6 +13,8 @@ namespace GranVia.Environment
     [DisallowMultipleComponent]
     public sealed class StreetEnvironment : MonoBehaviour, IWalkableSurfaceProvider
     {
+        private static readonly int SideStreetsId = Shader.PropertyToID("_SideStreets");
+
         [SerializeField] private StreetEnvironmentConfig config;
 
         private StreetTerrainProfile _profile;
@@ -150,7 +152,23 @@ namespace GranVia.Environment
             ground.AddComponent<MeshFilter>().sharedMesh = _groundMesh;
             var meshRenderer = ground.AddComponent<MeshRenderer>();
             meshRenderer.sharedMaterial = dressed ? _kit.ground : config.GroundMaterial;
+            if (dressed)
+            {
+                DrawSideStreets(meshRenderer);
+            }
+
             ground.AddComponent<MeshCollider>().sharedMesh = _groundMesh;
+        }
+
+        /// <summary>El dibujo del suelo abre la acera solo donde el trazado tiene calles laterales.</summary>
+        private void DrawSideStreets(Renderer ground)
+        {
+            const float nowhere = 1e5f;
+            IReadOnlyList<float> streets = Layout.SideStreets;
+            var properties = new MaterialPropertyBlock();
+            properties.SetVector(SideStreetsId, new Vector4(
+                streets.Count > 0 ? streets[0] : nowhere, streets.Count > 1 ? streets[1] : nowhere, Layout.SideHalfWidth, 0f));
+            ground.SetPropertyBlock(properties);
         }
 
         private void OnDrawGizmos()
