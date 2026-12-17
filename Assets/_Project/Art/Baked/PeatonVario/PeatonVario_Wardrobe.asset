@@ -58,11 +58,15 @@ MonoBehaviour:
   - Torso_Abrigo
   - Torso_Camisa
   - Torso_Camiseta
+  - Torso_Cuadros
   - Torso_Falda
   - Torso_Jersey
+  - Torso_Marinera
+  - Torso_Polo
   - Torso_Sudadera
   - Torso_Traje
   - Torso_Vestido
+  - Torso_VestidoRayas
   - Zapatos_Bota
   - Zapatos_Deportiva
   - Zapatos_Zapato
@@ -110,6 +114,10 @@ MonoBehaviour:
   - {fileID: 4300000, guid: d8f0e8a229f6a6244bed83bff1d249ca, type: 2}
   - {fileID: 4300000, guid: aa25c0079f78d0144a531137d185add2, type: 2}
   - {fileID: 4300000, guid: b21723fc178f8c747a8db2674d2bbe0c, type: 2}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}

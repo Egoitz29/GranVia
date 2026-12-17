@@ -40,7 +40,8 @@ namespace GranVia.Crowd
     {
         private static readonly string[] Outfits =
         {
-            "Traje", "Traje", "Abrigo", "Falda", "Vestido", "Vestido", "Camisa", "Camiseta", "Camiseta", "Jersey", "Sudadera",
+            "Traje", "Traje", "Abrigo", "Falda", "Vestido", "VestidoRayas", "Camisa", "Camiseta", "Camiseta", "Jersey", "Sudadera",
+            "Cuadros", "Marinera", "Polo",
         };
 
         private static readonly string[] LongHair = { "Melena", "Melena", "Flequillo", "Coleta", "Mono", "Afro", "Corto" };
@@ -84,7 +85,7 @@ namespace GranVia.Crowd
 
         private static CrowdLookRecipe Compose(CrowdWardrobe wardrobe, string outfit, in CrowdLookOdds odds, ref Random random)
         {
-            bool dress = outfit == "Falda" || outfit == "Vestido";
+            bool dress = outfit == "Falda" || outfit == "Vestido" || outfit == "VestidoRayas";
             bool formal = outfit == "Traje" || outfit == "Abrigo" || outfit == "Falda";
             var names = new List<string> { "Cuerpo_Base", "Torso_" + outfit };
 
@@ -94,6 +95,8 @@ namespace GranVia.Crowd
                 : outfit == "Abrigo" ? Pick(ref random, "Pantalon", "Pantalon", "Medias")
                 : outfit == "Camiseta" ? Pick(ref random, "Corto", "Pitillo", "Pantalon")
                 : outfit == "Sudadera" ? Pick(ref random, "Pitillo", "Pitillo", "Corto")
+                : outfit == "Marinera" ? Pick(ref random, "Pitillo", "Pantalon", "Corto")
+                : outfit == "Polo" ? Pick(ref random, "Pantalon", "Pantalon", "Pitillo", "Corto")
                 : Pick(ref random, "Pantalon", "Pitillo");
             names.Add("Piernas_" + legs);
             names.Add("Zapatos_" + (outfit == "Traje" ? "Zapato"
@@ -143,7 +146,7 @@ namespace GranVia.Crowd
             // La bufanda taparía la capucha y el cuello vuelto; la mochila no pega con el traje.
             if (random.NextFloat() < odds.Accessory)
             {
-                if (outfit == "Abrigo" || outfit == "Camisa" || outfit == "Falda")
+                if (outfit == "Abrigo" || outfit == "Camisa" || outfit == "Falda" || outfit == "Cuadros")
                 {
                     names.Add("Extra_Bufanda");
                 }
