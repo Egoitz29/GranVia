@@ -223,6 +223,7 @@ namespace GranVia.Crowd
                         AgentDeath death = deaths[i];
                         death.ContagionGeneration = mark.Generation;
                         death.ContagionSpread = false;
+                        death.Bloodless = true; // La marca mata por dentro: ni salpicadura ni mancha.
                         deaths[i] = death;
                         chunk.SetComponentEnabled(ref DeathHandle, i, true);
                         chunk.SetComponentEnabled(ref MarkHandle, i, false);

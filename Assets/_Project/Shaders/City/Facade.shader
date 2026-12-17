@@ -73,6 +73,15 @@ Shader "GranVia/City/Facade"
             int material = FacadeMaterial(input);
             float2 uv = input.uv; // Metros a lo largo; 0..1 en altura.
             float w = max(fwidth(uv.x), 1e-4);
+            float2 uvDx = ddx(uv), uvDy = ddy(uv);
+            if (material == M_NEON)
+            {
+                // Neón de azotea: solo las letras (alfa del atlas). La pantalla LED (uv1.y = 2) es opaca.
+                if (input.uv1.y > 1.5) return 1;
+                float a = SAMPLE_TEXTURE2D_GRAD(_Signs, sampler_Signs, uv, uvDx, uvDy).a;
+                return saturate((a - 0.5) * 4.0 + 0.5);
+            }
+
             if (material == M_AWNING)
             {
                 if (input.uv1.x < 0.5) return 1;
@@ -237,9 +246,39 @@ Shader "GranVia/City/Facade"
                 {
                     // Cuando queda poca gente, el neón falla.
                     float flicker = lerp(step(0.35, frac(sin(floor(_Time.y * 11.0 + input.uv1.x * 50.0)) * 437.5)), 1, saturate(_CityAlive * 2.5 - 0.2));
-                    surface.albedo = C_TINTA + c * 0.12;
-                    surface.smoothness = 0.4;
-                    surface.emission = c * c * (0.18 + 4.5 * _CityNight * on * flicker);
+                    float mode = input.uv1.y; // 0: letras por delante, 1: su espalda de chapa, 2: pantalla LED.
+                    if (mode > 1.5)
+                    {
+                        // Pantalla de la torre: rejilla de diodos redondos (256x128 en un panel 2:1, 4x2 texels cada uno; su región del
+                        // atlas va de 0 a 0.5 en u y de 0 a 0.125 en v). Cada diodo toma el color del centro de su
+                        // celda; de lejos, cuando la celda baja de un par de píxeles, se funde con la imagen continua
+                        // para no hacer moiré. Brilla también de día y una onda lenta recorre las franjas.
+                        const float2 ledCells = float2(256.0 / 0.5, 128.0 / 0.125);
+                        float2 cell = input.uv * ledCells;
+                        float cellPx = max(length(fwidth(cell)), 1e-4); // Celdas por píxel.
+                        float near = saturate(1.6 - cellPx * 2.0);
+                        float3 cq = SAMPLE_TEXTURE2D_LOD(_Signs, sampler_Signs, (floor(cell) + 0.5) / ledCells, 0).rgb;
+                        c = lerp(c, cq, near);
+                        float d = length(frac(cell) - 0.5);
+                        float diode = 1.0 - smoothstep(0.36 - cellPx, 0.36 + cellPx, d);
+                        // El disco cubre ~40 % de la celda: se compensa para que de cerca y de lejos brille igual.
+                        float led = lerp(1.0, diode * 2.4, near);
+                        float wave = 0.82 + 0.18 * sin(_Time.y * 1.7 - input.uv.x * 38.0);
+                        surface.albedo = c * 0.3 * lerp(1.0, 0.35 + diode, near);
+                        surface.smoothness = 0.6;
+                        surface.emission = c * led * (0.03 + on * flicker * wave * (0.75 + 2.6 * _CityNight));
+                    }
+                    else if (mode > 0.5)
+                    {
+                        surface.albedo = tint;
+                        surface.smoothness = 0.4;
+                    }
+                    else
+                    {
+                        surface.albedo = c * 0.6;
+                        surface.smoothness = 0.4;
+                        surface.emission = c * c * (0.18 + 4.5 * _CityNight * on * flicker);
+                    }
                 }
             }
             else if (material == M_CLOCK)

@@ -19,14 +19,18 @@ namespace GranVia.Crowd
             return count > 0 && Enqueue(world, new CrowdKillCommand { Mode = CrowdKillMode.Random, Count = count });
         }
 
-        /// <summary>Mata a todos los peatones vivos a menos de <paramref name="radius"/> metros de <paramref name="center"/> (plano XZ).</summary>
-        public static bool KillInRadius(float3 center, float radius, World world = null)
+        /// <summary>
+        /// Mata a todos los peatones vivos a menos de <paramref name="radius"/> metros de <paramref name="center"/> (plano XZ).
+        /// Con <paramref name="bloodless"/> mueren sin salpicar ni dejar mancha.
+        /// </summary>
+        public static bool KillInRadius(float3 center, float radius, bool bloodless = false, World world = null)
         {
             return radius > 0f && Enqueue(world, new CrowdKillCommand
             {
                 Mode = CrowdKillMode.Area,
                 Center = center.xz,
                 Radius = radius,
+                Bloodless = bloodless,
             });
         }
 
@@ -100,6 +104,15 @@ namespace GranVia.Crowd
         /// <summary>Mata a un peatón concreto (si sigue vivo).</summary>
         public static bool Kill(Entity agent, World world = null)
         {
+            return Kill(agent, false, world);
+        }
+
+        /// <summary>
+        /// Mata a un peatón concreto (si sigue vivo). Con <paramref name="bloodless"/> muere sin salpicar
+        /// ni dejar mancha (el toque del dedo de la Muerte).
+        /// </summary>
+        public static bool Kill(Entity agent, bool bloodless, World world = null)
+        {
             world ??= World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
             {
@@ -111,6 +124,13 @@ namespace GranVia.Crowd
                 || entityManager.IsComponentEnabled<AgentDeath>(agent))
             {
                 return false;
+            }
+
+            if (bloodless)
+            {
+                AgentDeath death = entityManager.GetComponentData<AgentDeath>(agent);
+                death.Bloodless = true;
+                entityManager.SetComponentData(agent, death);
             }
 
             entityManager.SetComponentEnabled<AgentDeath>(agent, true);
@@ -389,6 +409,36 @@ namespace GranVia.Crowd
             }
 
             return agent != Entity.Null;
+        }
+
+        /// <summary>
+        /// Los peatones vivos a menos de <paramref name="radius"/> (en XZ) de <paramref name="center"/>: en xyz sus pies
+        /// y en w su rapidez (m/s). Recorre a todos los vivos en el hilo principal: unas pocas veces por segundo.
+        /// </summary>
+        public static int CollectLivingInRadius(float3 center, float radius, System.Collections.Generic.List<Vector4> found, World world = null)
+        {
+            found.Clear();
+            if (radius <= 0f || !TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return 0;
+            }
+
+            using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentVelocity>()
+                .WithDisabled<AgentDeath>());
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<AgentVelocity> velocities = query.ToComponentDataArray<AgentVelocity>(Allocator.Temp);
+            float radiusSq = radius * radius;
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                float3 feet = transforms[i].Position;
+                if (math.distancesq(feet.xz, center.xz) <= radiusSq)
+                {
+                    found.Add(new Vector4(feet.x, feet.y, feet.z, math.length(velocities[i].Value)));
+                }
+            }
+
+            return found.Count;
         }
 
         /// <summary>Distancia a lo largo del rayo hasta un cilindro vertical (base en <paramref name="feet"/>), si lo toca.</summary>

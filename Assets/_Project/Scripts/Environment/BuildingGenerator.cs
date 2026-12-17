@@ -344,14 +344,19 @@ namespace GranVia.Environment
 
         /// <summary>Las cuatro caras interiores de un hueco.</summary>
         private static void Opening(
-            CityMesh mesh, in CityFace face, float a, float b, float c, float d, float depth, FacadeMaterial material, Color color)
+            CityMesh mesh, in CityFace face, float a, float b, float c, float d, float depth, FacadeMaterial material, Color color,
+            bool floor = true)
         {
             mesh.Quad(face.At(a, c, 0f), face.At(a, c, -depth), face.At(a, d, -depth), face.At(a, d, 0f),
                 face.Right, material, color, Vector2.zero, Vector2.one);
             mesh.Quad(face.At(b, c, -depth), face.At(b, c, 0f), face.At(b, d, 0f), face.At(b, d, -depth),
                 -face.Right, material, color, Vector2.zero, Vector2.one);
-            mesh.Quad(face.At(a, c, 0f), face.At(b, c, 0f), face.At(b, c, -depth), face.At(a, c, -depth),
-                Vector3.up, material, color, Vector2.zero, Vector2.one);
+            if (floor)
+            {
+                mesh.Quad(face.At(a, c, 0f), face.At(b, c, 0f), face.At(b, c, -depth), face.At(a, c, -depth),
+                    Vector3.up, material, color, Vector2.zero, Vector2.one);
+            }
+
             mesh.Quad(face.At(a, d, -depth), face.At(b, d, -depth), face.At(b, d, 0f), face.At(a, d, 0f),
                 Vector3.down, material, color, Vector2.zero, Vector2.one);
         }
@@ -516,7 +521,8 @@ namespace GranVia.Environment
                 var extra = new Vector4(seed, b - a, openingTop - 0.4f, 0f);
                 if (detailed)
                 {
-                    Opening(mesh, face, a, b, 0f, openingTop, inset, FacadeMaterial.Stone, stone);
+                    // Sin suelo: lo cubre la franja de granito a pie de fachada (evita z-fighting).
+                    Opening(mesh, face, a, b, 0f, openingTop, inset, FacadeMaterial.Stone, stone, false);
                     // Zócalo del escaparate y marco grueso pintado.
                     mesh.Box(face, a, b, 0f, 0.4f, -inset, -inset + 0.18f, FacadeMaterial.Iron, shopFrame, false, false);
                     mesh.Box(face, a, a + 0.14f, 0.4f, openingTop, -inset, -inset + 0.12f, FacadeMaterial.Iron, shopFrame, false, false);
@@ -567,7 +573,10 @@ namespace GranVia.Environment
             Color door = CityPalette.MaderaOscura;
             mesh.Panel(face, u0, a, 0f, openingTop, 0f, FacadeMaterial.Stone, stone);
             mesh.Panel(face, b, u1, 0f, openingTop, 0f, FacadeMaterial.Stone, stone);
-            Opening(mesh, face, a, b, 0f, openingTop, depth, FacadeMaterial.Stone, stone);
+            // El suelo del portal es un peldaño de granito por encima de la franja del zócalo,
+            // que está a la misma cota (y = 0) y hacía z-fighting con el suelo del hueco.
+            Opening(mesh, face, a, b, 0f, openingTop, depth, FacadeMaterial.Stone, stone, false);
+            mesh.Box(face, a, b, 0f, 0.06f, -depth, 0.04f, FacadeMaterial.Stone, CityPalette.Granito, false, false);
             mesh.Panel(face, a, b, 0f, 2.65f, -depth, FacadeMaterial.Iron, door);
             mesh.Panel(face, a, b, 2.65f, openingTop, -depth, FacadeMaterial.Window, spec.Wall, new Vector4(0.02f, b - a, 0.9f, GreenFrame));
             if (!detailed)
@@ -771,24 +780,34 @@ namespace GranVia.Environment
             }
         }
 
-        /// <summary>Neón de azotea sobre su estructura de hierro.</summary>
+        /// <summary>
+        /// Neón de azotea: solo las letras, recortadas del atlas, sobre una celosía fina de hierro. Por detrás
+        /// se ve la espalda de chapa de las mismas letras.
+        /// </summary>
         private static void Neon(CityMesh mesh, in CityFace front, float width, float deck, int index, float seed)
         {
             float w = Mathf.Min(13f, width - 2f);
             float h = w * 0.5f;
             float u0 = 0.5f * (width - w);
-            float v0 = deck + 1.2f;
+            float v0 = deck + 0.6f;
             const float o = -3.2f;
             var uvMin = new Vector2(index * 0.25f, 1f - 1792f / 2048f);
             var uvMax = new Vector2((index + 1) * 0.25f, 1f - 1536f / 2048f);
             mesh.Panel(front, u0, u0 + w, v0, v0 + h, o, FacadeMaterial.Neon, Color.white, uvMin, uvMax, new Vector4(seed, 0f, 0f, 0f));
-            var back = new CityFace(front.At(u0 + w, 0f, o - 0.15f), -front.Normal);
-            mesh.Panel(back, 0f, w, v0, v0 + h, 0f, FacadeMaterial.Iron, CityPalette.Fundicion);
-            for (int i = 0; i < 5; i++)
+            var back = new CityFace(front.At(u0 + w, 0f, o - 0.12f), -front.Normal);
+            mesh.Panel(back, 0f, w, v0, v0 + h, 0f, FacadeMaterial.Neon, CityPalette.Fundicion,
+                new Vector2(uvMax.x, uvMin.y), new Vector2(uvMin.x, uvMax.y), new Vector4(seed, 1f, 0f, 0f));
+
+            // Celosía: montantes delgados hasta media altura de las letras y un larguero que las sostiene.
+            const float bar = 0.12f;
+            for (int i = 0; i < 4; i++)
             {
-                float u = Mathf.Lerp(u0 + 0.2f, u0 + w - 0.4f, i / 4f);
-                mesh.Box(front, u, u + 0.2f, deck - 4f, v0 + h, o - 0.34f, o - 0.14f, FacadeMaterial.Iron, CityPalette.Fundicion, false);
+                float u = Mathf.Lerp(u0 + 0.8f, u0 + w - 0.8f - bar, i / 3f);
+                mesh.Box(front, u, u + bar, deck, v0 + 0.55f * h, o - 0.32f, o - 0.2f, FacadeMaterial.Iron, CityPalette.Fundicion, false);
             }
+
+            mesh.Box(front, u0 + 0.6f, u0 + w - 0.6f, v0 + 0.1f, v0 + 0.1f + bar, o - 0.32f, o - 0.2f, FacadeMaterial.Iron, CityPalette.Fundicion);
+            mesh.Box(front, u0 + 0.6f, u0 + w - 0.6f, v0 + 0.45f * h, v0 + 0.45f * h + bar, o - 0.32f, o - 0.2f, FacadeMaterial.Iron, CityPalette.Fundicion);
         }
 
         // ---------------------------------------------------------------- Torreón de esquina
@@ -852,8 +871,8 @@ namespace GranVia.Environment
         // ---------------------------------------------------------------- Torre del reloj
 
         /// <summary>
-        /// La torre del reloj que cierra la avenida: se ve desde toda la calle y su reloj avanza de las
-        /// doce del mediodía a medianoche según se apaga la ciudad.
+        /// La torre que cierra la avenida: se ve desde toda la calle. Arriba, en vez de reloj, el tambor
+        /// redondeado con la pantalla de tónica envolviéndolo (<see cref="SignDrum"/>).
         /// </summary>
         public static void ClockTower(CityMesh mesh, Vector3 baseCenter, Vector3 normal, in BuildingSpec spec, bool detailed)
         {
@@ -898,15 +917,11 @@ namespace GranVia.Environment
 
                 mesh.Box(face, -0.6f, side + 0.6f, shaftTop, shaftTop + 1.1f, -1f, 1.1f, FacadeMaterial.Stone, spec.Trim);
 
-                // Cuerpo del reloj.
+                // Tambor de esquinas redondeadas con la pantalla envolvente (lo construye SignDrum); aquí, la
+                // cornisa cuadrada que lo corona.
                 const float clockSide = 13f;
                 const float clockHeight = 13f;
                 var clock = new CityFace(baseCenter + n * (0.5f * clockSide) - right * (0.5f * clockSide) + Vector3.up * (shaftTop + 1.1f), n);
-                mesh.Panel(clock, 0f, clockSide, 0f, clockHeight, 0f, FacadeMaterial.Stone, spec.Trim);
-                mesh.Box(clock, 1.5f, clockSide - 1.5f, 1.5f, clockHeight - 1.5f, 0f, 0.3f, FacadeMaterial.Iron, CityPalette.Fundicion);
-                Disc(mesh, clock, 0.5f * clockSide, 0.5f * clockHeight, 4.8f, 0.45f);
-                mesh.Box(clock, 0f, 1.3f, 0f, clockHeight, 0f, 0.7f, FacadeMaterial.Stone, spec.Trim, false);
-                mesh.Box(clock, clockSide - 1.3f, clockSide, 0f, clockHeight, 0f, 0.7f, FacadeMaterial.Stone, spec.Trim, false);
                 mesh.Box(clock, -0.5f, clockSide + 0.5f, clockHeight, clockHeight + 1f, -1f, 1.2f, FacadeMaterial.Stone, spec.Trim);
 
                 // Campanario abierto: cuatro huecos por lado, oscuros.
@@ -937,24 +952,135 @@ namespace GranVia.Environment
                 n = right;
             }
 
+            SignDrum(mesh, baseCenter + Vector3.up * (shaftTop + 1.1f), normal, spec, random);
+
             float tip = shaftTop + 10.1f + 13f + 11f;
             mesh.Revolve(baseCenter, new[] { new Vector2(1.5f, tip - 0.3f), new Vector2(1.7f, tip + 0.2f), new Vector2(1.1f, tip + 1.6f), new Vector2(0.25f, tip + 2.6f), new Vector2(0.18f, tip + 5f), new Vector2(0.6f, tip + 5.6f), new Vector2(0.18f, tip + 6.2f), new Vector2(0f, tip + 11f) },
                 8, FacadeMaterial.Gold, CityPalette.Laton, true);
         }
 
-        /// <summary>Esfera de reloj: un abanico de cuñas con la uv centrada.</summary>
-        private static void Disc(CityMesh mesh, in CityFace face, float u, float v, float radius, float o)
+        // ---------------------------------------------------------------- Tambor del cartel
+
+        private const float DrumHalf = 6.5f;   // Medio lado del tambor (el del antiguo cuerpo del reloj).
+        private const float DrumRadius = 2.4f; // Radio de las esquinas redondeadas.
+        private const int DrumArc = 3;         // Segmentos por media esquina.
+        private const int DrumStraight = 3;    // Segmentos por tramo recto.
+
+        /// <summary>
+        /// Cuerpo alto de la torre a la manera del edificio Capitol: un tambor de esquinas redondeadas con la
+        /// pantalla de tónica envolviéndolo entre dos marcos de hierro, una balconada corrida, una cinta de
+        /// ventanas curvas y la cornisa. Cada cara muestra el cartel entero, de media esquina a media esquina,
+        /// así que se lee igual desde la avenida que desde las bocacalles. Mide 13 m (base en <paramref name="origin"/>).
+        /// </summary>
+        private static void SignDrum(CityMesh mesh, Vector3 origin, Vector3 normal, in BuildingSpec spec, System.Random random)
         {
-            const int segments = 28;
-            for (int i = 0; i < segments; i += 1)
+            const float screenOffset = 0.35f;
+            float faceLength = 2f * (DrumHalf - DrumRadius) + 0.5f * Mathf.PI * (DrumRadius + screenOffset);
+            float screenH = 0.5f * faceLength; // El cartel es 2:1.
+            float s0 = 0.95f;
+            float s1 = s0 + screenH;
+
+            var outer = new System.Collections.Generic.List<Vector3>(16);
+            var inner = new System.Collections.Generic.List<Vector3>(16);
+            var normals = new System.Collections.Generic.List<Vector3>(16);
+            Vector3 n = normal;
+            for (int f = 0; f < 4; f++)
             {
-                float a0 = -i * Mathf.PI * 2f / segments;
-                float a1 = -(i + 1) * Mathf.PI * 2f / segments;
-                var d0 = new Vector2(Mathf.Cos(a0), Mathf.Sin(a0));
-                var d1 = new Vector2(Mathf.Cos(a1), Mathf.Sin(a1));
-                mesh.Triangle(face.At(u, v, o), face.At(u + d0.x * radius, v + d0.y * radius, o), face.At(u + d1.x * radius, v + d1.y * radius, o),
-                    face.Normal, FacadeMaterial.Clock, Color.white,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f) + d0 * 0.5f, new Vector2(0.5f, 0.5f) + d1 * 0.5f);
+                // Zócalo de piedra sobre la cornisa del fuste.
+                DrumSlab(mesh, origin, n, 0f, s0 - 0.2f, 0.55f, FacadeMaterial.Stone, spec.Trim, outer, inner, normals);
+
+                // Pantalla entre dos marcos de hierro.
+                DrumSlab(mesh, origin, n, s0 - 0.2f, s0, 0.5f, FacadeMaterial.Iron, CityPalette.Fundicion, outer, inner, normals);
+                DrumSide(origin, n, screenOffset, outer, normals);
+                float total = 0f;
+                for (int i = 1; i < outer.Count; i++)
+                {
+                    total += Vector3.Distance(outer[i - 1], outer[i]);
+                }
+
+                float along = 0f;
+                for (int i = 1; i < outer.Count; i++)
+                {
+                    float next = along + Vector3.Distance(outer[i - 1], outer[i]);
+                    var uvMin = new Vector2(0.5f * along / total, 0f);
+                    var uvMax = new Vector2(0.5f * next / total, 1f - 1792f / 2048f);
+                    mesh.Quad(outer[i - 1] + Vector3.up * s0, outer[i] + Vector3.up * s0, outer[i] + Vector3.up * s1, outer[i - 1] + Vector3.up * s1,
+                        (normals[i - 1] + normals[i]).normalized, FacadeMaterial.Neon, Color.white, uvMin, uvMax, new Vector4(0.01f, 2f, 0f, 0f));
+                    along = next;
+                }
+
+                DrumSlab(mesh, origin, n, s1, s1 + 0.22f, 0.5f, FacadeMaterial.Iron, CityPalette.Fundicion, outer, inner, normals);
+
+                // Balconada corrida, cinta de ventanas curvas y muro hasta la cornisa.
+                float w0 = s1 + 0.62f;
+                const float w1 = 10.45f;
+                DrumSlab(mesh, origin, n, s1 + 0.22f, w0, 0.75f, FacadeMaterial.Stone, spec.Trim, outer, inner, normals);
+                DrumSide(origin, n, 0f, outer, normals);
+                for (int i = 1; i < outer.Count; i++)
+                {
+                    float width = Vector3.Distance(outer[i - 1], outer[i]);
+                    var extra = new Vector4((float)random.NextDouble(), width, w1 - w0, LightFrame);
+                    mesh.Quad(outer[i - 1] + Vector3.up * w0, outer[i] + Vector3.up * w0, outer[i] + Vector3.up * w1, outer[i - 1] + Vector3.up * w1,
+                        (normals[i - 1] + normals[i]).normalized, FacadeMaterial.Window, spec.Wall, Vector2.zero, Vector2.one, extra);
+                }
+
+                DrumSlab(mesh, origin, n, w1, w1 + 0.3f, 0.5f, FacadeMaterial.Stone, spec.Trim, outer, inner, normals);
+                DrumSlab(mesh, origin, n, w1 + 0.3f, 13f, 0f, FacadeMaterial.Stone, spec.Trim, outer, inner, normals);
+                n = Vector3.Cross(n, Vector3.up);
+            }
+        }
+
+        /// <summary>
+        /// Contorno de una cara del tambor, a <paramref name="offset"/> por fuera: media esquina, tramo recto y
+        /// media esquina, en el sentido en que crece la u de <see cref="CityFace"/>.
+        /// </summary>
+        private static void DrumSide(Vector3 origin, Vector3 n, float offset, System.Collections.Generic.List<Vector3> points, System.Collections.Generic.List<Vector3> normals)
+        {
+            points.Clear();
+            normals.Clear();
+            var right = Vector3.Cross(n, Vector3.up);
+            float straight = DrumHalf - DrumRadius;
+            float radius = DrumRadius + offset;
+            for (int i = 0; i <= DrumArc; i++)
+            {
+                float t = Mathf.Lerp(0.25f * Mathf.PI, 0f, (float)i / DrumArc);
+                Vector3 dir = n * Mathf.Cos(t) - right * Mathf.Sin(t);
+                points.Add(origin + (n - right) * straight + dir * radius);
+                normals.Add(dir);
+            }
+
+            for (int i = 1; i <= DrumStraight; i++)
+            {
+                points.Add(origin + n * (DrumHalf + offset) + right * Mathf.Lerp(-straight, straight, (float)i / DrumStraight));
+                normals.Add(n);
+            }
+
+            for (int i = 1; i <= DrumArc; i++)
+            {
+                float t = Mathf.Lerp(0f, 0.25f * Mathf.PI, (float)i / DrumArc);
+                Vector3 dir = n * Mathf.Cos(t) + right * Mathf.Sin(t);
+                points.Add(origin + (n + right) * straight + dir * radius);
+                normals.Add(dir);
+            }
+        }
+
+        /// <summary>Franja del tambor entre dos alturas, saliente <paramref name="offset"/>, con sus tapas.</summary>
+        private static void DrumSlab(
+            CityMesh mesh, Vector3 origin, Vector3 n, float v0, float v1, float offset, FacadeMaterial material, Color color,
+            System.Collections.Generic.List<Vector3> outer, System.Collections.Generic.List<Vector3> inner, System.Collections.Generic.List<Vector3> normals)
+        {
+            DrumSide(origin, n, 0f, inner, normals);
+            DrumSide(origin, n, offset, outer, normals);
+            Vector3 lo = Vector3.up * v0, hi = Vector3.up * v1;
+            for (int i = 1; i < outer.Count; i++)
+            {
+                mesh.Quad(outer[i - 1] + lo, outer[i] + lo, outer[i] + hi, outer[i - 1] + hi,
+                    (normals[i - 1] + normals[i]).normalized, material, color, Vector2.zero, Vector2.one);
+                if (offset > 0.01f)
+                {
+                    mesh.Quad(outer[i - 1] + hi, outer[i] + hi, inner[i] + hi, inner[i - 1] + hi, Vector3.up, material, color, Vector2.zero, Vector2.one);
+                    mesh.Quad(inner[i - 1] + lo, inner[i] + lo, outer[i] + lo, outer[i - 1] + lo, Vector3.down, material, color, Vector2.zero, Vector2.one);
+                }
             }
         }
     }

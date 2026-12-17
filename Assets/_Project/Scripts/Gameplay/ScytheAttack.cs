@@ -386,7 +386,7 @@ namespace GranVia.Gameplay
         private bool Strike(Entity agent, Vector3 center)
         {
             // Sin la mejora de radio solo cuenta acertar a alguien (y, salvo crítico, solo cae él).
-            if (KillsSingleTarget && (agent == Entity.Null || !CrowdCommands.Kill(agent)))
+            if (KillsSingleTarget && (agent == Entity.Null || !CrowdCommands.Kill(agent, bloodless: true)))
             {
                 return false;
             }
@@ -395,7 +395,7 @@ namespace GranVia.Gameplay
             float killRadius = critical ? Mathf.Max(radius * critRadiusMultiplier, CritMinRadius * 0.5f * critRadiusMultiplier) : radius;
             if (killRadius > 0f)
             {
-                CrowdCommands.KillInRadius(center, killRadius);
+                CrowdCommands.KillInRadius(center, killRadius, bloodless: true);
             }
 
             SpawnRing(center, killRadius > 0f ? killRadius : SingleTargetRingRadius, critical ? critRingColor : ringColor);
@@ -420,7 +420,7 @@ namespace GranVia.Gameplay
 
                 (float _, Vector3 center, float echoRadius) = _echoes[i];
                 _echoes.RemoveAt(i);
-                CrowdCommands.KillInRadius(center, echoRadius);
+                CrowdCommands.KillInRadius(center, echoRadius, bloodless: true);
                 SpawnRing(center, echoRadius, echoRingColor);
             }
         }

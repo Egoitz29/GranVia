@@ -240,6 +240,9 @@ namespace GranVia.Gameplay
         private const float DissipateTime = 1.1f;
         private const float ArcHeight = 4f;
         private const float OpenTime = 0.32f;
+        private const float StepInterval = 0.1f;
+
+        private static readonly System.Collections.Generic.List<Vector4> Walkers = new System.Collections.Generic.List<Vector4>(64);
 
         private static readonly int TintId = Shader.PropertyToID("_Tint");
         private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
@@ -263,6 +266,7 @@ namespace GranVia.Gameplay
         private MeshRenderer _poolRenderer;
         private MaterialPropertyBlock _poolBlock;
         private float _poolSpin;
+        private float _stepClock;
         private InkRing _ring;
 
         private enum Stage { Flying, Reaping, Dissipating }
@@ -325,6 +329,7 @@ namespace GranVia.Gameplay
                     _activeTime += dt;
                     UpdatePool(1f);
                     Breathe(dt, 1f);
+                    Footsteps(dt, 1f);
                     if (_activeTime >= _nextKill)
                     {
                         _kills++;
@@ -345,6 +350,7 @@ namespace GranVia.Gameplay
                     float left = 1f - _dissipateAge / DissipateTime;
                     UpdatePool(left);
                     Breathe(dt, Mathf.Clamp01(left * 2f - 1f));
+                    Footsteps(dt, Mathf.Clamp01(left * 2f - 1f));
                     if (_dissipateAge >= DissipateTime)
                     {
                         Destroy(gameObject);
@@ -434,7 +440,9 @@ namespace GranVia.Gameplay
             float eased = 1f - Mathf.Pow(1f - open, 3f);
             float overshoot = 1f + 0.08f * Mathf.Sin(open * Mathf.PI);
             float breathe = 1f + 0.025f * Mathf.Sin(_age * 2.4f);
-            float size = _radius * 2.25f * Mathf.Lerp(0.2f, 1f, eased) * overshoot * breathe;
+            // Lleno hasta el ensō: el borde más metido del charco queda fuera del anillo (radio, temblor y medio grosor).
+            float fill = 2f * (_radius * 1.1f + 0.25f) / (InkFx.PoolInnerEdge * 0.97f);
+            float size = fill * Mathf.Lerp(0.2f, 1f, eased) * overshoot * breathe;
             _pool.localScale = new Vector3(size, 1f, size);
             _pool.Rotate(0f, _poolSpin * Time.deltaTime, 0f, Space.World);
 
@@ -442,6 +450,47 @@ namespace GranVia.Gameplay
             tint.a = Mathf.Clamp01(strength) * Mathf.Lerp(0.55f, 1f, eased);
             _poolBlock.SetColor(TintId, tint);
             _poolRenderer.SetPropertyBlock(_poolBlock);
+        }
+
+        /// <summary>
+        /// Todo el que pisa el charco chapotea: en cada vistazo (unas pocas veces por segundo) se busca a los vivos
+        /// que están dentro y cada uno da sus pasos con una probabilidad según lo deprisa que va.
+        /// </summary>
+        private void Footsteps(float dt, float strength)
+        {
+            _stepClock -= dt;
+            if (_stepClock > 0f || strength <= 0f || _pool == null)
+            {
+                return;
+            }
+
+            _stepClock += StepInterval;
+            if (_stepClock < 0f)
+            {
+                _stepClock = StepInterval; // Tras un tirón no se ponen al día todos los vistazos de golpe.
+            }
+
+            // El charco a medio abrir: solo pisa el que está dentro de lo ya abierto.
+            float reach = Mathf.Min(_radius * 1.1f, 0.5f * InkFx.PoolInnerEdge * _pool.localScale.x);
+            if (CrowdCommands.CollectLivingInRadius(_target, reach, Walkers) == 0)
+            {
+                return;
+            }
+
+            Color glow = _power != null ? _power.GlowColor : InkFx.ShadowViolet;
+            for (int i = 0; i < Walkers.Count; i++)
+            {
+                Vector4 walker = Walkers[i];
+                // Unos dos pasos por segundo andando (1,4 m/s), más corriendo; parado, casi ninguno.
+                float stepsPerSecond = Mathf.Clamp(walker.w * 1.4f, 0.15f, 3.5f);
+                if (Random.value >= stepsPerSecond * StepInterval * strength)
+                {
+                    continue;
+                }
+
+                Vector2 side = Random.insideUnitCircle * 0.15f;
+                _ink.Footstep(new Vector3(walker.x + side.x, walker.y, walker.z + side.y), glow);
+            }
         }
 
         /// <summary>Mientras siega: del charco suben unas pocas bocanadas que se abren y se secan.</summary>
