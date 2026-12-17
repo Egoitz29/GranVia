@@ -70,6 +70,9 @@ namespace GranVia.Crowd
         /// <summary>0 = nada aún, 1 = ya salpicó, 2 = ya dejó su mancha.</summary>
         public byte BloodStage;
 
+        /// <summary>Muere sin sangre (lo tocó el dedo de la Muerte o cayó por la marca del contagio): ni salpicadura ni mancha.</summary>
+        public bool Bloodless;
+
         /// <summary>Ya ha asustado a los que lo han visto caer (ver <see cref="AgentFearSystem"/>).</summary>
         public bool FearSpread;
 
@@ -109,6 +112,9 @@ namespace GranVia.Crowd
     /// <summary>Algo de sangre que dibujar: salpicadura al morir o mancha bajo el cuerpo.</summary>
     public struct CrowdBloodEvent
     {
+        /// <summary>El peatón muerto, para seguir a su cuerpo (p. ej. su ragdoll si lo empujan).</summary>
+        public Entity Agent;
+
         public float3 Position;
         public float Scale;
 
@@ -117,6 +123,12 @@ namespace GranVia.Crowd
 
         /// <summary>Eslabón de contagio de la muerte (0 = la causó el jugador directamente).</summary>
         public byte Generation;
+
+        /// <summary>
+        /// Muerte sin sangre (<see cref="AgentDeath.Bloodless"/>): el aviso sale igual (para las almas y
+        /// los contadores), pero no hay que dibujar salpicadura.
+        /// </summary>
+        public bool Bloodless;
     }
 
     /// <summary>
@@ -260,5 +272,8 @@ namespace GranVia.Crowd
 
         /// <summary>Altura (m) del golpe en el mundo, para saber en qué parte del cuerpo da.</summary>
         public float Height;
+
+        /// <summary>Los que mata esta orden mueren sin sangre (ver <see cref="AgentDeath.Bloodless"/>).</summary>
+        public bool Bloodless;
     }
 }

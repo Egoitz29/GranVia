@@ -10,8 +10,8 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// Recoger el alma (T13b). Al morir alguien se le arranca la vida: un puñado de gotas negras,
-    /// como tinta. De ahí sale un hilo de tinta negra que sube en arco hacia un
-    /// lado, se dobla y cae a la cadera de la Muerte, que se lo traga fuera de la vista. Solo negro: sin luces ni colores.
+    /// como tinta. De ahí sale un hilo de tinta negra que sube en arco, se dobla
+    /// y cae al centro de la cadera de la Muerte, que se lo traga fuera de la vista. Solo negro: sin luces ni colores.
     /// Nada pasa por delante de la cara ni oscurece la pantalla, y lo que sale pegado a la cámara es más pequeño.
     /// Al llegar:
     ///  - suena una absorción grave que sube de tono si llegan seguidas (racha),
@@ -28,12 +28,12 @@ namespace GranVia.Gameplay
         private struct Orb
         {
             public uint Id;
+            /// <summary>El muerto: mientras no sale volando, el alma sigue a su cuerpo (si lo empujan, va con él).</summary>
+            public Entity Agent;
             public Vector3 Origin;
             public float Age;
             public float Delay;
             public float FlightTime;
-            /// <summary>-1 = entra por la cadera izquierda, 1 = por la derecha.</summary>
-            public float Side;
             public float Height;
             public float Lift;
             public double Value;
@@ -90,6 +90,7 @@ namespace GranVia.Gameplay
         private AudioClip _ripClip;
         private uint _nextId = 1;
         private CrowdBloodEventSystem _events;
+        private CrowdRagdollSystem _ragdolls;
         private FirstPersonPlayer _player;
         private SoulBank _bank;
         private double _lastBankSouls;
@@ -212,6 +213,7 @@ namespace GranVia.Gameplay
             {
                 World world = World.DefaultGameObjectInjectionWorld;
                 _events = world != null && world.IsCreated ? world.GetExistingSystemManaged<CrowdBloodEventSystem>() : null;
+                _ragdolls = world != null && world.IsCreated ? world.GetExistingSystemManaged<CrowdRagdollSystem>() : null;
             }
 
             if (_events != null)
@@ -259,7 +261,7 @@ namespace GranVia.Gameplay
                     continue;
                 }
 
-                SpawnOrb(origin, perDeath, spawned);
+                SpawnOrb(events[i].Agent, origin, perDeath, spawned);
                 nearest = Mathf.Min(nearest, distanceSq);
                 spawned++;
                 spawnedNow++;
@@ -276,7 +278,7 @@ namespace GranVia.Gameplay
             }
         }
 
-        private void SpawnOrb(Vector3 origin, double value, int indexInBatch)
+        private void SpawnOrb(Entity agent, Vector3 origin, double value, int indexInBatch)
         {
             uint id = _nextId++;
             float random = Hash01(id);
@@ -284,12 +286,11 @@ namespace GranVia.Gameplay
             var orb = new Orb
             {
                 Id = id,
+                Agent = agent,
                 Origin = origin,
                 // En una siega masiva salen escalonadas: un chorro, no un bloque.
                 Delay = Mathf.Min(indexInBatch * 0.025f, 0.6f) + random * 0.06f,
                 FlightTime = Mathf.Clamp(0.5f + distance * 0.022f, 0.55f, 1.3f),
-                // Por su lado, para no cruzar el centro de la vista; los de enfrente, por el izquierdo (el arma va a la derecha).
-                Side = SideOf(origin),
                 Height = 0.7f + 0.6f * Hash01(id * 7u + 3u),
                 Lift = 0.2f + 0.2f * Hash01(id * 13u + 5u),
                 Value = value,
@@ -341,6 +342,13 @@ namespace GranVia.Gameplay
                 orb.Age += deltaTime;
                 float age = orb.Age - orb.Delay;
 
+                // Hasta que sale volando, brota del cadáver aunque lo empujen o salga despedido.
+                if (age < riseTime && _ragdolls != null && _ragdolls.TryGetBodyPosition(orb.Agent, out Vector3 hips))
+                {
+                    Vector3 body = hips + Vector3.up * 0.15f;
+                    orb.Origin = Vector3.Lerp(orb.Origin, body, 1f - Mathf.Exp(-25f * deltaTime));
+                }
+
                 Vector3 position;
                 float size;
                 if (age < 0f)
@@ -365,7 +373,7 @@ namespace GranVia.Gameplay
                     float k = Mathf.Clamp01((age - riseTime) / orb.FlightTime);
                     float u = k * (0.6f + 0.4f * k);
                     Vector3 start = orb.Origin + Vector3.up * orb.Lift;
-                    Vector3 target = GetTarget(camera, orb.Side, out Vector3 bend);
+                    Vector3 target = GetTarget(camera, orb.Origin, out Vector3 bend);
                     Vector3 control1 = Vector3.Lerp(start, bend, 0.5f) + Vector3.up * (arc * orb.Height);
                     position = Bezier(start, control1, bend, target, u);
                     size = threadWidth + 0.008f * Vector3.Distance(position, eye);
@@ -422,10 +430,10 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// La cadera de la Muerte, fuera de la vista mirando al frente, y el punto donde se dobla el hilo: delante
-        /// y a un lado, algo por debajo de los ojos.
+        /// El centro de la cadera de la Muerte, fuera de la vista mirando al frente, y el punto donde se dobla el
+        /// hilo: entre el cuerpo y la Muerte, algo por debajo de los ojos.
         /// </summary>
-        private Vector3 GetTarget(Camera camera, float side, out Vector3 bend)
+        private Vector3 GetTarget(Camera camera, Vector3 origin, out Vector3 bend)
         {
             if (camera == null)
             {
@@ -435,21 +443,14 @@ namespace GranVia.Gameplay
 
             Transform view = camera.transform;
             Vector3 forward = Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
-            Vector3 right = view.right;
-            bend = view.position + forward * 1.5f + right * (side * 1.1f) + Vector3.up * 0.1f;
-            return view.position + forward * 0.45f + right * (side * 0.4f) + Vector3.down * hipDrop;
-        }
+            Vector3 hip = view.position + forward * 0.45f + Vector3.down * hipDrop;
 
-        private static float SideOf(Vector3 origin)
-        {
-            Camera camera = Camera.main;
-            if (camera == null)
-            {
-                return -1f;
-            }
-
-            Vector3 local = camera.transform.InverseTransformPoint(origin);
-            return local.x > 0.25f * Mathf.Abs(local.z) ? 1f : -1f;
+            // Se dobla en la línea que va del cuerpo al centro de la Muerte: entra recto, sin irse a un lado.
+            // Algo por debajo de los ojos, para que el hilo no cruce la cara al pasar por el centro.
+            Vector3 toOrigin = Vector3.ProjectOnPlane(origin - hip, Vector3.up);
+            Vector3 approach = toOrigin.sqrMagnitude > 0.01f ? toOrigin.normalized : forward;
+            bend = hip + approach * 1.05f + Vector3.up * (hipDrop - 0.25f);
+            return hip;
         }
 
         /// <summary>0..1: lo que se encoge la tinta cerca de la cámara, para no tapar la vista.</summary>

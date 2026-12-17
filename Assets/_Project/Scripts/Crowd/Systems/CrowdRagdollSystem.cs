@@ -338,6 +338,22 @@ namespace GranVia.Crowd
             return slot;
         }
 
+        /// <summary>Dónde está ahora la cadera del ragdoll de ese peatón, si cae como ragdoll.</summary>
+        public bool TryGetBodyPosition(Entity agent, out Vector3 hips)
+        {
+            foreach (Slot slot in _slots)
+            {
+                if (slot.State != SlotState.Free && slot.Agent == agent)
+                {
+                    hips = slot.Ragdoll.Hips.position;
+                    return true;
+                }
+            }
+
+            hips = default;
+            return false;
+        }
+
         // ------------------------------------------------------------ Golpes a los cuerpos
 
         /// <summary>Cuerpos quietos que una explosión puede volver a soltar de golpe (la física de cada uno cuesta).</summary>

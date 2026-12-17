@@ -125,6 +125,7 @@ namespace GranVia.Crowd
             {
                 Events = _events,
                 Landings = _landings,
+                EntityHandle = GetEntityTypeHandle(),
                 DeathHandle = GetComponentTypeHandle<AgentDeath>(),
                 TransformHandle = GetComponentTypeHandle<LocalTransform>(true),
                 RagdolledHandle = GetComponentTypeHandle<AgentRagdolled>(true),
@@ -147,6 +148,7 @@ namespace GranVia.Crowd
         {
             public NativeList<CrowdBloodEvent> Events;
             public Landings Landings;
+            [ReadOnly] public EntityTypeHandle EntityHandle;
             public ComponentTypeHandle<AgentDeath> DeathHandle;
             [ReadOnly] public ComponentTypeHandle<LocalTransform> TransformHandle;
             [ReadOnly] public ComponentTypeHandle<AgentRagdolled> RagdolledHandle;
@@ -157,6 +159,7 @@ namespace GranVia.Crowd
 
             public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
             {
+                NativeArray<Entity> entities = chunk.GetNativeArray(EntityHandle);
                 NativeArray<AgentDeath> deaths = chunk.GetNativeArray(ref DeathHandle);
                 NativeArray<LocalTransform> transforms = chunk.GetNativeArray(ref TransformHandle);
                 bool ragdolled = chunk.Has(ref RagdolledHandle);
@@ -174,12 +177,22 @@ namespace GranVia.Crowd
                     {
                         Events.Add(new CrowdBloodEvent
                         {
+                            Agent = entities[i],
                             Position = new float3(transform.Position.x, death.StartHeight + 1.2f * transform.Scale, transform.Position.z),
                             Scale = transform.Scale,
                             IsStain = false,
                             Generation = death.ContagionGeneration,
+                            Bloodless = death.Bloodless,
                         });
                         death.BloodStage = 1;
+                    }
+
+                    // Sin sangre: ya ha avisado de la muerte; no deja mancha.
+                    if (death.Bloodless)
+                    {
+                        death.BloodStage = 2;
+                        deaths[i] = death;
+                        continue;
                     }
 
                     death.BloodTimer += DeltaTime;
@@ -214,6 +227,7 @@ namespace GranVia.Crowd
 
                         Events.Add(new CrowdBloodEvent
                         {
+                            Agent = entities[i],
                             Position = new float3(center.x, death.StartHeight, center.y),
                             Scale = transform.Scale,
                             IsStain = true,

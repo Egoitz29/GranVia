@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c94d98bfe69e1474182637e832a5516d, type: 3}
   m_Name: CrowdSimulationConfig
   m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdSimulationConfig
-  agentCount: 20000
+  agentCount: 50000
   randomSeed: 1234
   radiusRange: {x: 0.22, y: 0.28}
   preferredSpeedRange: {x: 1, y: 1.6}

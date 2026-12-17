@@ -193,7 +193,7 @@ namespace GranVia.Gameplay
                 Vector3 position = bloodEvent.Position;
                 if (!bloodEvent.IsStain)
                 {
-                    if (camera != null && splashes < maxSplashesPerFrame && (position - cameraPosition).sqrMagnitude < splashDistanceSq)
+                    if (!bloodEvent.Bloodless && camera != null && splashes < maxSplashesPerFrame && (position - cameraPosition).sqrMagnitude < splashDistanceSq)
                     {
                         EmitSplash(position, bloodEvent.Scale);
                         splashes++;

@@ -191,6 +191,11 @@ namespace GranVia.Crowd
                 {
                     SetImpact(command, transform, new Random(math.hash(new uint3((uint)entity.Index, Seed, 77u)) | 1u), ref death);
                 }
+
+                if (killed)
+                {
+                    death.Bloodless = command.Bloodless;
+                }
             }
 
             if (killed)

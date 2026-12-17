@@ -59,6 +59,7 @@ namespace GranVia.Gameplay
 
         private static Texture2D _puffs;
         private static Texture2D _splat;
+        private static Texture2D _poolShape;
         private static Texture2D _drop;
         private static Texture2D _stroke;
         private static Texture2D _ring;
@@ -77,6 +78,15 @@ namespace GranVia.Gameplay
 
         /// <summary>Mancha de tinta con gotas y puntas alrededor (suelo: quemadura, charco de la Sombra).</summary>
         public static Texture2D Splat => _splat != null ? _splat : _splat = Paint("Salpicadura", 256, 256, SplatDensity, null);
+
+        /// <summary>
+        /// Charco lleno (la Sombra): casi todo el cuadrado es tinta, con el borde ondulado y puntas cortas. Su borde
+        /// nunca baja de <see cref="PoolInnerEdge"/> (en unidades de medio lado), para que tape el ensō por dentro.
+        /// </summary>
+        public static Texture2D PoolShape => _poolShape != null ? _poolShape : _poolShape = Paint("Charco lleno", 256, 256, PoolDensity, null);
+
+        /// <summary>Lo más adentro que llega el borde de <see cref="PoolShape"/> (fracción del medio lado).</summary>
+        public const float PoolInnerEdge = 0.7f;
 
         /// <summary>Gota redonda, algo irregular (estirada con la velocidad es un goterón).</summary>
         public static Texture2D Drop => _drop != null ? _drop : _drop = Paint("Gota", 64, 64, DropDensity, null);
@@ -165,6 +175,8 @@ namespace GranVia.Gameplay
         private Material _puffMaterial;
         private Material _strokeMaterial;
         private Material _poolMaterial;
+        private Material _stepMaterial;
+        private ParticleSystem _steps;
 
         /// <summary>El de la escena (se crea al pedirlo).</summary>
         public static InkFx Instance
@@ -222,7 +234,22 @@ namespace GranVia.Gameplay
             _strokeMaterial.SetFloat("_EdgeGlow", 1.6f);
             _strokeMaterial.mainTextureScale = new Vector2(1f, 1f);
             _strokeMaterial.renderQueue = 2470;
-            _poolMaterial = FloorDecal("Charco de tinta", Splat, ShadowViolet, 1f, 1.4f);
+            _poolMaterial = FloorDecal("Charco de tinta", PoolShape, ShadowViolet, 1f, 1.4f);
+            _poolMaterial.SetFloat("_EdgeWidth", 0.022f); // La rampa de PoolShape es suave: filo fino.
+
+            // Pisadas en el charco: una onda tumbada (aro de tinta con filo del color de cada una) y unas gotas.
+            _stepMaterial = Painted("Pisada de tinta", Ring);
+            _stepMaterial.SetFloat("_Edge", 1f);
+            _stepMaterial.SetFloat("_EdgeFromVertex", 1f);
+            _stepMaterial.SetColor("_BodyColor", Ink);
+            _stepMaterial.SetFloat("_EdgeWidth", 0.12f);
+            _stepMaterial.SetFloat("_EdgeGlow", 1.3f);
+            _stepMaterial.renderQueue = 2465; // Encima del charco (2460), debajo de las pinceladas.
+            _steps = NewSystem("Pisadas de tinta", _stepMaterial, 800, 0f);
+            ParticleSystemRenderer stepRenderer = _steps.GetComponent<ParticleSystemRenderer>();
+            stepRenderer.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+            SetFade(_steps, 0.25f);
+            SetSize(_steps, new AnimationCurve(new Keyframe(0f, 0.3f, 3f, 3f), new Keyframe(1f, 1f, 0f, 0f)));
 
             _drops = NewSystem("Gotas de tinta", _dropMaterial, 1200, 1.15f);
             ParticleSystemRenderer dropRenderer = _drops.GetComponent<ParticleSystemRenderer>();
@@ -257,6 +284,31 @@ namespace GranVia.Gameplay
             Destroy(_puffMaterial);
             Destroy(_strokeMaterial);
             Destroy(_poolMaterial);
+            Destroy(_stepMaterial);
+        }
+
+        /// <summary>
+        /// Pisada en un charco de tinta: una onda que se abre en el suelo con el filo <paramref name="glow"/> (sRGB) y
+        /// un par de gotas que saltan. Barata: solo partículas de sistemas compartidos.
+        /// </summary>
+        public void Footstep(Vector3 feet, Color glow, float size = 0.55f)
+        {
+            if (_steps == null)
+            {
+                return;
+            }
+
+            var emit = new ParticleSystem.EmitParams
+            {
+                position = feet + Vector3.up * 0.06f,
+                velocity = Vector3.zero,
+                startSize = size * UnityEngine.Random.Range(0.8f, 1.2f),
+                startLifetime = UnityEngine.Random.Range(0.45f, 0.65f),
+                startColor = glow,
+                rotation = UnityEngine.Random.Range(0f, 360f),
+            };
+            _steps.Emit(emit, 1);
+            Splash(feet + Vector3.up * 0.08f, Vector3.up, UnityEngine.Random.Range(1, 4), new Vector2(0.8f, 1.8f), new Vector2(0.03f, 0.06f), Ink, 0.7f);
         }
 
         /// <summary>Gotas que saltan (de tinta, de sangre...) y caen. color en sRGB.</summary>
@@ -491,6 +543,33 @@ namespace GranVia.Gameplay
 
             d += (Mathf.PerlinNoise(x * 3.1f + 5f, y * 3.1f + 1f) - 0.5f) * 0.12f;
             return d * Mathf.Clamp01((0.98f - r) * 10f);
+        }
+
+        private static float PoolDensity(float x, float y)
+        {
+            float r = Mathf.Sqrt(x * x + y * y);
+            float a = Mathf.Atan2(y, x);
+            // Borde ondulado entre ~0.72 y ~0.88: nunca entra más allá de PoolInnerEdge.
+            float edge = 0.8f + 0.04f * Mathf.Sin(a * 3f + 0.5f) + 0.025f * Mathf.Sin(a * 7f + 1.9f) + 0.015f * Mathf.Sin(a * 13f + 0.3f);
+            for (int i = 0; i < 11; i++)
+            {
+                float spike = Hash(i * 3.7f + 0.6f) * Mathf.PI * 2f;
+                float delta = Mathf.DeltaAngle(a * Mathf.Rad2Deg, spike * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+                edge += (0.04f + 0.07f * Hash(i * 5.3f + 0.2f)) * Mathf.Exp(-delta * delta * 300f);
+            }
+
+            // Rampa hasta el centro: con el alfa a 1 corta justo en el borde y, al secarse, se come hacia dentro.
+            float d = (edge - r) / edge * 1.05f + 0.08f;
+            for (int i = 0; i < 10; i++)
+            {
+                float angle = Hash(i * 7.1f + 3f) * Mathf.PI * 2f;
+                float distance = 0.9f + 0.05f * Hash(i * 2.3f + 6f);
+                float radius = 0.015f + 0.025f * Hash(i * 9.7f + 5f);
+                d = Mathf.Max(d, Lobe(x, y, Mathf.Cos(angle) * distance, Mathf.Sin(angle) * distance, radius) * 0.9f);
+            }
+
+            d += (Mathf.PerlinNoise(x * 3.1f + 5f, y * 3.1f + 1f) - 0.5f) * 0.03f;
+            return d * Mathf.Clamp01((0.99f - r) * 12f);
         }
 
         private static float DropDensity(float x, float y)
