@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_ContagionRadius
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: contagion_radius
+  displayName: "Aliento helado"
+  description: "La marca llega 0,4 m más lejos por nivel: alcanza a más gente alrededor de cada muerto."
+  icon: {fileID: 0}
+  branch: 2
+  nodePosition: {x: 2.59, y: 0.89}
+  glyph: 14
+  keystone: 0
+  flavor: "Un escalofrío recorre la acera."
+  baseCost: 40
+  costGrowth: 1.6
+  maxLevel: 10
+  stat: 6
+  mode: 0
+  firstLevelValue: 0.4
+  perLevelValue: 0.4
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 8c0f237bcfb24831a33fc160d42f6634, type: 2}
+    minLevel: 1

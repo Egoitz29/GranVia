@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6467dfbbfb668fa45b52a48feb77413b, type: 3}
+  m_Name: CrowdRenderConfig
+  m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdRenderConfig
+  agentMaterial: {fileID: 2100000, guid: 5f8e6ede485ab6d42a65cfe87ecf716c, type: 2}
+  animationProfile: {fileID: 11400000, guid: 3fd58c6cb46e3bc47acfb97846c7c560, type: 2}
+  agentMeshOverride: {fileID: 0}
+  capsuleRadius: 0.25
+  capsuleHeight: 1.75
+  capsuleSegments: 12
+  capsuleHemisphereRings: 3
+  variety: 1
+  silhouettes: 64
+  outfits: 512
+  lookSeed: 1
+  hatChance: 0.5
+  beardChance: 0.45
+  glassesChance: 0.2
+  accessoryChance: 0.3
+  ragdollPrefab: {fileID: 442668927884335088, guid: 420e25d824aebab4fb31fb574337da20, type: 3}
+  maxRagdolls: 128
+  ragdollPush: 1.5
+  ragdollRestSpeed: 0.15
+  ragdollMaxSimulationTime: 6
+  nearDetailDistance: 15
+  nearDetailHysteresis: 3
+  lowDetailDistance: 45
+  maxRenderDistance: 260
+  shadowCasting: 1
+  receiveShadows: 1

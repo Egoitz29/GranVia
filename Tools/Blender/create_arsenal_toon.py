@@ -1,0 +1,390 @@
+"""
+Las armas de la Muerte en low poly, con las manos low poly ya empuñándolas.
+
+Uso:
+    blender --background --factory-startup --python Tools/Blender/create_arsenal_toon.py -- <raiz_del_proyecto> [carpeta_renders]
+
+Crea Assets/_Project/Resources/Arsenal/ArsenalToon.fbx con las mismas piezas, nombres, orígenes y marcas que
+Arsenal.fbx (create_arsenal.py): WeaponView.cs las mueve sin saber cuál está puesta. Formas gruesas, caras planas
+y un color por material; el brillo y el color de verdad los pone WeaponSurface.cs. Diseño propio.
+"""
+
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import create_arsenal as arsenal  # noqa: E402
+import create_death_arm as arm  # noqa: E402
+import create_hands_toon as hands  # noqa: E402
+
+COLORS = {  # Parecidos a los de WeaponSurface.cs, para las vistas previas.
+    "Steel": (0.052, 0.058, 0.105), "SteelWorn": (0.20, 0.23, 0.34), "Edge": (0.72, 0.78, 0.88), "Wood": (0.23, 0.075, 0.025),
+    "Bone": (0.60, 0.48, 0.27), "Cloth": (0.05, 0.033, 0.107), "Wrap": (0.34, 0.023, 0.03), "Brass": (0.84, 0.39, 0.04),
+    "Ember": (1.0, 0.12, 0.05), "Hole": (0.008, 0.007, 0.012),
+}
+
+
+class ToonPart(arsenal.Part):
+    """Las formas de create_arsenal.py con chaflanes de un corte y sin suavizar."""
+
+    def _merge(self, bm, material, matrix=None, smooth=True, grain=None, wear=None, along='Z', outward=None):
+        return super()._merge(bm, material, matrix, False, None, None, along, outward)
+
+    @staticmethod
+    def _bevel(bm, width, segments, angle=0.6):
+        if width > 0:
+            edges = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > angle]
+            bmesh.ops.bevel(bm, geom=edges, offset=width, segments=1, profile=0.5, affect='EDGES', clamp_overlap=True)
+        return {}
+
+    def lathe(self, start, axis, rings, material, segments=8, smooth=False, round_edges=False):
+        return super().lathe(start, axis, rings, material, segments, False, False)
+
+    def sweep(self, path, material, segments=6, flat=1.0, shape=None, closed=False):
+        return super().sweep(path, material, segments, flat, shape, closed)
+
+    def gem(self, center, scale, material, rotation=(0, 0, 0)):
+        """Rombo de ocho caras."""
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.0)
+        bm.clear()
+        x, y, z = scale
+        tips = [bm.verts.new(p) for p in ((x, 0, 0), (0, y, 0), (-x, 0, 0), (0, -y, 0))]
+        up, down = bm.verts.new((0, 0, z)), bm.verts.new((0, 0, -z))
+        for i in range(4):
+            bm.faces.new((tips[i], tips[(i + 1) % 4], up))
+            bm.faces.new((tips[(i + 1) % 4], tips[i], down))
+        return self._merge(bm, material, Matrix.Translation(center) @ arsenal.euler(rotation))
+
+    def skull(self, center, size, facing='Y', detail=2):
+        """Calavera de dibujos: cráneo gordo, cuencas hundidas en negro con brasas y dos filas de dientes."""
+        turn = {'Y': 0, 'X': -90, '-X': 90, '-Y': 180}[facing]
+        place = Matrix.Translation(center) @ Matrix.Rotation(math.radians(turn), 4, 'Z') @ Matrix.Scale(size, 4)
+        first = len(self.meshes)
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=detail, radius=1.0)
+        for v in bm.verts:
+            v.co = Vector((v.co.x * 0.74, v.co.y * 0.84 - 0.02, v.co.z * 0.68 + 0.12))
+            v.co.y = min(v.co.y, 0.70)  # Cara plana.
+        self._merge(bm, "Bone")
+        self.box((0, 0.36, -0.34), (0.74, 0.62, 0.34), "Bone", 0.09)           # Pómulos y maxilar.
+        self.box((0, 0.33, -0.50), (0.56, 0.56, 0.16), "Hole", 0.0)             # Boca.
+        self.box((0, 0.35, -0.68), (0.62, 0.60, 0.20), "Bone", 0.07)            # Mandíbula.
+        for i in range(4):
+            x = (i - 1.5) * 0.145
+            self.box((x, 0.625, -0.50), (0.115, 0.10, 0.17), "Bone", 0.0)
+        for way in (-1, 1):
+            axis = Vector((way * 0.38, 1, 0.02))
+            self.lathe((way * 0.26, 0.56, 0.02), axis, [(0, 0.235), (0.145, 0.215), (0.146, 0.17)], "Hole", 7)
+            self.gem((way * 0.310, 0.695, 0.01), (0.085, 0.06, 0.085), "Ember")
+        self.lathe((0, 0.60, -0.23), (0, 1, 0), [(0, 0.10), (0.11, 0.085)], "Hole", 3)
+        for mesh in self.meshes[first:]:
+            mesh.transform(place)
+        return self
+
+    def finish(self):
+        obj = super().finish()
+        obj.modifiers.clear()
+        for face in obj.data.polygons:
+            face.use_smooth = False
+        return obj
+
+
+# --------------------------------------------------------------------------- guadaña
+
+def build_scythe():
+    part = ToonPart("Scythe")
+
+    def shaft(z):
+        grip = min(1.0, max(0.0, 1 - max(0.0, abs(z) - 0.10) / 0.08) + max(0.0, 1 - max(0.0, abs(z - 0.36) - 0.10) / 0.08))
+        bend = (0.030 * math.sin((z + 0.27) * 3.0 + 1.6) + 0.012 * math.sin((z + 0.27) * 10)) * (1 - grip)
+        return Vector((bend, 0.4 * bend, z))
+
+    marks = (-0.27, -0.19, -0.10, 0.10, 0.18, 0.26, 0.46, 0.55, 0.64, 0.74, 0.84, 0.95, 1.10)
+    part.sweep([(shaft(z), 0.0165 if z in (-0.10, 0.10, 0.26, 0.46) else 0.0185 + 0.0022 * (i % 2)) for i, z in enumerate(marks)], "Wood", 6)
+    for z in (0.60, 0.80):  # Muñones de rama.
+        side = 1 if z < 0.7 else -1
+        part.sweep([(shaft(z), 0.013), (shaft(z) + Vector((side * 0.030, -0.006, 0.014)), 0.009)], "Wood", 5)
+    for low, high in ((-0.085, 0.085), (0.275, 0.445)):  # Vendas donde se agarra.
+        count = 10
+        part.sweep([(shaft(low + (high - low) * i / count), 0.0225 if i % 2 else 0.0198) for i in range(count + 1)], "Wrap", 8)
+        for z in (low - 0.008, high + 0.008):
+            part.lathe(shaft(z) - Vector((0, 0, 0.007)), (0, 0, 1), [(0, 0.0235), (0.003, 0.0265), (0.011, 0.0265), (0.014, 0.0235)], "Brass", 8)
+
+    bottom, top = shaft(-0.27), shaft(1.10)
+    part.lathe(bottom + Vector((0, 0, -0.065)), (0, 0, 1), [(0, 0.001), (0.045, 0.017), (0.050, 0.026), (0.095, 0.026), (0.102, 0.021)], "SteelWorn", 6)
+    part.lathe(top + Vector((0, 0, -0.155)), (0, 0, 1), [(0, 0.024), (0.006, 0.030), (0.026, 0.030), (0.032, 0.024)], "Brass", 8)
+    part.lathe(top + Vector((0, 0, -0.125)), (0, 0, 1), [(0, 0.026), (0.05, 0.029), (0.125, 0.034), (0.150, 0.026), (0.165, 0.014), (0.225, 0.001)], "Steel", 8)
+    part.skull(top + Vector((0.004, -0.036, 0.000)), 0.062, '-Y')
+    for way in (-1, 1):  # Cuernos.
+        part.sweep([(top + Vector((way * 0.026, -0.010, 0.030)), 0.013), (top + Vector((way * 0.060, -0.018, 0.048)), 0.0105), (top + Vector((way * 0.074, -0.026, 0.080)), 0.0065),
+                    (top + Vector((way * 0.064, -0.034, 0.112)), 0.0008)], "Bone", 5)
+    build_blade(part, top + Vector((-0.012, 0, 0.005)))
+    part.finish()
+    arsenal.hand("Scythe_HandR", arsenal.frame((0, 0, 0), yaw=8), arsenal.FIST, wrist=(-14, 0, 12))
+    arsenal.hand("Scythe_HandL", arsenal.frame((0, 0, 0), yaw=-10), arsenal.FIST, left=True, wrist=(-10, 0, 24))
+
+
+def build_blade(part, root):
+    """La misma media luna (la estela y la punta no se mueven), más ancha y en diez tramos rectos."""
+    radius, sweep = arsenal.BLADE_RADIUS, arsenal.BLADE_SWEEP
+    first = math.radians(arsenal.BLADE_START)
+    center = root + Vector((-radius * math.cos(first), 0, -radius * math.sin(first)))
+
+    def at(t, depth, y=0.0):
+        angle = math.radians(arsenal.BLADE_START + sweep * t)
+        return center + Vector(((radius - depth) * math.cos(angle), y, (radius - depth) * math.sin(angle)))
+
+    def width(t):
+        return 0.158 * (1 - t) ** 0.62 * (0.72 + 0.28 * min(1, t * 6)) + 0.001
+
+    count = 10
+    for material, low, high in (("Steel", 0.0, 0.60), ("Edge", 0.60, 1.0)):
+        bm = bmesh.new()
+        rows = []
+        for i in range(count + 1):
+            t = i / count
+            fat = 0.0115 * (1 - 0.75 * t)
+            w = width(t)
+            if low == 0:  # Lomo plano, cara abombada hasta donde empieza el filo.
+                ring = [at(t, 0, fat * 0.55), at(t, w * 0.22, fat), at(t, w * high, fat * 0.62), at(t, w * high, -fat * 0.62), at(t, w * 0.22, -fat), at(t, 0, -fat * 0.55)]
+            else:
+                notch = 0.010 * (1 - t) if i in (4, 7) else 0.0  # Dos mellas.
+                ring = [at(t, w * low, fat * 0.62), at(t, w - notch, 0), at(t, w * low, -fat * 0.62)]
+            rows.append([bm.verts.new(p) for p in ring])
+        sides = len(rows[0])
+        for a, b in zip(rows, rows[1:]):
+            for s in range(sides):
+                bm.faces.new((a[s], a[(s + 1) % sides], b[(s + 1) % sides], b[s]))
+        bm.faces.new(rows[0])
+        bm.faces.new(rows[-1])
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        part._merge(bm, material)
+    for i, t in enumerate((0.10, 0.20, 0.30)):  # Púas del lomo.
+        size = 1 - 0.2 * i
+        bm = bmesh.new()
+        base = [bm.verts.new(at(t + dt, 0.012, y)) for dt, y in ((0, 0.007), (0.055 * size, 0.007), (0.055 * size, -0.007), (0, -0.007))]
+        tip = bm.verts.new(at(t + 0.060 * size, -0.046 * size))
+        bm.faces.new(base)
+        for s in range(4):
+            bm.faces.new((base[s], base[(s + 1) % 4], tip))
+        part._merge(bm, "SteelWorn")
+    for i in range(6):  # Runas: rombos que se encienden con las mejoras de la siega.
+        t = 0.14 + i * 0.105
+        angle = math.degrees(math.radians(arsenal.BLADE_START + sweep * t))
+        size = width(t)
+        part.gem(at(t, size * 0.33), (size * 0.115, 0.0115 * (1 - 0.75 * t) * 1.45, size * 0.24), "Ember", (0, -angle, 0))
+    part.box(root + Vector((0.004, 0, -0.036)), (0.080, 0.060, 0.062), "Steel", 0.010, (0, 12, 0))
+    for z in (-0.066, -0.006):
+        part.box(root + Vector((0.004 + (z + 0.036) * 0.2, 0, z)), (0.088, 0.068, 0.014), "Brass", 0.004, (0, 12, 0))
+    for way in (-1, 1):
+        part.lathe(root + Vector((-0.016, way * 0.029, -0.036)), (0, way, 0), [(0, 0.011), (0.004, 0.011), (0.007, 0.006)], "Brass", 6)
+
+
+# --------------------------------------------------------------------------- pistola
+
+def build_pistol():
+    tilt = math.tan(math.radians(14))
+    part = ToonPart("Pistol")
+    part.profile([(-0.026, 0.034), (0.022, 0.034), (0.032, 0.048), (0.150, 0.048), (0.156, 0.056), (0.156, 0.068), (-0.052, 0.068), (-0.072, 0.060), (-0.046, 0.044)], 0.0290, "Steel", 0.0040)
+    part.profile([(-0.028, 0.044), (0.022, 0.044), (0.016, 0.004), (0.015 - 0.090 * tilt, -0.064), (-0.036 - 0.090 * tilt, -0.060), (-0.032, 0.008)], 0.0260, "Steel", 0.0050, along='Z')
+    for way in (-1, 1):  # Cachas de hueso con una calavera.
+        part.profile([(-0.022, 0.032), (0.0155, 0.032), (0.011, 0.004), (0.010 - 0.080 * tilt, -0.050), (-0.029 - 0.080 * tilt, -0.048), (-0.0265, 0.008)], 0.0080, "Bone", 0.0025, way * 0.0130, along='Z')
+        for i in range(3):  # Tres costillas.
+            z = -0.016 - i * 0.0125
+            part.box((way * 0.0170, -0.0085 + z * tilt, z), (0.0030, 0.0250, 0.0050), "Steel", 0.0, (way * 0 + 12, 0, 0))
+        part.lathe((way * 0.0160, -0.004, 0.013), (way, 0, 0), [(0, 0.0130), (0.0025, 0.0130), (0.0035, 0.0105)], "Brass", 8)
+        part.lathe((way * 0.0130, 0.128, 0.058), (way, 0, 0), [(0, 0.0058), (0.0035, 0.0058), (0.0045, 0.0035)], "Brass", 6)
+        part.lathe((way * 0.0130, 0.034, 0.058), (way, 0, 0), [(0, 0.0052), (0.0035, 0.0052), (0.0045, 0.0030)], "SteelWorn", 6)
+    part.sweep([(p, 0.0046) for p in ((0, 0.022, 0.050), (0, 0.028, 0.026), (0, 0.042, 0.0150), (0, 0.066, 0.0165), (0, 0.080, 0.030), (0, 0.083, 0.052))], "Steel", 5, 1.3)
+    part.sweep([((0, 0.046, 0.052), 0.0046), ((0, 0.0515, 0.038), 0.0044), ((0, 0.0530, 0.024), 0.0024)], "Brass", 5, 1.3)  # Gatillo.
+    part.profile([(-0.004, 0.058), (0.020, 0.058), (0.016, 0.066), (-0.004, 0.066)], 0.0050, "SteelWorn", 0.0, -0.0155)
+    part.profile([(0.094, 0.036), (0.142, 0.036), (0.148, 0.042), (0.148, 0.052), (0.088, 0.052), (0.088, 0.042)], 0.0220, "SteelWorn", 0.0020)
+    part.lathe((0, 0.090, 0.085), (0, 1, 0), [(0, 0.0105), (0.084, 0.0105), (0.085, 0.0150), (0.1020, 0.0150), (0.1021, 0.0085), (0.098, 0.0080)], "Brass", 8)
+    part.lathe((0, 0.185, 0.085), (0, 1, 0), [(0, 0.0086), (0.0045, 0.0086)], "Hole", 8)
+    part.profile([(-0.046, 0.062), (-0.056, 0.066), (-0.074, 0.092), (-0.066, 0.097), (-0.052, 0.080)], 0.0090, "SteelWorn", 0.0015)  # Martillo.
+    part.finish()
+
+    slide = ToonPart("Pistol_Slide", (0, 0, 0.085))
+    slide.profile([(-0.056, 0.0685), (0.172, 0.0685), (0.172, 0.0950), (0.1600, 0.1060), (-0.046, 0.1060), (-0.056, 0.0960)], 0.0330, "SteelWorn", 0.0060)
+    for way in (-1, 1):
+        for i in range(4):  # Estrías para tirar.
+            slide.box((way * 0.0163, -0.043 + i * 0.0105, 0.0850), (0.0030, 0.0048, 0.0260), "Steel", 0.0, (14, 0, 0))
+        for i in range(2):
+            slide.box((way * 0.0163, 0.1420 + i * 0.0105, 0.0830), (0.0030, 0.0048, 0.0200), "Steel", 0.0, (14, 0, 0))
+        slide.box((way * 0.0163, 0.064 if way < 0 else 0.094, 0.0750), (0.0030, 0.128 if way < 0 else 0.068, 0.0045), "Brass", 0.0)
+        for i in range(4 if way < 0 else 2):  # Rombos en vez del grabado.
+            slide.gem((way * 0.0166, 0.016 + i * 0.032 + (0.064 if way > 0 else 0), 0.0880), (0.0020, 0.0115, 0.0062), "Brass")
+    slide.box((0.0105, 0.040, 0.0980), (0.0140, 0.0400, 0.0180), "Hole", 0.0)
+    slide.box((0.0075, 0.040, 0.0930), (0.0130, 0.0300, 0.0180), "Edge", 0.0)
+    slide.profile([(0.1460, 0.1040), (0.1660, 0.1010), (0.1610, 0.1170), (0.1540, 0.1170)], 0.0060, "Steel", 0.0)
+    slide.box((0, 0.1535, 0.1130), (0.0040, 0.0030, 0.0045), "Ember", 0.0)
+    for way in (-1, 1):
+        slide.profile([(-0.0520, 0.1030), (-0.0320, 0.1030), (-0.0390, 0.1165), (-0.0500, 0.1165)], 0.0085, "Steel", 0.0, way * 0.0085)
+        slide.box((way * 0.0085, -0.0510, 0.1120), (0.0036, 0.0030, 0.0045), "Ember", 0.0)
+    slide.finish()
+
+    mag = ToonPart("Pistol_Mag", (0, -0.026, -0.058))
+    mag.profile([(-0.034, 0.0), (0.005, 0.0), (0.010 - 0.088 * tilt, -0.066), (-0.036 - 0.088 * tilt, -0.063)], 0.0180, "SteelWorn", 0.0, along='Z')
+    mag.profile([(-0.066, -0.0580), (-0.008, -0.0620), (-0.002, -0.0720), (-0.006, -0.0780), (-0.060, -0.0750), (-0.072, -0.0680)], 0.0330, "SteelWorn", 0.0040)
+    for i in range(3):
+        z = -0.014 - i * 0.0150
+        for way in (-1, 1):
+            mag.box((way * 0.0090, -0.016 + z * tilt, z), (0.0016, 0.0110, 0.0060), "Brass", 0.0)
+    mag.finish()
+    arsenal.hand("Pistol_HandR", arsenal.frame((0.0, -0.010, 0.010), pitch=8), arsenal.TRIGGER, wrist=(-4, 0, 8))
+    arsenal.marker("Pistol_Muzzle", (0, 0.192, 0.085))
+    arsenal.marker("Pistol_Eject", (0.016, 0.040, 0.096))
+
+
+# --------------------------------------------------------------------------- metralleta
+
+def build_smg():
+    part = ToonPart("Smg")
+    part.profile([(-0.116, 0.040), (0.176, 0.040), (0.190, 0.052), (0.190, 0.090), (0.174, 0.104), (-0.100, 0.104), (-0.120, 0.086)], 0.0440, "Steel", 0.0080)
+    for i in range(5):  # Aletas.
+        part.box((0, 0.066 + i * 0.0200, 0.1060), (0.0260, 0.0090, 0.0090), "SteelWorn", 0.0)
+    part.box((0, -0.010, 0.1050), (0.0130, 0.0900, 0.0070), "Brass", 0.0)
+    part.profile([(-0.028, 0.046), (0.024, 0.046), (0.014, 0.018), (0.016, 0.000), (0.006, -0.030), (0.004, -0.064), (-0.044, -0.060), (-0.038, -0.028), (-0.032, 0.010)], 0.0320, "Wood", 0.0080, along='Z')
+    part.profile([(0.006, -0.0600), (-0.046, -0.0560), (-0.047, -0.0680), (0.006, -0.0720)], 0.0350, "Brass", 0.0030)
+    part.sweep([(p, 0.0050) for p in ((0, 0.018, 0.042), (0, 0.027, 0.020), (0, 0.042, 0.0105), (0, 0.068, 0.0130), (0, 0.083, 0.026), (0, 0.086, 0.044))], "Steel", 5, 1.3)
+    part.sweep([((0, 0.046, 0.044), 0.0048), ((0, 0.0520, 0.030), 0.0046), ((0, 0.0535, 0.016), 0.0025)], "Brass", 5, 1.3)
+    # Culata.
+    part.profile([(-0.108, 0.096), (-0.108, 0.046), (-0.165, 0.028), (-0.330, -0.036), (-0.345, 0.000), (-0.345, 0.074), (-0.250, 0.084), (-0.150, 0.084)], 0.0360, "Wood", 0.0100)
+    part.profile([(-0.326, -0.042), (-0.342, -0.042), (-0.360, 0.000), (-0.360, 0.080), (-0.338, 0.080), (-0.342, 0.004)], 0.0400, "SteelWorn", 0.0040)
+    part.profile([(-0.102, 0.100), (-0.102, 0.041), (-0.124, 0.036), (-0.128, 0.096)], 0.0470, "Brass", 0.0030)
+    # Camisa del cañón, de ocho caras, con agujeros en rombo.
+    part.lathe((0, 0.182, 0.072), (0, 1, 0), [(0, 0.0285), (0.016, 0.0285), (0.020, 0.0225), (0.190, 0.0225)], "SteelWorn", 8)
+    for y in (0.2850, 0.3640):
+        part.lathe((0, y, 0.072), (0, 1, 0), [(0, 0.0225), (0.002, 0.0262), (0.012, 0.0262), (0.014, 0.0225)], "Brass", 8)
+    for row, y in enumerate((0.218, 0.242, 0.266, 0.314, 0.338)):
+        for k in range(8):
+            if (k + row) % 2:
+                continue
+            angle = 2 * math.pi * (k + 0.5) / 8
+            direction = Vector((math.cos(angle), 0, math.sin(angle)))
+            part.gem(Vector((0, y, 0.072)) + direction * 0.0207, (0.0022, 0.0115, 0.0062), "Hole", (0, -math.degrees(angle), 0))
+    part.lathe((0, 0.370, 0.072), (0, 1, 0), [(0, 0.0130), (0.040, 0.0130), (0.044, 0.0215), (0.085, 0.0215), (0.098, 0.0260), (0.0981, 0.0150), (0.090, 0.0130)], "Steel", 8)
+    part.lathe((0, 0.457, 0.072), (0, 1, 0), [(0, 0.0152), (0.0065, 0.0152)], "Hole", 8)
+    for k in range(3):  # Ventanas del apagallamas.
+        part.box((0, 0.4340, 0.072), (0.0440, 0.0180, 0.0075), "Hole", 0.0, (0, 60 * k + 22.5, 0))
+    # Puño delantero.
+    part.profile([(0.192, 0.060), (0.250, 0.060), (0.242, 0.038), (0.200, 0.038)], 0.0340, "Steel", 0.0040)
+    part.lathe((0, 0.221, 0.046), (0, -0.10, -1), [(0, 0.0150), (0.004, 0.0185), (0.012, 0.0185), (0.014, 0.0150)], "Brass", 8)
+    part.lathe((0, 0.221, 0.036), (0, -0.10, -1), [(0, 0.0150), (0.018, 0.0185), (0.040, 0.0160), (0.062, 0.0165), (0.084, 0.0205), (0.100, 0.0150)], "Wood", 8)
+    # Miras.
+    part.box((0, -0.078, 0.1080), (0.0300, 0.0280, 0.0110), "SteelWorn", 0.0020)
+    for way in (-1, 1):
+        part.profile([(-0.092, 0.110), (-0.064, 0.110), (-0.072, 0.1290), (-0.086, 0.1290)], 0.0070, "SteelWorn", 0.0, way * 0.0110)
+        part.box((way * 0.0110, -0.0890, 0.1230), (0.0040, 0.0040, 0.0050), "Ember", 0.0)
+    part.profile([(0.3660, 0.092), (0.3860, 0.092), (0.3820, 0.1180), (0.3720, 0.1180)], 0.0070, "Steel", 0.0)
+    part.box((0, 0.3715, 0.1130), (0.0045, 0.0035, 0.0055), "Ember", 0.0)
+    # Costados: dos listones, calavera y rombos.
+    for way in (-1, 1):
+        for z in (0.0530, 0.0920):
+            part.box((way * 0.0217, 0.034, z), (0.0030, 0.2500, 0.0040), "Brass", 0.0)
+        part.lathe((way * 0.0205, -0.066, 0.0725), (way, 0, 0), [(0, 0.0190), (0.0035, 0.0190), (0.0045, 0.0165)], "Brass", 8)
+        part.skull((way * 0.0190, -0.066, 0.0735), 0.0150, 'X' if way > 0 else '-X', 1)
+        for i in range(5 if way < 0 else 2):
+            part.gem((way * 0.0218, -0.022 + i * 0.038 + (0.118 if way > 0 else 0), 0.0725), (0.0028, 0.0150, 0.0090), "Brass")
+    part.box((0.0212, 0.045, 0.0790), (0.0034, 0.0700, 0.0200), "Hole", 0.0)
+    part.profile([(0.086, 0.028), (0.154, 0.028), (0.160, 0.044), (0.080, 0.044)], 0.0400, "SteelWorn", 0.0030)  # Brocal del tambor.
+    part.finish()
+
+    bolt = ToonPart("Smg_Bolt", (0.020, 0.045, 0.082))
+    bolt.box((0.0215, 0.045, 0.079), (0.0050, 0.0560, 0.0150), "Edge", 0.0)
+    bolt.lathe((0.022, 0.062, 0.080), (1, 0.15, 0.1), [(0, 0.0055), (0.014, 0.0050), (0.016, 0.0100), (0.027, 0.0100), (0.032, 0.0060)], "Brass", 6)
+    bolt.finish()
+
+    # Tambor de doce caras.
+    mag = ToonPart("Smg_Mag", (0, 0.120, 0.040))
+    heart = Vector((0, 0.120, -0.020))
+    mag.lathe(heart + Vector((-0.030, 0, 0)), (1, 0, 0), [(0, 0.0500), (0.006, 0.0580), (0.054, 0.0580), (0.060, 0.0500)], "SteelWorn", 12)
+    mag.lathe(heart + Vector((-0.006, 0, 0)), (1, 0, 0), [(0, 0.0605), (0.012, 0.0605)], "Brass", 12)
+    for way in (-1, 1):
+        mag.lathe(heart + Vector((way * 0.0295, 0, 0)), (way, 0, 0), [(0, 0.0450), (0.0025, 0.0430)], "Steel", 12)
+        for k in range(6):
+            angle = math.radians(k * 60 + 30)
+            mag.box(heart + Vector((way * 0.0320, 0.0310 * math.cos(angle), 0.0310 * math.sin(angle))), (0.0040, 0.0180, 0.0065), "Brass", 0.0, (math.degrees(angle), 0, 0))
+        mag.skull(heart + Vector((way * 0.0300, 0, 0.0010)), 0.0190, 'X' if way > 0 else '-X', 1)
+    mag.box((0, 0.120, 0.036), (0.0300, 0.0500, 0.0300), "SteelWorn", 0.0)
+    mag.finish()
+    arsenal.hand("Smg_HandR", arsenal.frame((0.0, -0.006, 0.004), pitch=8), arsenal.TRIGGER, wrist=(-4, 0, 8))
+    arsenal.hand("Smg_HandL", arsenal.frame((0, 0.216, 0.000), pitch=-6, yaw=-24), arsenal.FIST, left=True, wrist=(-10, 0, -16))
+    arsenal.marker("Smg_Muzzle", (0, 0.468, 0.072))
+    arsenal.marker("Smg_Eject", (0.024, 0.048, 0.084))
+
+
+# --------------------------------------------------------------------------- granada
+
+def build_grenade():
+    # La cara mira al jugador; la palanca queda bajo los dedos.
+    turn = Matrix.Translation((0, -0.004, 0)) @ Matrix.Rotation(math.radians(140), 4, 'Z') @ Matrix.Translation((0, 0.004, 0))
+    part = ToonPart("Grenade")
+    part.skull((0, 0.002, 0), 0.058)
+    part.lathe((0, -0.004, 0.034), (0, 0, 1), [(0, 0.0290), (0.006, 0.0270), (0.011, 0.0200)], "Steel", 8)
+    part.lathe((0, -0.004, 0.044), (0, 0, 1), [(0, 0.0185), (0.003, 0.0210), (0.011, 0.0210), (0.014, 0.0140), (0.027, 0.0140), (0.032, 0.0100)], "Brass", 8)
+    part.lathe((0, -0.004, 0.0590), (0, 0, 1), [(0, 0.0155), (0.005, 0.0155)], "Wrap", 8)
+    for mesh in part.meshes:
+        mesh.transform(turn)
+    part.finish()
+    lever = ToonPart("Grenade_Lever", (0, -0.010, 0.072))
+    outside = [Vector(p) for p in ((0, 0.010, 0.0770), (0, -0.014, 0.0785), (0, -0.036, 0.0680), (0, -0.0530, 0.0430), (0, -0.0560, 0.0080), (0, -0.0620, -0.0060))]
+    inside = [(p.y + 0.0042 * n[0], p.z + 0.0042 * n[1]) for p, n in ((p, arsenal.lever_normal(outside, i)) for i, p in enumerate(outside))]
+    lever.profile([(p.y, p.z) for p in outside] + inside[::-1], 0.0170, "SteelWorn", 0.0)
+    for mesh in lever.meshes:
+        mesh.transform(turn)
+    lever.finish()
+    pin = ToonPart("Grenade_Pin", (0.016, -0.004, 0.062))
+    pin.sweep([((0.0200, -0.004, 0.066), 0.0022), ((-0.0200, -0.004, 0.066), 0.0022)], "Edge", 5)
+    pin.sweep([((0.0360 + 0.0160 * math.cos(a), -0.004, 0.066 + 0.0160 * math.sin(a)), 0.0029) for a in (2 * math.pi * k / 10 for k in range(10))], "Edge", 5, closed=True)
+    pin.finish()
+    arsenal.hand("Grenade_HandR", arsenal.frame((0, 0, -0.010), yaw=0), arsenal.CUP, wrist=(0, 0, 8), grip=Vector((0.002, 0.368, -0.047)))
+
+
+# --------------------------------------------------------------------------- comprobación y exportación
+
+def render_previews(folder):
+    for name, color in COLORS.items():
+        tree = bpy.data.materials[name].node_tree
+        bsdf = tree.nodes["Principled BSDF"]
+        for link in list(bsdf.inputs["Base Color"].links):
+            tree.links.remove(link)
+        bsdf.inputs["Base Color"].default_value = (*color, 1)
+        bsdf.inputs["Metallic"].default_value = 0.0
+        bsdf.inputs["Roughness"].default_value = 0.8
+    os.makedirs(folder, exist_ok=True)
+    arsenal.render_previews(folder)
+
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:]
+    arm.PartBuilder = hands.ToonBuilder
+    arsenal.MATERIALS["Hole"] = ((0.01, 0.01, 0.015), 0.0, 1.0)  # Agujeros y huecos.
+    arsenal.MATERIAL_NAMES.append("Hole")
+    arm.reset_scene()
+    arsenal.build_materials()
+    for build in (build_scythe, build_pistol, build_smg, build_grenade):
+        build()
+    bpy.context.view_layer.update()
+    for obj in bpy.data.objects:
+        if obj.type == 'MESH':
+            if "_Hand" in obj.name:
+                arm.bake_light([obj])
+            print(f"ARSENAL {obj.name}: {sum(len(p.vertices) - 2 for p in obj.data.polygons)} triángulos")
+    if len(argv) > 1:
+        render_previews(argv[1])
+    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.export_scene.fbx(
+        filepath=os.path.join(argv[0], "Assets", "_Project", "Resources", "Arsenal", "ArsenalToon.fbx"), use_selection=True,
+        object_types={'EMPTY', 'MESH'}, apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Z', axis_up='Y', bake_anim=False,
+        use_mesh_modifiers=True, mesh_smooth_type='FACE', colors_type='LINEAR')
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,609 @@
+using System.Collections.Generic;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Rendering;
+using Unity.Transforms;
+using UnityEngine;
+
+namespace GranVia.Crowd
+{
+    /// <summary>
+    /// Muertes con física: los peatones que mueren cerca de la cámara caen como ragdoll. La multitud se dibuja
+    /// con VAT (sin huesos, para que quepan decenas de miles); al morir, se oculta su malla VAT y en
+    /// su lugar cae un ragdoll (<see cref="CrowdRagdoll"/>) con la misma pose de andar, la misma
+    /// velocidad y un empujón hacia donde cae. No se usa la animación de muerte VAT
+    /// (ver <see cref="CrowdRagdollMode"/>).
+    ///
+    /// Ciclo de un ragdoll:
+    ///  1. Cae con física hasta que se para (o pasa <see cref="CrowdRenderConfig.RagdollMaxSimulationTime"/>).
+    ///  2. Se congela en el suelo: sin coste de física, pero sigue viéndose.
+    ///  3. Si los cuerpos se conservan, se queda ahí. Cuando se llega a
+    ///     <see cref="CrowdRenderConfig.MaxRagdolls"/>, el cuerpo en el suelo más lejano a la cámara
+    ///     cede su ragdoll a la muerte nueva y pasa a ser una malla VAT tumbada en el mismo sitio.
+    ///     Si no se conservan, se hunde en el suelo y se destruye el peatón.
+    /// Los que mueren lejos, o cuando no queda ninguno libre, caen rígidos (<see cref="AgentDeath.Rigid"/>):
+    /// en una matanza de miles no se quedan de pie haciendo cola ni se pasa minutos simulando física.
+    ///
+    /// Es un sistema gestionado (GameObjects). Se activa cuando <see cref="CrowdSimulationBootstrap"/>
+    /// llama a <see cref="Configure"/>.
+    /// </summary>
+    [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
+    [UpdateAfter(typeof(AgentDeathSystem))]
+    public partial class CrowdRagdollSystem : SystemBase
+    {
+        /// <summary>Ragdolls creados de antemano al empezar; el resto se crean al necesitarlos.</summary>
+        private const int PrewarmCount = 32;
+
+        /// <summary>Ragdolls que se activan como mucho por frame, para no dar tirones con muertes masivas.</summary>
+        private const int MaxActivationsPerFrame = 24;
+
+        /// <summary>Más lejos de esto (m) no se nota la diferencia: caen rígidos.</summary>
+        private const float RagdollDistance = 45f;
+
+        /// <summary>Segundos seguidos por debajo de la velocidad de reposo para dar el cuerpo por parado.</summary>
+        private const float RestConfirmTime = 0.5f;
+
+        /// <summary>Profundidad (m) a la que se hunde un cuerpo que no se conserva antes de desaparecer.</summary>
+        private const float SinkDepth = 0.6f;
+
+        /// <summary>Por debajo de esta altura (m, a escala 1) y velocidad (m/s) del centro, el cuerpo ya está en el suelo.</summary>
+        private const float LandedHeight = 0.4f;
+        private const float LandedSpeed = 0.5f;
+
+        private enum SlotState : byte
+        {
+            Free,
+            Falling,
+            Resting,
+        }
+
+        private sealed class Slot
+        {
+            public CrowdRagdoll Ragdoll;
+            public SlotState State;
+            public Entity Agent;
+            public float Age;
+
+            /// <summary>Segundos de física desde la última vez que se soltó (un golpe lo vuelve a soltar).</summary>
+            public float SimulationTime;
+            public float RestTime;
+            public float4 StartTint;
+
+            /// <summary>Ya se ha apuntado dónde cayó (ver <see cref="AgentDeath.HasLanded"/>).</summary>
+            public bool Landed;
+        }
+
+        private struct Candidate
+        {
+            public Entity Agent;
+            public float DistanceSq;
+        }
+
+        private readonly List<Slot> _slots = new List<Slot>();
+        private readonly List<Candidate> _candidates = new List<Candidate>();
+        private CrowdRenderConfig _config;
+        private CrowdLookBook _looks;
+        private Material _lookMaterial;
+        private Transform _poolRoot;
+        private Entity _modeEntity;
+        private EntityQuery _waitingQuery;
+        private EntityQuery _settingsQuery;
+
+        /// <summary>Ragdolls en uso (cayendo o en el suelo).</summary>
+        public int ActiveCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (Slot slot in _slots)
+                {
+                    count += slot.State != SlotState.Free ? 1 : 0;
+                }
+
+                return count;
+            }
+        }
+
+        /// <summary>Activa las muertes con ragdoll. Sin llamar a esto el sistema no hace nada.</summary>
+        /// <param name="looks">La gente de la partida, o null si todos son iguales.</param>
+        public void Configure(CrowdRenderConfig config, CrowdLookBook looks = null)
+        {
+            // Solo chocan los vivos: los muertos caen al suelo, pero se atraviesan entre ellos.
+            Physics.IgnoreLayerCollision(CrowdRagdoll.BodyLayer, CrowdRagdoll.BodyLayer, true);
+
+            Shutdown();
+            if (config == null || !config.UsesRagdolls)
+            {
+                return;
+            }
+
+            _config = config;
+            _looks = looks;
+            _lookMaterial = looks?.Colorize(config.RagdollPrefab.BaseMaterial);
+            _poolRoot = new GameObject("CrowdRagdollPool").transform;
+            for (int i = 0; i < math.min(PrewarmCount, config.MaxRagdolls); i++)
+            {
+                CreateSlot();
+            }
+
+            _modeEntity = EntityManager.CreateEntity(typeof(CrowdRagdollMode));
+            EntityManager.SetName(_modeEntity, "CrowdRagdollMode");
+        }
+
+        /// <summary>Destruye el pool y vuelve a las muertes sin ragdoll.</summary>
+        public void Shutdown()
+        {
+            if (_poolRoot != null)
+            {
+                Object.Destroy(_poolRoot.gameObject);
+            }
+
+            if (_modeEntity != Entity.Null && EntityManager.Exists(_modeEntity))
+            {
+                EntityManager.DestroyEntity(_modeEntity);
+            }
+
+            _modeEntity = Entity.Null;
+            _poolRoot = null;
+            _slots.Clear();
+            _config = null;
+            _looks = null;
+            _lookMaterial = null;
+        }
+
+        protected override void OnCreate()
+        {
+            // AgentDeath en WithAll: solo los muertos (componente activado).
+            _waitingQuery = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, AgentDeath, LocalTransform, AgentVelocity>()
+                .WithNone<AgentRagdolled>()
+                .Build(this);
+
+            _settingsQuery = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdSimulationSettings>()
+                .Build(this);
+
+            RequireForUpdate(_settingsQuery);
+        }
+
+        protected override void OnDestroy()
+        {
+            Shutdown();
+        }
+
+        protected override void OnUpdate()
+        {
+            if (_config == null)
+            {
+                return;
+            }
+
+            CrowdSimulationSettings settings = _settingsQuery.GetSingleton<CrowdSimulationSettings>();
+            float deltaTime = SystemAPI.Time.DeltaTime;
+            Camera camera = Camera.main;
+            Vector3 cameraPosition = camera != null ? camera.transform.position : Vector3.zero;
+
+            UpdateSlots(settings, deltaTime);
+            RagdollNewDeaths(settings, cameraPosition);
+        }
+
+        // ------------------------------------------------------------ Ragdolls en uso
+
+        private void UpdateSlots(in CrowdSimulationSettings settings, float deltaTime)
+        {
+            float fadeDuration = math.max(settings.DeathFadeDuration, 0.01f);
+            foreach (Slot slot in _slots)
+            {
+                if (slot.State == SlotState.Free)
+                {
+                    continue;
+                }
+
+                // El peatón pudo destruirse por otro motivo (p. ej. al regenerar la población).
+                if (!EntityManager.Exists(slot.Agent))
+                {
+                    Release(slot);
+                    continue;
+                }
+
+                slot.Age += deltaTime;
+                float darken = math.saturate(slot.Age / fadeDuration);
+                float4 tint = math.lerp(slot.StartTint, settings.DeathTint, darken);
+                slot.Ragdoll.SetTint(new Color(tint.x, tint.y, tint.z, tint.w));
+
+                if (slot.State == SlotState.Falling)
+                {
+                    slot.SimulationTime += deltaTime;
+                    if (!slot.Landed)
+                    {
+                        StoreLanding(slot, false);
+                    }
+
+                    slot.RestTime = slot.Ragdoll.MaxSpeed() < _config.RagdollRestSpeed ? slot.RestTime + deltaTime : 0f;
+                    if (slot.RestTime >= RestConfirmTime || slot.SimulationTime >= _config.RagdollMaxSimulationTime)
+                    {
+                        if (!slot.Landed)
+                        {
+                            StoreLanding(slot, true); // Se paró en alto (un banco, encima de otros) o no llegó a parar.
+                        }
+
+                        slot.Ragdoll.Freeze();
+                        slot.State = SlotState.Resting;
+                        slot.RestTime = 0f;
+                        StoreBodyPlacement(slot);
+                    }
+
+                    continue;
+                }
+
+                if (!settings.KeepBodies)
+                {
+                    // Se hunde en el suelo y desaparece con su peatón.
+                    slot.RestTime += deltaTime;
+                    slot.Ragdoll.transform.position += Vector3.down * (SinkDepth * deltaTime / fadeDuration);
+                    if (slot.RestTime >= fadeDuration)
+                    {
+                        RemoveBody(slot);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Apunta en el peatón dónde ha caído su cuerpo, en cuanto está en el suelo y casi quieto.</summary>
+        private void StoreLanding(Slot slot, bool force)
+        {
+            if (!EntityManager.HasComponent<AgentDeath>(slot.Agent))
+            {
+                return;
+            }
+
+            Vector3 center = slot.Ragdoll.Center(out float speed);
+            if (!force && speed > LandedSpeed)
+            {
+                return;
+            }
+
+            AgentDeath death = EntityManager.GetComponentData<AgentDeath>(slot.Agent);
+            float scale = EntityManager.GetComponentData<LocalTransform>(slot.Agent).Scale;
+            if (!force && center.y > death.StartHeight + LandedHeight * scale)
+            {
+                return;
+            }
+
+            slot.Landed = true;
+            death.HasLanded = true;
+            death.LandedCenter = center;
+            EntityManager.SetComponentData(slot.Agent, death);
+        }
+
+        /// <summary>
+        /// Guarda en el peatón dónde ha quedado su cuerpo: el segmento entre las dos piezas del ragdoll
+        /// más alejadas entre sí (cabeza y pie, normalmente), alargado un poco porque las piezas están
+        /// en el centro de cada hueso. Los vivos usan ese segmento para pasar por encima.
+        /// </summary>
+        private void StoreBodyPlacement(Slot slot)
+        {
+            Rigidbody[] bodies = slot.Ragdoll.Bodies;
+            if (bodies == null || bodies.Length < 2 || !EntityManager.HasComponent<AgentDeath>(slot.Agent))
+            {
+                return;
+            }
+
+            float2 a = float2.zero;
+            float2 b = float2.zero;
+            float bestSq = -1f;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                for (int j = i + 1; j < bodies.Length; j++)
+                {
+                    Vector3 pi = bodies[i].position;
+                    Vector3 pj = bodies[j].position;
+                    float2 xi = new float2(pi.x, pi.z);
+                    float2 xj = new float2(pj.x, pj.z);
+                    float sq = math.distancesq(xi, xj);
+                    if (sq > bestSq)
+                    {
+                        bestSq = sq;
+                        a = xi;
+                        b = xj;
+                    }
+                }
+            }
+
+            const float EndExtension = 1.15f;
+            AgentDeath death = EntityManager.GetComponentData<AgentDeath>(slot.Agent);
+            death.HasBodyPlacement = true;
+            death.BodyCenter = 0.5f * (a + b);
+            death.BodyHalfAxis = 0.5f * EndExtension * (b - a);
+            EntityManager.SetComponentData(slot.Agent, death);
+        }
+
+        private void Release(Slot slot)
+        {
+            slot.Ragdoll.Deactivate();
+            slot.State = SlotState.Free;
+            slot.Agent = Entity.Null;
+        }
+
+        /// <summary>Quita el cuerpo del todo: destruye el peatón y libera su ragdoll.</summary>
+        private void RemoveBody(Slot slot)
+        {
+            if (EntityManager.Exists(slot.Agent))
+            {
+                EntityManager.DestroyEntity(slot.Agent);
+            }
+
+            Release(slot);
+        }
+
+        private Slot CreateSlot()
+        {
+            CrowdRagdoll ragdoll = Object.Instantiate(_config.RagdollPrefab, _poolRoot);
+            ragdoll.name = $"Ragdoll {_slots.Count:000}";
+            ragdoll.gameObject.SetActive(false);
+            if (_lookMaterial != null)
+            {
+                ragdoll.SetMaterial(_lookMaterial);
+            }
+
+            var slot = new Slot { Ragdoll = ragdoll, State = SlotState.Free, Agent = Entity.Null };
+            _slots.Add(slot);
+            return slot;
+        }
+
+        /// <summary>Dónde está ahora la cadera del ragdoll de ese peatón, si cae como ragdoll.</summary>
+        public bool TryGetBodyPosition(Entity agent, out Vector3 hips)
+        {
+            foreach (Slot slot in _slots)
+            {
+                if (slot.State != SlotState.Free && slot.Agent == agent)
+                {
+                    hips = slot.Ragdoll.Hips.position;
+                    return true;
+                }
+            }
+
+            hips = default;
+            return false;
+        }
+
+        // ------------------------------------------------------------ Golpes a los cuerpos
+
+        /// <summary>Cuerpos quietos que una explosión puede volver a soltar de golpe (la física de cada uno cuesta).</summary>
+        private const int MaxAwakenedPerBlast = 36;
+
+        /// <summary>Golpe a un cuerpo concreto. Si ya estaba quieto vuelve a moverse.</summary>
+        public bool Hit(CrowdRagdoll ragdoll, Vector3 point, Vector3 velocity)
+        {
+            foreach (Slot slot in _slots)
+            {
+                if (slot.Ragdoll == ragdoll && slot.State != SlotState.Free)
+                {
+                    Awaken(slot);
+                    slot.Ragdoll.ApplyImpact(point, velocity);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Onda expansiva sobre los cuerpos ya caídos. Devuelve cuántos ha movido.</summary>
+        public int Blast(Vector3 center, float radius, float speed)
+        {
+            int moved = 0;
+            int awakened = 0;
+            foreach (Slot slot in _slots)
+            {
+                if (slot.State == SlotState.Free)
+                {
+                    continue;
+                }
+
+                Vector3 offset = slot.Ragdoll.Hips.position - center;
+                float distance = offset.magnitude;
+                if (distance > radius || (slot.State == SlotState.Resting && awakened >= MaxAwakenedPerBlast))
+                {
+                    continue;
+                }
+
+                awakened += slot.State == SlotState.Resting ? 1 : 0;
+                Awaken(slot);
+                offset.y = 0f;
+                Vector3 away = offset.sqrMagnitude > 1e-4f ? offset.normalized : Vector3.forward;
+                float strength = speed * (1f - 0.65f * distance / radius);
+                // El golpe entra por el lado de la explosión: así también giran.
+                Vector3 point = slot.Ragdoll.Hips.position - away * 0.5f;
+                slot.Ragdoll.ApplyImpact(point, (away + Vector3.up * 0.75f) * strength);
+                moved++;
+            }
+
+            return moved;
+        }
+
+        private static void Awaken(Slot slot)
+        {
+            if (slot.State == SlotState.Resting)
+            {
+                slot.Ragdoll.Unfreeze();
+                slot.State = SlotState.Falling;
+            }
+
+            slot.SimulationTime = 0f;
+            slot.RestTime = 0f;
+        }
+
+        // ------------------------------------------------------------ Muertes nuevas
+
+        private void RagdollNewDeaths(in CrowdSimulationSettings settings, Vector3 cameraPosition)
+        {
+            if (_waitingQuery.IsEmpty)
+            {
+                return;
+            }
+
+            _candidates.Clear();
+            using (var found = new NativeList<Candidate>(64, Allocator.TempJob))
+            {
+                new FindCandidatesJob { Camera = cameraPosition, Found = found }.Run(_waitingQuery);
+                for (int i = 0; i < found.Length; i++)
+                {
+                    _candidates.Add(found[i]);
+                }
+            }
+
+            // Los más cercanos a la cámara primero: son los que más se notan.
+            _candidates.Sort((a, b) => a.DistanceSq.CompareTo(b.DistanceSq));
+            int activations = math.min(_candidates.Count, MaxActivationsPerFrame);
+            for (int i = 0; i < activations; i++)
+            {
+                Slot slot = AcquireSlot(cameraPosition, _candidates[i].DistanceSq);
+                if (slot == null)
+                {
+                    break; // Todos cayendo, o con cuerpos más cercanos: los demás caerán rígidos.
+                }
+
+                StartRagdoll(slot, _candidates[i].Agent);
+            }
+        }
+
+        /// <summary>Muertos recientes, ya preparados y a tiro de la cámara.</summary>
+        [BurstCompile]
+        private partial struct FindCandidatesJob : IJobEntity
+        {
+            public float3 Camera;
+            public NativeList<Candidate> Found;
+
+            private void Execute(Entity entity, in AgentDeath death, in LocalTransform transform)
+            {
+                float distanceSq = math.distancesq(transform.Position, Camera);
+                // Elapsed > 0: AgentDeathSystem ya lo ha preparado (pose y dirección de caída).
+                if (!death.Rigid && death.Elapsed > 0f && distanceSq < RagdollDistance * RagdollDistance)
+                {
+                    Found.Add(new Candidate { Agent = entity, DistanceSq = distanceSq });
+                }
+            }
+        }
+
+        /// <summary>Un ragdoll libre, uno nuevo si aún cabe, o el del cuerpo en el suelo más lejano (si está más lejos que el nuevo).</summary>
+        private Slot AcquireSlot(Vector3 cameraPosition, float newDistanceSq)
+        {
+            Slot farthest = null;
+            float farthestDistanceSq = -1f;
+            foreach (Slot slot in _slots)
+            {
+                if (slot.State == SlotState.Free)
+                {
+                    return slot;
+                }
+
+                if (slot.State == SlotState.Resting)
+                {
+                    float distanceSq = (slot.Ragdoll.Hips.position - cameraPosition).sqrMagnitude;
+                    if (distanceSq > farthestDistanceSq)
+                    {
+                        farthest = slot;
+                        farthestDistanceSq = distanceSq;
+                    }
+                }
+            }
+
+            if (_slots.Count < _config.MaxRagdolls)
+            {
+                return CreateSlot();
+            }
+
+            if (farthest == null || farthestDistanceSq < newDistanceSq)
+            {
+                return null;
+            }
+
+            LeaveBody(farthest);
+            return farthest;
+        }
+
+        /// <summary>El cuerpo cede su ragdoll y se queda en el mismo sitio como malla VAT tumbada.</summary>
+        private void LeaveBody(Slot slot)
+        {
+            Entity agent = slot.Agent;
+            if (EntityManager.Exists(agent))
+            {
+                AgentDeath death = EntityManager.GetComponentData<AgentDeath>(agent);
+                LocalTransform transform = EntityManager.GetComponentData<LocalTransform>(agent);
+                Vector3 hips = slot.Ragdoll.Hips.position;
+                float2 axis = death.HasBodyPlacement ? math.normalizesafe(death.BodyHalfAxis) : float2.zero;
+                if (math.lengthsq(axis) > 0.5f)
+                {
+                    // Girado para que pies y cabeza sigan la línea en la que quedó el ragdoll.
+                    death.FallAxis = math.cross(new float3(0f, 1f, 0f), new float3(axis.x, 0f, axis.y));
+                }
+
+                float3 along = math.cross(death.FallAxis, new float3(0f, 1f, 0f));
+                transform.Rotation = math.mul(quaternion.AxisAngle(death.FallAxis, 0.5f * math.PI), death.StartRotation);
+                transform.Position = new float3(hips.x, death.StartHeight + AdvanceDyingAgentsJob.LyingLift * transform.Scale, hips.z)
+                    - along * (0.9f * transform.Scale);
+                death.Rigid = true;
+                death.Elapsed = 1000f; // Ya en el suelo y apagado.
+                EntityManager.SetComponentData(agent, death);
+                EntityManager.SetComponentData(agent, transform);
+                if (EntityManager.HasComponent<AgentTint>(agent))
+                {
+                    EntityManager.SetComponentData(agent, new AgentTint { Value = _settingsQuery.GetSingleton<CrowdSimulationSettings>().DeathTint });
+                }
+
+                EntityManager.RemoveComponent<AgentRagdolled>(agent);
+                EntityManager.RemoveComponent<DisableRendering>(agent);
+            }
+
+            Release(slot);
+        }
+
+        private void StartRagdoll(Slot slot, Entity agent)
+        {
+            AgentDeath death = EntityManager.GetComponentData<AgentDeath>(agent);
+            LocalTransform transform = EntityManager.GetComponentData<LocalTransform>(agent);
+            float2 walkVelocity = EntityManager.GetComponentData<AgentVelocity>(agent).Value;
+            float4 tint = EntityManager.HasComponent<AgentTint>(agent)
+                ? EntityManager.GetComponentData<AgentTint>(agent).Value
+                : new float4(1f);
+
+            // Hacia donde cae: el eje de caída es arriba × dirección, así que dirección = eje × arriba.
+            float3 fallDirection = math.normalizesafe(math.cross(death.FallAxis, new float3(0f, 1f, 0f)));
+            float3 push = death.HasImpact ? float3.zero : fallDirection * _config.RagdollPush;
+
+            var feet = new Vector3(transform.Position.x, death.StartHeight, transform.Position.z);
+            if (_looks != null && EntityManager.HasComponent<AgentLook>(agent))
+            {
+                int silhouette = EntityManager.GetComponentData<AgentSilhouette>(agent).Index;
+                slot.Ragdoll.Dress(_looks.FallenBody(silhouette), _looks.LooseHat(silhouette), EntityManager.GetComponentData<AgentLook>(agent).Value);
+            }
+
+            slot.Ragdoll.Activate(
+                feet,
+                death.StartRotation,
+                transform.Scale,
+                death.WalkPhase,
+                new Vector3(walkVelocity.x, 0f, walkVelocity.y),
+                push,
+                new Color(tint.x, tint.y, tint.z, tint.w));
+            if (death.HasImpact)
+            {
+                slot.Ragdoll.ApplyImpact(death.ImpactPoint, death.ImpactVelocity);
+            }
+
+            slot.SimulationTime = 0f;
+            slot.State = SlotState.Falling;
+            slot.Agent = agent;
+            slot.Age = 0f;
+            slot.RestTime = 0f;
+            slot.StartTint = tint;
+            slot.Landed = false;
+
+            // La malla VAT deja de dibujarse; el peatón sigue existiendo (recuento, obstáculo, órdenes).
+            EntityManager.AddComponentData(agent, new AgentRagdolled { Slot = _slots.IndexOf(slot) });
+            EntityManager.AddComponent<DisableRendering>(agent);
+        }
+    }
+}

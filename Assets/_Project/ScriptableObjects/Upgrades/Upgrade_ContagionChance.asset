@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_ContagionChance
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: contagion_chance
+  displayName: "Marca de la muerte"
+  description: "Cada muerto tiene un 5 % más por nivel de marcar a cada vivo que tiene cerca. Los marcados se vuelven grises y caen poco después."
+  icon: {fileID: 0}
+  branch: 2
+  nodePosition: {x: 1.54, y: 0.38}
+  glyph: 13
+  keystone: 0
+  flavor: "Quien te roza ya está contado."
+  baseCost: 30
+  costGrowth: 1.55
+  maxLevel: 12
+  stat: 5
+  mode: 0
+  firstLevelValue: 0.05
+  perLevelValue: 0.05
+  requirements: []

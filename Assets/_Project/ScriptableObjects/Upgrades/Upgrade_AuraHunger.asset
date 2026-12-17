@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_AuraHunger
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: aura_hunger
+  displayName: "Aura voraz"
+  description: "El aura se lleva una víctima más en cada pulso."
+  icon: {fileID: 0}
+  branch: 4
+  nodePosition: {x: -3.25, y: -2}
+  glyph: 24
+  keystone: 0
+  flavor: "Ya no elige: se los lleva a todos."
+  baseCost: 300
+  costGrowth: 2.2
+  maxLevel: 3
+  stat: 17
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 1
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 1b10df9bec374f40b04fdfc98f61354c, type: 2}
+    minLevel: 2

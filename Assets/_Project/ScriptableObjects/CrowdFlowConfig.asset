@@ -1,0 +1,148 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 07484d4974b4e054ba4371cff40f84d2, type: 3}
+  m_Name: CrowdFlowConfig
+  m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdFlowConfig
+  routes:
+  - name: "Avenida: oeste \u2192 este"
+    normalizedOrigin:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0.025
+      height: 1
+    normalizedDestination:
+      serializedVersion: 2
+      x: 0.975
+      y: 0
+      width: 0.025
+      height: 1
+    weight: 1
+    pulsed: 0
+    pulsePeriod: 40
+    pulseDuty: 0.5
+    pulsePhase: 0
+    pulseOffWeightFactor: 0
+  - name: "Avenida: este \u2192 oeste"
+    normalizedOrigin:
+      serializedVersion: 2
+      x: 0.975
+      y: 0
+      width: 0.025
+      height: 1
+    normalizedDestination:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0.025
+      height: 1
+    weight: 1
+    pulsed: 0
+    pulsePeriod: 40
+    pulseDuty: 0.5
+    pulsePhase: 0
+    pulseOffWeightFactor: 0
+  - name: "Calle lateral A: norte \u2192 sur"
+    normalizedOrigin:
+      serializedVersion: 2
+      x: 0.29
+      y: 0.97
+      width: 0.02
+      height: 0.03
+    normalizedDestination:
+      serializedVersion: 2
+      x: 0.29
+      y: 0
+      width: 0.02
+      height: 0.03
+    weight: 0.35
+    pulsed: 1
+    pulsePeriod: 40
+    pulseDuty: 0.5
+    pulsePhase: 0
+    pulseOffWeightFactor: 0
+  - name: "Calle lateral A: sur \u2192 norte"
+    normalizedOrigin:
+      serializedVersion: 2
+      x: 0.29
+      y: 0
+      width: 0.02
+      height: 0.03
+    normalizedDestination:
+      serializedVersion: 2
+      x: 0.29
+      y: 0.97
+      width: 0.02
+      height: 0.03
+    weight: 0.35
+    pulsed: 1
+    pulsePeriod: 40
+    pulseDuty: 0.5
+    pulsePhase: 0
+    pulseOffWeightFactor: 0
+  - name: "Calle lateral B: norte \u2192 sur"
+    normalizedOrigin:
+      serializedVersion: 2
+      x: 0.69
+      y: 0.97
+      width: 0.02
+      height: 0.03
+    normalizedDestination:
+      serializedVersion: 2
+      x: 0.69
+      y: 0
+      width: 0.02
+      height: 0.03
+    weight: 0.35
+    pulsed: 1
+    pulsePeriod: 40
+    pulseDuty: 0.5
+    pulsePhase: 0.5
+    pulseOffWeightFactor: 0
+  - name: "Calle lateral B: sur \u2192 norte"
+    normalizedOrigin:
+      serializedVersion: 2
+      x: 0.69
+      y: 0
+      width: 0.02
+      height: 0.03
+    normalizedDestination:
+      serializedVersion: 2
+      x: 0.69
+      y: 0.97
+      width: 0.02
+      height: 0.03
+    weight: 0.35
+    pulsed: 1
+    pulsePeriod: 40
+    pulseDuty: 0.5
+    pulsePhase: 0.5
+    pulseOffWeightFactor: 0
+  - name: "Diagonal: oeste \u2192 calle lateral B"
+    normalizedOrigin:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0.025
+      height: 0.5
+    normalizedDestination:
+      serializedVersion: 2
+      x: 0.69
+      y: 0.97
+      width: 0.02
+      height: 0.03
+    weight: 0.15
+    pulsed: 0
+    pulsePeriod: 40
+    pulseDuty: 0.5
+    pulsePhase: 0
+    pulseOffWeightFactor: 0

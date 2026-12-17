@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_Silence
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: silence
+  displayName: "Silencio sepulcral"
+  description: "El aura abarca un 60 % más de radio."
+  icon: {fileID: 0}
+  branch: 4
+  nodePosition: {x: -2.7, y: -2.89}
+  glyph: 25
+  keystone: 1
+  flavor: "Hasta el tráfico calla a tu paso."
+  baseCost: 2500
+  costGrowth: 1
+  maxLevel: 1
+  stat: 9
+  mode: 1
+  firstLevelValue: 1.6
+  perLevelValue: 0
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 89b1033b7e32268a28a11fb401c06781, type: 2}
+    minLevel: 1
+  - upgrade: {fileID: 11400000, guid: fd42426ab804f0aa78ff6d723535aaf1, type: 2}
+    minLevel: 2

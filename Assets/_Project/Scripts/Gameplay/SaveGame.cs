@@ -1,0 +1,360 @@
+using System;
+using System.Globalization;
+using System.IO;
+using GranVia.Crowd;
+using GranVia.Gameplay.Upgrades;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace GranVia.Gameplay
+{
+    /// <summary>
+    /// Guardar y cargar la partida (T15). Se guarda en un JSON en la carpeta de datos del juego:
+    /// almas, mejoras, cuántos han muerto, los datos del resumen final y si la sangre está puesta.
+    ///
+    /// Se guarda solo cada <see cref="autosaveInterval"/> segundos, al comprar una mejora y al salir;
+    /// F5 guarda a mano y Shift+F9 borra la partida guardada. Al empezar, si hay partida, se carga:
+    /// la calle se llena como siempre y se mata en silencio a los que ya habían muerto (con su cuerpo
+    /// y su mancha, pero sin contagio, sin almas nuevas y sin sustos), y la luz pasa directamente a
+    /// la hora que le toca. No se guardan las posiciones exactas: los muertos quedan repartidos al azar.
+    /// </summary>
+    [DefaultExecutionOrder(80)]
+    public sealed class SaveGame : MonoBehaviour
+    {
+        private const int CurrentVersion = 1;
+        private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+
+        [Serializable]
+        private sealed class SaveData
+        {
+            public int version = CurrentVersion;
+            public string savedAt;
+            public double souls;
+            public double totalEarned;
+            public string upgrades;
+            public int spawned;
+            public int dead;
+            public int maxStreak;
+            public bool bloodEnabled = true;
+            public int seals;
+            public int errands;
+            public GameEnding.RunStats stats;
+        }
+
+        private enum LoadState { WaitingForCrowd, Restoring, Done }
+
+        [Tooltip("Cargar la partida guardada al empezar.")]
+        [SerializeField] private bool loadOnStart = true;
+
+        [Tooltip("Segundos entre guardados automáticos.")]
+        [SerializeField, Min(5f)] private float autosaveInterval = 30f;
+
+        private LoadState _state = LoadState.WaitingForCrowd;
+        private SaveData _pending;
+        private float _restoreTime;
+        private float _nextAutosave;
+        private bool _savingPaused;
+        private UpgradeSystem _upgrades;
+        private string _toast;
+        private float _toastTime = -10f;
+
+        public static SaveGame Instance { get; private set; }
+
+        /// <summary>Preferencia del editor: cargar la partida al dar a Play (la escribe el menú GranVia).</summary>
+        public const string EditorLoadKey = "GranVia.CargarPartidaEnPlay";
+
+        public static string SavePath => Path.Combine(Application.persistentDataPath, "partida.json");
+
+        public bool HasSave => File.Exists(SavePath);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void CreateInstance()
+        {
+            if (FindAnyObjectByType<SaveGame>() == null)
+            {
+                new GameObject(nameof(SaveGame)).AddComponent<SaveGame>();
+            }
+        }
+
+        private void Awake()
+        {
+            Instance = this;
+            _nextAutosave = Time.time + autosaveInterval;
+            bool load = loadOnStart;
+#if UNITY_EDITOR
+            // Menú GranVia > Partida > «Cargar partida al dar a Play» (SaveGame no existe hasta Play).
+            load &= UnityEditor.EditorPrefs.GetBool(EditorLoadKey, true);
+#endif
+            load &= !DevCapture.Active; // Capturas automáticas: la partida guardada no se toca.
+            if (load && HasSave)
+            {
+                _pending = ReadSave();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+
+            if (_upgrades != null)
+            {
+                _upgrades.Changed -= OnUpgradesChanged;
+            }
+        }
+
+        private void OnApplicationQuit()
+        {
+            Save(false);
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused)
+            {
+                Save(false);
+            }
+        }
+
+        private void OnUpgradesChanged()
+        {
+            Save(false);
+        }
+
+        private void Update()
+        {
+            if (_upgrades == null && UpgradeSystem.Instance != null)
+            {
+                _upgrades = UpgradeSystem.Instance;
+                _upgrades.Changed += OnUpgradesChanged;
+            }
+
+            switch (_state)
+            {
+                case LoadState.WaitingForCrowd:
+                    TryStartRestore();
+                    break;
+
+                case LoadState.Restoring:
+                    // Cuando el recuento ya incluye a los muertos restaurados: la luz salta a su hora.
+                    if (Time.time - _restoreTime > 0.3f)
+                    {
+                        CityAtmosphere.Instance?.SnapToCurrent();
+                        _state = LoadState.Done;
+                        ShowToast("Partida cargada");
+                    }
+
+                    break;
+
+                case LoadState.Done:
+                    if (Time.time >= _nextAutosave)
+                    {
+                        Save(false);
+                    }
+
+                    break;
+            }
+
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null || _state != LoadState.Done)
+            {
+                return;
+            }
+
+            if (keyboard.f5Key.wasPressedThisFrame)
+            {
+                Save(true);
+            }
+            else if (keyboard.f9Key.wasPressedThisFrame && keyboard.shiftKey.isPressed)
+            {
+                DeleteSave();
+                _savingPaused = true;
+                ShowToast("Partida borrada: al volver a dar a Play empiezas de cero");
+            }
+        }
+
+        // ------------------------------------------------------------ Cargar
+
+        private void TryStartRestore()
+        {
+            if (!CrowdCommands.TryGetPopulation(out CrowdPopulation population) || population.Spawned <= 0
+                || population.Alive != population.Spawned || SoulBank.Instance == null || UpgradeSystem.Instance == null)
+            {
+                return; // Aún no está todo listo (o la calle no está recién llenada).
+            }
+
+            if (_pending == null)
+            {
+                _state = LoadState.Done; // Partida nueva.
+                return;
+            }
+
+            SaveData data = _pending;
+            _pending = null;
+
+            // Si cambió el tamaño de la población, se conserva la proporción de muertos.
+            int dead = data.spawned > 0
+                ? Mathf.RoundToInt((float)data.dead / data.spawned * population.Spawned)
+                : data.dead;
+
+            SoulBank.Instance.SuspendCounting(1f);
+            CrowdCommands.KillSilently(dead, (uint)System.Environment.TickCount | 1u);
+            SoulBank.Instance.LoadState(data.souls, data.totalEarned);
+            UpgradeSystem.Instance.LoadProgress(string.IsNullOrEmpty(data.upgrades) ? new UpgradeProgress() : UpgradeProgress.FromJson(data.upgrades));
+
+            if (BloodStains.Instance != null)
+            {
+                BloodStains.Instance.BloodEnabled = data.bloodEnabled;
+            }
+
+            if (SoulCollectFx.Instance != null)
+            {
+                SoulCollectFx.Instance.ResetFx();
+                SoulCollectFx.Instance.SetMaxStreak(data.maxStreak);
+            }
+
+            DeathList.Instance?.LoadState(data.seals, data.errands);
+            GameEnding.Instance?.RestoreStats(data.stats);
+            _restoreTime = Time.time;
+            _state = LoadState.Restoring;
+        }
+
+        private static SaveData ReadSave()
+        {
+            try
+            {
+                var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(SavePath));
+                if (data == null || data.version > CurrentVersion)
+                {
+                    Debug.LogWarning($"SaveGame: la partida guardada no se puede leer (versión {data?.version}). Se empieza de cero.");
+                    return null;
+                }
+
+                return data;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"SaveGame: no se pudo leer {SavePath}: {exception.Message}. Se empieza de cero.");
+                return null;
+            }
+        }
+
+        // ------------------------------------------------------------ Guardar
+
+        /// <summary>Guarda ahora. Con <paramref name="announce"/> lo dice en pantalla.</summary>
+        public void Save(bool announce)
+        {
+            if (DevCapture.Active)
+            {
+                return; // Capturas automáticas: no se pisa la partida guardada.
+            }
+
+            if (_savingPaused && !announce)
+            {
+                return; // Tras Shift+F9 no se guarda solo (ni al parar): la próxima vez se empieza de cero.
+            }
+
+            _savingPaused = false; // F5 vuelve a guardar.
+            _nextAutosave = Time.time + autosaveInterval;
+            if (_state != LoadState.Done || SoulBank.Instance == null
+                || !CrowdCommands.TryGetPopulation(out CrowdPopulation population) || population.Spawned <= 0)
+            {
+                return; // Mientras se carga no se pisa la partida guardada.
+            }
+
+            var data = new SaveData
+            {
+                savedAt = DateTime.Now.ToString("o", CultureInfo.InvariantCulture),
+                souls = SoulBank.Instance.Souls,
+                totalEarned = SoulBank.Instance.TotalEarned,
+                upgrades = UpgradeSystem.Instance != null ? UpgradeSystem.Instance.Progress.ToJson() : null,
+                spawned = population.Spawned,
+                dead = population.Dead,
+                maxStreak = SoulCollectFx.Instance != null ? SoulCollectFx.Instance.MaxStreak : 0,
+                bloodEnabled = BloodStains.Instance == null || BloodStains.Instance.BloodEnabled,
+                seals = DeathList.Instance != null ? DeathList.Instance.Seals : 0,
+                errands = DeathList.Instance != null ? DeathList.Instance.Completed : 0,
+                stats = GameEnding.Instance != null ? GameEnding.Instance.CaptureStats() : null,
+            };
+
+            try
+            {
+                // Se escribe aparte y se sustituye: si algo falla a medias, la partida anterior sigue entera.
+                string temporary = SavePath + ".tmp";
+                File.WriteAllText(temporary, JsonUtility.ToJson(data, true));
+                if (File.Exists(SavePath))
+                {
+                    File.Delete(SavePath);
+                }
+
+                File.Move(temporary, SavePath);
+                if (announce)
+                {
+                    ShowToast($"Partida guardada ({DateTime.Now.ToString("HH:mm", Spanish)})");
+                }
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"SaveGame: no se pudo guardar en {SavePath}: {exception.Message}");
+                if (announce)
+                {
+                    ShowToast("No se pudo guardar");
+                }
+            }
+        }
+
+        /// <summary>Borra la partida guardada (al empezar otra desde el final, o con Shift+F9).</summary>
+        public void DeleteSave()
+        {
+            if (DevCapture.Active)
+            {
+                return;
+            }
+
+            try
+            {
+                if (File.Exists(SavePath))
+                {
+                    File.Delete(SavePath);
+                }
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"SaveGame: no se pudo borrar {SavePath}: {exception.Message}");
+            }
+
+            // La partida nueva se guarda en cuanto la calle esté llena otra vez.
+            _nextAutosave = Time.time + 5f;
+        }
+
+        // ------------------------------------------------------------ Aviso en pantalla
+
+        private void ShowToast(string text)
+        {
+            _toast = text;
+            _toastTime = Time.time;
+        }
+
+        private void OnGUI()
+        {
+            float age = Time.time - _toastTime;
+            if (string.IsNullOrEmpty(_toast) || age > 2.5f || Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
+            float u = HudPainter.Unit;
+            float alpha = Mathf.Clamp01((2.5f - age) / 0.6f);
+            float y = Screen.height - 112f * u;
+            if (HudPainter.Begin())
+            {
+                HudPainter.Glow(new Vector2(0.5f * Screen.width, y + 12f * u), new Vector2(520f, 110f) * u, HudPainter.WithAlpha(HudPainter.Ink, 0.5f * alpha));
+                HudPainter.End();
+            }
+
+            HudPainter.Text(new Rect(0f, y, Screen.width, 26f * u), _toast, 18f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.9f * alpha), FontStyle.Italic);
+        }
+    }
+}

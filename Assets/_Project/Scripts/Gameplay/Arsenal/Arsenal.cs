@@ -1,0 +1,531 @@
+using System.Collections.Generic;
+using GranVia.Crowd;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace GranVia.Gameplay
+{
+    /// <summary>Lo que se lleva en la mano. Los nombres coinciden con los grupos de piezas de Arsenal.fbx.</summary>
+    public enum WeaponId
+    {
+        /// <summary>La mano desnuda.</summary>
+        None = 0,
+        Scythe = 1,
+        Pistol = 2,
+        Smg = 3,
+    }
+
+    /// <summary>
+    /// El arsenal de la Muerte: qué arma se lleva, munición, recarga, disparo y granadas.
+    ///
+    ///  - 1: la mano; con la siega mejorada, la guadaña (la maneja <see cref="ScytheAttack"/>).
+    ///  - 2 pistola, 3 metralleta (o la rueda). R recarga. G lanza una granada con cualquier arma.
+    ///
+    /// Las balas atraviesan a varios si se mejora, empujan el cuerpo por donde entran y también mueven a los
+    /// que ya están en el suelo. La explosión lanza los cuerpos hacia fuera. Todo disparo asusta a la calle.
+    /// Las armas se consiguen en la rama Arsenal del árbol; los valores los pone UpgradeSystem.
+    /// </summary>
+    [DefaultExecutionOrder(-9)]
+    public sealed class Arsenal : MonoBehaviour
+    {
+        private sealed class Gun
+        {
+            public string Name;
+            public int Magazine;
+            public int Ammo;
+            public float Interval;
+            public float ReloadTime;
+            public float Range;
+            public float SpreadMin;
+            public float SpreadMax;
+            public float SpreadPerShot;
+            public float Impact;
+            public float CameraKick;
+            public float ModelKick;
+            public float ScareRadius;
+            public bool Automatic;
+            public bool Unlocked;
+        }
+
+        private const float GrenadeRecharge = 7f;
+        private const float GrenadeSpeed = 15f;
+        private const float GrenadeFuse = 1.7f;
+        private const float GrenadeImpulse = 10f;
+
+        /// <summary>Plomo maldito: radio y fuerza de la explosión de cada bala.</summary>
+        private const float CursedRadius = 1.7f;
+        private const float CursedImpulse = 6f;
+
+        private readonly Gun _pistol = new Gun
+        {
+            Name = "Pistola", Magazine = 12, Ammo = 12, Interval = 0.17f, ReloadTime = 1.15f, Range = 90f,
+            SpreadMin = 0.25f, SpreadMax = 2.2f, SpreadPerShot = 0.7f, Impact = 7.5f, CameraKick = 1.5f, ModelKick = 1f, ScareRadius = 15f,
+        };
+
+        private readonly Gun _smg = new Gun
+        {
+            Name = "Metralleta", Magazine = 50, Ammo = 50, Interval = 0.085f, ReloadTime = 1.9f, Range = 75f,
+            SpreadMin = 0.8f, SpreadMax = 3.6f, SpreadPerShot = 0.34f, Impact = 5f, CameraKick = 0.55f, ModelKick = 0.42f, ScareRadius = 20f, Automatic = true,
+        };
+
+        private readonly List<CrowdCommands.RayHit> _hits = new List<CrowdCommands.RayHit>();
+        private WeaponView _view;
+        private WeaponEffects _effects;
+        private WeaponSounds _sounds;
+        private FirstPersonPlayer _player;
+        private ScytheAttack _scythe;
+        private bool _buildFailed;
+        private bool _statsApplied;
+        private float _nextShot;
+        private float _spread;
+        private float _hitMarker;
+        private float _grenadeTimer;
+        private float _debugFireUntil;
+        private int _grenadeCapacity;
+
+        public static Arsenal Instance { get; private set; }
+
+        /// <summary>Lo elegido con 1, 2 o 3. Con la mano, sale la guadaña si la siega ya tiene radio.</summary>
+        public WeaponId Current { get; private set; } = WeaponId.Scythe;
+
+        public bool UsingGun => Current == WeaponId.Pistol || Current == WeaponId.Smg;
+
+        /// <summary>La mano o la guadaña están en uso: manda <see cref="ScytheAttack"/>.</summary>
+        public bool HandFree => !UsingGun && (_view == null || !_view.IsThrowing);
+
+        public bool HasAnyWeapon => _pistol.Unlocked || _smg.Unlocked || _grenadeCapacity > 0;
+        public int Grenades { get; private set; }
+        public int GrenadeCapacity => _grenadeCapacity;
+        public float GrenadeProgress => Grenades >= _grenadeCapacity ? 1f : Mathf.Clamp01(_grenadeTimer / GrenadeRecharge);
+
+        /// <summary>Peatones que atraviesa cada bala además del primero.</summary>
+        public int Pierce { get; set; }
+
+        public float ReloadScale { get; set; } = 1f;
+        public float BlastRadius { get; set; } = 4f;
+
+        /// <summary>Plomo maldito: cada bala que acierta estalla.</summary>
+        public bool CursedRounds { get; set; }
+
+        internal WeaponView View => _view;
+        internal WeaponEffects Effects => _effects;
+        internal WeaponSounds Sounds => _sounds;
+        internal float Spread => _spread;
+        internal float HitMarker => _hitMarker;
+        internal bool IsUnlocked(WeaponId weapon) => weapon switch
+        {
+            WeaponId.Pistol => _pistol.Unlocked,
+            WeaponId.Smg => _smg.Unlocked,
+            _ => true,
+        };
+
+        internal (string name, int ammo, int magazine) GunInfo => Current == WeaponId.Smg
+            ? (_smg.Name, _smg.Ammo, _smg.Magazine)
+            : (_pistol.Name, _pistol.Ammo, _pistol.Magazine);
+
+        private Gun CurrentGun => Current == WeaponId.Smg ? _smg : Current == WeaponId.Pistol ? _pistol : null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void CreateInstance()
+        {
+            if (FindAnyObjectByType<Arsenal>() == null)
+            {
+                var host = new GameObject(nameof(Arsenal));
+                host.AddComponent<Arsenal>();
+                host.AddComponent<ArsenalHud>();
+            }
+        }
+
+        private void Awake()
+        {
+            Instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
+        /// <summary>Lo que dan las mejoras. Al conseguir un arma nueva se saca sola.</summary>
+        public void ApplyUnlocks(bool pistol, bool smg, int grenades)
+        {
+            bool newPistol = pistol && !_pistol.Unlocked;
+            bool newSmg = smg && !_smg.Unlocked;
+            _pistol.Unlocked = pistol;
+            _smg.Unlocked = smg;
+            if (grenades > _grenadeCapacity)
+            {
+                Grenades += grenades - _grenadeCapacity; // La nueva viene ya cargada.
+            }
+
+            _grenadeCapacity = grenades;
+            Grenades = Mathf.Min(Grenades, _grenadeCapacity);
+            if (!IsUnlocked(Current))
+            {
+                Current = WeaponId.Scythe; // Partida nueva.
+                _effects?.Clear();
+            }
+            else if (_statsApplied && (newPistol || newSmg))
+            {
+                Current = newSmg ? WeaponId.Smg : WeaponId.Pistol;
+            }
+
+            if (newPistol)
+            {
+                _pistol.Ammo = _pistol.Magazine;
+            }
+
+            if (newSmg)
+            {
+                _smg.Ammo = _smg.Magazine;
+            }
+
+            _statsApplied = true;
+        }
+
+        // ------------------------------------------------------------ Cada fotograma
+
+        private void Update()
+        {
+            if (_view == null && !TryBuild())
+            {
+                return;
+            }
+
+            _hitMarker = Mathf.MoveTowards(_hitMarker, 0f, Time.deltaTime * 5f);
+            Gun gun = CurrentGun;
+            _spread = Mathf.MoveTowards(_spread, gun != null ? gun.SpreadMin : 0f, Time.deltaTime * 5.5f);
+            RechargeGrenades();
+
+            bool firstPerson = _player.isActiveAndEnabled && _player.IsFirstPerson;
+            _view.Show(VisibleWeapon());
+            _view.SlideLocked = _pistol.Ammo == 0;
+            _view.ScythePower = _scythe != null ? Mathf.InverseLerp(1f, 6f, _scythe.Radius) : 0f;
+
+            bool debugFire = Time.time < _debugFireUntil;
+            if (!firstPerson || GameInput.MenuOpen || GameInput.Cinematic || (Cursor.lockState != CursorLockMode.Locked && !debugFire))
+            {
+                return; // Con el ratón suelto, el clic es para capturarlo.
+            }
+
+            HandleSelection();
+            gun = CurrentGun;
+            Mouse mouse = Mouse.current;
+            if (gun == null || mouse == null)
+            {
+                return;
+            }
+
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.rKey.wasPressedThisFrame)
+            {
+                TryReload(gun);
+            }
+
+            bool held = mouse.leftButton.isPressed || debugFire;
+            bool pressed = mouse.leftButton.wasPressedThisFrame || debugFire;
+            bool automatic = gun.Automatic || (_scythe != null && _scythe.HoldToReap);
+            if (automatic ? !held : !pressed)
+            {
+                return;
+            }
+
+            if (gun.Ammo <= 0)
+            {
+                if (pressed && !_view.IsReloading)
+                {
+                    _sounds.Empty();
+                }
+
+                TryReload(gun);
+                return;
+            }
+
+            if (!_view.CanAct)
+            {
+                return;
+            }
+
+            // Con pocos FPS la metralleta no pierde cadencia: puede salir más de una bala por fotograma.
+            for (int shots = 0; Time.time >= _nextShot && gun.Ammo > 0 && shots < 3; shots++)
+            {
+                _nextShot = Mathf.Max(_nextShot, Time.time - Time.deltaTime) + gun.Interval;
+                Fire(gun, shots == 0);
+                if (!automatic)
+                {
+                    break;
+                }
+            }
+
+            if (gun.Ammo <= 0)
+            {
+                TryReload(gun);
+            }
+        }
+
+        private WeaponId VisibleWeapon()
+        {
+            return Current == WeaponId.Scythe && (_scythe == null || !_scythe.HasScythe) ? WeaponId.None : Current;
+        }
+
+        private bool TryBuild()
+        {
+            if (_buildFailed || DeathArmView.Instance == null || !DeathArmView.Instance.IsReady)
+            {
+                return false;
+            }
+
+            _player = FindAnyObjectByType<FirstPersonPlayer>();
+            _scythe = FindAnyObjectByType<ScytheAttack>();
+            if (_player == null)
+            {
+                return false;
+            }
+
+            _effects = new GameObject("Efectos de armas").AddComponent<WeaponEffects>();
+            _effects.transform.SetParent(transform, false);
+            var view = new GameObject("Armas en la mano").AddComponent<WeaponView>();
+            view.transform.SetParent(transform, false);
+            if (!_effects.Build(LayerMask.NameToLayer(DeathArmView.ArmsLayerName)) || !view.Build(DeathArmView.Instance, _effects.GlowMaterial))
+            {
+                _buildFailed = true;
+                return false;
+            }
+
+            _sounds = new WeaponSounds(gameObject);
+            _view = view;
+            _view.MagazineOut += _sounds.MagazineOut;
+            _view.MagazineIn += OnMagazineIn;
+            return true;
+        }
+
+        private void HandleSelection()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null)
+            {
+                return;
+            }
+
+            if (keyboard.digit1Key.wasPressedThisFrame)
+            {
+                Select(WeaponId.Scythe);
+            }
+            else if (keyboard.digit2Key.wasPressedThisFrame)
+            {
+                Select(WeaponId.Pistol);
+            }
+            else if (keyboard.digit3Key.wasPressedThisFrame)
+            {
+                Select(WeaponId.Smg);
+            }
+            else if (keyboard.gKey.wasPressedThisFrame || keyboard.digit4Key.wasPressedThisFrame)
+            {
+                ThrowGrenade();
+            }
+
+            float scroll = Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
+            if (Mathf.Abs(scroll) > 0.01f)
+            {
+                int step = scroll > 0f ? -1 : 1;
+                int index = (int)Current;
+                for (int i = 0; i < 3; i++)
+                {
+                    index = (index - 1 + step + 3) % 3 + 1;
+                    if (IsUnlocked((WeaponId)index))
+                    {
+                        Select((WeaponId)index);
+                        break;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Cambia de arma si se tiene. Devuelve false si no.</summary>
+        public bool Select(WeaponId weapon)
+        {
+            if (!IsUnlocked(weapon))
+            {
+                return false;
+            }
+
+            Current = weapon;
+            return true;
+        }
+
+        // ------------------------------------------------------------ Armas de fuego
+
+        private void TryReload(Gun gun)
+        {
+            if (gun.Ammo < gun.Magazine && _view.CanAct)
+            {
+                _view.Reload(gun.ReloadTime * ReloadScale);
+            }
+        }
+
+        private void OnMagazineIn()
+        {
+            Gun gun = CurrentGun;
+            if (gun != null)
+            {
+                gun.Ammo = gun.Magazine;
+            }
+
+            _sounds.MagazineIn();
+        }
+
+        private void Fire(Gun gun, bool withEffects)
+        {
+            gun.Ammo--;
+            Transform eye = _view.Eye;
+            Vector2 offset = Random.insideUnitCircle * _spread;
+            Vector3 direction = eye.rotation * Quaternion.Euler(offset.y, offset.x, 0f) * Vector3.forward;
+            var ray = new Ray(eye.position, direction);
+            _spread = Mathf.Min(_spread + gun.SpreadPerShot, gun.SpreadMax);
+
+            bool solid = Physics.Raycast(ray, out RaycastHit hit, gun.Range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float reach = solid ? hit.distance : gun.Range;
+            CrowdCommands.PickAgentsAlongRay(ray, reach, _hits);
+
+            // La bala va perdiendo fuerza con cada cuerpo que atraviesa.
+            int victims = Mathf.Min(_hits.Count, 1 + Pierce);
+            float strength = gun.Impact;
+            for (int i = 0; i < victims; i++)
+            {
+                Vector3 point = ray.GetPoint(_hits[i].Distance + 0.12f);
+                if (CrowdCommands.KillWithImpact(_hits[i].Agent, point, (direction + Vector3.up * 0.12f) * strength))
+                {
+                    BloodStains.Instance?.Spray(point, direction, 1f);
+                    _hitMarker = 1f;
+                }
+
+                strength *= 0.82f;
+            }
+
+            bool stopped = victims > Pierce; // Se queda en el último cuerpo.
+            Vector3 end = stopped ? ray.GetPoint(_hits[victims - 1].Distance) : ray.GetPoint(reach);
+            if (!stopped && solid)
+            {
+                HitSolid(hit, direction, gun.Impact);
+            }
+
+            if (CursedRounds && (victims > 0 || solid))
+            {
+                Vector3 center = victims > 0 ? ray.GetPoint(_hits[0].Distance) : hit.point;
+                Blast(center, CursedRadius, CursedImpulse);
+            }
+
+            CrowdCommands.Scare(eye.position, gun.ScareRadius);
+            Vector3 muzzle = _view.Muzzle;
+            _effects.Tracer(muzzle, end);
+            _effects.Casing(_view.Ejector, eye.right, eye.up);
+            _view.Kick(gun.ModelKick);
+            _player.AddRecoil(gun.CameraKick, Random.Range(-0.45f, 0.45f) * gun.CameraKick);
+            if (withEffects)
+            {
+                _effects.Muzzle(muzzle, eye.forward, gun.Automatic ? 0.16f : 0.2f);
+                _sounds.Shoot(gun.Automatic);
+            }
+        }
+
+        /// <summary>La bala llega a algo sólido: un cuerpo caído (que se sacude) o piedra.</summary>
+        private void HitSolid(RaycastHit hit, Vector3 direction, float impact)
+        {
+            if (hit.rigidbody != null)
+            {
+                var body = hit.rigidbody.GetComponentInParent<CrowdRagdoll>();
+                if (body != null && CrowdCommands.HitBody(body, hit.point, (direction + Vector3.up * 0.25f) * (impact * 0.7f)))
+                {
+                    BloodStains.Instance?.Spray(hit.point, direction, 0.6f);
+                    _hitMarker = Mathf.Max(_hitMarker, 0.4f);
+                    return;
+                }
+
+                hit.rigidbody.AddForceAtPosition(direction * 3f, hit.point, ForceMode.VelocityChange);
+            }
+
+            _effects.StoneHit(hit.point, hit.normal);
+        }
+
+        // ------------------------------------------------------------ Granadas y explosiones
+
+        private void RechargeGrenades()
+        {
+            if (Grenades >= _grenadeCapacity)
+            {
+                _grenadeTimer = 0f;
+                return;
+            }
+
+            _grenadeTimer += Time.deltaTime;
+            if (_grenadeTimer >= GrenadeRecharge)
+            {
+                _grenadeTimer = 0f;
+                Grenades++;
+            }
+        }
+
+        public bool ThrowGrenade()
+        {
+            if (_view == null || Grenades <= 0 || _view.IsThrowing)
+            {
+                return false;
+            }
+
+            Grenades--;
+            _sounds.Pin();
+            _view.Throw(ReleaseGrenade);
+            return true;
+        }
+
+        private void ReleaseGrenade()
+        {
+            Transform eye = _view.Eye;
+            Vector3 start = eye.TransformPoint(new Vector3(0.08f, 0.02f, 0.55f));
+            if (Physics.Linecast(eye.position, start, out RaycastHit wall, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                start = wall.point + wall.normal * 0.08f; // Pegado a una pared no la atraviesa.
+            }
+
+            GameObject grenade = _view.CloneGrenade(start);
+            grenade.transform.rotation = eye.rotation;
+            Vector3 velocity = eye.forward * GrenadeSpeed + Vector3.up * 3f + _player.GetComponent<CharacterController>().velocity * 0.6f;
+            grenade.AddComponent<GrenadeProjectile>().Launch(velocity, GrenadeFuse, _effects, center => Blast(center, BlastRadius, GrenadeImpulse), _sounds.Bounce);
+        }
+
+        /// <summary>Explosión: mata en círculo, lanza los cuerpos (los nuevos y los que ya estaban) y asusta a media calle.</summary>
+        public void Blast(Vector3 center, float radius, float impulse)
+        {
+            Vector3 ground = center;
+            foreach (RaycastHit hit in Physics.RaycastAll(center + Vector3.up * 0.3f, Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.rigidbody == null && (ground == center || hit.point.y > ground.y))
+                {
+                    ground = hit.point;
+                }
+            }
+
+            bool big = radius > 2.5f;
+            CrowdCommands.KillInBlast(ground, radius, impulse, big ? 0.85f : 0.5f);
+            CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f);
+            CrowdCommands.Scare(ground, big ? radius * 4f + 12f : 14f);
+            _effects.Explosion(ground, radius);
+            float distance = Vector3.Distance(_view.Eye.position, ground);
+            if (big)
+            {
+                _sounds.Explode(distance);
+            }
+
+            _player.AddShake((big ? 1f : 0.12f) * Mathf.Clamp01(1.2f - distance / 35f));
+        }
+
+        /// <summary>Aprieta el gatillo unos segundos (capturas y pruebas).</summary>
+        public void DebugFire(float seconds)
+        {
+            _debugFireUntil = Time.time + seconds;
+        }
+    }
+}
