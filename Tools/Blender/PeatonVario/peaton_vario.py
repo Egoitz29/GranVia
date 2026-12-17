@@ -148,6 +148,27 @@ def strip(b, q, rows, left, right, color, gap, levels):
     b.plate(points, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(levels) - 1)], color, weights)
 
 
+def back(rows, q, x, z, gap):
+    """Punto justo detrás de la espalda, siguiendo la prenda (lo mismo que chest() por detrás)."""
+    _, rx, ry, cy = profile(rows, z)
+    edge = rx * math.sin(math.pi / SIDES[q])
+    return Vector((x, cy + ry * math.cos(math.pi / SIDES[q]) + gap - max(abs(x) - edge, 0) * 0.55, z))
+
+
+def back_strip(b, q, rows, half, color, gap, levels, weights=None):
+    """Tira vertical pegada a la espalda (costuras, aberturas)."""
+    points, bones = [], []
+    for z in levels:
+        points += [back(rows, q, -half, z, gap), back(rows, q, half, z, gap)]
+        bones += [weights or chest_w(z)] * 2
+    b.plate(points, [(2 * i + 1, 2 * i, 2 * i + 2, 2 * i + 3) for i in range(len(levels) - 1)], color, bones, (0, 1, 0))
+
+
+def pocket(b, q, rows, x, z, width, color, flap=0.024, weights=None):
+    """Solapa de bolsillo: un listón de tela por delante, algo levantado."""
+    b.box(chest(rows, q, x, z, 0.006), (width, 0.014, flap), color, weights or chest_w(z))
+
+
 BOTH = ((1, 'Left'), (-1, 'Right'))
 
 
@@ -533,6 +554,12 @@ def torso_traje(b, q):
     buttons(b, q, rows, (1.10, 0.99))
     collar(b, q)
     long_sleeves(b, q, 'torso', 'camisa')
+    if q == 2:      # Bolsillo de pecho con pañuelo, bolsillos con solapa y, por detrás, costura y abertura.
+        pocket(b, q, rows, 0.112, 1.355, 0.066, 'torso2', 0.012)
+        b.box(chest(rows, q, 0.104, 1.372, 0.004), (0.030, 0.012, 0.030), 'camisa', chest_w(1.37), rot(0.78, 'Y'))
+        for s in (-1, 1):
+            pocket(b, q, rows, s * 0.112, 1.010, 0.080, 'torso2')
+        back_strip(b, q, rows, 0.004, 'boton', 0.009, (1.12, 0.97), {'Hips': 0.8, 'Spine': 0.2})
 
 
 def torso_abrigo(b, q):
@@ -546,6 +573,11 @@ def torso_abrigo(b, q):
     for z in (1.16, 0.98, 0.86) if q == 2 else ():
         for s in (-1, 1):
             b.box(chest(rows, q, s * 0.045, z, 0.006), (0.026, 0.014, 0.026), 'boton', chest_w(z))
+    if q == 2:      # Bolsillos con solapa y, por detrás, abertura y dos botones en el cinturón.
+        for s in (-1, 1):
+            pocket(b, q, rows, s * 0.128, 0.940, 0.090, 'torso2', 0.026, {'Hips': 0.8, 'Spine': 0.2})
+            b.box(back(rows, q, s * 0.060, 1.072, 0.010), (0.026, 0.014, 0.026), 'boton', {'Hips': 0.4, 'Spine': 0.6})
+        back_strip(b, q, rows, 0.004, 'boton', 0.009, (0.90, 0.70, 0.52), {'Hips': 0.5, 'LeftUpLeg': 0.25, 'RightUpLeg': 0.25})
     long_sleeves(b, q, 'torso', 'torso2', 1.10)
 
 
@@ -644,6 +676,9 @@ def torso_camisa(b, q):
     braces(b, q, rows, 'acento', 'bolso2', 'hebilla')
     buttons(b, q, rows, (1.44, 1.33, 1.22, 1.11), 'boton', 0.018)
     collar(b, q, 'torso2')
+    if q == 2:      # Bolsillo de pecho, por fuera de los tirantes.
+        b.box(chest(rows, q, 0.140, 1.305, 0.004), (0.054, 0.012, 0.072), 'torso2', chest_w(1.31))
+        pocket(b, q, rows, 0.140, 1.345, 0.060, 'torso2', 0.018)
 
 
 def torso_camiseta(b, q):
@@ -656,6 +691,13 @@ def torso_camiseta(b, q):
         stripe.append((z, rx + 0.006, ry + 0.006, cy))
     band(b, q, stripe, 'torso2')
     short_sleeves(b, q, 'torso')
+    if q:           # Otra franja más abajo y cuello de canalé.
+        low = []
+        for z in (1.11, 1.17):
+            _, rx, ry, cy = profile(rows, z)
+            low.append((z, rx + 0.006, ry + 0.006, cy))
+        band(b, q, low, 'torso2')
+        band(b, q, [(1.525, 0.084, 0.080, -0.014), (1.565, 0.078, 0.076, -0.016)], 'torso2', {'Spine2': 0.6, 'Neck': 0.4}, True)
 
 
 def torso_jersey(b, q):
@@ -670,6 +712,8 @@ def torso_jersey(b, q):
             points = [chest(rows, q, x + dx, 1.30 + dz, 0.010) for dx, dz in ((-0.026, 0), (0, -0.042), (0.026, 0), (0, 0.042))]
             b.plate(points, [(0, 1, 2, 3)], 'acento', [chest_w(1.30)] * 4)
     long_sleeves(b, q, 'torso', 'torso2', 1.12)
+    for s, side in BOTH if q == 2 else ():     # Coderas de cuero.
+        b.box((s * 0.452, 0.048, 1.449), (0.080, 0.012, 0.056), 'bolso2', mix(side + 'Arm', side + 'ForeArm', 0.5))
 
 
 def torso_sudadera(b, q):
@@ -684,6 +728,8 @@ def torso_sudadera(b, q):
         b.plate(points, [(0, 1, 2, 3)], 'torso2', [{'Hips': 0.7, 'Spine': 0.3}] * 4)
         b.box(chest(rows, q, s * 0.036, 1.435, 0.014), (0.012, 0.012, 0.110), 'camisa', {'Spine2': 1.0})
     long_sleeves(b, q, 'torso', 'torso2', 1.10)
+    if q:           # Elástico de abajo.
+        band(b, q, [(0.875, 0.212, 0.178, -0.016), (0.925, 0.214, 0.180, -0.016)], 'torso2', {'Hips': 1.0})
 
 
 BODICE = [(1.04, 0.168, 0.146, -0.022, {'Hips': 0.6, 'Spine': 0.4}), (1.13, 0.164, 0.146, -0.022, {'Spine': 1.0}), (1.28, 0.186, 0.158, -0.022, {'Spine1': 1.0})] + grow(JACKET[4:], -0.012, -0.006)
@@ -702,6 +748,8 @@ def torso_vestido(b, q):
     skirt(b, q, 'torso', 0.56, 0.290, 'torso2')
     band(b, q, [(1.035, 0.184, 0.162, -0.022), (1.085, 0.182, 0.162, -0.022)], 'acento', {'Hips': 0.7, 'Spine': 0.3}, True)
     short_sleeves(b, q, 'torso', 0.33)
+    collar(b, q, 'camisa')      # Cuello blanco y botones hasta el cinturón.
+    buttons(b, q, lite(q, BODICE), (1.42, 1.31, 1.20), 'boton', 0.018)
 
 
 def torso_falda(b, q):
@@ -781,13 +829,29 @@ def feet(b, q, sole, height, rise=1.0, toe='zapato'):
         b.piece(verts, weights, faces, colors)
 
 
+def laces(b, q, rise, color, wide=0.040):
+    """Cordones sobre el empeine: una lengüeta inclinada como la caña del zapato."""
+    for s, side in BOTH if q == 2 else ():
+        y = -0.100
+        c = s * (0.110 + 0.05 * -y)
+        b.box((c, y, 0.088 * rise + 0.003), (wide, 0.090, 0.008), color, {side + 'Foot': 1.0}, rot(0.17, 'X'))
+
+
 def zapatos_zapato(b, q):
     feet(b, q, 'suela', 0.016)
+    laces(b, q, 1.0, 'suela', 0.032)
 
 
 def zapatos_deportiva(b, q):
-    """Suela y puntera blancas."""
+    """Suela y puntera blancas, cordones y una franja a cada lado."""
     feet(b, q, 'camisa', 0.034, 1.08, 'camisa')
+    laces(b, q, 1.08, 'camisa')
+    for s, side in BOTH if q == 2 else ():
+        y = -0.100
+        c = s * (0.110 + 0.05 * -y)
+        for out in (-1, 1):
+            turn = rot(out * s * -0.36, 'Y') @ rot(-0.10, 'X')
+            b.box((c + out * 0.060, y, 0.066), (0.008, 0.100, 0.020), 'acento', {side + 'Foot': 1.0}, turn)
 
 
 def zapatos_bota(b, q):
@@ -795,6 +859,12 @@ def zapatos_bota(b, q):
     leg_tubes(b, q, 'zapato', [(0.250, 0.068, -0.014, 'pierna'), (0.060, 0.062, -0.010, 'pierna')])
     if q:
         leg_tubes(b, q, 'suela', [(0.258, 0.073, -0.014, 'pierna'), (0.222, 0.072, -0.014, 'pierna')])
+    laces(b, q, 1.10, 'suela', 0.034)
+    for s, side in BOTH if q == 2 else ():      # La caña se ata por delante.
+        front = -0.014 - 0.066 * 1.08 - 0.004
+        b.box((s * 0.108, front, 0.140), (0.030, 0.008, 0.150), 'suela', {side + 'Leg': 1.0})
+        for z in (0.090, 0.140, 0.190):
+            b.box((s * 0.108, front - 0.004, z), (0.040, 0.006, 0.008), 'hebilla', {side + 'Leg': 1.0})
 
 
 # ------------------------------------------------------------------ Complementos
