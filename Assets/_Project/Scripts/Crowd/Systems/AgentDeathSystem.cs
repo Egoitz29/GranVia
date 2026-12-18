@@ -314,15 +314,28 @@ namespace GranVia.Crowd
                 return;
             }
 
+            Greys[entity] = new AgentGrey { Value = InkStart(entity, death, transform, Cuts.HasComponent(entity), out float4 cut) };
+            if (cut.w > 0f)
+            {
+                Cuts[entity] = new AgentCut { Value = cut };
+            }
+        }
+
+        /// <summary>
+        /// Dónde empieza la mancha de tinta de un muerto (ver <see cref="StartInk"/>). Si es un tajo y el peatón puede
+        /// cortarse (<paramref name="canCut"/>: tiene <see cref="AgentCut"/>), <paramref name="cut"/> trae el plano del
+        /// corte; si no, sale a cero.
+        /// </summary>
+        public static float4 InkStart(Entity entity, in AgentDeath death, in LocalTransform transform, bool canCut, out float4 cut)
+        {
+            cut = float4.zero;
             float scale = transform.Scale;
             var feet = new float3(transform.Position.x, death.StartHeight, transform.Position.z);
-            if (death.HasImpact && math.lengthsq(death.CutNormal) > 0.5f && Cuts.HasComponent(entity))
+            if (death.HasImpact && math.lengthsq(death.CutNormal) > 0.5f && canCut)
             {
                 // Tajo de la guadaña: la tinta sale de la línea del corte, que cruza el cuerpo por donde pasó la hoja.
-                var cutPoint = new float3(feet.x, death.ImpactPoint.y, feet.z);
-                Greys[entity] = new AgentGrey { Value = new float4(cutPoint, 0.01f) };
-                Cuts[entity] = new AgentCut { Value = new float4(death.CutNormal, 1f) };
-                return;
+                cut = new float4(death.CutNormal, 1f);
+                return new float4(feet.x, death.ImpactPoint.y, feet.z, 0.01f);
             }
 
             Random random = Random.CreateFromIndex((uint)entity.Index);
@@ -344,7 +357,21 @@ namespace GranVia.Crowd
             }
 
             float3 point = feet + new float3(0f, height, 0f) + side * (0.14f * scale);
-            Greys[entity] = new AgentGrey { Value = new float4(point, 0.01f) };
+            return new float4(point, 0.01f);
+        }
+
+        /// <summary>
+        /// Deja a un muerto recién caído listo para caer: la pose de la que sale (<paramref name="phase"/>, su fase de
+        /// animación al morir), la dirección de caída y la animación de muerte. Lo hace este job en el primer frame o,
+        /// con las muertes que se ordenan desde el hilo principal, <see cref="CrowdCommands"/> en el acto: así
+        /// <see cref="CrowdRagdollSystem"/> (que va antes que este sistema) le pone el ragdoll ese mismo frame en vez
+        /// de dejarlo congelado esperando al siguiente.
+        /// </summary>
+        public static void Prepare(Entity entity, float phase, int clipCount, uint seed, ref AgentDeath death, in AgentFade fade, in LocalTransform transform)
+        {
+            death.WalkPhase = AgentAnimationPhase.IsGesture(phase) ? phase : math.frac(math.max(phase, 0f));
+            StartFalling(entity, clipCount, seed, ref death, fade, transform);
+            death.Elapsed = 1e-4f; // Marca de "ya preparado".
         }
 
         private void Execute(
@@ -359,9 +386,7 @@ namespace GranVia.Crowd
             {
                 int clipCount = Gaits.HasComponent(entity) ? Gaits[entity].DeathClipCount : 0;
                 float phase = Phases.HasComponent(entity) ? Phases[entity].Value : 0f;
-                death.WalkPhase = AgentAnimationPhase.IsGesture(phase) ? phase : math.frac(math.max(phase, 0f));
-                StartFalling(entity, clipCount, ref death, fade, transform);
-                death.Elapsed = 1e-4f; // Marca de "ya preparado".
+                Prepare(entity, phase, clipCount, Seed, ref death, fade, transform);
                 StartInk(entity, death, transform);
             }
 
@@ -446,14 +471,14 @@ namespace GranVia.Crowd
             }
         }
 
-        private void StartFalling(Entity entity, int clipCount, ref AgentDeath death, in AgentFade fade, in LocalTransform transform)
+        private static void StartFalling(Entity entity, int clipCount, uint seed, ref AgentDeath death, in AgentFade fade, in LocalTransform transform)
         {
             death.StartFade = fade.Value;
             death.StartRotation = transform.Rotation;
             death.StartHeight = transform.Position.y;
 
             // Dirección de caída al azar, con preferencia por caer hacia atrás o hacia delante.
-            var random = Random.CreateFromIndex(Seed ^ math.hash(new int2(entity.Index, entity.Version)));
+            var random = Random.CreateFromIndex(seed ^ math.hash(new int2(entity.Index, entity.Version)));
             death.DeathClip = clipCount > 0 ? random.NextInt(math.min(clipCount, 4)) : 0;
             float3 forward = math.mul(transform.Rotation, new float3(0f, 0f, 1f));
             float2 facing = math.normalizesafe(forward.xz, new float2(0f, 1f));
