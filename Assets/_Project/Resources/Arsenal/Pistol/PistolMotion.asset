@@ -34,7 +34,7 @@ MonoBehaviour:
   hammerAngle: 28
   hammerTimes: {x: 0.05, y: 0.32}
   reloadOffset: {x: -0.02, y: 0.045, z: -0.02}
-  reloadTilt: {x: -16, y: 10, z: 30}
+  reloadTilt: {x: -16, y: 10, z: -30}
   tiltInEnd: 0.16
   tiltOutStart: 0.8
   magazinePart: Mag
