@@ -23,7 +23,7 @@ Shader "GranVia/City/SkyVolumetric"
         _SunGlow("Halo del sol", Color) = (1, 0.85, 0.6, 1)
         _SunDisc("Disco del sol", Float) = 14
         _SunSize("Tamaño del sol", Float) = 0.03
-        _Birds("Pájaros", Range(0, 1)) = 1
+        _Birds("Pájaros", Range(0, 1)) = 0
         _Stars("Estrellas", Range(0, 1)) = 0
         _Moon("Luna", Range(0, 1)) = 0
         _MoonDirection("Dirección de la luna", Vector) = (0.8, 0.42, 0.25, 0)

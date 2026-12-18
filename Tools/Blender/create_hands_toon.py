@@ -37,7 +37,7 @@ class ToonBuilder(arm.PartBuilder):
         side = Vector((1, 0, 0))
         side = (side - axis * side.dot(axis)).normalized()
         up = side.cross(axis)
-        thick = 1.50 if bone == "Arm" else 1.52
+        thick = 1.95 if bone == "Arm" else 1.80  # Huesos gordos: la mano tiene que pesar al lado de la manga.
         a, b = radius_start * thick, radius_end * thick
         rings = [(-0.75 * a, 0.55 * a, 0.0), (0.0, a, 0.0), (1.15 * a, 0.66 * a, 0.0)]      # (avance, radio, bultos)
         if tip:
@@ -61,25 +61,31 @@ class ToonBuilder(arm.PartBuilder):
         result = bmesh.ops.create_icosphere(self.bm, subdivisions=1, radius=1.0)
         for vertex in result["verts"]:
             p = vertex.co * (1 + 0.08 * math.sin(3.1 * vertex.co.x + seed) * math.cos(2.7 * vertex.co.y - seed))
-            vertex.co = Vector(center) + Vector((p.x * scale[0], p.y * scale[1], p.z * scale[2])) * 1.42
+            vertex.co = Vector(center) + Vector((p.x * scale[0], p.y * scale[1], p.z * scale[2])) * 1.70
         self._flat(result["verts"], bone, material_index)
 
     def sleeve(self, bone, material_index):
-        """Manga ancha que se abre hacia la muñeca, con el bajo en picos y un ribete de color."""
-        profile = [(-2.4, 0.085), (-0.70, 0.080), (-0.34, 0.075), (-0.12, 0.068), (0.030, 0.060), (0.066, 0.065), (0.093, 0.070), (0.104, 0.072)]
+        """Manga que se ciñe hacia la muñeca y se abre un poco en el bajo, con picos desiguales y un ribete de color."""
+        profile = [(-2.4, 0.066), (-0.70, 0.060), (-0.34, 0.055), (-0.12, 0.049), (0.030, 0.044), (0.066, 0.047), (0.093, 0.052), (0.104, 0.055)]
         sides = 12
         outer, inner = [], []
         for ring, (y, radius) in enumerate(profile):
             row, lining = [], []
+            near = max(0.0, min(1.0, (y + 0.4) / 0.5))  # 0 lejos de la muñeca, 1 en la boca de la manga.
             y += self.sleeve_reach if ring else 0
             hem_ring = ring >= len(profile) - 2  # Las dos últimas vueltas hacen los picos juntas: entre ellas va el ribete.
             turn = 0 if hem_ring else 0.5 * (ring % 2)
             for s in range(sides):
                 angle = 2 * math.pi * (s + turn) / sides
-                r = radius * (1 + (0.045 * math.sin(3 * angle + 2.0 * ring) if ring > 0 and not hem_ring else 0))
-                y_ring = y + (0.018 * (1 if s % 2 else -1) if hem_ring else 0)
-                row.append(Vector((r * 1.06 * math.cos(angle), y_ring, r * 0.94 * math.sin(angle) - 0.008)))
-                lining.append(Vector((row[-1].x * 0.93, y_ring - (0.002 if ring == len(profile) - 1 else 0), (row[-1].z + 0.008) * 0.93 - 0.008)))
+                sin, cos = math.sin(angle), math.cos(angle)
+                r = radius * (1 + (0.06 * math.sin(3 * angle + 2.0 * ring) if ring > 0 and not hem_ring else 0))
+                # La tela cuelga: por abajo sobra manga y por arriba se pega al hueso.
+                hang = 1 + 0.22 * near * max(0.0, -sin) - 0.08 * near * max(0.0, sin)
+                # Picos desiguales, más largos por abajo, donde pesa la tela.
+                spike = (0.010 + 0.012 * max(0.0, -sin) + 0.004 * math.sin(5 * angle + 1.3)) if hem_ring else 0
+                y_ring = y + (spike if s % 2 else -0.6 * spike) - 0.010 * near * max(0.0, -sin)
+                row.append(Vector((r * 1.04 * cos, y_ring, r * 0.94 * sin * hang - 0.008 - 0.006 * near)))
+                lining.append(Vector((row[-1].x * 0.92, y_ring - (0.002 if ring == len(profile) - 1 else 0), (row[-1].z + 0.008) * 0.92 - 0.008)))
             outer.append(row)
             inner.append(lining)
         made = self._rings(outer + inner[::-1], close=False)

@@ -73,6 +73,8 @@ namespace GranVia.Crowd
             entityManager.AddComponentData(prototype, new AgentFade { Value = 1f });
             entityManager.AddComponentData(prototype, new AgentFadeDirection { Value = 0f });
             entityManager.AddComponentData(prototype, new AgentTint { Value = LivingTint(material) });
+            entityManager.AddComponentData(prototype, new AgentGrey());
+            entityManager.AddComponentData(prototype, new AgentCut());
             entityManager.AddComponentData(prototype, new AgentDeath());
             entityManager.SetComponentEnabled<AgentDeath>(prototype, false); // Nace vivo.
             entityManager.AddComponentData(prototype, new AgentMark());

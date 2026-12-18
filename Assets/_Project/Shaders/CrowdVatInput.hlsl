@@ -32,6 +32,8 @@ CBUFFER_START(UnityPerMaterial)
     float _Fade;
     float _Look;
     float _LookRows;
+    float4 _Grey;
+    float4 _Cut;
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 
@@ -44,6 +46,8 @@ UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float , _AnimPhase)
     UNITY_DOTS_INSTANCED_PROP(float , _Fade)
     UNITY_DOTS_INSTANCED_PROP(float , _Look)
+    UNITY_DOTS_INSTANCED_PROP(float4, _Grey)
+    UNITY_DOTS_INSTANCED_PROP(float4, _Cut)
 UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
 
 static float4 unity_DOTS_Sampled_BaseColor;
@@ -53,6 +57,8 @@ static float  unity_DOTS_Sampled_Cutoff;
 static float  unity_DOTS_Sampled_AnimPhase;
 static float  unity_DOTS_Sampled_Fade;
 static float  unity_DOTS_Sampled_Look;
+static float4 unity_DOTS_Sampled_Grey;
+static float4 unity_DOTS_Sampled_Cut;
 
 void SetupDOTSCrowdVatMaterialPropertyCaches()
 {
@@ -63,6 +69,8 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
     unity_DOTS_Sampled_AnimPhase     = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _AnimPhase);
     unity_DOTS_Sampled_Fade          = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Fade);
     unity_DOTS_Sampled_Look          = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Look);
+    unity_DOTS_Sampled_Grey          = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Grey);
+    unity_DOTS_Sampled_Cut           = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Cut);
 }
 
 #undef UNITY_SETUP_DOTS_MATERIAL_PROPERTY_CACHES
@@ -75,6 +83,8 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
 #define _AnimPhase          unity_DOTS_Sampled_AnimPhase
 #define _Fade               unity_DOTS_Sampled_Fade
 #define _Look               unity_DOTS_Sampled_Look
+#define _Grey               unity_DOTS_Sampled_Grey
+#define _Cut                unity_DOTS_Sampled_Cut
 #endif
 
 TEXTURE2D(_SpecGlossMap);       SAMPLER(sampler_SpecGlossMap);
@@ -100,16 +110,102 @@ half4 SampleSpecularSmoothness(float2 uv, half alpha, half4 specColor, TEXTURE2D
 
 // ---------------------------------------------------------------------------- Color
 
+// ---------------------------------------------------------------------------- Toque de la Muerte
+
+// Al tocar con el dedo se abre una mancha de tinta desde ese punto (AgentGrey), en el estilo del charco de la
+// Sombra: cuerpo de tinta, borde ondulado y limpio, filo violeta que brilla. Por detrás la tinta se seca al
+// gris de los muertos (con otro borde limpio), así que cuando cubre a alguien ya es el muerto de siempre.
+// _Grey: xyz = punto en el mundo, w = radio (m); 0 = sin toque.
+float4 _CrowdDeathTint; // El color de los muertos (lo pone CrowdRagdollSystem).
+static half CrowdGreyAmount = 0; // Lo que este píxel ya es gris seco (lo fija CrowdGreyTouch).
+static half CrowdInkAmount = 0;  // Lo que este píxel es tinta fresca o filo (lo fija CrowdGreyTouch).
+static const half3 CrowdInkColor = half3(0.0080, 0.0056, 0.0060);  // InkFx.Ink (#171112) en lineal.
+static const half3 CrowdGreyAuraColor = half3(0.42, 0.25, 1.0) * 1.6; // InkFx.ShadowViolet (#AD8AFF) en lineal, brillando.
+
+// Ruido de manchas: suma de senos girados, con picos (puntas de salpicadura) al elevarlo.
+float CrowdInkBlotch(float3 p)
+{
+    float n = sin(p.x * 1.0 + p.y * 1.7) * sin(p.z * 1.3 - p.y * 0.9);
+    n += 0.55 * sin(p.y * 2.3 + p.x * 1.1 - p.z * 0.7) * sin(p.x * 1.9 + p.z * 2.2);
+    n += 0.30 * sin(p.z * 4.1 + p.y * 3.3) * sin(p.x * 3.7 - p.y * 2.9);
+    return n; // ~ -1,8 .. 1,8
+}
+
+// Paso limpio con antialias de un píxel (como Crisp de Arsenal/WeaponFx).
+half CrowdCrisp(float value, float width)
+{
+    return saturate(value / max(width, 1e-4) + 0.5);
+}
+
+// Tajo de la guadaña (_Cut: xyz = normal del plano del barrido en el mundo, w = 1). La tinta no sale de un punto sino
+// de la raya donde el plano cruza el cuerpo, que pasa por _Grey.xyz: primero se ve un corte recto y limpio, con un
+// destello de hueso al rojo en el centro y el filo violeta a los lados; luego la tinta se abre hacia arriba y hacia
+// abajo y se seca al gris igual que la del dedo.
+static half3 CrowdCutGlint = 0; // Destello del corte recién hecho (lo fija CrowdGreyTouch; se suma tal cual).
+static const half3 CrowdCutGlintColor = half3(0.85, 0.69, 0.40) * 3.0; // InkFx.BoneWarm (#EDD9A8) en lineal, al rojo.
+
+// Fija CrowdGreyAmount, CrowdInkAmount y CrowdCutGlint, y devuelve cuánto brilla aquí el filo (0..1).
+half CrowdGreyTouch(float3 positionWS)
+{
+    CrowdGreyAmount = 0;
+    CrowdInkAmount = 0;
+    CrowdCutGlint = 0;
+    if (_Grey.w <= 0)
+    {
+        return 0;
+    }
+
+    float radius = _Grey.w;
+    bool cut = _Cut.w > 0.5;
+    float distanceToTouch = cut ? abs(dot(positionWS - _Grey.xyz, _Cut.xyz)) : distance(positionWS, _Grey.xyz);
+    // El borde ondula como el de un charco, más cuanto más se ha abierto (al salir del dedo es una gota). El tajo
+    // empieza recto como una regla y se va deshilachando al abrirse.
+    float blotch = CrowdInkBlotch(positionWS * 7.0);
+    float spikes = pow(saturate(CrowdInkBlotch(positionWS * 15.0 + 3.1) * 0.6), 3.0);
+    float wave = (blotch * 0.045 + spikes * 0.12) * (cut ? saturate(radius * 1.6) * 0.8 : saturate(radius * 2.5));
+    float front = distanceToTouch + wave - radius; // < 0 dentro de la mancha.
+
+    if (cut)
+    {
+        // El destello: una línea fina (1,5 cm) justo donde pasó la hoja, que se apaga mientras la tinta se abre.
+        float glintFade = saturate(1.0 - radius / 0.4);
+        float core = distanceToTouch - 0.0075;
+        half glint = 1.0 - CrowdCrisp(core, max(fwidth(core) * 0.8, 0.0015));
+        CrowdCutGlint = CrowdCutGlintColor * glint * glintFade * glintFade;
+    }
+
+    float pixel = max(fwidth(front) * 0.8, 0.002);
+    half inside = 1.0 - CrowdCrisp(front, pixel);
+
+    // El filo: una línea limpia en el borde, más gruesa al principio. Al cubrirlo todo se come hasta desaparecer.
+    float fadeOut = saturate((1.9 - radius) * 3.0); // AgentGrey.MaxRadius = 1,9 m.
+    float rimWidth = lerp(0.055, 0.03, saturate(radius / 1.2)) * fadeOut;
+    half rim = inside * CrowdCrisp(front + rimWidth, pixel);
+
+    // La tinta fresca va por detrás del filo y se seca al gris desde el punto del toque, con su propio borde ondulado.
+    float dryBlotch = CrowdInkBlotch(positionWS * 5.0 + 7.7) * 0.06;
+    float inkBand = 0.32 + 0.12 * saturate(radius);
+    float dry = distanceToTouch + dryBlotch - (radius - inkBand);
+    half wet = CrowdCrisp(dry, max(fwidth(dry) * 0.8, 0.002));
+
+    CrowdGreyAmount = inside;
+    CrowdInkAmount = inside * max(wet, rim);
+    return rim;
+}
+
+// ---------------------------------------------------------------------------- Color
+
 // Color del atlas del peatón. _BaseColor (AgentTint) es blanco en los vivos; al marcar o morir se
 // vuelve gris: la ropa pierde el color y se apaga.
 half3 CrowdAlbedo(float2 uv)
 {
-    half3 tint = _BaseColor.rgb;
+    half3 deathTint = _CrowdDeathTint.a > 0 ? _CrowdDeathTint.rgb : half3(0.27, 0.27, 0.31);
+    half3 tint = lerp(_BaseColor.rgb, deathTint, CrowdGreyAmount);
     half3 color = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
     half alive = saturate(dot(tint, half3(0.2126, 0.7152, 0.0722)));
     half grey = dot(color, half3(0.2126, 0.7152, 0.0722));
     color = lerp(grey.xxx, color, saturate(alive * 1.6 - 0.6));
-    return color * tint;
+    return lerp(color * tint, CrowdInkColor, CrowdInkAmount);
 }
 
 float _CityNight; // 0 = de día, 1 = de noche (lo pone CityAtmosphere).

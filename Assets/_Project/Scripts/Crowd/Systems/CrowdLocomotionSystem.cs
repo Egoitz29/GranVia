@@ -8,11 +8,11 @@ using Unity.Transforms;
 namespace GranVia.Crowd
 {
     /// <summary>
-    /// Decide CÓMO se mueve cada agente. Tres jobs encadenados, todos con Burst y sin
+    /// Decide CÓMO se mueve cada agente. Tres pasos encadenados, todos con Burst, en paralelo y sin
     /// asignaciones de memoria en régimen estable:
-    ///  1. <see cref="GatherAgentSnapshotsJob"/> (paralelo): copia posición/velocidad/radio a un array compacto.
-    ///  2. <see cref="BuildSpatialGridJob"/>: ordena los agentes por celda (rejilla espacial).
-    ///  3. <see cref="SteerAgentsJob"/> (paralelo): fuerzas de objetivo, evitación y separación,
+    ///  1. <see cref="GatherAgentSnapshotsJob"/>: copia posición/velocidad/radio a un array compacto.
+    ///  2. <see cref="CrowdSpatialGrid.ScheduleBuild"/>: ordena los agentes por celda (rejilla espacial).
+    ///  3. <see cref="SteerAgentsJob"/>: fuerzas de objetivo, evitación y separación,
     ///     integración, adaptación al relieve y orientación.
     /// Leer de una "foto" del frame (1) y escribir solo el propio agente en (3) evita condiciones
     /// de carrera sin necesidad de sincronización entre hilos.
@@ -24,6 +24,7 @@ namespace GranVia.Crowd
     {
         private EntityQuery _agentQuery;
         private CrowdSpatialGrid _grid;
+        private uint _frame;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -54,6 +55,7 @@ namespace GranVia.Crowd
             CrowdSimulationSettings settings = SystemAPI.GetSingleton<CrowdSimulationSettings>();
             CrowdEnvironment environment = SystemAPI.GetSingleton<CrowdEnvironment>();
             SystemAPI.TryGetSingleton(out CrowdPlayerObstacle player); // Sin jugador: Active = false.
+            SystemAPI.TryGetSingleton(out CrowdViewpoint viewpoint);   // Sin cámara: Valid = false, todos a ritmo completo.
 
             float deltaTime = math.min(SystemAPI.Time.DeltaTime, settings.MaxDeltaTime);
             if (deltaTime <= 0f || !environment.HeightField.IsCreated)
@@ -75,7 +77,6 @@ namespace GranVia.Crowd
                 Snapshots = _grid.Snapshots,
                 AgentCells = _grid.AgentCells,
                 Layout = _grid.Layout,
-                DeathLookup = SystemAPI.GetComponentLookup<AgentDeath>(true),
             }.ScheduleParallel(_agentQuery, state.Dependency);
 
             var buildHandle = _grid.ScheduleBuild(agentCount, gatherHandle);
@@ -93,6 +94,11 @@ namespace GranVia.Crowd
                 Player = player,
                 DeltaTime = deltaTime,
                 ElapsedTime = (float)SystemAPI.Time.ElapsedTime,
+                Viewpoint = viewpoint.Position,
+                FullRateDistanceSquared = viewpoint.Valid && settings.FullRateDistance > 0f
+                    ? settings.FullRateDistance * settings.FullRateDistance
+                    : 0f,
+                Frame = _frame++,
             }.ScheduleParallel(_agentQuery, buildHandle);
         }
     }
@@ -104,18 +110,19 @@ namespace GranVia.Crowd
         [NativeDisableParallelForRestriction] public NativeArray<AgentSnapshot> Snapshots;
         [NativeDisableParallelForRestriction] public NativeArray<int> AgentCells;
         public SpatialGridLayout Layout;
-        [ReadOnly] public ComponentLookup<AgentDeath> DeathLookup;
 
         /// <summary>Estimación del cuerpo mientras no se sabe dónde ha quedado: cae de los pies hacia delante.</summary>
         private const float EstimatedBodyCenter = 0.85f;
         private const float EstimatedBodyHalfLength = 0.75f;
 
+        // La muerte se lee del propio chunk (no con un ComponentLookup por entidad): es lo mismo y cuesta mucho menos.
         private void Execute(
-            Entity entity,
             [EntityIndexInQuery] int agentIndex,
             in LocalTransform transform,
             in AgentVelocity velocity,
-            in AgentLocomotion locomotion)
+            in AgentLocomotion locomotion,
+            in AgentDeath death,
+            EnabledRefRO<AgentDeath> isDead)
         {
             float2 position = transform.Position.xz;
             var snapshot = new AgentSnapshot
@@ -126,10 +133,9 @@ namespace GranVia.Crowd
                 AgentIndex = agentIndex,
             };
 
-            if (DeathLookup.IsComponentEnabled(entity))
+            if (isDead.ValueRO)
             {
                 // Un muerto cuenta como su cuerpo tumbado: centro y eje de pies a cabeza.
-                AgentDeath death = DeathLookup[entity];
                 snapshot.IsCorpse = true;
                 snapshot.Velocity = float2.zero;
                 if (death.HasBodyPlacement)
@@ -171,6 +177,20 @@ namespace GranVia.Crowd
         /// <summary>Velocidad máxima (m/s) de un parado al que empujan.</summary>
         private const float StandingMaxSpeed = 0.3f;
 
+        /// <summary>Segundos en los que se promedia lo que avanza de verdad cada uno.</summary>
+        private const float TravelSmoothing = 0.15f;
+
+        // Quien no consigue avanzar se pone de lado y se cuela entre los demás, en vez de quedarse plantado.
+
+        /// <summary>Por debajo de esta parte de su velocidad empieza a colarse.</summary>
+        private const float SqueezeBelow = 0.6f;
+
+        /// <summary>Lo que ocupa, respecto a su cuerpo, quien se cuela del todo.</summary>
+        private const float SqueezedBody = 0.55f;
+
+        /// <summary>Lo que le importa el espacio de los demás a quien se cuela del todo.</summary>
+        private const float SqueezedManners = 0.3f;
+
         [ReadOnly] public NativeArray<AgentSnapshot> Snapshots;
         [ReadOnly] public NativeArray<AgentSnapshot> SortedSnapshots;
         [ReadOnly] public NativeArray<int> CellStart;
@@ -182,6 +202,15 @@ namespace GranVia.Crowd
         public CrowdPlayerObstacle Player;
         public float DeltaTime;
         public float ElapsedTime;
+
+        /// <summary>Posición de la cámara: lejos de ella se ahorra la mitad de los pasos de vecinos.</summary>
+        public float3 Viewpoint;
+
+        /// <summary>Cuadrado de <see cref="CrowdSimulationSettings.FullRateDistance"/>; 0 = todos cada frame.</summary>
+        public float FullRateDistanceSquared;
+
+        /// <summary>Contador de frames: decide a qué mitad de los peatones lejanos le toca este frame.</summary>
+        public uint Frame;
 
         private void Execute(
             [EntityIndexInQuery] int agentIndex,
@@ -210,6 +239,23 @@ namespace GranVia.Crowd
             AgentSnapshot self = Snapshots[agentIndex];
             float2 position = self.Position;
             float2 currentVelocity = self.Velocity;
+
+            // Lejos de la cámara nadie nota si un peatón decide cada dos frames: en el frame que no le toca sigue
+            // andando a su velocidad y en el que le toca aplica el doble de paso a fuerzas, correcciones y giro.
+            // Es lo que más cuesta de la multitud (mirar a los vecinos), así que lejos se gasta la mitad.
+            float stepScale = 1f;
+            if (FullRateDistanceSquared > 0f && math.distancesq(position, Viewpoint.xz) > FullRateDistanceSquared)
+            {
+                if ((((uint)agentIndex + Frame) & 1u) != 0u)
+                {
+                    Coast(ref transform, ref surface, position, currentVelocity, self.Radius);
+                    return;
+                }
+
+                stepScale = 2f;
+            }
+
+            float stepTime = DeltaTime * stepScale;
             float2 heading = math.normalizesafe(currentVelocity, math.normalizesafe(navigation.Target - position));
 
             // 1. Objetivo: dirección deseada con un ligero balanceo y velocidad adaptada a la pendiente.
@@ -234,6 +280,9 @@ namespace GranVia.Crowd
             }
 
             float2 acceleration = CrowdSteering.GoalForce(desiredDirection * desiredSpeed, currentVelocity, Settings.RelaxationTime);
+            float squeeze = standing ? 0f : 1f - math.saturate(math.dot(velocity.Travel, desiredDirection) / (SqueezeBelow * locomotion.PreferredSpeed));
+            float body = math.lerp(1f, SqueezedBody, squeeze);
+            float manners = math.lerp(1f, SqueezedManners, squeeze);
 
             // 2. Vecinos: solo las celdas que solapan el radio de percepción.
             float2 contactCorrection = float2.zero;
@@ -280,7 +329,7 @@ namespace GranVia.Crowd
                             continue;
                         }
 
-                        float combinedRadius = self.Radius + other.Radius;
+                        float combinedRadius = (self.Radius + other.Radius) * body;
                         float comfortDistance = combinedRadius + Settings.PersonalSpace;
                         bool budgetExhausted = interactions >= Settings.MaxNeighbors;
 
@@ -299,13 +348,13 @@ namespace GranVia.Crowd
 
                         if (!budgetExhausted)
                         {
-                            acceleration += CrowdSteering.AnticipatoryForce(
+                            acceleration += manners * CrowdSteering.AnticipatoryForce(
                                 offset, currentVelocity - other.Velocity, combinedRadius, Settings, out float timeToCollision);
                             acceleration += CrowdSteering.SidePassingForce(heading, other.Velocity, timeToCollision, Settings);
                             interactions++;
                         }
 
-                        acceleration += CrowdSteering.SeparationForce(awayFromNeighbor, distance, combinedRadius, Settings);
+                        acceleration += manners * CrowdSteering.SeparationForce(awayFromNeighbor, distance, combinedRadius, Settings);
                         contactCorrection += CrowdSteering.ContactCorrection(awayFromNeighbor, distance, combinedRadius);
                     }
                 }
@@ -336,7 +385,7 @@ namespace GranVia.Crowd
 
             // 4. Integración (Euler semi-implícito) con límites de aceleración y velocidad.
             acceleration = CrowdSteering.ClampLength(acceleration, Settings.MaxAcceleration);
-            float2 newVelocity = currentVelocity + acceleration * DeltaTime;
+            float2 newVelocity = currentVelocity + acceleration * stepTime;
             float trampleSpeedFactor = 1f - Settings.CorpseSlowdown * corpseOverlap;
             newVelocity = CrowdSteering.ClampLength(newVelocity, locomotion.PreferredSpeed * Settings.MaxSpeedFactor * trampleSpeedFactor * speedFactor);
 
@@ -347,7 +396,7 @@ namespace GranVia.Crowd
             }
 
             contactCorrection = CrowdSteering.ClampLength(
-                contactCorrection * Settings.ContactResolution, Settings.MaxCorrectionPerStep);
+                contactCorrection * math.min(1f, Settings.ContactResolution * stepScale), Settings.MaxCorrectionPerStep * stepScale);
 
             // Quita a la velocidad la parte que empuja contra los vecinos con los que choca: si no,
             // la corrección lo separa y la velocidad lo vuelve a meter, y oscila de un frame a otro.
@@ -380,6 +429,7 @@ namespace GranVia.Crowd
 
             // 5. Escribir resultado: posición sobre el relieve y orientación suavizada.
             velocity.Value = newVelocity;
+            velocity.Travel = math.lerp(velocity.Travel, (newPosition - position) / DeltaTime, 1f - math.exp(-DeltaTime / TravelSmoothing));
             transform.Position = new float3(newPosition.x, surface.SampleHeight(newPosition) + corpseLift, newPosition.y);
 
             if (math.lengthsq(newVelocity) > MinSpeedToTurn * MinSpeedToTurn)
@@ -389,9 +439,21 @@ namespace GranVia.Crowd
                 // girar a ritmo completo haría que los cuerpos se retorcieran sin parar.
                 float speed = math.length(newVelocity);
                 float turnRate = Settings.TurnSharpness * math.saturate((speed - MinSpeedToTurn) / (FullTurnSpeed - MinSpeedToTurn));
-                float blend = 1f - math.exp(-turnRate * DeltaTime);
+                float blend = 1f - math.exp(-turnRate * stepTime);
                 transform.Rotation = math.slerp(transform.Rotation, targetRotation, blend);
             }
+        }
+
+        /// <summary>
+        /// Frame sin decidir (peatón lejano): sigue a la misma velocidad y a la misma altura sobre el suelo (si iba
+        /// pisando un cuerpo, no baja de golpe), sin girar.
+        /// </summary>
+        private void Coast(ref LocalTransform transform, ref WalkableHeightField surface, float2 position, float2 velocity, float radius)
+        {
+            float lift = transform.Position.y - surface.SampleHeight(position);
+            float2 inset = new float2(radius);
+            float2 newPosition = math.clamp(position + velocity * DeltaTime, BoundsMin + inset, BoundsMax - inset);
+            transform.Position = new float3(newPosition.x, surface.SampleHeight(newPosition) + lift, newPosition.y);
         }
 
         private void AccumulatePlayer(

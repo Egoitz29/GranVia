@@ -2074,7 +2074,7 @@ MonoBehaviour:
   chest: {fileID: 3191125735040934431}
   heightScale: 0.8581808
   modelOrigin: {x: -0.013124466, y: -0.082017094, z: 0.03809902}
-  modelDrift: {x: 0.0001290769, y: 0, z: 1.8983328}
+  modelDrift: {x: -0.0003647851, y: 0, z: 1.8984799}
   bodies:
   - {fileID: 7526740990477862854}
   - {fileID: 3191125735040934431}

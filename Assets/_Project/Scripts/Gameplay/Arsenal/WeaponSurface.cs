@@ -7,7 +7,7 @@ namespace GranVia.Gameplay
     /// </summary>
     internal static class WeaponSurface
     {
-        private const string ShaderPath = "Arsenal/WeaponSurface";
+        private const string ShaderPath = "Arsenal/Shaders/WeaponSurface";
 
         /// <summary>
         /// Manos y armas low poly (Tools/Blender/create_hands_toon.py y create_arsenal_toon.py). En false vuelven las detalladas.

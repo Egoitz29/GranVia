@@ -12,7 +12,8 @@ namespace GranVia.Crowd
     /// La gente que usa la ciudad: quien pasa cerca de un banco, una terraza, un corrillo o un escaparate libre se lo
     /// queda, está un rato y sigue su paseo. Con un susto se levanta y huye.
     /// Cada sitio es de una sola persona: los que lo quieren lo piden en paralelo y un único job se lo da al primero,
-    /// así que dos no pueden sentarse en el mismo asiento.
+    /// así que dos no pueden sentarse en el mismo asiento. Ese reparto lo programa <see cref="AgentPlaceAssignmentSystem"/>
+    /// al final de la simulación, fuera del camino de la dirección de los peatones.
     /// </summary>
     [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
     [UpdateAfter(typeof(AgentNavigationSystem))]
@@ -29,6 +30,8 @@ namespace GranVia.Crowd
         private NativeQueue<PlaceClaim> _claims;
         private NativeReference<float> _fillLeft;
         private uint _frame;
+        private AssignPlacesJob _pendingAssignment;
+        private bool _hasPendingAssignment;
 
         public void OnCreate(ref SystemState state)
         {
@@ -43,7 +46,9 @@ namespace GranVia.Crowd
 
         public void OnDestroy(ref SystemState state)
         {
-            state.Dependency.Complete();
+            // El reparto lo programa otro sistema: puede quedar un job suyo usando estos arrays.
+            state.EntityManager.CompleteAllTrackedJobs();
+            _hasPendingAssignment = false;
             _claims.Dispose();
             _fillLeft.Dispose();
             DisposeArrays();
@@ -72,7 +77,8 @@ namespace GranVia.Crowd
 
             if (set != _known)
             {
-                state.Dependency.Complete();
+                state.Dependency.Complete(); // Incluye el reparto del frame anterior: escribe AgentActivity.
+                _hasPendingAssignment = false;
                 DisposeArrays();
                 _known = set;
                 _places = new NativeArray<PlaceState>(set.Value.Places.Length, Allocator.Persistent);
@@ -94,26 +100,37 @@ namespace GranVia.Crowd
                 HeightField = environment.HeightField,
                 Settings = settings,
                 Durations = gestures.Durations,
-                Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth),
+                Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth, environment.HeightField.Value.LargestObstacle),
                 Open = open,
                 Frame = _frame,
                 DeltaTime = deltaTime,
             }.ScheduleParallel(state.Dependency);
 
-            state.Dependency = new AssignPlacesJob
+            // El reparto (un solo hilo) lo programa AgentPlaceAssignmentSystem al final del grupo. Aquí iba entre este
+            // job y la dirección de los peatones, que lo esperaba sin necesitarlo: la dirección no mira los sitios.
+            _pendingAssignment = new AssignPlacesJob
             {
                 Set = set,
                 States = _places,
                 Company = _company,
                 Claims = _claims,
                 FillLeft = _fillLeft,
-                Activities = SystemAPI.GetComponentLookup<AgentActivity>(),
-                Deaths = SystemAPI.GetComponentLookup<AgentDeath>(true),
                 PlaceUse = math.clamp(settings.PlaceUse, 0.02f, 0.98f),
                 FillTime = FillTime,
                 DeltaTime = deltaTime,
                 Seed = math.hash(new uint2(settings.RandomSeed, _frame)) | 1u,
-            }.Schedule(state.Dependency);
+            };
+            _hasPendingAssignment = true;
+        }
+
+        /// <summary>El reparto de los sitios pedidos este frame, para <see cref="AgentPlaceAssignmentSystem"/>.</summary>
+        internal bool TakePendingAssignment(out AssignPlacesJob job)
+        {
+            job = _pendingAssignment;
+            bool pending = _hasPendingAssignment;
+            _hasPendingAssignment = false;
+            _pendingAssignment = default;
+            return pending;
         }
 
         public enum PlaceStatus : byte
@@ -141,6 +158,39 @@ namespace GranVia.Crowd
         {
             public Entity Agent;
             public int Place;
+        }
+    }
+
+    /// <summary>
+    /// Reparte los sitios que la gente ha pedido en el frame (<see cref="AssignPlacesJob"/>), al final de la simulación
+    /// de la multitud. Su job es de un solo hilo y solo lo necesita el frame siguiente: aquí corre a la vez que el
+    /// dibujado en vez de retrasar la dirección de los peatones. Quien consigue sitio empieza a ir hacia él un frame
+    /// después que antes, cosa que no se nota.
+    /// </summary>
+    [UpdateInGroup(typeof(CrowdSimulationSystemGroup), OrderLast = true)]
+    [BurstCompile]
+    public partial struct AgentPlaceAssignmentSystem : ISystem
+    {
+        private SystemHandle _activity;
+
+        public void OnCreate(ref SystemState state)
+        {
+            _activity = state.World.GetOrCreateSystem<AgentActivitySystem>();
+            state.RequireForUpdate<CrowdAgent>();
+        }
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            ref AgentActivitySystem activity = ref state.WorldUnmanaged.GetUnsafeSystemRef<AgentActivitySystem>(_activity);
+            if (!activity.TakePendingAssignment(out AssignPlacesJob job))
+            {
+                return;
+            }
+
+            job.Activities = SystemAPI.GetComponentLookup<AgentActivity>();
+            job.Deaths = SystemAPI.GetComponentLookup<AgentDeath>(true);
+            state.Dependency = job.Schedule(state.Dependency);
         }
     }
 
@@ -484,6 +534,7 @@ namespace GranVia.Crowd
             bool arrived = distance <= speed * DeltaTime;
             float2 position = arrived ? target : transform.Position.xz + direction * speed * DeltaTime;
             velocity.Value = direction * speed;
+            velocity.Travel = velocity.Value;
             transform.Position = new float3(position.x, HeightField.Value.SampleHeight(position), position.y);
             if (distance > 0.05f)
             {

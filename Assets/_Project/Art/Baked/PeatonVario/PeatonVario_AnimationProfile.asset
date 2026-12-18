@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Crowd::GranVia.Crowd.CrowdAnimationProfile
   mesh: {fileID: 4300000, guid: fc7e12613df6e68478ae04353e1f198d, type: 2}
   material: {fileID: 2100000, guid: 6f80d1ed111c1204ca2f345e9409d667, type: 2}
-  cycleDistance: 1.6291128
+  cycleDistance: 1.6292391
   clipLength: 1.0333334
   frameCount: 31
   deathDurations:
@@ -33,6 +33,6 @@ MonoBehaviour:
   lowMesh: {fileID: 4300000, guid: 2fa1b213c4f451148b8586b852816f5b, type: 2}
   lowMaterial: {fileID: 2100000, guid: eb3fc1237d782a147a022467dee1fea3, type: 2}
   modelOrigin: {x: -0.013124466, y: -0.082017094, z: 0.03809902}
-  modelDrift: {x: 0.0001290769, y: 0, z: 1.8983328}
+  modelDrift: {x: -0.0003647851, y: 0, z: 1.8984799}
   modelScale: 0.8581808
   wardrobe: {fileID: 11400000, guid: 5b5cd810d92e74d42add0908389aeaa3, type: 2}

@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 namespace GranVia.Gameplay
 {
-    /// <summary>Lo que se lleva en la mano. Los nombres coinciden con los grupos de piezas de Arsenal.fbx.</summary>
+    /// <summary>Lo que se lleva en la mano. Los nombres coinciden con las carpetas de Resources/Arsenal/ y los prefijos de las piezas de cada FBX.</summary>
     public enum WeaponId
     {
         /// <summary>La mano desnuda.</summary>

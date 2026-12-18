@@ -19,11 +19,14 @@ namespace GranVia.Crowd
         /// <summary>Las que se dibujan en vivo.</summary>
         public int[] Living;
 
-        /// <summary>Las del cuerpo caído: ojos en aspa y sin sombrero, que se suelta aparte.</summary>
+        /// <summary>Las del cuerpo caído: ojos en aspa y sin sombrero ni gafas, que se sueltan aparte.</summary>
         public int[] Fallen;
 
         /// <summary>El sombrero, o -1.</summary>
         public int Hat = -1;
+
+        /// <summary>Las gafas, o -1.</summary>
+        public int Glasses = -1;
 
         /// <summary>De vestir (traje, abrigo, falda): usa los conjuntos de colores formales.</summary>
         public bool Formal;
@@ -37,7 +40,8 @@ namespace GranVia.Crowd
     {
         private static readonly string[] Outfits =
         {
-            "Traje", "Traje", "Abrigo", "Falda", "Vestido", "Vestido", "Camisa", "Camiseta", "Camiseta", "Jersey", "Sudadera",
+            "Traje", "Traje", "Abrigo", "Falda", "Vestido", "VestidoRayas", "Camisa", "Camiseta", "Camiseta", "Jersey", "Sudadera",
+            "Cuadros", "Marinera", "Polo",
         };
 
         private static readonly string[] LongHair = { "Melena", "Melena", "Flequillo", "Coleta", "Mono", "Afro", "Corto" };
@@ -81,7 +85,7 @@ namespace GranVia.Crowd
 
         private static CrowdLookRecipe Compose(CrowdWardrobe wardrobe, string outfit, in CrowdLookOdds odds, ref Random random)
         {
-            bool dress = outfit == "Falda" || outfit == "Vestido";
+            bool dress = outfit == "Falda" || outfit == "Vestido" || outfit == "VestidoRayas";
             bool formal = outfit == "Traje" || outfit == "Abrigo" || outfit == "Falda";
             var names = new List<string> { "Cuerpo_Base", "Torso_" + outfit };
 
@@ -91,6 +95,8 @@ namespace GranVia.Crowd
                 : outfit == "Abrigo" ? Pick(ref random, "Pantalon", "Pantalon", "Medias")
                 : outfit == "Camiseta" ? Pick(ref random, "Corto", "Pitillo", "Pantalon")
                 : outfit == "Sudadera" ? Pick(ref random, "Pitillo", "Pitillo", "Corto")
+                : outfit == "Marinera" ? Pick(ref random, "Pitillo", "Pantalon", "Corto")
+                : outfit == "Polo" ? Pick(ref random, "Pantalon", "Pantalon", "Pitillo", "Corto")
                 : Pick(ref random, "Pantalon", "Pitillo");
             names.Add("Piernas_" + legs);
             names.Add("Zapatos_" + (outfit == "Traje" ? "Zapato"
@@ -140,7 +146,7 @@ namespace GranVia.Crowd
             // La bufanda taparía la capucha y el cuello vuelto; la mochila no pega con el traje.
             if (random.NextFloat() < odds.Accessory)
             {
-                if (outfit == "Abrigo" || outfit == "Camisa" || outfit == "Falda")
+                if (outfit == "Abrigo" || outfit == "Camisa" || outfit == "Falda" || outfit == "Cuadros")
                 {
                     names.Add("Extra_Bufanda");
                 }
@@ -156,13 +162,15 @@ namespace GranVia.Crowd
         private static CrowdLookRecipe Finish(CrowdWardrobe wardrobe, List<string> names, bool formal)
         {
             string hat = names.Find(name => name.StartsWith("Sombrero_"));
+            string glasses = names.Find(name => name.StartsWith("Gafas_"));
             return new CrowdLookRecipe
             {
                 Formal = formal,
                 Hat = hat != null ? wardrobe.FindPiece(hat) : -1,
+                Glasses = glasses != null ? wardrobe.FindPiece(glasses) : -1,
                 // Bajo el sombrero la coronilla no se ve (y asomaría por los bajos).
                 Living = Indices(wardrobe, names.Where(name => hat == null || name != "Coronilla_Pelo")),
-                Fallen = Indices(wardrobe, names.Where(name => name != hat).Select(name => name.StartsWith("Ojos_") ? "Ojos_Muertos" : name)),
+                Fallen = Indices(wardrobe, names.Where(name => name != hat && name != glasses).Select(name => name.StartsWith("Ojos_") ? "Ojos_Muertos" : name)),
             };
         }
 

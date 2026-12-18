@@ -138,6 +138,26 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
+        /// El toque de la Muerte: muere sin sangre y el gris le crece desde <paramref name="point"/>
+        /// (donde llegó el dedo) hasta cubrirle entero (ver <see cref="AgentGrey"/>).
+        /// </summary>
+        public static bool KillWithTouch(Entity agent, float3 point, World world = null)
+        {
+            world ??= World.DefaultGameObjectInjectionWorld;
+            if (!Kill(agent, true, world))
+            {
+                return false;
+            }
+
+            if (world.EntityManager.HasComponent<AgentGrey>(agent))
+            {
+                world.EntityManager.SetComponentData(agent, new AgentGrey { Value = new float4(point, 0.01f) });
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Mata a un peatón con un golpe: <paramref name="velocity"/> (m/s) es el empujón que recibe la parte
         /// del cuerpo más cercana a <paramref name="point"/> cuando pasa a ser un muñeco.
         /// </summary>
@@ -174,8 +194,10 @@ namespace GranVia.Crowd
         /// <summary>
         /// Tajo: mata a los que están delante, a menos de <paramref name="reach"/> y dentro de
         /// <paramref name="halfAngleDegrees"/>, y los arrastra en la dirección <paramref name="sweep"/>.
+        /// Con <paramref name="cutNormal"/> (normal del plano del barrido) les queda la raya del corte y la tinta se abre
+        /// desde ella (ver <see cref="AgentCut"/>).
         /// </summary>
-        public static bool KillInArc(float3 origin, float3 forward, float reach, float halfAngleDegrees, float3 sweep, float speed, float height, World world = null)
+        public static bool KillInArc(float3 origin, float3 forward, float reach, float halfAngleDegrees, float3 sweep, float speed, float height, float3 cutNormal = default, World world = null)
         {
             return reach > 0f && Enqueue(world, new CrowdKillCommand
             {
@@ -188,6 +210,7 @@ namespace GranVia.Crowd
                 Impulse = speed,
                 Lift = 0.3f,
                 Height = height,
+                CutNormal = math.normalizesafe(cutNormal),
             });
         }
 
@@ -687,6 +710,7 @@ namespace GranVia.Crowd
         /// </summary>
         public static bool SetPlayerObstacle(float3 position, float3 velocity, float radius, bool active, World world = null)
         {
+            world ??= World.DefaultGameObjectInjectionWorld;
             if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity))
             {
                 return false;
@@ -699,6 +723,15 @@ namespace GranVia.Crowd
                 Radius = radius,
                 Active = active,
             };
+
+            // Se aplica al empezar la simulación del frame siguiente, que es cuando la multitud lo lee. Escribirlo ya
+            // (se llama desde LateUpdate) haría esperar al hilo principal a los jobs de la multitud que lo leen.
+            CrowdViewpointSystem viewpoint = world.GetExistingSystemManaged<CrowdViewpointSystem>();
+            if (viewpoint != null)
+            {
+                viewpoint.QueuePlayerObstacle(obstacle);
+                return true;
+            }
 
             if (entityManager.HasComponent<CrowdPlayerObstacle>(stateEntity))
             {

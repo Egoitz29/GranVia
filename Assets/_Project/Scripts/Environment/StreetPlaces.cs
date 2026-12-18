@@ -96,7 +96,8 @@ namespace GranVia.Environment
         }
 
         /// <summary>Alguien de pie en ese punto. Devuelve false si ya hay otro sitio pegado.</summary>
-        public bool Standing(StreetPlaceKind kind, float x, float z, Vector3 facing, int group)
+        /// <param name="access">Desde qué distancia, por la espalda, se llega a pie. 0 = el propio punto.</param>
+        public bool Standing(StreetPlaceKind kind, float x, float z, Vector3 facing, int group, float access = 0f)
         {
             var point = new float2(x, z);
             foreach (StreetPlace other in _places)
@@ -114,7 +115,7 @@ namespace GranVia.Environment
                 Position = new float3(x, _layout.GroundHeight(x, z), z),
                 Facing = Flat(facing),
                 Stand = point,
-                Access = point,
+                Access = point - access * Flat(facing),
                 Group = group,
             });
             return true;

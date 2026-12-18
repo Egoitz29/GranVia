@@ -75,7 +75,7 @@ namespace GranVia.Crowd
 
             float t0 = settings.AvoidanceTimeHorizon;
             float magnitude = settings.AvoidanceStrength * math.exp(-t / t0)
-                              / (a * math.pow(t, PowerLawExponent))
+                              / (a * t * t) // t^PowerLawExponent: con exponente 2 sale más barato multiplicar que pow.
                               * (PowerLawExponent / t + 1f / t0);
             float2 direction = relativeVelocity - (b * relativeVelocity - a * offset) / sqrtDiscriminant;
             float2 force = -magnitude * direction;

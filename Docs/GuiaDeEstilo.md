@@ -150,7 +150,8 @@ luces, pájaros y `Prop`):
 
 En `CityAtmosphere` (volumen propio, prioridad 50) y `Settings/GranViaVolumeProfile.asset`:
 tonemapping Neutral, viñeta **color tinta** (no negra), virado de color (sombras hacia `#6B6194`, luces hacia
-`#9E8C70`), bloom con umbral 1,05 solo para lo que brilla. Saturación +12 de día, que cae de noche.
+`#9E8C70`), bloom con umbral 1,05 solo para lo que brilla. Saturación +10 y contraste +20 de día, con la exposición algo
+por debajo de cero (−0,12): con más, el suelo de losa sale casi blanco y la calle se lava. La saturación cae de noche.
 
 La oscuridad (0 → 1, lo que lleva segado la Muerte) recorre seis etapas, que se mezclan entre sí:
 
@@ -220,5 +221,12 @@ La oscuridad (0 → 1, lo que lleva segado la Muerte) recorre seis etapas, que s
   (cargador bajo, impacto), tinta parda y roja solo sobre pergamino (la Lista). Nunca negro puro ni blanco puro.
 - Los fondos son manchas de tinta suaves (`InkBacking`), no rectángulos. Los iconos son glifos del atlas
   (`UpgradeGlyph`); si falta uno, se añade a `TreeGlyphs` con las mismas formas SDF.
+- Marcador (arriba a la izquierda, `GameHud`): almas en oro, «N segados» y el % de ciudad apagada, y debajo la
+  **esfera del día**, cuatro tramos (mañana hueso, tarde oro, ocaso brasa, noche lila) que se encienden hasta donde
+  ha llegado la Muerte, con un rombo que marca el punto y la luna al final. Así el marcador cuenta lo mismo que la
+  luz de la calle. Nada de barras que al empezar no se mueven.
+- Lo que vale cero no se enseña (los sellos de la Lista salen con el primero o con el frenesí).
+- La ayuda de controles son **teclas de hueso** achaflanadas (rectángulos, sin piezas del atlas, letra de pluma) con la acción al lado; se ve
+  entera al cambiar y a los 7 s se queda tenue.
 - Capturas de referencia en `Docs/Estilo/hud/` (portada, marcador con la Lista, armas, mira, sello de
   «cumplido», aviso de la torre, final).

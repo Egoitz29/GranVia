@@ -30,9 +30,6 @@ namespace GranVia.Gameplay
         private const float GroundProbeHeight = 3f;
         private const int RingSegments = 64;
 
-        /// <summary>Radio (m) del anillo que marca una siega de un solo peatón.</summary>
-        private const float SingleTargetRingRadius = 0.7f;
-
         /// <summary>Un crítico deja como mínimo este radio (m), aunque solo se matara a uno.</summary>
         private const float CritMinRadius = 2f;
 
@@ -47,6 +44,12 @@ namespace GranVia.Gameplay
 
         /// <summary>Altura (m) sobre los pies del peatón a la que va el dedo: más o menos el pecho.</summary>
         private const float TouchHeight = 1.25f;
+
+        /// <summary>Metros del centro del pecho a la ropa, por delante: ahí empieza el gris del toque.</summary>
+        private const float TouchSurface = 0.14f;
+
+        /// <summary>La raya del corte se inclina esto por cada grado que se inclina la hoja al barrer: en diagonal se lee mejor.</summary>
+        private const float CutTiltGain = 1.8f;
 
         [Header("Golpe")]
         [Tooltip("Radio (m) alrededor del punto apuntado en el que mueren los peatones. 0 = solo muere aquel al que apuntas (el comienzo; el radio llega como mejora).")]
@@ -67,6 +70,9 @@ namespace GranVia.Gameplay
 
         [Tooltip("Velocidad (m/s) a la que salen los cuerpos hacia el lado del tajo.")]
         [SerializeField, Min(0f)] private float sweepImpulse = 6.5f;
+
+        [Tooltip("Segundos (reales) que se para el tiempo cuando el tajo corta a alguien. 0 = sin parón.")]
+        [SerializeField, Min(0f)] private float cutHitStop = 0.055f;
 
         [Header("Mejoras (las fija UpgradeSystem)")]
         [Tooltip("Probabilidad de golpe crítico: el golpe abarca critRadiusMultiplier veces el radio (y CritMinRadius × multiplicador / 2 como mínimo).")]
@@ -249,8 +255,26 @@ namespace GranVia.Gameplay
             float duration = Mathf.Clamp(cooldown * 1.15f, 0.34f, 0.8f);
             _readyTime = Time.time + Mathf.Max(cooldown, 0.05f);
             float tilt = (_swings++ % 3) switch { 0 => -6f, 1 => 16f, _ => -20f };
+            _lastTilt = tilt;
             Arsenal.Instance.Sounds.SwingBlade();
             view.Swing(duration, tilt, OnSwingHit);
+        }
+
+        private float _lastTilt;
+        private bool _hitStopping;
+
+        /// <summary>El parón del tajo: el corte recién hecho (la raya que brilla) se queda un instante a la vista.</summary>
+        private System.Collections.IEnumerator CutHitStop()
+        {
+            _hitStopping = true;
+            Time.timeScale = 0.05f;
+            yield return new WaitForSecondsRealtime(cutHitStop);
+            if (Mathf.Approximately(Time.timeScale, 0.05f))
+            {
+                Time.timeScale = 1f;
+            }
+
+            _hitStopping = false;
         }
 
         private void OnSwingHit()
@@ -271,12 +295,29 @@ namespace GranVia.Gameplay
             bool critical = critChance > 0f && Random.value < critChance;
             float length = sweepReach + (critical ? radius * critRadiusMultiplier : radius);
             float halfAngle = critical ? 180f : sweepHalfAngle; // Un crítico da la vuelta entera.
-            bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out _);
-            CrowdCommands.KillInArc(feet, forward, length, halfAngle, -eye.right, sweepImpulse, feet.y + 1.1f);
+            bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out Unity.Mathematics.float3 nearest);
+
+            // El plano del tajo: el del barrido, inclinado como la hoja (y algo más, para que la raya se lea en diagonal).
+            Vector3 sweep = -eye.right;
+            Vector3 cutNormal = Quaternion.AngleAxis(_lastTilt * CutTiltGain, forward) * Vector3.up;
+            CrowdCommands.KillInArc(feet, forward, length, halfAngle, sweep, sweepImpulse, feet.y + 1.1f, cutNormal);
             if (someone)
             {
                 Arsenal.Instance.Sounds.CutBody();
                 _player.AddRecoil(0.25f, -0.8f);
+
+                // Del corte del más cercano salta tinta hacia donde va la hoja; y el tiempo se para un instante.
+                if (InkFx.Instance != null)
+                {
+                    Vector3 cutPoint = (Vector3)nearest + Vector3.up * 1.1f;
+                    InkFx.Instance.Splash(cutPoint, (sweep + Vector3.up * 0.35f).normalized, 9, new Vector2(2.2f, 4.2f), new Vector2(0.035f, 0.08f), InkFx.Ink, 0.45f);
+                    InkFx.Instance.Splash(cutPoint, (-sweep + Vector3.up * 0.6f).normalized, 3, new Vector2(1f, 2f), new Vector2(0.03f, 0.05f), InkFx.Ink, 0.5f);
+                }
+
+                if (cutHitStop > 0f && !_hitStopping && Mathf.Approximately(Time.timeScale, 1f))
+                {
+                    StartCoroutine(CutHitStop());
+                }
             }
 
             if (critical)
@@ -358,9 +399,12 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            // El gris del toque sale de donde llega el dedo: el pecho, por el lado que mira a la Muerte.
+            Vector3 chest = (Vector3)feet + Vector3.up * TouchHeight;
+            Vector3 toEye = Vector3.ProjectOnPlane(eye - chest, Vector3.up).normalized;
             Vector3 center = feet;
             TryProjectToGround(center, out center);
-            Strike(target, center);
+            Strike(target, center, chest + toEye * TouchSurface);
         }
 
         // ------------------------------------------------------------ Golpe a distancia (cámara libre)
@@ -376,17 +420,33 @@ namespace GranVia.Gameplay
 
             // En la cámara libre se puede estar muy lejos: el alcance cuenta solo para el jugador.
             float maxDistance = firstPerson ? reach : 2000f;
-            return TryFindTarget(ray, maxDistance, out Vector3 center, out Entity agent) && Strike(agent, center);
+            if (!TryFindTarget(ray, maxDistance, out Vector3 center, out Entity agent))
+            {
+                return false;
+            }
+
+            // También a distancia el gris sale del pecho, por el lado desde el que se mira.
+            Vector3? touch = null;
+            if (agent != Entity.Null && CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+            {
+                Vector3 chest = (Vector3)feet + Vector3.up * TouchHeight;
+                touch = chest + Vector3.ProjectOnPlane(ray.origin - chest, Vector3.up).normalized * TouchSurface;
+            }
+
+            return Strike(agent, center, touch);
         }
 
         /// <summary>
         /// Aplica el golpe en <paramref name="center"/>: mata a <paramref name="agent"/> y, con radio o
         /// crítico, a los que le rodean. Devuelve false si no ha matado (fallo sin radio).
+        /// Con <paramref name="touch"/>, a <paramref name="agent"/> se le vuelve gris desde ese punto.
         /// </summary>
-        private bool Strike(Entity agent, Vector3 center)
+        private bool Strike(Entity agent, Vector3 center, Vector3? touch = null)
         {
+            bool touched = touch.HasValue && agent != Entity.Null && CrowdCommands.KillWithTouch(agent, touch.Value);
+
             // Sin la mejora de radio solo cuenta acertar a alguien (y, salvo crítico, solo cae él).
-            if (KillsSingleTarget && (agent == Entity.Null || !CrowdCommands.Kill(agent, bloodless: true)))
+            if (KillsSingleTarget && !touched && (agent == Entity.Null || !CrowdCommands.Kill(agent, bloodless: true)))
             {
                 return false;
             }
@@ -398,7 +458,11 @@ namespace GranVia.Gameplay
                 CrowdCommands.KillInRadius(center, killRadius, bloodless: true);
             }
 
-            SpawnRing(center, killRadius > 0f ? killRadius : SingleTargetRingRadius, critical ? critRingColor : ringColor);
+            // Matar a uno solo no deja aro en el suelo (ya se ve la tinta en el cuerpo); con radio, el aro marca hasta dónde llega.
+            if (killRadius > 0f)
+            {
+                SpawnRing(center, killRadius, critical ? critRingColor : ringColor);
+            }
             _readyTime = Time.time + cooldown;
             if (reapEcho)
             {

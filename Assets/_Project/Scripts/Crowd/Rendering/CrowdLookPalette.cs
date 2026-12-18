@@ -10,7 +10,7 @@ namespace GranVia.Crowd
     public enum CrowdLookZone
     {
         Skin, Nose, Hair, Eye, Pupil, Mouth, Hat, HatBand, Torso, TorsoTrim, Shirt, Accent, Legs, Stockings, Shoe, Sole,
-        Button, Glasses, Bag, Scarf,
+        Button, Glasses, Bag, Scarf, BagTrim, Buckle,
     }
 
     /// <summary>
@@ -46,6 +46,8 @@ namespace GranVia.Crowd
         private static readonly Color32 Ink = new Color32(26, 22, 26, 255);
         private static readonly Color32 MouthRed = new Color32(112, 34, 42, 255);
         private static readonly Color32 SoleBrown = new Color32(54, 38, 30, 255);
+        private static readonly Color32 BagLeather = new Color32(142, 92, 56, 255);
+        private static readonly Color32 Brass = new Color32(232, 206, 148, 255);
 
         /// <summary>
         /// Crea la textura con <paramref name="rows"/> conjuntos: los <paramref name="formalRows"/> primeros, de vestir; el resto, de calle.
@@ -69,7 +71,7 @@ namespace GranVia.Crowd
         {
             var row = new Color32[Columns];
             Color32[] classic = Hex("ECB486", "E28A70", "5C3824", "FCFAF2", "1A161A", "70222A", "382F38", "9E2A30", "3E63A0", "567EBC",
-                "F4EEDE", "D6342E", "2E487A", "ECB486", "683C26", "36261E", "223254", "221E24", "96603A", "C9805F");
+                "F4EEDE", "D6342E", "2E487A", "ECB486", "683C26", "36261E", "223254", "221E24", "96603A", "C9805F", "5E3A26", "E8CE94");
             classic.CopyTo(row, 0);
             return Build(row, 1);
         }
@@ -102,7 +104,11 @@ namespace GranVia.Crowd
             Set(row, CrowdLookZone.Hat, hat);
             Set(row, CrowdLookZone.HatBand, PickOther(Accents, hat, ref random));
             Set(row, CrowdLookZone.Glasses, Pick(Frames, ref random));
-            Set(row, CrowdLookZone.Bag, PickOther(Bags, torso, ref random));
+            Color32 bag = PickOther(Bags, torso, ref random);
+            Set(row, CrowdLookZone.Bag, bag);
+            // Fondo, tapa y cintas de la mochila: de cuero en las oscuras y del mismo color, más oscuro, en las claras.
+            Set(row, CrowdLookZone.BagTrim, Luminance(bag) < 0.32f ? BagLeather : Darken(bag, 0.55f));
+            Set(row, CrowdLookZone.Buckle, Brass);
             Set(row, CrowdLookZone.Scarf, PickOther(Accents, torso, ref random));
         }
 

@@ -9,9 +9,17 @@ namespace GranVia.Crowd
     /// Avanza la fase de la animación de cada agente según la distancia que recorre de verdad:
     /// quien va lento da pasos lentos y quien está parado no mueve los pies (sin patinar).
     /// Solo afecta a agentes con modelo animado (componente <see cref="AgentAnimationPhase"/>).
+    ///
+    /// Va justo después de las muertes y antes del contagio, la sangre y el miedo: su job solo mira si el agente está
+    /// muerto, y detrás de esos sistemas (que también escriben <see cref="AgentDeath"/>) tenía que esperarlos a todos,
+    /// y el dibujado de la multitud, a él. Lo que contagia el frame lo recoge el siguiente.
     /// </summary>
     [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
     [UpdateAfter(typeof(CrowdLocomotionSystem))]
+    [UpdateAfter(typeof(AgentDeathSystem))]
+    [UpdateBefore(typeof(AgentContagionSystem))]
+    [UpdateBefore(typeof(CrowdBloodEventSystem))]
+    [UpdateBefore(typeof(AgentFearSystem))]
     [BurstCompile]
     public partial struct AgentAnimationSystem : ISystem
     {
@@ -51,12 +59,14 @@ namespace GranVia.Crowd
         /// <summary>Ciclos por segundo del último paso antes de quedarse parado.</summary>
         private const float SettleSpeed = 0.7f;
 
+        /// <summary>Por debajo de esta velocidad (m/s) ya no da pasos: junta los pies en vez de quedarse con uno en el aire.</summary>
+        private const float StillSpeed = 0.12f;
+
         private void Execute(
             Entity entity,
             ref AgentAnimationPhase phase,
             in AgentAnimationGait gait,
             in AgentVelocity velocity,
-            in AgentNavigation navigation,
             in AgentActivity activity,
             in LocalTransform transform)
         {
@@ -72,7 +82,8 @@ namespace GranVia.Crowd
                 phase.Value = (hash & 0xFFFFFF) / (float)0x1000000;
             }
 
-            if (navigation.Pause > 0f)
+            float speed = math.length(velocity.Travel);
+            if (speed < StillSpeed)
             {
                 float toStance = math.min(math.frac(FirstStance - phase.Value + 1f), math.frac(SecondStance - phase.Value + 1f));
                 phase.Value = math.frac(phase.Value + math.min(toStance, SettleSpeed * DeltaTime));
@@ -81,7 +92,7 @@ namespace GranVia.Crowd
 
             // Un agente más grande da zancadas proporcionalmente más largas.
             float strideScale = math.max(transform.Scale, 0.01f);
-            float cyclesPerSecond = math.length(velocity.Value) * gait.CyclesPerMeter / strideScale;
+            float cyclesPerSecond = speed * gait.CyclesPerMeter / strideScale;
             phase.Value = math.frac(phase.Value + cyclesPerSecond * DeltaTime);
         }
     }

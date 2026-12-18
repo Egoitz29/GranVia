@@ -63,7 +63,7 @@ namespace GranVia.Gameplay
                     sum += recorder.GetSample(i).Value;
                 }
 
-                if (recorder.Count > 0)
+                if (recorder.Count > 0 && !IsTotal(name))
                 {
                     costs.Add((name, sum / recorder.Count * 1e-6));
                 }
@@ -72,12 +72,33 @@ namespace GranVia.Gameplay
             }
 
             costs.Sort((a, b) => b.ms.CompareTo(a.ms));
-            for (int i = 0; i < Mathf.Min(45, costs.Count); i++)
+            for (int i = 0; i < Mathf.Min(60, costs.Count); i++)
             {
                 text.AppendLine($"    {costs[i].ms,7:0.00} ms  {costs[i].name}");
             }
 
             log(text.ToString());
+        }
+
+        /// <summary>Marcadores que solo suman a otros o esperan: tapan a los que de verdad gastan.</summary>
+        private static bool IsTotal(string name)
+        {
+            if (name is "BeginJob" or "EndJob" or "ScheduleJob" or "KickJobs" or "ScheduleAllocJob" or "WaitForCompleted" or "Idle"
+                or "Semaphore.WaitForSignal" or "Main Thread" or "Application.Tick" or "PlayerLoop" or "UpdateSceneIfNeeded"
+                or "Application.UpdateScene" or "UpdateScene" or "CPU Total Frame Time")
+            {
+                return true;
+            }
+
+            foreach (string part in new[] { "Repaint", "GameView", "GUIView", "OnGUI", "UIR.", "IMGUI", "UIElements" })
+            {
+                if (name.Contains(part))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Enciende o apaga todos los componentes (o el sistema ECS) con ese nombre de tipo.</summary>

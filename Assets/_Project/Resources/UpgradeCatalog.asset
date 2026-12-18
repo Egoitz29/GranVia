@@ -24,7 +24,7 @@ MonoBehaviour:
   - stat: 4
     value: 0
   - stat: 5
-    value: 0.15
+    value: 0
   - stat: 6
     value: 1.6
   - stat: 7

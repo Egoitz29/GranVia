@@ -11,6 +11,7 @@ Cada pieza es una malla por nivel de detalle: «Cerca_Sombrero_Gorra», «Medio_
 """
 import bpy, math, os, sys
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'PeatonToon'))
@@ -27,6 +28,7 @@ ZONAS = {
     'boca': (112, 34, 42), 'sombrero': (56, 47, 56), 'cinta': (158, 42, 48), 'torso': (62, 99, 160), 'torso2': (86, 126, 188),
     'camisa': (244, 238, 222), 'acento': (214, 52, 46), 'piernas': (46, 72, 122), 'media': (236, 180, 134), 'zapato': (104, 60, 38),
     'suela': (54, 38, 30), 'boton': (34, 50, 84), 'gafa': (34, 30, 36), 'bolso': (150, 96, 58), 'bufanda': (201, 128, 95),
+    'bolso2': (94, 58, 38), 'hebilla': (232, 206, 148),
 }
 CLAVES = list(ZONAS)
 COLUMNAS = 32
@@ -124,6 +126,37 @@ def grow(rows, dx, dy):
     return [(z, rx + dx, ry + dy, cy, w) for z, rx, ry, cy, w in rows]
 
 
+def dense(rows, step):
+    """Más anillos (uno cada step metros) para los estampados: los pesos se mezclan como la tela."""
+    out = [rows[0]]
+    for a, c in zip(rows, rows[1:]):
+        n = max(1, round((c[0] - a[0]) / step))
+        for k in range(1, n + 1):
+            t = k / n
+            w = {key: a[4].get(key, 0) * (1 - t) + c[4].get(key, 0) * t for key in {**a[4], **c[4]}}
+            out.append(tuple(a[i] + (c[i] - a[i]) * t for i in range(4)) + (w,))
+    return out
+
+
+def plaid(ring, side):
+    """Cuadros escoceses: fondo, franjas cruzadas del segundo tono y, donde se cruzan, el oscuro."""
+    across, down = ring % 2, side % 2
+    return 'boton' if across and down else 'torso2' if across or down else 'torso'
+
+
+def belt(b, q, z, rx, ry, cy, strap='bolso2', metal='hebilla', weights=None):
+    """Cinturón: una tira alrededor y, delante, la hebilla (de cerca, un marco con la punta del cinturón)."""
+    w = weights or {'Hips': 0.8, 'Spine': 0.2}
+    band(b, q, [(z - 0.021, rx, ry, cy), (z + 0.021, rx, ry, cy)], strap, w)
+    front = cy - ry * math.cos(math.pi / SIDES[q]) - 0.004
+    if q == 2:
+        for dx, dz, sx, sz in ((-0.021, 0, 0.008, 0.044), (0.021, 0, 0.008, 0.044), (0, 0.019, 0.050, 0.007), (0, -0.019, 0.050, 0.007)):
+            b.box((dx, front, z + dz), (sx, 0.010, sz), metal, w)
+        b.box((0.004, front - 0.002, z), (0.006, 0.010, 0.032), metal, w)
+    elif q == 1:
+        b.box((0, front, z), (0.048, 0.010, 0.044), metal, w)
+
+
 def lite(q, rows):
     """En la versión lejana sobra la mitad de los anillos (siempre quedan el primero y el último)."""
     return rows if q else [r for i, r in enumerate(rows) if i % 2 == 0 or i == len(rows) - 1]
@@ -144,6 +177,27 @@ def strip(b, q, rows, left, right, color, gap, levels):
         points += [chest(rows, q, left(z), z, gap), chest(rows, q, right(z), z, gap)]
         weights += [chest_w(z)] * 2
     b.plate(points, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(levels) - 1)], color, weights)
+
+
+def back(rows, q, x, z, gap):
+    """Punto justo detrás de la espalda, siguiendo la prenda (lo mismo que chest() por detrás)."""
+    _, rx, ry, cy = profile(rows, z)
+    edge = rx * math.sin(math.pi / SIDES[q])
+    return Vector((x, cy + ry * math.cos(math.pi / SIDES[q]) + gap - max(abs(x) - edge, 0) * 0.55, z))
+
+
+def back_strip(b, q, rows, half, color, gap, levels, weights=None):
+    """Tira vertical pegada a la espalda (costuras, aberturas)."""
+    points, bones = [], []
+    for z in levels:
+        points += [back(rows, q, -half, z, gap), back(rows, q, half, z, gap)]
+        bones += [weights or chest_w(z)] * 2
+    b.plate(points, [(2 * i + 1, 2 * i, 2 * i + 2, 2 * i + 3) for i in range(len(levels) - 1)], color, bones, (0, 1, 0))
+
+
+def pocket(b, q, rows, x, z, width, color, flap=0.024, weights=None):
+    """Solapa de bolsillo: un listón de tela por delante, algo levantado."""
+    b.box(chest(rows, q, x, z, 0.006), (width, 0.014, flap), color, weights or chest_w(z))
 
 
 BOTH = ((1, 'Left'), (-1, 'Right'))
@@ -531,6 +585,12 @@ def torso_traje(b, q):
     buttons(b, q, rows, (1.10, 0.99))
     collar(b, q)
     long_sleeves(b, q, 'torso', 'camisa')
+    if q == 2:      # Bolsillo de pecho con pañuelo, bolsillos con solapa y, por detrás, costura y abertura.
+        pocket(b, q, rows, 0.112, 1.355, 0.066, 'torso2', 0.012)
+        b.box(chest(rows, q, 0.104, 1.372, 0.004), (0.030, 0.012, 0.030), 'camisa', chest_w(1.37), rot(0.78, 'Y'))
+        for s in (-1, 1):
+            pocket(b, q, rows, s * 0.112, 1.010, 0.080, 'torso2')
+        back_strip(b, q, rows, 0.004, 'boton', 0.009, (1.12, 0.97), {'Hips': 0.8, 'Spine': 0.2})
 
 
 def torso_abrigo(b, q):
@@ -541,28 +601,119 @@ def torso_abrigo(b, q):
     suit_front(b, q, rows, False)
     if q:
         band(b, q, [(1.050, 0.222, 0.196, -0.022), (1.095, 0.220, 0.196, -0.022)], 'torso2', {'Hips': 0.4, 'Spine': 0.6})
+        if q == 2:
+            front = -0.022 - 0.196 * math.cos(math.pi / SIDES[q]) - 0.006
+            for dx, dz, sx, sz in ((-0.020, 0, 0.008, 0.040), (0.020, 0, 0.008, 0.040), (0, 0.017, 0.048, 0.007), (0, -0.017, 0.048, 0.007)):
+                b.box((dx, front, 1.0725 + dz), (sx, 0.010, sz), 'hebilla', {'Hips': 0.4, 'Spine': 0.6})
     for z in (1.16, 0.98, 0.86) if q == 2 else ():
         for s in (-1, 1):
             b.box(chest(rows, q, s * 0.045, z, 0.006), (0.026, 0.014, 0.026), 'boton', chest_w(z))
+    if q == 2:      # Bolsillos con solapa y, por detrás, abertura y dos botones en el cinturón.
+        for s in (-1, 1):
+            pocket(b, q, rows, s * 0.128, 0.940, 0.090, 'torso2', 0.026, {'Hips': 0.8, 'Spine': 0.2})
+            b.box(back(rows, q, s * 0.060, 1.072, 0.010), (0.026, 0.014, 0.026), 'boton', {'Hips': 0.4, 'Spine': 0.6})
+        back_strip(b, q, rows, 0.004, 'boton', 0.009, (0.90, 0.70, 0.52), {'Hips': 0.5, 'LeftUpLeg': 0.25, 'RightUpLeg': 0.25})
     long_sleeves(b, q, 'torso', 'torso2', 1.10)
 
 
 SHIRT = [(0.93, 0.190, 0.156, -0.016, {'Hips': 1.0}), (1.02, 0.192, 0.164, -0.020, {'Hips': 0.8, 'Spine': 0.2})] + grow(JACKET[2:], -0.008, -0.006)
 
 
+def ring_w(rows, z):
+    """Los pesos del tronco a esa altura: lo que va pegado encima se dobla igual que la tela y no se hunde al andar."""
+    for (z0, *_, a), (z1, *_, c) in zip(rows, rows[1:]):
+        if z0 <= z <= z1:
+            t = (z - z0) / (z1 - z0)
+            return {k: a.get(k, 0) * (1 - t) + c.get(k, 0) * t for k in {**a, **c}}
+    return rows[0][4] if z < rows[0][0] else rows[-1][4]
+
+
+def braces(b, q, rows, color, tabs, metal):
+    """Tirantes de elástico: del pantalón al hombro por delante y, por la espalda, en Y hasta una pieza de cuero."""
+    tree = BVHTree.FromPolygons([tuple(v) for v in b.verts], b.faces)
+
+    def skin(x, z, side):
+        """Punto de la prenda visto de frente (-1) o de espaldas (1); sin z, el alto del hombro."""
+        if z is None:
+            return tree.ray_cast(Vector((x, side, 2.0)), -Z)[0]
+        return tree.ray_cast(Vector((x, side * 0.6, z)), Vector((0, -side, 0)))[0]
+
+    def ribbon(path, wide, thick, paint, lift=0.0):
+        """path: (x, z, lado). Apoya los dos bordes en la tela, así que gira con el cuerpo."""
+        spots = [(skin(x - wide / 2, z, side), skin(x + wide / 2, z, side)) for x, z, side in path]
+        middle = [(l + r) / 2 for l, r in spots]
+        ends = []
+        for i, (l, r) in enumerate(spots):
+            along = middle[min(i + 1, len(path) - 1)] - middle[max(i - 1, 0)]
+            across = (r - l) - along * ((r - l).dot(along) / along.length_squared)
+            out = across.cross(along).normalized()
+            if out.dot(middle[i] - Vector((middle[i].x, -0.015, 1.25))) < 0:
+                out = -out
+            ends.append((middle[i] + out * (thick / 2 + lift), across, out, wide, thick, ring_w(rows, middle[i].z)))
+        strap(b, ends, paint)
+
+    wide, thick = 0.036, 0.016
+    top = [(1.47, -1), (None, -0.055), (None, -0.012), (None, 0.035), (1.47, 1)]
+    for s in (-1, 1):
+        front = [(s * x, z, -1) for x, z in ((0.084, 1.05), (0.084, 1.11), (0.085, 1.185), (0.087, 1.26), (0.089, 1.335), (0.090, 1.41))]
+        over = [(s * x, z, side) for x, (z, side) in zip((0.090, 0.090, 0.089, 0.087, 0.078), top)]
+        behind = [(s * 0.056, 1.39, 1), (s * 0.034, 1.31, 1), (s * 0.014, 1.265, 1)]
+        path = front + over + behind
+        ribbon(path if q == 2 else [path[i] for i in (0, 3, 5, 7, 9, 10, 11, 13)], wide, thick, color)
+    ribbon([(0, z, 1) for z in ((1.25, 1.185, 1.11, 1.05) if q == 2 else (1.25, 1.11, 1.05))], wide + 0.004, thick, color)
+
+    def patch(x, z, side, corners, paint, lift, thick, spin=0.0):
+        """Pieza de cuero o metal plana sobre la tela."""
+        normal = Vector((0, side, 0))
+        hit, facing = tree.ray_cast(Vector((x, side * 0.6, z)), -normal)[:2]
+        facing = facing if facing.y * side > 0 else -facing
+        turn = normal.rotation_difference(facing).to_matrix() @ rot(spin, 'Y')
+        points = [hit + turn @ Vector((px, side * d, pz)) + facing * lift for d in (0, thick) for px, pz in corners]
+        n = len(corners)
+        faces = [tuple(range(n)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+        b.piece(points, [ring_w(rows, z)] * (2 * n), faces, [paint] * len(faces))
+
+    def box(w, h):
+        return [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]
+
+    patch(0, 1.262, 1, [(-0.022, -0.046), (0.022, -0.046), (0.046, 0.030), (0.030, 0.050), (-0.030, 0.050), (-0.046, 0.030)], tabs, thick * 0.7, 0.014)
+    for x, side in ((-0.084, -1), (0.084, -1), (0, 1)):
+        # La pinza, y de ella dos lengüetas de cuero abotonadas al pantalón.
+        patch(x, 1.066, side, box(0.052, 0.034), metal, thick * 0.7, 0.014)
+        for lean in (-1, 1) if q == 2 else ():
+            patch(x + lean * 0.016, 1.022, side, box(0.020, 0.070), tabs, 0.012, 0.010, -lean * 0.32)
+            patch(x + lean * 0.024, 1.000, side, box(0.014, 0.014), metal, 0.020, 0.008, math.pi / 4)
+        if q == 1:
+            patch(x, 1.022, side, box(0.052, 0.066), tabs, 0.012, 0.010)
+    if q == 2:      # Los reguladores, a media altura del pecho.
+        for s in (-1, 1):
+            patch(s * 0.0885, 1.315, -1, box(0.050, 0.030), metal, thick * 0.7, 0.012)
+
+
 def torso_camisa(b, q):
-    """Camisa remangada con tirantes."""
-    rows = lite(q, SHIRT)
+    """Camisa remangada y metida por dentro del pantalón, con tirantes."""
+    waist = 1.035
+    rows = [(0.93, 0.190, 0.156, -0.016, {'Hips': 1.0}), (waist, 0.190, 0.163, -0.021, {'Hips': 0.75, 'Spine': 0.25})] + SHIRT[2:]
+    if not q:       # De lejos, la cintura es el primer anillo pintado de pantalón y los tirantes, dos tiras por delante y la Y detrás.
+        rows = [rows[i] for i in (0, 1, 3, 4, 6)]
+        trunk(b, q, rows, lambda ring, side: 'piernas' if ring == 0 else 'torso')
+        short_sleeves(b, q, 'torso', 0.47)
+        for s in (-1, 1):
+            strip(b, q, rows, lambda z: s * 0.068, lambda z: s * 0.106, 'acento', 0.010, (1.45, 1.20, waist))
+        points = [(x, profile(rows, z)[3] + profile(rows, z)[2] * math.cos(math.pi / SIDES[q]) + 0.016, z)
+                  for x, z in ((-0.106, 1.47), (-0.062, 1.47), (0.062, 1.47), (0.106, 1.47), (0.022, 1.23), (-0.022, 1.23), (0.022, waist), (-0.022, waist))]
+        b.plate(points, [(0, 1, 4, 5), (2, 3, 4, 5), (5, 4, 6, 7)], 'acento', [ring_w(rows, p[2]) for p in points], (0, 1, 0))
+        return
     trunk(b, q, rows, 'torso')
     short_sleeves(b, q, 'torso', 0.47)
-    for s in (-1, 1):
-        strip(b, q, rows, lambda z: s * 0.072, lambda z: s * 0.104, 'acento', 0.010, (1.49, 1.41, 1.26, 1.11, 0.96) if q else (1.45, 1.20, 0.96))
-        if q:
-            back = ((1.49, 0.085), (1.41, 0.112), (1.26, 0.142), (1.11, 0.152), (0.96, 0.142))
-            points = [p for z, y in back for p in ((s * 0.066, y + 0.012, z), (s * 0.098, y + 0.004, z))]
-            b.plate(points, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(4)], 'acento', [chest_w(z) for z, _ in back for _ in (0, 1)], (0, 1, 0))
+    # La pretina va encima de la camisa: los tirantes se apoyan en las dos.
+    b.tube([((0, cy, z), X * (rx + 0.009), Y * (ry + 0.009), ring_w(rows, z)) for z, rx, ry, cy, _ in rows[:2]], 'piernas', SIDES[q], half=False)
+    braces(b, q, rows, 'acento', 'bolso2', 'hebilla')
     buttons(b, q, rows, (1.44, 1.33, 1.22, 1.11), 'boton', 0.018)
     collar(b, q, 'torso2')
+    if q == 2:      # Bolsillo de pecho, por fuera de los tirantes.
+        b.box(chest(rows, q, 0.140, 1.305, 0.004), (0.054, 0.012, 0.072), 'torso2', chest_w(1.31))
+        pocket(b, q, rows, 0.140, 1.345, 0.060, 'torso2', 0.018)
 
 
 def torso_camiseta(b, q):
@@ -575,6 +726,13 @@ def torso_camiseta(b, q):
         stripe.append((z, rx + 0.006, ry + 0.006, cy))
     band(b, q, stripe, 'torso2')
     short_sleeves(b, q, 'torso')
+    if q:           # Otra franja más abajo y cuello de canalé.
+        low = []
+        for z in (1.11, 1.17):
+            _, rx, ry, cy = profile(rows, z)
+            low.append((z, rx + 0.006, ry + 0.006, cy))
+        band(b, q, low, 'torso2')
+        band(b, q, [(1.525, 0.084, 0.080, -0.014), (1.565, 0.078, 0.076, -0.016)], 'torso2', {'Spine2': 0.6, 'Neck': 0.4}, True)
 
 
 def torso_jersey(b, q):
@@ -589,6 +747,8 @@ def torso_jersey(b, q):
             points = [chest(rows, q, x + dx, 1.30 + dz, 0.010) for dx, dz in ((-0.026, 0), (0, -0.042), (0.026, 0), (0, 0.042))]
             b.plate(points, [(0, 1, 2, 3)], 'acento', [chest_w(1.30)] * 4)
     long_sleeves(b, q, 'torso', 'torso2', 1.12)
+    for s, side in BOTH if q == 2 else ():     # Coderas de cuero.
+        b.box((s * 0.452, 0.048, 1.449), (0.080, 0.012, 0.056), 'bolso2', mix(side + 'Arm', side + 'ForeArm', 0.5))
 
 
 def torso_sudadera(b, q):
@@ -603,6 +763,41 @@ def torso_sudadera(b, q):
         b.plate(points, [(0, 1, 2, 3)], 'torso2', [{'Hips': 0.7, 'Spine': 0.3}] * 4)
         b.box(chest(rows, q, s * 0.036, 1.435, 0.014), (0.012, 0.012, 0.110), 'camisa', {'Spine2': 1.0})
     long_sleeves(b, q, 'torso', 'torso2', 1.10)
+    if q:           # Elástico de abajo.
+        band(b, q, [(0.875, 0.212, 0.178, -0.016), (0.925, 0.214, 0.180, -0.016)], 'torso2', {'Hips': 1.0})
+
+
+def torso_cuadros(b, q):
+    """Camisa de cuadros por fuera, de manga larga, con cuello y botones."""
+    rows = [(0.90, 0.200, 0.166, -0.016, {'Hips': 1.0})] + SHIRT[1:]
+    trunk(b, q, dense(rows, 0.062) if q == 2 else lite(q, rows), plaid if q else 'torso')
+    long_sleeves(b, q, plaid if q else 'torso', 'torso')
+    collar(b, q, 'torso')
+    buttons(b, q, rows, (1.44, 1.32, 1.20, 1.08, 0.96), 'boton', 0.016)
+
+
+def torso_marinera(b, q):
+    """Jersey marinero de rayas, manga larga."""
+    rows = [(0.88, 0.202, 0.168, -0.016, {'Hips': 1.0})] + SHIRT[1:]
+    stripes = (lambda ring, side: 'camisa' if ring % 2 else 'torso') if q else 'torso'
+    trunk(b, q, dense(rows, 0.052) if q == 2 else lite(q, rows), stripes)
+    long_sleeves(b, q, stripes, 'torso')
+    band(b, q, [(1.525, 0.086, 0.082, -0.014), (1.570, 0.080, 0.078, -0.016)], 'torso', {'Spine2': 0.6, 'Neck': 0.4}, True)
+
+
+def torso_polo(b, q):
+    """Polo metido por dentro del pantalón, con cinturón."""
+    waist = 1.035
+    rows = [(0.93, 0.190, 0.156, -0.016, {'Hips': 1.0}), (waist, 0.190, 0.163, -0.021, {'Hips': 0.75, 'Spine': 0.25})] + SHIRT[2:]
+    if not q:
+        rows = [rows[i] for i in (0, 1, 3, 4, 6)]
+    trunk(b, q, rows, lambda ring, side: 'piernas' if ring == 0 else 'torso')
+    short_sleeves(b, q, 'torso', 0.36)
+    belt(b, q, 0.985, 0.199, 0.169, -0.019, weights={'Hips': 1.0})
+    collar(b, q, 'torso2')
+    if q:
+        strip(b, q, rows, lambda z: -0.016, lambda z: 0.016, 'torso2', 0.008, (1.50, 1.38))
+    buttons(b, q, rows, (1.47, 1.41), 'boton', 0.014)
 
 
 BODICE = [(1.04, 0.168, 0.146, -0.022, {'Hips': 0.6, 'Spine': 0.4}), (1.13, 0.164, 0.146, -0.022, {'Spine': 1.0}), (1.28, 0.186, 0.158, -0.022, {'Spine1': 1.0})] + grow(JACKET[4:], -0.012, -0.006)
@@ -615,12 +810,19 @@ def skirt(b, q, color, bottom, wide, trim):
         band(b, q, [(z, wide + 0.005, wide * 0.92 + 0.005, -0.016) for z in (bottom + 0.002, bottom + 0.040)], trim, skirt_w(0.15))
 
 
-def torso_vestido(b, q):
+def torso_vestido(b, q, color='torso'):
     """Vestido de vuelo con cinturón."""
-    trunk(b, q, lite(q, BODICE), 'torso')
-    skirt(b, q, 'torso', 0.56, 0.290, 'torso2')
-    band(b, q, [(1.035, 0.184, 0.162, -0.022), (1.085, 0.182, 0.162, -0.022)], 'acento', {'Hips': 0.7, 'Spine': 0.3}, True)
+    trunk(b, q, lite(q, BODICE), color)
+    skirt(b, q, color, 0.56, 0.290, 'torso2')
+    belt(b, q, 1.060, 0.184, 0.162, -0.022, 'acento', 'hebilla', {'Hips': 0.7, 'Spine': 0.3})
     short_sleeves(b, q, 'torso', 0.33)
+    collar(b, q, 'camisa')      # Cuello blanco y botones hasta el cinturón.
+    buttons(b, q, lite(q, BODICE), (1.42, 1.31, 1.20), 'boton', 0.018)
+
+
+def torso_vestido_rayas(b, q):
+    """El mismo vestido, a rayas verticales (de lejos, liso)."""
+    torso_vestido(b, q, (lambda ring, side: 'camisa' if side % 2 else 'torso') if q else 'torso')
 
 
 def torso_falda(b, q):
@@ -628,6 +830,7 @@ def torso_falda(b, q):
     rows = lite(q, BODICE)
     trunk(b, q, rows, 'camisa')
     skirt(b, q, 'piernas', 0.60, 0.222, 'torso2')
+    belt(b, q, 1.058, 0.182, 0.160, -0.022)
     long_sleeves(b, q, 'camisa', 'torso2')
     for s in (-1, 1) if q else ():
         b.box(chest(rows, q, s * 0.036, 1.490, 0.022), (0.064, 0.022, 0.040), 'acento', {'Spine2': 1.0}, rot(0.25 if s > 0 else math.pi - 0.25, 'Y'), 1.4)
@@ -700,13 +903,29 @@ def feet(b, q, sole, height, rise=1.0, toe='zapato'):
         b.piece(verts, weights, faces, colors)
 
 
+def laces(b, q, rise, color, wide=0.040):
+    """Cordones sobre el empeine: una lengüeta inclinada como la caña del zapato."""
+    for s, side in BOTH if q == 2 else ():
+        y = -0.100
+        c = s * (0.110 + 0.05 * -y)
+        b.box((c, y, 0.088 * rise + 0.003), (wide, 0.090, 0.008), color, {side + 'Foot': 1.0}, rot(0.17, 'X'))
+
+
 def zapatos_zapato(b, q):
     feet(b, q, 'suela', 0.016)
+    laces(b, q, 1.0, 'suela', 0.032)
 
 
 def zapatos_deportiva(b, q):
-    """Suela y puntera blancas."""
+    """Suela y puntera blancas, cordones y una franja a cada lado."""
     feet(b, q, 'camisa', 0.034, 1.08, 'camisa')
+    laces(b, q, 1.08, 'camisa')
+    for s, side in BOTH if q == 2 else ():
+        y = -0.100
+        c = s * (0.110 + 0.05 * -y)
+        for out in (-1, 1):
+            turn = rot(out * s * -0.36, 'Y') @ rot(-0.10, 'X')
+            b.box((c + out * 0.060, y, 0.066), (0.008, 0.100, 0.020), 'acento', {side + 'Foot': 1.0}, turn)
 
 
 def zapatos_bota(b, q):
@@ -714,6 +933,12 @@ def zapatos_bota(b, q):
     leg_tubes(b, q, 'zapato', [(0.250, 0.068, -0.014, 'pierna'), (0.060, 0.062, -0.010, 'pierna')])
     if q:
         leg_tubes(b, q, 'suela', [(0.258, 0.073, -0.014, 'pierna'), (0.222, 0.072, -0.014, 'pierna')])
+    laces(b, q, 1.10, 'suela', 0.034)
+    for s, side in BOTH if q == 2 else ():      # La caña se ata por delante.
+        front = -0.014 - 0.066 * 1.08 - 0.004
+        b.box((s * 0.108, front, 0.140), (0.030, 0.008, 0.150), 'suela', {side + 'Leg': 1.0})
+        for z in (0.090, 0.140, 0.190):
+            b.box((s * 0.108, front - 0.004, z), (0.040, 0.006, 0.008), 'hebilla', {side + 'Leg': 1.0})
 
 
 # ------------------------------------------------------------------ Complementos
@@ -727,16 +952,119 @@ def extra_bufanda(b, q):
         b.box((0.071, -0.200, 1.262), (0.080, 0.036, 0.034), 'acento', {'Spine2': 1.0}, hang)
 
 
+BAG_BACK = 0.136        # Donde la mochila se apoya en la espalda (Y).
+# Perfil de la mochila: altura, medio ancho, medio fondo. Por arriba se cierra en arco.
+BAG = [(1.012, 0.126, 0.072), (1.034, 0.150, 0.092), (1.095, 0.158, 0.102), (1.280, 0.156, 0.098), (1.372, 0.142, 0.086), (1.428, 0.110, 0.066), (1.456, 0.058, 0.036)]
+BAG_W = {'Spine1': 0.5, 'Spine2': 0.5}
+
+
+def squircle(angle, power=0.62):
+    """Contorno de rectángulo con las esquinas redondeadas."""
+    c, s = math.cos(angle), math.sin(angle)
+    return math.copysign(abs(c) ** power, c), math.copysign(abs(s) ** power, s)
+
+
+def bag_point(z, angle, out=0.0):
+    """Punto de la superficie de la mochila. angle: 90 = lo que se ve desde atrás, 0 = su izquierda."""
+    for a, b in zip(BAG, BAG[1:]):
+        if a[0] <= z <= b[0]:
+            break
+    t = (z - a[0]) / (b[0] - a[0])
+    rx, ry = (a[i] + (b[i] - a[i]) * t for i in (1, 2))
+    x, y = squircle(math.radians(angle))
+    return Vector((x * (rx + out), BAG_BACK + ry + y * (ry + out), z))
+
+
+def pouch(b, sides, rows, color, w=BAG_W):
+    """Bolsa de esquinas redondas. rows: (z, cx, cy, medio ancho, medio fondo). color: texto o función(anillo, lado)."""
+    verts, faces, colors = [], [], []
+    paint = color if callable(color) else lambda r, i: color
+    for z, cx, cy, rx, ry in rows:
+        for i in range(sides):
+            x, y = squircle(2 * math.pi * (i + 0.5) / sides)
+            verts.append((cx + x * rx, cy + y * ry, z))
+    for r in range(len(rows) - 1):
+        for i in range(sides):
+            j = (i + 1) % sides
+            faces.append((r * sides + i, r * sides + j, (r + 1) * sides + j, (r + 1) * sides + i))
+            colors.append(paint(r, i))
+    for r, ring in ((0, 0), (len(rows) - 1, len(rows) - 2)):
+        faces.append(tuple(r * sides + i for i in range(sides)))
+        colors.append(paint(ring, 0))
+    b.piece(verts, [w] * len(verts), faces, colors)
+
+
+def strap(b, rows, color):
+    """Cinta con grosor. rows: (punto, hacia el lado, hacia fuera, ancho, grueso, pesos)."""
+    k = math.sqrt(0.5)
+    b.tube([(p, Vector(side).normalized() * wide * k, Vector(out).normalized() * thick * k, w) for p, side, out, wide, thick, w in rows], color, 4)
+
+
 def extra_mochila(b, q):
-    back = {'Spine1': 0.5, 'Spine2': 0.5}
-    bag = [(1.030, 0.130, 0.084), (1.060, 0.168, 0.108), (1.330, 0.160, 0.104), (1.430, 0.104, 0.070)]
-    b.tube([((0, 0.232, z), X * rx, Y * ry, back) for z, rx, ry in (bag if q else bag[1:])], 'bolso', 8 if q else 4)
-    if q:
-        b.box((0, 0.338, 1.150), (0.190, 0.040, 0.130), 'acento', back)
-        for s in (-1, 1):       # Tirantes: por encima del hombro y por delante.
-            path = ((0.130, 1.440), (0.040, 1.552), (-0.062, 1.532), (-0.168, 1.430), (-0.212, 1.280))
-            points = [p for y, z in path for p in ((s * 0.092, y, z), (s * 0.134, y, z - 0.012))]
-            b.plate(points, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(4)], 'bolso', [{'Spine2': 1.0}] * 10, (0, -0.6, 1))
+    """Mochila de calle: fondo reforzado, cremallera en arco, bolsillo con tapa y hebilla, botella y tirantes acolchados."""
+    sides = (4, 8, 12)[q]
+    rows = BAG if q == 2 else [BAG[i] for i in ((0, 2, 3, 4, 6) if q else (0, 3, 5))]
+    pouch(b, sides, [(z, 0, BAG_BACK + ry, rx, ry) for z, rx, ry in rows],
+          (lambda r, i: 'bolso2' if rows[r + 1][0] < 1.10 else 'bolso') if q else 'bolso')
+    if not q:
+        b.box((0, 0.345, 1.140), (0.200, 0.050, 0.170), 'bolso2', BAG_W)
+        return
+
+    # Bolsillo de fuera, con la tapa encima.
+    front = BAG_BACK + 2 * 0.100
+    pocket = [(1.062, 0.092, 0.030), (1.084, 0.108, 0.042), (1.190, 0.108, 0.042), (1.222, 0.100, 0.034)]
+    pouch(b, 8, [(z, 0, front - 0.004, rx, ry) for z, rx, ry in (pocket if q == 2 else pocket[1:])], 'bolso')
+    lid = [(front - 0.004, 1.246, 0.104), (front + 0.036, 1.236, 0.114), (front + 0.050, 1.205, 0.114), (front + 0.047, 1.172, 0.100)]
+    strap(b, [((0, y, z), X, out, wide * 2, 0.012, BAG_W) for (y, z, wide), out in zip(lid, ((0, 0.2, 1), (0, 0.7, 1), (0, 1, 0.3), (0, 1, 0)))], 'bolso2')
+    b.box((0, front + 0.053, 1.150), (0.026, 0.012, 0.074), 'bolso2', BAG_W)
+    b.box((0, front + 0.060, 1.158), (0.042, 0.012, 0.030), 'hebilla', BAG_W)
+
+    # Bolsillos de los lados; en uno, la botella de agua.
+    for s in (-1, 1):
+        x, y = s * 0.158, BAG_BACK + 0.104
+        pouch(b, (4, 6, 8)[q], [(1.046, x - s * 0.012, y, 0.022, 0.046), (1.070, x, y, 0.032, 0.056), (1.158, x, y, 0.034, 0.058)], 'bolso2')
+    side = 6 if q == 1 else 8
+    bottle = [(1.100, 0.028), (1.222, 0.028), (1.246, 0.015)]
+    b.tube([((0.166, BAG_BACK + 0.104, z), X * r, Y * r, BAG_W) for z, r in bottle], 'acento', side)
+    b.tube([((0.166, BAG_BACK + 0.104, z), X * r, Y * r, BAG_W) for z, r in ((1.242, 0.018), (1.268, 0.017))], 'camisa', side)
+
+    if q == 2:
+        # Cremallera: sube por un lado, pasa por arriba y baja por el otro.
+        levels = (1.150, 1.215, 1.280, 1.372, 1.420)
+        arch = [(z, 52) for z in levels] + [(1.438, 90)] + [(z, 128) for z in reversed(levels)]
+        ends = []
+        for i, (z, a) in enumerate(arch):
+            p = bag_point(z, a, 0.003)
+            ahead = bag_point(*arch[min(i + 1, len(arch) - 1)]) - bag_point(*arch[max(i - 1, 0)])
+            out = Vector((p.x * 0.8, 0.14, max(z - 1.28, 0) * 0.9))
+            ends.append((p, ahead.cross(out), out, 0.015, 0.010, BAG_W))
+        strap(b, ends, 'bolso2')
+        b.box(bag_point(1.290, 52, 0.012) + Vector((0, 0, -0.018)), (0.014, 0.012, 0.044), 'hebilla', BAG_W)
+        # Cinta con el parche, entre la tapa y la cremallera.
+        b.box((0, bag_point(1.318, 90).y + 0.002, 1.318), (0.070, 0.012, 0.044), 'acento', BAG_W, rot(0.14, 'X'))
+        # Asa para colgarla.
+        loop = ((-0.040, 1.436), (-0.032, 1.474), (0.0, 1.486), (0.032, 1.474), (0.040, 1.436))
+        strap(b, [((x, 0.170, z), Y, (x * 10, 0, 0.3), 0.022, 0.010, BAG_W) for x, z in loop], 'bolso2')
+
+    # Tirantes: acolchados de la espalda al pecho; luego, cinta fina por debajo del brazo hasta el fondo de la mochila.
+    over = [(0.180, 1.395, 0.080, (0, 0.4, 1)), (0.110, 1.505, 0.090, (0, 0.7, 1)), (0.030, 1.556, 0.102, (0, 0.1, 1)), (-0.066, 1.538, 0.112, (0, -0.7, 1)),
+            (-0.138, 1.450, 0.116, (0, -1, 0.5)), (-0.176, 1.350, 0.118, (0, -1, 0.1)), (-0.188, 1.262, 0.122, (0, -1, 0))]
+    over = over if q == 2 else [over[i] for i in (0, 2, 3, 4, 6)]
+    around = [(-57, 1.275), (-28, 1.200), (8, 1.130), (38, 1.085)]
+    for s in (-1, 1):
+        strap(b, [((s * x, y, z), X, out, 0.048, 0.020, BAG_W if i == 0 else {'Spine2': 1.0}) for i, (y, z, x, out) in enumerate(over)], 'bolso')
+        if q == 2:
+            web = []
+            for a, z in around:
+                c, n = math.cos(math.radians(a)), math.sin(math.radians(a))
+                web.append(((s * 0.220 * c, -0.016 + 0.180 * n, z), Z, (s * c, n, 0), 0.022, 0.008, {'Spine1': 1.0}))
+            web.append(((s * 0.146, 0.165, 1.060), Z, (s, 0.3, 0), 0.022, 0.008, BAG_W))
+            strap(b, web, 'bolso2')
+            b.box((s * 0.122, -0.200, 1.268), (0.056, 0.014, 0.024), 'hebilla', {'Spine2': 0.5, 'Spine1': 0.5})
+            strap(b, [((s * x, y - 0.013, z), X, (0, -1, 0.3), 0.014, 0.006, {'Spine2': 1.0}) for y, z, x, _ in over[3:6]], 'bolso2')
+    if q == 2:      # La cinta del pecho, con su cierre.
+        b.box((0, -0.184, 1.375), (0.200, 0.008, 0.018), 'bolso2', {'Spine2': 1.0})
+        b.box((0, -0.190, 1.375), (0.038, 0.012, 0.028), 'hebilla', {'Spine2': 1.0})
 
 
 PIEZAS = {
@@ -753,6 +1081,7 @@ PIEZAS = {
     'Gafas_Redondas': gafas(False), 'Gafas_Sol': gafas(True),
     'Torso_Traje': torso_traje, 'Torso_Abrigo': torso_abrigo, 'Torso_Camisa': torso_camisa, 'Torso_Camiseta': torso_camiseta,
     'Torso_Jersey': torso_jersey, 'Torso_Sudadera': torso_sudadera, 'Torso_Vestido': torso_vestido, 'Torso_Falda': torso_falda,
+    'Torso_Cuadros': torso_cuadros, 'Torso_Marinera': torso_marinera, 'Torso_Polo': torso_polo, 'Torso_VestidoRayas': torso_vestido_rayas,
     'Piernas_Pantalon': piernas_pantalon, 'Piernas_Pitillo': piernas_pitillo, 'Piernas_Corto': piernas_corto, 'Piernas_Medias': piernas_medias,
     'Zapatos_Zapato': zapatos_zapato, 'Zapatos_Deportiva': zapatos_deportiva, 'Zapatos_Bota': zapatos_bota,
     'Extra_Bufanda': extra_bufanda, 'Extra_Mochila': extra_mochila,
@@ -771,6 +1100,10 @@ MUESTRA = (     # Para la vista previa.
     'Ojos_Pestanas Cejas_Preocupadas Nariz_Chata Boca_Sonrisa Pelo_Coleta Sombrero_Panama Torso_Sudadera Piernas_Corto Zapatos_Deportiva',
     'Ojos_Susto Cejas_Rectas Nariz_Chata Boca_Sonrisa Coronilla_Pelo Pelo_Flequillo Torso_Abrigo Piernas_Medias Zapatos_Bota Extra_Bufanda',
     'Ojos_Muertos Cejas_Enfadadas Nariz_Patata Boca_Seria Barba_Perilla Coronilla_Pelo Pelo_Tupe Torso_Jersey Piernas_Pantalon Zapatos_Zapato Extra_Mochila',
+    'Ojos_Tranquilos Cejas_Rectas Nariz_Larga Boca_Sonrisa Barba_Poblada Pelo_Corto Torso_Cuadros Piernas_Pantalon Zapatos_Bota',
+    'Ojos_Susto Cejas_Preocupadas Nariz_Chata Boca_Seria Pelo_Corto Sombrero_Gorra Torso_Marinera Piernas_Pitillo Zapatos_Deportiva',
+    'Ojos_Tranquilos Cejas_Enfadadas Nariz_Patata Boca_Sonrisa Barba_Bigote Pelo_Tupe Coronilla_Pelo Torso_Polo Piernas_Pantalon Zapatos_Zapato',
+    'Ojos_Pestanas Cejas_Rectas Nariz_Chata Boca_Sonrisa Pelo_Coleta Coronilla_Pelo Torso_VestidoRayas Piernas_Medias Zapatos_Zapato',
 )
 
 
@@ -843,7 +1176,7 @@ def preview(rig, made):
         scene.render.filepath = base.PREVIEW + name + '.png'
         bpy.ops.render.render(write_still=True)
 
-    for half, x in (('a', 2.1), ('b', 7.2)):
+    for half, x in (('a', 2.1), ('b', 7.2), ('c', 12.3)):
         shot('cuerpo_' + half, 'Cerca', (x, 0, 1.05), (x + 0.6, -7.5, 1.7), 48)
         shot('cara_' + half, 'Cerca', (x, 0, 1.70), (x + 0.4, -6.0, 1.9), 46)
     shot('espalda', 'Cerca', (4.7, 0, 1.05), (4.0, 13.0, 2.0), 46)

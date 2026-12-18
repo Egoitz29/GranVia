@@ -56,7 +56,7 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeStat.SoulsPerDeath => $"{Number(value)} {(value == 1f ? "alma" : "almas")} por muerte",
                 UpgradeStat.CritChance => $"Crítico {(100f * value).ToString("0", Spanish)} %",
                 UpgradeStat.HoldToReap => value >= 1f ? "Mantener pulsado: sí" : "Mantener pulsado: no",
-                UpgradeStat.ContagionChance => $"Marca {(100f * value).ToString("0", Spanish)} % por vecino",
+                UpgradeStat.ContagionChance => value <= 0f ? "Sin marca" : $"Marca {(100f * value).ToString("0", Spanish)} % por vecino",
                 UpgradeStat.ContagionRadius => $"Alcance {value.ToString("0.0", Spanish)} m",
                 // 3–6 s es el rango por defecto de CrowdSimulationConfig.
                 UpgradeStat.ContagionDelayScale => $"Caen en {(3f * value).ToString("0.0", Spanish)}–{(6f * value).ToString("0.0", Spanish)} s",
@@ -121,8 +121,12 @@ namespace GranVia.Gameplay.Upgrades
             }
 
             Line(text, "Almas", $"{Number(upgrades.GetStat(UpgradeStat.SoulsPerDeath))} por muerte");
-            Line(text, "Marca", $"{(100f * upgrades.GetStat(UpgradeStat.ContagionChance)).ToString("0", Spanish)} % · {upgrades.GetStat(UpgradeStat.ContagionRadius).ToString("0.0", Spanish)} m"
-                                + $" · {FormatStat(UpgradeStat.ContagionChain, upgrades.GetStat(UpgradeStat.ContagionChain)).ToLower(Spanish)}");
+            float mark = upgrades.GetStat(UpgradeStat.ContagionChance);
+            if (mark > 0f)
+            {
+                Line(text, "Marca", $"{(100f * mark).ToString("0", Spanish)} % · {upgrades.GetStat(UpgradeStat.ContagionRadius).ToString("0.0", Spanish)} m"
+                                    + $" · {FormatStat(UpgradeStat.ContagionChain, upgrades.GetStat(UpgradeStat.ContagionChain)).ToLower(Spanish)}");
+            }
 
             float aura = upgrades.GetStat(UpgradeStat.AuraRadius);
             if (aura > 0f)
