@@ -31,6 +31,7 @@ namespace GranVia.Crowd
         private ComponentLookup<AgentAnimationPhase> _phaseLookup;
         private ComponentLookup<AgentAnimationGait> _gaitLookup;
         private ComponentLookup<AgentGrey> _greyLookup;
+        private ComponentLookup<AgentCut> _cutLookup;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -77,6 +78,7 @@ namespace GranVia.Crowd
             _phaseLookup = state.GetComponentLookup<AgentAnimationPhase>();
             _gaitLookup = state.GetComponentLookup<AgentAnimationGait>(true);
             _greyLookup = state.GetComponentLookup<AgentGrey>();
+            _cutLookup = state.GetComponentLookup<AgentCut>();
 
             state.RequireForUpdate(_settingsQuery);
             state.RequireForUpdate(_stateQuery);
@@ -128,12 +130,14 @@ namespace GranVia.Crowd
             _phaseLookup.Update(ref state);
             _gaitLookup.Update(ref state);
             _greyLookup.Update(ref state);
+            _cutLookup.Update(ref state);
 
             state.Dependency = new AdvanceDyingAgentsJob
             {
                 Phases = _phaseLookup,
                 Gaits = _gaitLookup,
                 Greys = _greyLookup,
+                Cuts = _cutLookup,
                 DeltaTime = deltaTime,
                 FadeDuration = math.max(settings.DeathFadeDuration, 0.01f),
                 FallDuration = math.max(settings.DeathFallDuration, 0.01f),
@@ -234,7 +238,16 @@ namespace GranVia.Crowd
             float bottom = transform.Position.y;
             death.HasImpact = true;
             death.ImpactVelocity = new float3(planar.x, command.Lift * random.NextFloat(0.8f, 1.3f), planar.y) * strength;
-            death.ImpactPoint = new float3(transform.Position.x, math.clamp(command.Height, bottom + 0.3f, bottom + 1.5f * transform.Scale), transform.Position.z);
+            float height = command.Height;
+            death.CutNormal = float3.zero;
+            if (command.Mode == CrowdKillMode.Arc && math.lengthsq(command.CutNormal) > 0.5f)
+            {
+                // El tajo: a cada uno a una altura y con una inclinación algo distintas (unos 8°), del vientre al pecho.
+                height += random.NextFloat(-0.14f, 0.16f) * transform.Scale;
+                death.CutNormal = math.normalize(command.CutNormal + random.NextFloat3(-0.14f, 0.14f));
+            }
+
+            death.ImpactPoint = new float3(transform.Position.x, math.clamp(height, bottom + 0.3f, bottom + 1.5f * transform.Scale), transform.Position.z);
         }
     }
 
@@ -286,6 +299,54 @@ namespace GranVia.Crowd
         /// <summary>El gris del toque (ver <see cref="AgentGrey"/>). Cada agente escribe solo el suyo.</summary>
         [NativeDisableParallelForRestriction] public ComponentLookup<AgentGrey> Greys;
 
+        /// <summary>El plano del tajo (ver <see cref="AgentCut"/>). Cada agente escribe solo el suyo.</summary>
+        [NativeDisableParallelForRestriction] public ComponentLookup<AgentCut> Cuts;
+
+        /// <summary>
+        /// Toda muerte abre la mancha de tinta (<see cref="AgentGrey"/>). El toque del dedo ya trae su punto; si
+        /// no, sale de donde pegó el golpe (armas, explosiones, siega) o, sin golpe, de un sitio del pecho o la
+        /// espalda distinto en cada uno.
+        /// </summary>
+        private void StartInk(Entity entity, in AgentDeath death, in LocalTransform transform)
+        {
+            if (!Greys.HasComponent(entity) || Greys[entity].Value.w > 0f)
+            {
+                return;
+            }
+
+            float scale = transform.Scale;
+            var feet = new float3(transform.Position.x, death.StartHeight, transform.Position.z);
+            if (death.HasImpact && math.lengthsq(death.CutNormal) > 0.5f && Cuts.HasComponent(entity))
+            {
+                // Tajo de la guadaña: la tinta sale de la línea del corte, que cruza el cuerpo por donde pasó la hoja.
+                var cutPoint = new float3(feet.x, death.ImpactPoint.y, feet.z);
+                Greys[entity] = new AgentGrey { Value = new float4(cutPoint, 0.01f) };
+                Cuts[entity] = new AgentCut { Value = new float4(death.CutNormal, 1f) };
+                return;
+            }
+
+            Random random = Random.CreateFromIndex((uint)entity.Index);
+            float3 side;
+            float height;
+            if (death.HasImpact)
+            {
+                // Hacia el golpe, sobre la ropa, a la altura a la que pegó (dentro del cuerpo).
+                side = death.ImpactPoint - feet;
+                height = math.clamp(side.y, 0.35f * scale, 1.55f * scale);
+                side.y = 0f;
+                side = math.normalizesafe(side, math.forward(transform.Rotation));
+            }
+            else
+            {
+                float angle = random.NextFloat(0f, 2f * math.PI);
+                side = new float3(math.sin(angle), 0f, math.cos(angle));
+                height = random.NextFloat(0.95f, 1.4f) * scale;
+            }
+
+            float3 point = feet + new float3(0f, height, 0f) + side * (0.14f * scale);
+            Greys[entity] = new AgentGrey { Value = new float4(point, 0.01f) };
+        }
+
         private void Execute(
             Entity entity,
             [ChunkIndexInQuery] int chunkIndex,
@@ -301,19 +362,24 @@ namespace GranVia.Crowd
                 death.WalkPhase = AgentAnimationPhase.IsGesture(phase) ? phase : math.frac(math.max(phase, 0f));
                 StartFalling(entity, clipCount, ref death, fade, transform);
                 death.Elapsed = 1e-4f; // Marca de "ya preparado".
+                StartInk(entity, death, transform);
             }
 
-            // Tocado por la Muerte: el gris crece desde el dedo y, hasta que le cubre, no se apaga entero.
+            // La tinta de la Muerte crece desde su punto y, hasta que le cubre, no se apaga entero.
             bool greying = false;
             if (Greys.HasComponent(entity) && Greys[entity].Value.w > 0f)
             {
                 float4 grey = Greys[entity].Value;
-                grey.w += AgentGrey.Speed * DeltaTime;
+                grey.w = AgentGrey.Grow(grey.w, DeltaTime);
                 greying = grey.w < AgentGrey.MaxRadius;
                 if (!greying)
                 {
                     grey.w = 0f;
                     tint.Value = DeathTint;
+                    if (Cuts.HasComponent(entity))
+                    {
+                        Cuts[entity] = default;
+                    }
                 }
 
                 Greys[entity] = new AgentGrey { Value = grey };

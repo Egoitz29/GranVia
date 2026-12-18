@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Sky
-  m_Shader: {fileID: 4800000, guid: 3dc8622fdd9e76b46bc78e3a5b8de22d, type: 3}
+  m_Shader: {fileID: 4800000, guid: 33a6fa1c28d22b7418781a70e29c1b29, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -30,16 +30,23 @@ Material:
     - _CloudCover: 0.44
     - _CloudDensity: 12
     - _CloudDetail: 1.8
+    - _CloudOpacity: 0.9
     - _CloudScale: 0.3
     - _CloudSteps: 44
+    - _CloudTones: 7
+    - _Curvature: 6
+    - _Grain: 0.02
     - _Haze: 0.028
     - _Moon: 0
+    - _Pixel: 150
     - _Stars: 0
     - _SunDisc: 14
+    - _SunPixel: 0.0035
     - _SunSize: 0.03
     m_Colors:
     - _CloudLit: {r: 0.96, g: 0.98, b: 1, a: 1}
     - _CloudShade: {r: 0.56, g: 0.7, b: 0.86, a: 1}
+    - _CloudWind: {r: 0.006, g: 0.002, b: 0, a: 0}
     - _GroundColor: {r: 0.7, g: 0.68, b: 0.6399999, a: 1}
     - _MoonDirection: {r: 0.8, g: 0.42, b: 0.25, a: 0}
     - _SkyHorizon: {r: 0.78, g: 0.87, b: 0.94, a: 1}

@@ -105,6 +105,9 @@ namespace GranVia.Crowd
             /// <summary>Hueso tocado y el punto del toque en su espacio: el gris sale de ahí aunque el cuerpo caiga.</summary>
             public Transform GreyBone;
             public Vector3 GreyLocal;
+
+            /// <summary>Normal del tajo en el espacio de <see cref="GreyBone"/>; cero = no es un corte (ver <see cref="AgentCut"/>).</summary>
+            public Vector3 CutLocal;
         }
 
         private struct Candidate
@@ -254,14 +257,22 @@ namespace GranVia.Crowd
                 float darken = math.saturate(slot.Age / fadeDuration);
                 float4 tint = math.lerp(slot.StartTint, settings.DeathTint, darken);
                 Vector4 grey = Vector4.zero;
+                Vector4 cut = Vector4.zero;
                 if (slot.GreyRadius > 0f)
                 {
-                    // Tocado por la Muerte: conserva su color salvo donde ya ha llegado el gris.
-                    slot.GreyRadius += AgentGrey.Speed * deltaTime;
+                    // Tocado por la Muerte: conserva su color salvo donde ya ha llegado la tinta.
+                    slot.GreyRadius = AgentGrey.Grow(slot.GreyRadius, deltaTime);
                     if (slot.GreyRadius < AgentGrey.MaxRadius && slot.GreyBone != null)
                     {
                         Vector3 point = slot.GreyBone.TransformPoint(slot.GreyLocal);
                         grey = new Vector4(point.x, point.y, point.z, slot.GreyRadius);
+                        if (slot.CutLocal != Vector3.zero)
+                        {
+                            // La raya del tajo gira con el hueso: sigue en su sitio aunque el cuerpo dé vueltas.
+                            Vector3 normal = slot.GreyBone.TransformDirection(slot.CutLocal);
+                            cut = new Vector4(normal.x, normal.y, normal.z, 1f);
+                        }
+
                         tint = slot.StartTint;
                         slot.Age = 0f;
                     }
@@ -273,7 +284,7 @@ namespace GranVia.Crowd
                     }
                 }
 
-                slot.Ragdoll.SetTint(new Color(tint.x, tint.y, tint.z, tint.w), grey);
+                slot.Ragdoll.SetTint(new Color(tint.x, tint.y, tint.z, tint.w), grey, cut);
 
                 if (slot.State == SlotState.Falling)
                 {
@@ -645,6 +656,11 @@ namespace GranVia.Crowd
                     EntityManager.SetComponentData(agent, new AgentGrey());
                 }
 
+                if (EntityManager.HasComponent<AgentCut>(agent))
+                {
+                    EntityManager.SetComponentData(agent, new AgentCut());
+                }
+
                 EntityManager.RemoveComponent<AgentRagdolled>(agent);
                 EntityManager.RemoveComponent<DisableRendering>(agent);
             }
@@ -704,6 +720,14 @@ namespace GranVia.Crowd
         {
             slot.GreyRadius = 0f;
             slot.GreyBone = null;
+            slot.CutLocal = Vector3.zero;
+            float4 cut = float4.zero;
+            if (EntityManager.HasComponent<AgentCut>(agent))
+            {
+                cut = EntityManager.GetComponentData<AgentCut>(agent).Value;
+                EntityManager.SetComponentData(agent, new AgentCut());
+            }
+
             if (!EntityManager.HasComponent<AgentGrey>(agent))
             {
                 return;
@@ -731,6 +755,10 @@ namespace GranVia.Crowd
             {
                 slot.GreyLocal = slot.GreyBone.InverseTransformPoint(point);
                 slot.GreyRadius = grey.w;
+                if (cut.w > 0f)
+                {
+                    slot.CutLocal = slot.GreyBone.InverseTransformDirection(new Vector3(cut.x, cut.y, cut.z));
+                }
             }
 
             EntityManager.SetComponentData(agent, new AgentGrey());

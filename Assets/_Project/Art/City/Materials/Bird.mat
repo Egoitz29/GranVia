@@ -27,6 +27,8 @@ Material:
     m_Floats:
     - _Dark: 0
     - _Flap: 0
+    - _FlapTip: 0
+    - _InkRim: 0.35
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []

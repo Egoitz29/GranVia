@@ -69,7 +69,7 @@ namespace GranVia.Gameplay
                 SunGlow = C(1f, 0.90f, 0.70f), Stars = 0f,
                 AmbientSky = C(0.64f, 0.72f, 0.84f), AmbientEquator = C(0.62f, 0.61f, 0.60f), AmbientGround = C(0.47f, 0.42f, 0.37f),
                 Fog = C(0.80f, 0.86f, 0.91f), FogStart = 140f, FogEnd = 1500f, Lights = 0f, Wet = 0f,
-                Saturation = 12f, Contrast = 12f, Exposure = 0.10f, Filter = C(1f, 0.98f, 0.95f), Vignette = 0.18f, Bloom = 0.25f,
+                Saturation = 12f, Contrast = 18f, Exposure = -0.4f, Filter = C(1f, 0.97f, 0.93f), Vignette = 0.2f, Bloom = 0.25f,
             },
             new Look // Tarde dorada.
             {
@@ -79,7 +79,7 @@ namespace GranVia.Gameplay
                 SunGlow = C(1f, 0.74f, 0.40f), Stars = 0f,
                 AmbientSky = C(0.60f, 0.62f, 0.72f), AmbientEquator = C(0.62f, 0.54f, 0.48f), AmbientGround = C(0.46f, 0.37f, 0.30f),
                 Fog = C(0.93f, 0.80f, 0.63f), FogStart = 100f, FogEnd = 1150f, Lights = 0f, Wet = 0f,
-                Saturation = 12f, Contrast = 14f, Exposure = 0.08f, Filter = C(1f, 0.96f, 0.89f), Vignette = 0.22f, Bloom = 0.45f,
+                Saturation = 12f, Contrast = 18f, Exposure = -0.25f, Filter = C(1f, 0.95f, 0.87f), Vignette = 0.24f, Bloom = 0.45f,
             },
             new Look // Ocaso.
             {

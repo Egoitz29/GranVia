@@ -639,9 +639,9 @@ namespace GranVia.Gameplay
         /// <summary>Arriba a la derecha: un sello de lacre con los sellos ganados (o el Frenesí, en oro).</summary>
         private void DrawSeals()
         {
-            if (Seals <= 0 && !_started)
+            if (Seals <= 0 && !InFrenzy)
             {
-                return;
+                return; // «0 sellos · +0 %» solo ensucia la esquina.
             }
 
             float u = HudPainter.Unit;

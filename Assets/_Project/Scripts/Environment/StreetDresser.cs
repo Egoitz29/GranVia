@@ -68,6 +68,15 @@ namespace GranVia.Environment
 
         public void EnableColliders()
         {
+            // Los de la forma de cada pieza (StreetArtPreparer) solo paran disparos: no chocan con nada.
+            if (ShotLayer >= 0)
+            {
+                for (int layer = 0; layer < 32; layer++)
+                {
+                    Physics.IgnoreLayerCollision(ShotLayer, layer, true);
+                }
+            }
+
             foreach (Collider collider in _colliders)
             {
                 collider.enabled = true;
@@ -576,7 +585,20 @@ namespace GranVia.Environment
 
             float worldZ = _layout.AxisZ + z;
             var position = new Vector3(x, _layout.GroundHeight(x, worldZ), worldZ);
-            return Object.Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f), _root);
+            GameObject piece = Object.Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f), _root);
+            foreach (MeshCollider shape in piece.GetComponentsInChildren<MeshCollider>(true))
+            {
+                shape.enabled = false; // Hasta hornear el suelo, como los demás.
+                shape.excludeLayers = ~0;
+                if (ShotLayer >= 0)
+                {
+                    shape.gameObject.layer = ShotLayer;
+                }
+
+                _colliders.Add(shape);
+            }
+
+            return piece;
         }
 
         /// <summary>¿Cabe algo de ese radio sin pisar lo ya puesto ni el sitio donde aparece el jugador?</summary>
@@ -604,7 +626,8 @@ namespace GranVia.Environment
 
         /// <summary>
         /// Lo que ocupa una pieza. Con <paramref name="bodiesFit"/> los muertos no chocan con ese cilindro, sino con las
-        /// cajas de <see cref="Furniture"/> (y los disparos, ni con uno ni con otras): quien muere sentado se queda en el asiento en vez de salir despedido.
+        /// cajas de <see cref="Furniture"/>: quien muere sentado se queda en el asiento en vez de salir despedido.
+        /// Los disparos lo atraviesan siempre (es más gordo que la pieza): los para la forma de la pieza (StreetArtPreparer).
         /// </summary>
         private void Occupy(float x, float z, float radius, bool bodiesFit = false)
         {
@@ -617,10 +640,10 @@ namespace GranVia.Environment
             capsule.radius = radius;
             capsule.height = Mathf.Max(3.5f, 2f * radius + 1f);
             capsule.enabled = false;
+            holder.layer = UnseenLayer;
             if (bodiesFit)
             {
                 capsule.excludeLayers = BodyMask;
-                holder.layer = UnseenLayer; // Envuelve también a quien está sentado: pararía las balas.
             }
 
             _colliders.Add(capsule);
@@ -628,6 +651,9 @@ namespace GranVia.Environment
 
         /// <summary>Capa que se saltan los rayos (disparos, mirilla) pero contra la que sí se choca.</summary>
         private static int UnseenLayer => LayerMask.NameToLayer("Ignore Raycast");
+
+        /// <summary>Capa de la forma de cada pieza (TagManager): la ven los rayos y no choca con nada.</summary>
+        private static int ShotLayer => LayerMask.NameToLayer("Impactos");
 
         /// <summary>Capa de los muertos (TagManager).</summary>
         private static int BodyMask => LayerMask.GetMask("Muertos");

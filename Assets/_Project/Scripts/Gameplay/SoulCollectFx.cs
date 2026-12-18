@@ -60,13 +60,13 @@ namespace GranVia.Gameplay
         [SerializeField, Min(0f)] private float arc = 0.5f;
 
         [Tooltip("Gotas negras que va soltando el chorro al volar (por segundo).")]
-        [SerializeField, Min(0f)] private float dripsPerSecond = 4f;
+        [SerializeField, Min(0f)] private float dripsPerSecond = 0f;
 
         [Tooltip("Metros por debajo de los ojos a los que está la cadera, donde entran las almas.")]
         [SerializeField, Min(0.3f)] private float hipDrop = 0.8f;
 
         [Header("Salpicadura")]
-        [SerializeField, Min(0)] private int splashDrops = 14;
+        [SerializeField, Min(0)] private int splashDrops = 0;
         [SerializeField, Min(0)] private int splashPuffs = 0;
 
         [Header("Llegada")]
