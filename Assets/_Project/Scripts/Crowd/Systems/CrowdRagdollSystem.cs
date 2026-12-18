@@ -123,6 +123,7 @@ namespace GranVia.Crowd
         private CrowdRenderConfig _config;
         private CrowdLookBook _looks;
         private Material _lookMaterial;
+        private int _splitsPrewarmed; // Siluetas con las mitades del tajo ya hechas (ver PrewarmNextSplit).
         private Transform _poolRoot;
         private Entity _modeEntity;
         private EntityQuery _waitingQuery;
@@ -188,6 +189,7 @@ namespace GranVia.Crowd
             _config = null;
             _looks = null;
             _lookMaterial = null;
+            _splitsPrewarmed = 0;
         }
 
         protected override void OnCreate()
@@ -230,6 +232,25 @@ namespace GranVia.Crowd
             {
                 CreateSlot(); // Va llenando el pool sin prisa, para tenerlo listo antes de la primera matanza.
             }
+            else
+            {
+                PrewarmNextSplit();
+            }
+        }
+
+        /// <summary>
+        /// Con el pool ya lleno, una silueta por frame: su cuerpo caído y sus dos mitades para el tajo de la guadaña.
+        /// Hacerlo al matar costaba milisegundos por cada silueta nueva, todo en el mismo frame.
+        /// </summary>
+        private void PrewarmNextSplit()
+        {
+            if (_looks == null || _slots.Count == 0 || _splitsPrewarmed >= _looks.SilhouetteCount)
+            {
+                return;
+            }
+
+            _slots[0].Ragdoll.PrewarmSplit(_looks.FallenBody(_splitsPrewarmed));
+            _splitsPrewarmed++;
         }
 
         // ------------------------------------------------------------ Ragdolls en uso
@@ -736,6 +757,7 @@ namespace GranVia.Crowd
                     slot.Ragdoll.Split(death.ImpactVelocity); // El tajo de la guadaña: partido por la mitad.
                 }
             }
+
 
             slot.SimulationTime = 0f;
             slot.State = SlotState.Falling;

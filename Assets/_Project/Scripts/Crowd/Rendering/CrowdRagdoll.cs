@@ -780,6 +780,21 @@ namespace GranVia.Crowd
             return true;
         }
 
+        /// <summary>
+        /// Deja hechas las dos mitades de ese cuerpo y el material de dentro, para que el tajo no tenga que calcularlas
+        /// en el frame en que mata (con varios a la vez, cada silueta nueva sumaba milisegundos y basura).
+        /// </summary>
+        public void PrewarmSplit(Mesh body)
+        {
+            if (_body == null || chest == null || body == null)
+            {
+                return;
+            }
+
+            Halves(body, _body.bones, chest.transform);
+            InsideMaterial(_split ? _wholeMaterial : _body.sharedMaterial);
+        }
+
         /// <summary>Vuelve a estar entero (al reutilizar el muñeco). Con el objeto desactivado y en pose T.</summary>
         private void Unsplit()
         {
