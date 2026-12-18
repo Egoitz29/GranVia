@@ -289,6 +289,11 @@ namespace GranVia.Gameplay
                     SplitOne(parts.Length > 1 ? Number(parts[1]) : 2.6f, parts.Length > 2 ? Number(parts[2]) : 28f);
                     break;
 
+                case "vercorte": // vercorte arriba|abajo [DISTANCIA] [ALTURA] [GIRO] : la cámara mira una mitad del último partido por la guadaña
+                    LookAtSplit(parts.Length > 1 && parts[1] == "arriba", parts.Length > 2 ? Number(parts[2]) : 0.9f,
+                        parts.Length > 3 ? Number(parts[3]) : 0.6f, parts.Length > 4 ? Number(parts[4]) : 0f);
+                    break;
+
                 case "andar": // andar SEGUNDOS [M/S] : el jugador anda hacia delante sin esperar (sin foco el teclado no llega al juego)
                     StartCoroutine(WalkForward(Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 2.2f));
                     break;
@@ -1112,6 +1117,41 @@ namespace GranVia.Gameplay
             Vector3 cutNormal = Quaternion.AngleAxis(tilt, -back) * Vector3.up;
             CrowdCommands.KillInArc(origin, forward, 1.6f, 25f, sweep, 6.5f, feet.y + 1.1f, cutNormal);
             Log($"partir: tajo a {distance:0.0} m, raya a {tilt:0}°");
+        }
+
+        /// <summary>
+        /// La cámara mira la mitad de arriba (pecho) o la de abajo (cadera) de un muñeco partido, desde
+        /// <paramref name="distance"/> m, <paramref name="height"/> m por encima y girada <paramref name="turn"/> grados.
+        /// </summary>
+        private void LookAtSplit(bool upper, float distance, float height, float turn)
+        {
+            foreach (CrowdRagdoll ragdoll in FindObjectsByType<CrowdRagdoll>())
+            {
+                if (!ragdoll.isActiveAndEnabled || !ragdoll.IsSplit)
+                {
+                    continue;
+                }
+
+                if (!ragdoll.TryGetSection(upper, out Vector3 target, out Vector3 outward))
+                {
+                    continue;
+                }
+
+                // Delante del corte, un poco por encima y girada alrededor de él.
+                Vector3 back = Quaternion.AngleAxis(turn, Vector3.up) * outward;
+                Vector3 eye = target + back * distance + Vector3.up * height;
+                if (eye.y < target.y + 0.15f)
+                {
+                    eye.y = target.y + 0.15f;
+                }
+
+                Vector3 look = (target - eye).normalized;
+                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                Log($"vercorte: {(upper ? "arriba" : "abajo")} en {target}, sale hacia {outward}, cadera {ragdoll.Hips.position}, pecho {ragdoll.Chest.position}, ojo {eye}");
+                return;
+            }
+
+            Log("vercorte: nadie partido");
         }
 
         private static float Flat(Vector3 a, Unity.Mathematics.float3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;

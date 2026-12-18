@@ -34,7 +34,9 @@ CBUFFER_START(UnityPerMaterial)
     float _LookRows;
     float4 _Grey;
     float4 _Cut;
-    half _InkInside;
+    float4 _Section;      // Partido por la guadaña: centro de la sección (mundo); w = +1 mitad de abajo, -1 la de arriba, 0 entero.
+    float4 _SectionRight; // Semieje de la sección hacia la derecha del cuerpo (mundo, m).
+    float4 _SectionFront; // Semieje de la sección hacia delante del cuerpo (mundo, m).
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 
@@ -202,6 +204,126 @@ half3 CrowdAlbedo(float2 uv)
     half grey = dot(color, half3(0.2126, 0.7152, 0.0722));
     color = lerp(grey.xxx, color, saturate(alive * 1.6 - 0.6));
     return lerp(color * tint, CrowdInkColor, CrowdInkAmount);
+}
+
+// ---------------------------------------------------------------------------- Sección del tajo
+
+// Partido por la guadaña (CrowdRagdoll.Split, palabra clave _CROWD_SECTION): cada mitad acaba recta en el plano del
+// corte y, por el hueco, en vez de ver el cuerpo hueco por dentro se ve su sección, como un corte de anatomía low poly:
+// carne en caras planas, la columna, la grasa junto a la piel y las tripas, con bordes de tinta. Es el punto de impacto:
+// se queda gris en cuanto empieza la tinta de la Muerte, que desde ahí se abre por fuera.
+
+// Hacia el hueco: sale de esta mitad por el corte.
+float3 CrowdSectionOut()
+{
+    return normalize(cross(_SectionFront.xyz, _SectionRight.xyz)) * _Section.w;
+}
+
+// Coordenadas en la sección: x a la derecha del cuerpo, y hacia delante; ±1 en el borde del tronco.
+float2 CrowdSectionCoordinates(float3 positionWS)
+{
+    float3 offset = positionWS - _Section.xyz;
+    return float2(dot(offset, _SectionRight.xyz) / dot(_SectionRight.xyz, _SectionRight.xyz),
+                  dot(offset, _SectionFront.xyz) / dot(_SectionFront.xyz, _SectionFront.xyz));
+}
+
+// Polígono regular de lados planos (distancia con signo, < 0 dentro): las formas son facetadas, como los modelos.
+float CrowdFacets(float2 p, float2 center, float apothem, float sides, float turn)
+{
+    float2 q = p - center;
+    float angle = atan2(q.y, q.x) + turn;
+    float step = 6.2831853 / sides;
+    float k = angle - step * floor(angle / step + 0.5);
+    return length(q) * cos(k) - apothem;
+}
+
+half3 CrowdLinear(half3 srgb)
+{
+    return pow(srgb, 2.2);
+}
+
+// Color de la sección en el punto p (coordenadas de CrowdSectionCoordinates).
+half3 CrowdSectionAlbedo(float2 p, out half ink)
+{
+    const half3 muscle = CrowdLinear(half3(0.54, 0.11, 0.13));     // #8A1C22, algo más oscuro que la sangre del suelo
+    const half3 deepMuscle = CrowdLinear(half3(0.42, 0.07, 0.10)); // #6A1219
+    const half3 fat = CrowdLinear(half3(0.89, 0.73, 0.54));        // #E2B98A
+    const half3 bone = CrowdLinear(half3(0.93, 0.85, 0.66));       // InkFx.BoneWarm (#EDD9A8)
+    const half3 liver = CrowdLinear(half3(0.37, 0.12, 0.16));      // #5E1F2A
+    const half3 stomach = CrowdLinear(half3(0.78, 0.42, 0.45));    // #C76A73
+    const half3 gut = CrowdLinear(half3(0.88, 0.60, 0.58));        // #E09A93
+    const half3 gutInside = CrowdLinear(half3(0.61, 0.23, 0.27));  // #9C3B45
+    const half3 artery = CrowdLinear(half3(0.76, 0.09, 0.14));     // #C21824
+
+    float aa = max(fwidth(p.x) + fwidth(p.y), 1e-4);
+    float lines = 1e3; // Distancia al borde más cercano: ahí va la raya de tinta.
+
+    // Carne en gajos planos que salen del centro, como las caras de un modelo low poly.
+    float sector = floor((atan2(p.y, p.x) + 3.14159) / 0.6981);
+    half3 color = muscle * (1.0 + (frac(sin(sector * 12.9898) * 43758.5453) - 0.5) * 0.16);
+
+    // Grasa bajo la piel.
+    float d = CrowdFacets(p, 0.0, 0.84, 14.0, 0.1);
+    color = lerp(color, fat, CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // Lomos a los lados de la columna.
+    d = min(CrowdFacets(p, float2(-0.30, -0.58), 0.20, 6.0, 0.3), CrowdFacets(p, float2(0.30, -0.58), 0.20, 6.0, -0.3));
+    color = lerp(color, deepMuscle, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // Vértebra con el canal de la médula.
+    d = CrowdFacets(p, float2(0.0, -0.60), 0.18, 6.0, 0.52);
+    color = lerp(color, bone, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+    d = CrowdFacets(p, float2(0.0, -0.58), 0.055, 5.0, 0.0);
+    color = lerp(color, CrowdInkColor, 1.0 - CrowdCrisp(d, aa));
+
+    // Aorta, delante de la columna.
+    d = CrowdFacets(p, float2(-0.10, -0.30), 0.075, 6.0, 0.0);
+    color = lerp(color, artery, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+    color = lerp(color, CrowdInkColor, 1.0 - CrowdCrisp(d + 0.04, aa));
+
+    // Hígado a la derecha y estómago a la izquierda.
+    d = CrowdFacets(p, float2(0.36, 0.02), 0.32, 7.0, 0.2);
+    color = lerp(color, liver, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+    d = CrowdFacets(p, float2(-0.36, 0.12), 0.25, 6.0, 0.7);
+    color = lerp(color, stomach, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // Tripas: tubos cortados de través, cada uno con su luz más oscura.
+    const float3 loops[5] =
+    {
+        float3(-0.06, 0.50, 0.12), float3(0.20, 0.52, 0.11), float3(-0.30, 0.48, 0.10),
+        float3(0.06, 0.73, 0.10), float3(-0.18, 0.70, 0.09)
+    };
+    [unroll] for (int i = 0; i < 5; i++)
+    {
+        d = CrowdFacets(p, loops[i].xy, loops[i].z, 6.0, i * 1.3);
+        color = lerp(color, gut, 1.0 - CrowdCrisp(d, aa));
+        lines = min(lines, abs(d));
+        color = lerp(color, gutInside, 1.0 - CrowdCrisp(d + loops[i].z * 0.55, aa));
+    }
+
+    // Rayas de tinta en los bordes, como el contorno de la ciudad (en ink: se ponen después de secar el color).
+    ink = (1.0 - CrowdCrisp(lines - max(0.016, aa * 0.75), aa)) * 0.9;
+    return color;
+}
+
+// Lo que la tinta de la Muerte ya ha secado de la sección (0..1). El tajo es el punto de impacto: la tinta sale de ahí,
+// así que la sección es lo primero en quedarse gris y desde ella crece el gris por fuera. Sin tinta en curso, gris si el
+// cuerpo ya lo es.
+half CrowdSectionDry()
+{
+    if (_Grey.w > 0)
+    {
+        return 1.0;
+    }
+
+    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.6);
+    return 1.0 - alive;
 }
 
 float _CityNight; // 0 = de día, 1 = de noche (lo pone CityAtmosphere).

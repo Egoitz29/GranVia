@@ -28,7 +28,9 @@ Shader "GranVia/Crowd Vertex Animation"
         _LookRows("Filas de colores del atlas (0 = atlas normal)", Float) = 0
         _Grey("Gris del toque: punto (mundo) y radio (por instancia)", Vector) = (0, 0, 0, 0)
         _Cut("Tajo de la guadaña: normal del plano y 1 (por instancia)", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _InkInside("Partido por la guadaña: las caras de dentro son tinta (con Cull 0)", Float) = 0
+        [HideInInspector] _Section("Partido por la guadaña: centro de la sección y mitad (+1 abajo, -1 arriba)", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionRight("Semieje de la sección a la derecha (mundo)", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionFront("Semieje de la sección hacia delante (mundo)", Vector) = (0, 0, 0, 0)
 
         // Requeridos por los pases de Simple Lit.
         [HideInInspector] _Cutoff("Alpha Cutoff", Float) = 0.5
@@ -63,6 +65,9 @@ Shader "GranVia/Crowd Vertex Animation"
 
             #pragma shader_feature_local_fragment _CROWD_DETAIL
             #pragma shader_feature_local_fragment _CROWD_STYLED
+            // Partido por la guadaña: material creado en tiempo de ejecución (CrowdRagdoll.InsideMaterial), por eso no es
+            // shader_feature (se quitaría del build). Escribe la profundidad, así que solo la llevan las dos mitades.
+            #pragma multi_compile_local_fragment _ _CROWD_SECTION
             #ifdef _CROWD_DETAIL
                 #define _SPECULAR_COLOR 1
             #endif
@@ -167,12 +172,67 @@ Shader "GranVia/Crowd Vertex Animation"
                 return LitPassVertexSimple(input);
             }
 
+        #ifdef _CROWD_SECTION
+            // La sección del tajo vista por el hueco (ver CrowdSectionAlbedo). Por el corte solo se ven caras de dentro:
+            // se sigue el rayo de la cámara hasta el plano del corte y se pinta lo que hay ahí, a esa profundidad, como
+            // si el cuerpo estuviera tapado por una cara plana. Con la luz del sol en dos tonos, como lo demás.
+            half4 CrowdSectionShade(float3 positionWS, inout float depth)
+            {
+                // Lo de dentro que no se ve por el corte (mangas, cuello, rendijas): tinta lisa, como siempre.
+                const half4 insideInk = half4(CrowdInkColor + CrowdGreyAuraColor * 0.025, 1.0);
+                if (abs(_Section.w) < 0.5)
+                {
+                    return insideInk;
+                }
+
+                float3 outward = CrowdSectionOut();
+                float3 camera = _WorldSpaceCameraPos;
+                float3 ray = positionWS - camera;
+                float facing = dot(ray, outward);
+                float t = facing < -1e-6 ? dot(_Section.xyz - camera, outward) / facing : -1.0;
+                if (t <= 0.0 || t >= 1.0)
+                {
+                    return insideInk;
+                }
+
+                float3 hit = camera + ray * t;
+                float2 p = CrowdSectionCoordinates(hit);
+                if (dot(p, p) > 1.6) // El rayo cruza el plano fuera del hueco (la caja de la sección, con sus esquinas).
+                {
+                    return insideInk;
+                }
+
+                float4 hitCS = TransformWorldToHClip(hit);
+                depth = hitCS.z / hitCS.w;
+                half ink;
+                half3 albedo = CrowdSectionAlbedo(p, ink);
+                half dry = CrowdSectionDry();
+                // Seca, del mismo gris que el cuerpo, con las formas aún marcadas por su claridad.
+                half3 deathTint = _CrowdDeathTint.a > 0 ? _CrowdDeathTint.rgb : half3(0.27, 0.27, 0.31);
+                half luminance = dot(albedo, half3(0.2126, 0.7152, 0.0722));
+                albedo = lerp(albedo, deathTint * (0.75 + luminance * 1.6), dry);
+                albedo = lerp(albedo, CrowdInkColor, ink);
+
+                float3 tint = _CityShadowTint.a > 0 ? _CityShadowTint.rgb : float3(0.71, 0.64, 0.93);
+                float softness = _CityRampSoftness > 0 ? _CityRampSoftness : 0.12;
+                Light sun = GetMainLight(TransformWorldToShadowCoord(hit));
+                float shadow = smoothstep(0.3, 0.7, sun.shadowAttenuation) * sun.distanceAttenuation;
+                float lit = smoothstep(-softness * 3.0, softness * 3.0, dot(outward, sun.direction) - 0.04) * shadow;
+                float3 color = albedo * (sun.color * lit + SampleSH(outward) * lerp(tint, 1.0, lit));
+                color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(hit).z));
+                return half4(color, 1.0);
+            }
+        #endif
+
             void CrowdVatForwardFragment(
                 Varyings input
                 , FRONT_FACE_TYPE isFrontFace : FRONT_FACE_SEMANTIC
                 , out half4 outColor : SV_Target0
             #ifdef _WRITE_RENDERING_LAYERS
                 , out uint outRenderingLayers : SV_Target1
+            #endif
+            #ifdef _CROWD_SECTION
+                , out float outDepth : SV_Depth
             #endif
             )
             {
@@ -181,13 +241,16 @@ Shader "GranVia/Crowd Vertex Animation"
             #ifdef _WRITE_RENDERING_LAYERS
                 outRenderingLayers = EncodeMeshRenderingLayer();
             #endif
-                // Partido por la guadaña (CrowdRagdoll.Split): por el corte se ven las caras de dentro, y son tinta lisa
-                // con un velo violeta, sin luz. Por fuera, la tinta de la Muerte se abre desde ese borde.
-                if (_InkInside > 0.5 && !IS_FRONT_VFACE(isFrontFace, true, false))
+            #ifdef _CROWD_SECTION
+                // Partido por la guadaña (CrowdRagdoll.Split): recto por el corte y, por el hueco, la sección del cuerpo.
+                // Por fuera, la tinta de la Muerte se abre desde ese borde.
+                outDepth = input.positionCS.z;
+                if (!IS_FRONT_VFACE(isFrontFace, true, false))
                 {
-                    outColor = half4(CrowdInkColor + CrowdGreyAuraColor * 0.025, 1.0);
+                    outColor = CrowdSectionShade(input.positionWS, outDepth);
                     return;
                 }
+            #endif
 
                 half greyAura = CrowdGreyTouch(input.positionWS);
             #ifdef _CROWD_DETAIL
