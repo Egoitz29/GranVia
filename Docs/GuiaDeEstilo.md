@@ -214,6 +214,11 @@ La oscuridad (0 → 1, lo que lleva segado la Muerte) recorre seis etapas, que s
   solo lote GL. El resto de la interfaz lo hace igual a través de `HudPainter` (Gameplay): paleta de §2 como
   constantes, `Unit` (medidas pensadas para 1080 px de alto), `Begin`/`End` del lote y piezas ya hechas
   (`Medal`, `Tile`, `Bar`, `Ornament`, `Frame`, `InkBacking`, `NineSlice` de pergamino o de pastilla).
+- **Low poly, como la calle**: las piezas del atlas son facetadas, no redondas ni con grano. Fichas, rombos y
+  medallones son gemas (`TreeAtlasPainter.Gem`: un bisel por lado y una cara en pirámide baja, cada faceta de
+  un tono según la luz de arriba a la izquierda); los brillos van en escalones octogonales, el humo es un
+  mosaico de triángulos y los anillos son polígonos de 8–16 lados. En los iconos, `G.Circle`, `Ring`,
+  `Ellipse`, `Arc` y `Curve` ya salen facetados (6–14 lados, curvas de 7 tramos).
 - Formas solo en `EventType.Repaint`; el texto (`HudPainter.Text`) va después del lote y lleva un halo de tinta
   y una sombra, así se lee sobre la calle sin cajas negras. Una sola letra en todo el juego: `GameFonts.Serif`
   (Palatino o la serif clásica que haya); los rótulos pequeños, espaciados en versalitas (`GameFonts.Spaced`).

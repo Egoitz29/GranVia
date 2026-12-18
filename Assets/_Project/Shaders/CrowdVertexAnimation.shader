@@ -28,6 +28,7 @@ Shader "GranVia/Crowd Vertex Animation"
         _LookRows("Filas de colores del atlas (0 = atlas normal)", Float) = 0
         _Grey("Gris del toque: punto (mundo) y radio (por instancia)", Vector) = (0, 0, 0, 0)
         _Cut("Tajo de la guadaña: normal del plano y 1 (por instancia)", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _InkInside("Partido por la guadaña: las caras de dentro son tinta (con Cull 0)", Float) = 0
 
         // Requeridos por los pases de Simple Lit.
         [HideInInspector] _Cutoff("Alpha Cutoff", Float) = 0.5
@@ -168,6 +169,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             void CrowdVatForwardFragment(
                 Varyings input
+                , FRONT_FACE_TYPE isFrontFace : FRONT_FACE_SEMANTIC
                 , out half4 outColor : SV_Target0
             #ifdef _WRITE_RENDERING_LAYERS
                 , out uint outRenderingLayers : SV_Target1
@@ -176,6 +178,17 @@ Shader "GranVia/Crowd Vertex Animation"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyCrowdFade(input.positionCS);
+            #ifdef _WRITE_RENDERING_LAYERS
+                outRenderingLayers = EncodeMeshRenderingLayer();
+            #endif
+                // Partido por la guadaña (CrowdRagdoll.Split): por el corte se ven las caras de dentro, y son tinta lisa
+                // con un velo violeta, sin luz. Por fuera, la tinta de la Muerte se abre desde ese borde.
+                if (_InkInside > 0.5 && !IS_FRONT_VFACE(isFrontFace, true, false))
+                {
+                    outColor = half4(CrowdInkColor + CrowdGreyAuraColor * 0.025, 1.0);
+                    return;
+                }
+
                 half greyAura = CrowdGreyTouch(input.positionWS);
             #ifdef _CROWD_DETAIL
                 input.normalWS = CrowdDetailNormal(input.uv, input.positionWS, input.normalWS);

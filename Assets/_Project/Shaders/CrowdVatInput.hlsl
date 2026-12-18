@@ -34,6 +34,7 @@ CBUFFER_START(UnityPerMaterial)
     float _LookRows;
     float4 _Grey;
     float4 _Cut;
+    half _InkInside;
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 

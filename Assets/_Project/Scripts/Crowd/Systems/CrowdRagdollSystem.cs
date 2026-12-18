@@ -600,6 +600,12 @@ namespace GranVia.Crowd
                 if (slot.State == SlotState.Resting)
                 {
                     float distanceSq = (slot.Ragdoll.Hips.position - cameraPosition).sqrMagnitude;
+                    if (slot.Ragdoll.IsSplit)
+                    {
+                        // Sin muñeco volvería a estar entero: los partidos se ceden los últimos (como si estuvieran 3 veces más cerca).
+                        distanceSq *= 0.1f;
+                    }
+
                     if (distanceSq > farthestDistanceSq)
                     {
                         farthest = slot;
@@ -699,6 +705,10 @@ namespace GranVia.Crowd
             if (death.HasImpact)
             {
                 slot.Ragdoll.ApplyImpact(death.ImpactPoint, death.ImpactVelocity);
+                if (math.lengthsq(death.CutNormal) > 0.5f)
+                {
+                    slot.Ragdoll.Split(death.ImpactVelocity); // El tajo de la guadaña: partido por la mitad.
+                }
             }
 
             slot.SimulationTime = 0f;

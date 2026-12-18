@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -21,6 +22,8 @@ namespace GranVia.Crowd
         private static readonly int LookId = Shader.PropertyToID("_Look");
         private static readonly int GreyId = Shader.PropertyToID("_Grey");
         private static readonly int CutId = Shader.PropertyToID("_Cut");
+        private static readonly int InkInsideId = Shader.PropertyToID("_InkInside");
+        private static readonly int CullId = Shader.PropertyToID("_Cull");
 
         [Tooltip("Animator del personaje. Solo se usa para poner la pose inicial; después lo mueve la física.")]
         [SerializeField] private Animator animator;
@@ -139,6 +142,7 @@ namespace GranVia.Crowd
             }
 
             // Sin recalcular la malla fuera de cámara: sus límites son una caja fija alrededor de la cadera (ver Activate).
+            PrepareSplit(); // Antes de lo de abajo: la mitad de arriba es un renderer más.
             _shadowModes = new UnityEngine.Rendering.ShadowCastingMode[renderers.Length];
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -185,7 +189,7 @@ namespace GranVia.Crowd
             PrepareGlasses(glasses); // Antes de los colores: también son suyos.
             foreach (Renderer part in renderers)
             {
-                if (part is SkinnedMeshRenderer skinned)
+                if (part is SkinnedMeshRenderer skinned && skinned != _upper)
                 {
                     skinned.sharedMesh = body;
                 }
@@ -273,6 +277,7 @@ namespace GranVia.Crowd
             root.SetPositionAndRotation(feet, rotation);
             root.localScale = Vector3.one * (heightScale * Mathf.Max(agentScale, 0.01f));
             RestoreBindPose();
+            Unsplit(); // En pose T y desactivado: la cintura vuelve a unirse con sus anclajes de siempre.
             SetKinematic(true);
             gameObject.SetActive(true);
             FitBounds();
@@ -591,7 +596,8 @@ namespace GranVia.Crowd
                     continue;
                 }
 
-                if (still)
+                bool shown = skinned != _upper || _split; // La mitad de arriba solo existe si está partido.
+                if (still && shown)
                 {
                     if (_stillRenderers[i] == null)
                     {
@@ -609,16 +615,17 @@ namespace GranVia.Crowd
 
                     skinned.BakeMesh(_stillMeshes[i], true);
                     _stillMeshes[i].RecalculateBounds();
+                    _stillRenderers[i].sharedMaterials = skinned.sharedMaterials; // Partido, lleva el material de tinta por dentro.
                     skinned.GetPropertyBlock(_properties);
                     _stillRenderers[i].SetPropertyBlock(_properties);
                 }
 
                 if (_stillRenderers[i] != null)
                 {
-                    _stillRenderers[i].enabled = still;
+                    _stillRenderers[i].enabled = still && shown;
                 }
 
-                skinned.enabled = !still;
+                skinned.enabled = !still && shown;
             }
         }
 
@@ -635,30 +642,331 @@ namespace GranVia.Crowd
         public void SetTint(Color linearTint, Vector4 grey, Vector4 cut)
         {
             _properties ??= new MaterialPropertyBlock();
-            foreach (Renderer meshRenderer in renderers)
+            for (int i = 0; i < renderers.Length; i++)
             {
+                Renderer meshRenderer = renderers[i];
                 if (meshRenderer == null)
                 {
                     continue;
                 }
 
+                // Partido en dos: cada mitad abre su tinta desde su borde del corte, que va con sus huesos.
+                Vector4 partGrey = grey;
+                Vector4 partCut = cut;
+                if (_split && grey.w > 0f)
+                {
+                    bool lower = meshRenderer == _body;
+                    Transform frame = lower ? hips : chest.transform;
+                    Vector3 point = frame.TransformPoint(lower ? _seamLower : _seamUpper);
+                    Vector3 normal = frame.TransformDirection(lower ? _cutLower : _cutUpper);
+                    partGrey = new Vector4(point.x, point.y, point.z, grey.w);
+                    partCut = new Vector4(normal.x, normal.y, normal.z, 1f);
+                }
+
                 meshRenderer.GetPropertyBlock(_properties);
                 // SetVector no convierte de gamma a lineal: el valor ya es lineal.
                 _properties.SetVector(BaseColorId, new Vector4(linearTint.r, linearTint.g, linearTint.b, linearTint.a));
-                _properties.SetVector(GreyId, grey);
-                _properties.SetVector(CutId, cut);
+                _properties.SetVector(GreyId, partGrey);
+                _properties.SetVector(CutId, partCut);
                 meshRenderer.SetPropertyBlock(_properties);
+                if (_still && _stillRenderers != null && i < _stillRenderers.Length && _stillRenderers[i] != null)
+                {
+                    _stillRenderers[i].SetPropertyBlock(_properties);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------ Tajo: partido en dos
+
+        /// <summary>Las dos mitades de cada malla de cuerpo (abajo, arriba). Se hacen la primera vez que se parte uno así.</summary>
+        private static readonly Dictionary<Mesh, (Mesh lower, Mesh upper)> SplitMeshes = new Dictionary<Mesh, (Mesh, Mesh)>();
+
+        /// <summary>Copia de cada material con las caras de dentro a la vista, pintadas de tinta (<c>_InkInside</c>).</summary>
+        private static readonly Dictionary<Material, Material> SplitMaterials = new Dictionary<Material, Material>();
+
+        /// <summary>Velocidad (m/s) hacia arriba con la que salta la mitad de arriba, y vueltas que da (rad/s).</summary>
+        private const float SplitLift = 1.4f;
+        private const float SplitSpin = 5f;
+
+        private SkinnedMeshRenderer _body;  // El cuerpo entero; partido, la mitad de abajo.
+        private SkinnedMeshRenderer _upper; // La mitad de arriba (pecho, brazos y cabeza): apagada si no está partido.
+        private Material _wholeMaterial;
+        private CharacterJoint _waist;      // La articulación entre el pecho y la cadera: el tajo la suelta.
+        private WaistJoint _waistCopy;
+        private bool _split;
+
+        // El borde del corte y su normal, en el espacio de la cadera (abajo) y del pecho (arriba).
+        private Vector3 _seamLower;
+        private Vector3 _seamUpper;
+        private Vector3 _cutLower;
+        private Vector3 _cutUpper;
+
+        /// <summary>Lo ha partido la guadaña: dos mitades sueltas.</summary>
+        public bool IsSplit => _split;
+
+        /// <summary>La mitad de arriba es un segundo SkinnedMeshRenderer con los mismos huesos, apagado hasta que hace falta.</summary>
+        private void PrepareSplit()
+        {
+            _body = System.Array.Find(renderers, part => part is SkinnedMeshRenderer) as SkinnedMeshRenderer;
+            _waist = chest != null ? chest.GetComponent<CharacterJoint>() : null;
+            if (_body == null || _waist == null || hips == null)
+            {
+                return;
             }
 
-            if (_still)
+            _waistCopy = new WaistJoint(_waist);
+            var holder = new GameObject("Mitad de arriba") { layer = BodyLayer };
+            holder.transform.SetParent(_body.transform.parent, false);
+            holder.transform.SetLocalPositionAndRotation(_body.transform.localPosition, _body.transform.localRotation);
+            holder.transform.localScale = _body.transform.localScale;
+            _upper = holder.AddComponent<SkinnedMeshRenderer>();
+            _upper.bones = _body.bones;
+            _upper.rootBone = hips;
+            _upper.updateWhenOffscreen = false;
+            _upper.shadowCastingMode = _body.shadowCastingMode;
+            _upper.receiveShadows = _body.receiveShadows;
+            _upper.renderingLayerMask = _body.renderingLayerMask;
+            _upper.sharedMaterial = _body.sharedMaterial;
+            _upper.enabled = false;
+            System.Array.Resize(ref renderers, renderers.Length + 1);
+            renderers[renderers.Length - 1] = _upper;
+        }
+
+        /// <summary>
+        /// El tajo de la guadaña lo parte por la mitad, a media columna: el pecho (con brazos y cabeza) se suelta de la
+        /// cadera y sale volando hacia <paramref name="sweep"/>. Por dentro se ve tinta, y la tinta de la Muerte se abre
+        /// desde el borde del corte en cada mitad. Llamar justo después de <see cref="Activate"/>.
+        /// </summary>
+        public bool Split(Vector3 sweep)
+        {
+            if (_split || _upper == null || _waist == null || _body.sharedMesh == null)
             {
-                foreach (MeshRenderer copy in _stillRenderers)
+                return false;
+            }
+
+            (Mesh lower, Mesh upper) halves = Halves(_body.sharedMesh, _body.bones, chest.transform);
+            if (halves.lower == null)
+            {
+                return false;
+            }
+
+            _split = true;
+            _wholeMaterial = _body.sharedMaterial;
+            Material inside = InsideMaterial(_wholeMaterial);
+            _body.sharedMesh = halves.lower;
+            _body.sharedMaterial = inside;
+            _upper.sharedMesh = halves.upper;
+            _upper.sharedMaterial = inside;
+            _upper.localBounds = _body.localBounds;
+            _body.GetPropertyBlock(_properties);
+            _upper.SetPropertyBlock(_properties); // Sus colores (_Look).
+            _upper.enabled = _body.enabled;
+
+            // El borde del corte: donde arranca el pecho, perpendicular a la columna.
+            Vector3 seam = chest.transform.position;
+            Vector3 spine = (seam - hips.position).normalized;
+            _seamLower = hips.InverseTransformPoint(seam);
+            _cutLower = hips.InverseTransformDirection(spine);
+            _seamUpper = chest.transform.InverseTransformPoint(seam);
+            _cutUpper = chest.transform.InverseTransformDirection(spine);
+
+            Destroy(_waist);
+            _waist = null;
+
+            // La mitad de arriba salta y gira hacia el lado del tajo; la de abajo se queda casi en el sitio.
+            Vector3 along = Vector3.ProjectOnPlane(sweep, Vector3.up);
+            chest.AddForce(along * 0.35f + Vector3.up * SplitLift, ForceMode.VelocityChange);
+            chest.AddTorque(Vector3.Cross(Vector3.up, along.normalized) * SplitSpin + Random.insideUnitSphere * 2f, ForceMode.VelocityChange);
+            return true;
+        }
+
+        /// <summary>Vuelve a estar entero (al reutilizar el muñeco). Con el objeto desactivado y en pose T.</summary>
+        private void Unsplit()
+        {
+            if (_waist == null && _waistCopy != null && chest != null)
+            {
+                _waist = _waistCopy.AddTo(chest.gameObject);
+            }
+
+            if (!_split)
+            {
+                return;
+            }
+
+            _split = false;
+            _upper.enabled = false;
+            _upper.sharedMesh = null;
+            _body.sharedMaterial = _wholeMaterial;
+        }
+
+        private static Material InsideMaterial(Material whole)
+        {
+            if (!SplitMaterials.TryGetValue(whole, out Material inside) || inside == null)
+            {
+                inside = new Material(whole) { name = whole.name + " (partido)" };
+                inside.SetFloat(CullId, 0f); // Sin descartar las caras de atrás: por el corte se ve el interior.
+                inside.SetFloat(InkInsideId, 1f);
+                SplitMaterials[whole] = inside;
+            }
+
+            return inside;
+        }
+
+        /// <summary>
+        /// Parte la malla en dos por sus pesos: arriba los vértices que mueve sobre todo el pecho o algo que cuelga de él
+        /// (brazos, cuello, cabeza); abajo, el resto. Cada mitad se pega solo a sus huesos (los del otro lado pasan al
+        /// hueso del corte), así que al separarse no se estira nada. Null si la malla no se puede leer.
+        /// </summary>
+        private static (Mesh lower, Mesh upper) Halves(Mesh source, Transform[] bones, Transform chestBone)
+        {
+            if (SplitMeshes.TryGetValue(source, out (Mesh lower, Mesh upper) cached) && cached.lower != null)
+            {
+                return cached;
+            }
+
+            int chestIndex = System.Array.IndexOf(bones, chestBone);
+            int waistIndex = System.Array.IndexOf(bones, chestBone.parent);
+            BoneWeight[] weights = source.isReadable ? source.boneWeights : null;
+            if (chestIndex < 0 || waistIndex < 0 || weights == null || weights.Length != source.vertexCount)
+            {
+                return (null, null);
+            }
+
+            var above = new bool[bones.Length];
+            for (int b = 0; b < bones.Length; b++)
+            {
+                above[b] = bones[b] != null && (bones[b] == chestBone || bones[b].IsChildOf(chestBone));
+            }
+
+            var upperVertex = new bool[weights.Length];
+            var lowerWeights = new BoneWeight[weights.Length];
+            var upperWeights = new BoneWeight[weights.Length];
+            for (int v = 0; v < weights.Length; v++)
+            {
+                BoneWeight w = weights[v];
+                float share = (above[w.boneIndex0] ? w.weight0 : 0f) + (above[w.boneIndex1] ? w.weight1 : 0f)
+                    + (above[w.boneIndex2] ? w.weight2 : 0f) + (above[w.boneIndex3] ? w.weight3 : 0f);
+                upperVertex[v] = share >= 0.5f;
+
+                BoneWeight low = w;
+                BoneWeight high = w;
+                low.boneIndex0 = above[w.boneIndex0] ? waistIndex : w.boneIndex0;
+                low.boneIndex1 = above[w.boneIndex1] ? waistIndex : w.boneIndex1;
+                low.boneIndex2 = above[w.boneIndex2] ? waistIndex : w.boneIndex2;
+                low.boneIndex3 = above[w.boneIndex3] ? waistIndex : w.boneIndex3;
+                high.boneIndex0 = above[w.boneIndex0] ? w.boneIndex0 : chestIndex;
+                high.boneIndex1 = above[w.boneIndex1] ? w.boneIndex1 : chestIndex;
+                high.boneIndex2 = above[w.boneIndex2] ? w.boneIndex2 : chestIndex;
+                high.boneIndex3 = above[w.boneIndex3] ? w.boneIndex3 : chestIndex;
+                lowerWeights[v] = low;
+                upperWeights[v] = high;
+            }
+
+            Mesh lowerMesh = Object.Instantiate(source);
+            Mesh upperMesh = Object.Instantiate(source);
+            lowerMesh.name = source.name + " (abajo)";
+            upperMesh.name = source.name + " (arriba)";
+            lowerMesh.boneWeights = lowerWeights;
+            upperMesh.boneWeights = upperWeights;
+            var lowerTriangles = new List<int>();
+            var upperTriangles = new List<int>();
+            for (int s = 0; s < source.subMeshCount; s++)
+            {
+                int[] triangles = source.GetTriangles(s);
+                lowerTriangles.Clear();
+                upperTriangles.Clear();
+                for (int t = 0; t + 2 < triangles.Length; t += 3)
                 {
-                    if (copy != null)
-                    {
-                        copy.SetPropertyBlock(_properties);
-                    }
+                    int up = (upperVertex[triangles[t]] ? 1 : 0) + (upperVertex[triangles[t + 1]] ? 1 : 0) + (upperVertex[triangles[t + 2]] ? 1 : 0);
+                    List<int> target = up >= 2 ? upperTriangles : lowerTriangles;
+                    target.Add(triangles[t]);
+                    target.Add(triangles[t + 1]);
+                    target.Add(triangles[t + 2]);
                 }
+
+                lowerMesh.SetTriangles(lowerTriangles, s, false);
+                upperMesh.SetTriangles(upperTriangles, s, false);
+            }
+
+            lowerMesh.bounds = source.bounds;
+            upperMesh.bounds = source.bounds;
+            SplitMeshes[source] = (lowerMesh, upperMesh);
+            return (lowerMesh, upperMesh);
+        }
+
+        /// <summary>Lo que hace falta para volver a poner la articulación de la cintura tal como la dejó el editor.</summary>
+        private sealed class WaistJoint
+        {
+            private readonly Rigidbody _connectedBody;
+            private readonly Vector3 _anchor;
+            private readonly Vector3 _axis;
+            private readonly Vector3 _swingAxis;
+            private readonly bool _autoConnectedAnchor;
+            private readonly Vector3 _connectedAnchor;
+            private readonly SoftJointLimit _lowTwist;
+            private readonly SoftJointLimit _highTwist;
+            private readonly SoftJointLimit _swing1;
+            private readonly SoftJointLimit _swing2;
+            private readonly SoftJointLimitSpring _twistSpring;
+            private readonly SoftJointLimitSpring _swingSpring;
+            private readonly bool _projection;
+            private readonly float _projectionDistance;
+            private readonly float _projectionAngle;
+            private readonly bool _collision;
+            private readonly bool _preprocessing;
+            private readonly float _massScale;
+            private readonly float _connectedMassScale;
+
+            public WaistJoint(CharacterJoint joint)
+            {
+                _connectedBody = joint.connectedBody;
+                _anchor = joint.anchor;
+                _axis = joint.axis;
+                _swingAxis = joint.swingAxis;
+                _autoConnectedAnchor = joint.autoConfigureConnectedAnchor;
+                _connectedAnchor = joint.connectedAnchor;
+                _lowTwist = joint.lowTwistLimit;
+                _highTwist = joint.highTwistLimit;
+                _swing1 = joint.swing1Limit;
+                _swing2 = joint.swing2Limit;
+                _twistSpring = joint.twistLimitSpring;
+                _swingSpring = joint.swingLimitSpring;
+                _projection = joint.enableProjection;
+                _projectionDistance = joint.projectionDistance;
+                _projectionAngle = joint.projectionAngle;
+                _collision = joint.enableCollision;
+                _preprocessing = joint.enablePreprocessing;
+                _massScale = joint.massScale;
+                _connectedMassScale = joint.connectedMassScale;
+            }
+
+            public CharacterJoint AddTo(GameObject bone)
+            {
+                var joint = bone.AddComponent<CharacterJoint>();
+                joint.autoConfigureConnectedAnchor = _autoConnectedAnchor;
+                joint.anchor = _anchor;
+                joint.axis = _axis;
+                joint.swingAxis = _swingAxis;
+                joint.connectedBody = _connectedBody;
+                if (!_autoConnectedAnchor)
+                {
+                    joint.connectedAnchor = _connectedAnchor;
+                }
+
+                joint.lowTwistLimit = _lowTwist;
+                joint.highTwistLimit = _highTwist;
+                joint.swing1Limit = _swing1;
+                joint.swing2Limit = _swing2;
+                joint.twistLimitSpring = _twistSpring;
+                joint.swingLimitSpring = _swingSpring;
+                joint.enableProjection = _projection;
+                joint.projectionDistance = _projectionDistance;
+                joint.projectionAngle = _projectionAngle;
+                joint.enableCollision = _collision;
+                joint.enablePreprocessing = _preprocessing;
+                joint.massScale = _massScale;
+                joint.connectedMassScale = _connectedMassScale;
+                return joint;
             }
         }
 

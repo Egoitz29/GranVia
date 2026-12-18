@@ -226,6 +226,10 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   - Los impactos se aplican al muñeco: la bala empuja la parte donde entra, el tajo arrastra hacia un lado y la
     explosión lanza hacia fuera. También mueven a los que ya estaban en el suelo (`CrowdCommands.KillWithImpact`,
     `KillInArc`, `KillInBlast`, `HitBody`, `BlastBodies`). Los disparos asustan a la gente (`Scare`).
+  - El tajo de la guadaña parte a los muñecos por la mitad (`CrowdRagdoll.Split`): la malla se divide por los pesos en
+    cadera y pecho, se suelta la articulación de la cintura y la mitad de arriba sale volando. Por dentro se ve tinta
+    (`_InkInside`) y la tinta con filo violeta se abre desde el corte (`AgentCut`). Quien cae sin muñeco (lejos, o sin
+    muñecos libres) no se parte. Al ceder muñecos se ceden antes los enteros. Prueba: orden `partir` de `DevCapture`.
   - Límite conocido: los muertos que no son muñeco (lejos, o por encima de 128 a la vez) no reciben empujes.
   - Rama Arsenal del árbol: 7 mejoras, la última es la piedra angular Plomo maldito (cada bala estalla).
   - Medido a 1600×900 en el editor: 116 FPS quieto, 102 con la metralleta, 98 con Plomo maldito, 86 con tres

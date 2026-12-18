@@ -32,6 +32,7 @@ namespace GranVia.Gameplay
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
     ///   andar SEGUNDOS (anda hacia delante sin esperar) · tocar (el toque de la mano desnuda)
     ///   toque (el toque del dedo, con su mancha de tinta, al peatón más cercano al centro de la pantalla)
+    ///   partir [DISTANCIA] [GRADOS] (la cámara de lado ante el peatón más cercano y un tajo que lo parte en dos)
     ///   rafaga NOMBRE [N] (N fotogramas seguidos: para ver parpadeos)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
@@ -282,6 +283,10 @@ namespace GranVia.Gameplay
 
                 case "tajo":
                     FindAnyObjectByType<ScytheAttack>().StartSwing(Arsenal.Instance.View);
+                    break;
+
+                case "partir": // partir [DISTANCIA] [GRADOS] : la cámara de lado ante el peatón más cercano y un tajo de guadaña que lo parte en dos
+                    SplitOne(parts.Length > 1 ? Number(parts[1]) : 2.6f, parts.Length > 2 ? Number(parts[2]) : 28f);
                     break;
 
                 case "andar": // andar SEGUNDOS [M/S] : el jugador anda hacia delante sin esperar (sin foco el teclado no llega al juego)
@@ -1068,6 +1073,45 @@ namespace GranVia.Gameplay
             bool touched = CrowdCommands.KillWithTouch(agent, touch);
 
             Log($"toque: {(touched ? "sí" : "no")}");
+        }
+
+        /// <summary>
+        /// Como el tajo de <see cref="ScytheAttack"/>, pero visto de lado: la cámara a <paramref name="distance"/> m del
+        /// peatón más cercano y la hoja barriendo de izquierda a derecha en pantalla, inclinada <paramref name="tilt"/> grados.
+        /// </summary>
+        private void SplitOne(float distance, float tilt)
+        {
+            Transform view = Camera.main.transform;
+            Unity.Entities.Entity agent = Unity.Entities.Entity.Null;
+            for (float offset = 0f; offset < 25f && agent == Unity.Entities.Entity.Null; offset += 1f)
+            {
+                CrowdCommands.TryPickAgent(new Ray(view.position, Quaternion.AngleAxis(offset, Vector3.up) * view.forward), 12f, out agent, out _);
+            }
+
+            if (agent == Unity.Entities.Entity.Null)
+            {
+                CrowdCommands.TryFindAgentInCone(view.position, view.forward, 60f, 180f, out agent, out _); // Con poca gente: el más cercano.
+            }
+
+            if (!CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+            {
+                Log("partir: nadie a tiro");
+                return;
+            }
+
+            Vector3 body = (Vector3)feet + Vector3.up * 1f;
+            Vector3 back = Vector3.ProjectOnPlane(view.position - body, Vector3.up).normalized;
+            Vector3 eye = body + back * distance + Vector3.up * 0.3f;
+            Vector3 look = (body - eye).normalized;
+            FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+
+            // La Muerte, a un lado del peatón; la hoja barre hacia la derecha de la cámara.
+            Vector3 sweep = Vector3.Cross(Vector3.up, -back).normalized;
+            Vector3 forward = sweep; // Mira hacia el peatón desde su izquierda (en pantalla).
+            Vector3 origin = (Vector3)feet - forward * 1f;
+            Vector3 cutNormal = Quaternion.AngleAxis(tilt, -back) * Vector3.up;
+            CrowdCommands.KillInArc(origin, forward, 1.6f, 25f, sweep, 6.5f, feet.y + 1.1f, cutNormal);
+            Log($"partir: tajo a {distance:0.0} m, raya a {tilt:0}°");
         }
 
         private static float Flat(Vector3 a, Unity.Mathematics.float3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
