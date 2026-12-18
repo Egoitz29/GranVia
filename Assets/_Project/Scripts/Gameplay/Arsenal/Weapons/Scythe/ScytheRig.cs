@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace GranVia.Gameplay
+{
+    /// <summary>
+    /// La guadaña: reposo con respiración, el tajo en diagonal que siega, las dos manos de hueso agarrando el mástil,
+    /// la estela de la hoja y sus brasas. Los números están en <see cref="ScytheMotion"/>.
+    /// </summary>
+    internal sealed class ScytheRig : WeaponRig
+    {
+        private const int TrailSamples = 14;
+
+        private readonly ScytheMotion _motion;
+        private readonly Transform _handRight;
+        private readonly Transform _handLeft;
+        private readonly Material _bladeEmber;
+        private readonly Vector3[] _trailBase = new Vector3[TrailSamples];
+        private readonly Vector3[] _trailTip = new Vector3[TrailSamples];
+        private readonly float[] _trailAge = new float[TrailSamples];
+        private Mesh _trailMesh;
+        private Vector3[] _trailVertices;
+        private Color[] _trailColors;
+        private int _trailCount;
+
+        private float _swingTime = -1f;
+        private float _swingDuration;
+        private float _swingTilt;
+        private Action _swingHit;
+
+        public ScytheRig(WeaponView view, Transform holder, Dictionary<string, WeaponPart> parts, Material bladeEmber, Material trailMaterial, int layer)
+            : base(view, "Scythe", holder, parts)
+        {
+            _motion = LoadMotion<ScytheMotion>(Name);
+            _bladeEmber = bladeEmber;
+            _handRight = MakeHandPivot("HandR", _motion.rightGrip);
+            _handLeft = MakeHandPivot("HandL", _motion.leftGrip);
+            BuildTrail(trailMaterial, layer);
+        }
+
+        public ScytheMotion Motion => _motion;
+
+        public override Transform Hand => _handRight;
+
+        /// <summary>0..1: lo mejorada que está la siega. La hoja crece y sus runas arden más.</summary>
+        public float Power { get; set; }
+
+        public bool IsSwinging => _swingTime >= 0f && _swingTime < _swingDuration * _motion.swingingUntil;
+
+        private Transform MakeHandPivot(string suffix, float height)
+        {
+            Transform pivot = new GameObject($"{Name}_{suffix}_Giro").transform;
+            pivot.SetParent(Holder, false);
+            Part(suffix).Transform.SetParent(pivot, false); // La mano viene con el agarre en su origen.
+            pivot.localPosition = new Vector3(0f, height, 0f);
+            return pivot;
+        }
+
+        /// <summary>Barrido de derecha a izquierda; <paramref name="hit"/> se llama cuando la hoja cruza por delante.</summary>
+        public void Swing(float duration, float tilt, Action hit)
+        {
+            _swingHit?.Invoke(); // Si se encadena otro antes de tiempo, el anterior no se pierde.
+            _swingTime = 0f;
+            _swingDuration = duration;
+            _swingTilt = tilt;
+            _swingHit = hit;
+            _trailCount = 0;
+        }
+
+        public override void Cancel()
+        {
+            _swingTime = -1f;
+            _swingHit = null;
+        }
+
+        public override void Animate(float deltaTime)
+        {
+            ScytheMotion m = _motion;
+            float breath = Mathf.Sin(Time.time * m.breathSpeed);
+            Vector3 restPosition = m.restPosition + new Vector3(0f, m.breathLift * breath, 0f);
+            Quaternion restRotation = Quaternion.Euler(m.breathPitch * breath, 0f, 0f) * m.RestPose();
+            Vector3 position = restPosition;
+            Quaternion rotation = restRotation;
+            float bothHands = 0f;
+
+            if (_swingTime >= 0f)
+            {
+                _swingTime += deltaTime;
+                float t = _swingTime / _swingDuration;
+                if (t >= m.hitMoment && _swingHit != null)
+                {
+                    Action hit = _swingHit;
+                    _swingHit = null;
+                    hit();
+                }
+
+                float wind = Mathf.SmoothStep(0f, 1f, t / m.windEnd);
+                float cut = Mathf.SmoothStep(0f, 1f, (t - m.windEnd) / (m.cutEnd - m.windEnd));
+                float back = Mathf.SmoothStep(0f, 1f, (t - m.cutEnd) / (1f - m.cutEnd));
+                // Se echa atrás hacia arriba a la derecha y baja en diagonal hacia abajo a la izquierda, filo por delante.
+                Quaternion slash = Quaternion.Euler(0f, 0f, _swingTilt * m.tiltVariation) * m.SwingPose(Mathf.Lerp(-m.windAngle, m.cutAngle, cut));
+                Vector3 arc = Vector3.Lerp(m.swingStart, m.swingEnd, cut) + m.swingBulge * Mathf.Sin(cut * Mathf.PI);
+                float blend = wind * (1f - back);
+                bothHands = blend;
+                position = Vector3.Lerp(restPosition, arc, blend);
+                rotation = Quaternion.Slerp(restRotation, slash, blend);
+                if (t >= 1f)
+                {
+                    _swingTime = -1f;
+                }
+            }
+
+            View.Place(Holder, position, rotation);
+            Holder.localScale = Vector3.one * Mathf.Lerp(m.scaleMin, m.scaleMax, Power);
+            if (m.hideShaftEnd && bothHands > 0f)
+            {
+                KeepShaftEndHidden(m, Mathf.SmoothStep(0f, 1f, bothHands * 4f));
+            }
+
+            _handRight.localPosition = new Vector3(0f, m.rightGrip, 0f);
+            PoseHand(_handRight, m.rightShoulder);
+            // En reposo la izquierda puede quedarse apartada leftHandRest; sube a agarrar el mástil al dar el tajo (leftHandJoin).
+            _handLeft.localPosition = new Vector3(0f, m.leftGrip, 0f);
+            PoseHand(_handLeft, m.leftShoulder);
+            _handLeft.position += View.Root.TransformVector(m.leftHandRest) * (1f - Mathf.SmoothStep(0f, 1f, bothHands * m.leftHandJoin));
+
+            if (_bladeEmber != null)
+            {
+                float heat = (m.emberBase + m.emberPower * Power) * (1f + m.emberFlicker * Mathf.Sin(Time.time * m.emberFlickerSpeed)) + (IsSwinging ? m.emberSwing : 0f);
+                _bladeEmber.SetColor("_EmissionColor", m.emberColor * heat);
+            }
+
+            if (_swingTime >= 0f && _swingTime > m.trailFrom * _swingDuration && _swingTime < m.trailUntil * _swingDuration)
+            {
+                Transform root = View.Root;
+                PushTrail(root.InverseTransformPoint(Holder.TransformPoint(m.trailBack)), root.InverseTransformPoint(Holder.TransformPoint(m.trailTip)));
+            }
+        }
+
+        /// <summary>
+        /// Durante el tajo, el final del mango (por debajo de la mano) no debe verse: si fuera a entrar en cuadro,
+        /// se baja toda la guadaña lo justo para que quede por debajo del borde de la pantalla. Se calcula cada
+        /// fotograma con la cámara de brazos, así vale para cualquier inclinación del tajo, tamaño de hoja o FOV.
+        /// </summary>
+        private void KeepShaftEndHidden(ScytheMotion m, float weight)
+        {
+            Camera camera = View.ArmsCamera;
+            Transform eye = camera.transform;
+            float tan = Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * (1f + m.shaftEndMargin);
+            float push = 0f;
+            for (int i = 0; i <= 4; i++)
+            {
+                Vector3 point = eye.InverseTransformPoint(Holder.TransformPoint(new Vector3(0f, Mathf.Lerp(m.shaftEndFrom, m.shaftEndTo, i / 4f), 0f)));
+                if (point.z <= camera.nearClipPlane)
+                {
+                    continue;
+                }
+
+                float halfHeight = point.z * tan;
+                float halfWidth = halfHeight * camera.aspect;
+                // Cerca de los lados o del borde de arriba se empuja menos, para que no haya saltos al cruzarlos.
+                float inside = Mathf.Clamp01((halfWidth + m.shaftEndRadius - Mathf.Abs(point.x)) / (0.15f * halfWidth))
+                               * Mathf.Clamp01((halfHeight + m.shaftEndRadius - point.y) / (0.15f * halfHeight));
+                push = Mathf.Max(push, (point.y + halfHeight + m.shaftEndRadius) * inside);
+            }
+
+            if (push > 0f)
+            {
+                Holder.position -= eye.up * (push * weight);
+            }
+        }
+
+        /// <summary>La mano agarra el mástil y el antebrazo viene siempre del hombro, gire lo que gire el arma.</summary>
+        private void PoseHand(Transform pivot, Vector3 shoulder)
+        {
+            Transform root = View.Root;
+            Vector3 grip = root.InverseTransformPoint(pivot.position);
+            Vector3 axis = root.InverseTransformDirection(pivot.parent.up);
+            Vector3 forward = grip - shoulder;
+            forward -= axis * Vector3.Dot(forward, axis);
+            if (forward.sqrMagnitude > 1e-4f)
+            {
+                // La muñeca cede un poco hacia el hombro en vez de quedar en ángulo recto con el mástil.
+                forward = Vector3.RotateTowards(forward.normalized, (grip - shoulder).normalized, _motion.wristGive * Mathf.Deg2Rad, 0f);
+                axis = Vector3.ProjectOnPlane(axis, forward);
+                pivot.rotation = root.rotation * Quaternion.LookRotation(forward, axis);
+            }
+        }
+
+        // ------------------------------------------------------------ Estela de la hoja
+
+        private void BuildTrail(Material material, int layer)
+        {
+            var trail = new GameObject("Estela de la guadaña") { layer = layer };
+            trail.transform.SetParent(View.Root, false);
+            _trailMesh = new Mesh { name = "Estela" };
+            _trailMesh.MarkDynamic();
+            _trailVertices = new Vector3[TrailSamples * 2];
+            _trailColors = new Color[TrailSamples * 2];
+            var uvs = new Vector2[TrailSamples * 2];
+            var triangles = new int[(TrailSamples - 1) * 6];
+            for (int i = 0; i < TrailSamples; i++)
+            {
+                uvs[2 * i] = new Vector2(0.5f, 0.02f);
+                uvs[2 * i + 1] = new Vector2(0.5f, 0.62f);
+                if (i < TrailSamples - 1)
+                {
+                    int v = 2 * i, k = 6 * i;
+                    (triangles[k], triangles[k + 1], triangles[k + 2]) = (v, v + 1, v + 2);
+                    (triangles[k + 3], triangles[k + 4], triangles[k + 5]) = (v + 1, v + 3, v + 2);
+                }
+            }
+
+            _trailMesh.vertices = _trailVertices;
+            _trailMesh.uv = uvs;
+            _trailMesh.triangles = triangles;
+            _trailMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 10f);
+            trail.AddComponent<MeshFilter>().sharedMesh = _trailMesh;
+            var trailRenderer = trail.AddComponent<MeshRenderer>();
+            trailRenderer.sharedMaterial = material;
+            trailRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            trailRenderer.receiveShadows = false;
+        }
+
+        private void PushTrail(Vector3 from, Vector3 tip)
+        {
+            for (int i = Mathf.Min(_trailCount, TrailSamples - 1); i > 0; i--)
+            {
+                (_trailBase[i], _trailTip[i], _trailAge[i]) = (_trailBase[i - 1], _trailTip[i - 1], _trailAge[i - 1]);
+            }
+
+            (_trailBase[0], _trailTip[0], _trailAge[0]) = (from, tip, 0f);
+            _trailCount = Mathf.Min(_trailCount + 1, TrailSamples);
+        }
+
+        public override void Tick(float deltaTime)
+        {
+            if (_trailCount == 0)
+            {
+                return;
+            }
+
+            ScytheMotion m = _motion;
+            Color color = Color.Lerp(m.trailCold, m.trailHot, Power);
+            bool any = false;
+            for (int i = 0; i < TrailSamples; i++)
+            {
+                int source = Mathf.Min(i, _trailCount - 1);
+                if (i < _trailCount)
+                {
+                    _trailAge[i] += deltaTime;
+                }
+
+                float alpha = i < _trailCount ? Mathf.Clamp01(1f - _trailAge[i] / m.trailLife) : 0f;
+                any |= alpha > 0f;
+                color.a = m.trailAlpha * alpha * alpha;
+                _trailVertices[2 * i] = _trailBase[source];
+                _trailVertices[2 * i + 1] = _trailTip[source];
+                _trailColors[2 * i] = color;
+                _trailColors[2 * i + 1] = color;
+            }
+
+            _trailMesh.vertices = _trailVertices;
+            _trailMesh.colors = _trailColors;
+            if (!any)
+            {
+                _trailCount = 0;
+            }
+        }
+
+        public override void Dispose() => UnityEngine.Object.Destroy(_trailMesh);
+    }
+}

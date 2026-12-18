@@ -38,6 +38,13 @@ namespace GranVia.Gameplay
             public float Lift;
             public double Value;
             public bool Arrived;
+            /// <summary>Ya ha dejado el cuerpo (el muerto se ha quedado quieto): empieza a brotar.</summary>
+            public bool Released;
+            /// <summary>Segundos esperando a que el cuerpo se pare, y los que lleva ya quieto.</summary>
+            public float Waited;
+            public float StillTime;
+            /// <summary>Salpicadura que soltará al salir (menos si mueren muchos a la vez).</summary>
+            public float SplashShare;
         }
 
         [Header("Vuelo")]
@@ -52,6 +59,15 @@ namespace GranVia.Gameplay
 
         [Tooltip("Segundos que la esencia tarda en arrancarse del cuerpo antes de salir volando.")]
         [SerializeField, Min(0.05f)] private float riseTime = 0.28f;
+
+        [Tooltip("El alma no sale hasta que el cuerpo va más lento que esto (m/s): si lo empujan o sale despedido, espera a que caiga.")]
+        [SerializeField, Min(0.01f)] private float settleSpeed = 0.6f;
+
+        [Tooltip("Segundos que el cuerpo debe seguir quieto antes de que salga el alma.")]
+        [SerializeField, Min(0f)] private float settleTime = 0.15f;
+
+        [Tooltip("Espera máxima (s) a que el cuerpo se pare; pasado esto el alma sale igualmente.")]
+        [SerializeField, Min(0.1f)] private float maxSettleWait = 3f;
 
         [Tooltip("Grosor (m) del hilo de tinta; de lejos engorda un poco para que se siga viendo.")]
         [SerializeField, Min(0.005f)] private float threadWidth = 0.025f;
@@ -294,6 +310,7 @@ namespace GranVia.Gameplay
                 Height = 0.7f + 0.6f * Hash01(id * 7u + 3u),
                 Lift = 0.2f + 0.2f * Hash01(id * 13u + 5u),
                 Value = value,
+                SplashShare = indexInBatch < 8 ? 1f : 0.35f,
             };
 
             _orbIndexById[id] = _orbs.Count;
@@ -311,10 +328,35 @@ namespace GranVia.Gameplay
                 applyShapeToPosition = false,
             };
             _orbSystem.Emit(emit, 1);
+        }
 
-            // Se le arranca la vida: salpicadura negra y soplo de humo. Menos si mueren muchos a la vez.
-            float share = indexInBatch < 8 ? 1f : 0.35f;
-            Splash(origin, Mathf.CeilToInt(splashDrops * share), Mathf.CeilToInt(splashPuffs * share));
+        /// <summary>
+        /// Mientras el muerto aún vuela o rueda (empujado, despedido), el alma se queda dentro, oculta, y le
+        /// sigue. Sale cuando el cuerpo lleva un momento quieto: entonces se le arranca la vida (salpicadura).
+        /// </summary>
+        private void WaitForBody(ref Orb orb, float deltaTime)
+        {
+            orb.Waited += deltaTime;
+            Vector3 hips = default;
+            float speed = 0f;
+            bool found = _ragdolls != null && _ragdolls.TryGetBodyMotion(orb.Agent, out hips, out speed);
+            if (found)
+            {
+                orb.Origin = hips + Vector3.up * 0.15f;
+                orb.StillTime = speed < settleSpeed ? orb.StillTime + deltaTime : 0f;
+            }
+
+            // Sin ragdoll (muerte sin física, o el cuerpo ya no está) sale enseguida; dejamos un frame o
+            // dos de margen por si el ragdoll aún no se ha creado.
+            bool settled = found ? orb.StillTime >= settleTime : orb.Waited > 0.1f;
+            if (!settled && orb.Waited < maxSettleWait)
+            {
+                orb.Age = 0f;
+                return;
+            }
+
+            orb.Released = true;
+            Splash(orb.Origin, Mathf.CeilToInt(splashDrops * orb.SplashShare), Mathf.CeilToInt(splashPuffs * orb.SplashShare));
         }
 
         private void UpdateOrbs(float deltaTime)
@@ -339,11 +381,19 @@ namespace GranVia.Gameplay
                 }
 
                 Orb orb = _orbs[index];
-                orb.Age += deltaTime;
-                float age = orb.Age - orb.Delay;
+                if (!orb.Released)
+                {
+                    WaitForBody(ref orb, deltaTime);
+                }
+                else
+                {
+                    orb.Age += deltaTime;
+                }
 
-                // Hasta que sale volando, brota del cadáver aunque lo empujen o salga despedido.
-                if (age < riseTime && _ragdolls != null && _ragdolls.TryGetBodyPosition(orb.Agent, out Vector3 hips))
+                float age = orb.Released ? orb.Age - orb.Delay : -1f;
+
+                // Hasta que sale volando, brota del cadáver por si aún se mueve un poco.
+                if (orb.Released && age < riseTime && _ragdolls != null && _ragdolls.TryGetBodyPosition(orb.Agent, out Vector3 hips))
                 {
                     Vector3 body = hips + Vector3.up * 0.15f;
                     orb.Origin = Vector3.Lerp(orb.Origin, body, 1f - Mathf.Exp(-25f * deltaTime));

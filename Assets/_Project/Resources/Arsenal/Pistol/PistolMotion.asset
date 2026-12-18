@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b7d508284b24544ad67de25b17d8948, type: 3}
+  m_Name: PistolMotion
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.GunMotion
+  holdPosition: {x: 0.15, y: -0.165, z: 0.45}
+  holdRotation: {x: -1, y: -5, z: 2}
+  slidePart: Slide
+  slideTravel: 0.04
+  slideReturn: 12
+  slideLocksWhenEmpty: 1
+  recoilBack: 0.075
+  recoilUp: 15
+  recoilRoll: 5
+  recoilYaw: 2.5
+  recoilStiffness: 150
+  recoilDamping: 0.42
+  triggerPart: Trigger
+  fingerPart: HandR_Index
+  triggerAngle: 22
+  fingerAngle: 13.5
+  fingerBends: 1
+  triggerTimes: {x: 0.045, y: 0.03, z: 0.16}
+  hammerPart: 
+  hammerAngle: 28
+  hammerTimes: {x: 0.05, y: 0.32}
+  reloadOffset: {x: -0.02, y: 0.045, z: -0.02}
+  reloadTilt: {x: -16, y: 10, z: 30}
+  tiltInEnd: 0.16
+  tiltOutStart: 0.8
+  magazinePart: Mag
+  magazineDrop: {x: 0, y: -0.3, z: -0.07}
+  magazineOutStart: 0.14
+  magazineOutDuration: 0.16
+  magazineBackStart: 0.5
+  magazineBackDuration: 0.16
+  magazineInAt: 0.62
+  magazineInKick: 3
+  supportHand: 
+  supportHandReload: {x: 0, y: -0.06, z: -0.07}
+  supportHandFollow: {x: 0, y: -0.28, z: 0}

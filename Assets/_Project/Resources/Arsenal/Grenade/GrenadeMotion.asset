@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 19740adebb0d477289fc06c55de2af93, type: 3}
+  m_Name: GrenadeMotion
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.GrenadeMotion
+  duration: 0.78
+  release: 0.5
+  appearStart: 0.1
+  appearDuration: 0.16
+  pinPullStart: 0.24
+  pinPullDuration: 0.08
+  windStart: 0.28
+  windDuration: 0.14
+  flingStart: 0.42
+  flingDuration: 0.14
+  leaveStart: 0.62
+  leaveDuration: 0.36
+  holdPosition: {x: 0.14, y: -0.13, z: 0.42}
+  hiddenOffset: {x: 0.06, y: -0.4, z: -0.05}
+  windOffset: {x: 0.05, y: 0.07, z: -0.09}
+  flingOffset: {x: -0.04, y: -0.09, z: 0.2}
+  leaveOffset: {x: -0.04, y: -0.55, z: -0.1}
+  windPitch: -30
+  flingPitch: 24
+  yaw: -6
+  pinPull: {x: 0.09, y: 0.02, z: 0}
