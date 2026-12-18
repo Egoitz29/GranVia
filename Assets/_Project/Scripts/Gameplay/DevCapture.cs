@@ -31,6 +31,7 @@ namespace GranVia.Gameplay
     ///   muestrario DX DY DZ GIRO CABECEO (la cámara a esa distancia del centro del muestrario)
     ///   resolucion ANCHO ALTO (la aplica el puente a la vista Game antes de entrar en Play)
     ///   andar SEGUNDOS (anda hacia delante sin esperar) · tocar (el toque de la mano desnuda)
+    ///   toque (el toque del dedo, con su mancha de tinta, al peatón más cercano al centro de la pantalla)
     ///   rafaga NOMBRE [N] (N fotogramas seguidos: para ver parpadeos)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
@@ -224,6 +225,10 @@ namespace GranVia.Gameplay
                     CrowdCommands.KillRandom(int.Parse(parts[1], CultureInfo.InvariantCulture));
                     break;
 
+                case "toque": // toque [DISTANCIA]: el toque del dedo (mancha de tinta) al peatón más cercano al centro de la pantalla; con distancia, la cámara se le acerca antes
+                    TouchOne(parts.Length > 1 ? Number(parts[1]) : 0f);
+                    break;
+
                 case "segar": // Mata al peatón más cercano al centro de la pantalla y mide dónde cae su cuerpo.
                     yield return ReapOne();
                     break;
@@ -307,6 +312,10 @@ namespace GranVia.Gameplay
 
                 case "tocar": // el toque de la mano desnuda, sin objetivo
                     Log($"tocar: {(DeathArmView.Instance != null && DeathArmView.Instance.TryStartTouch(null) ? "sí" : "no")}");
+                    break;
+
+                case "tocarmano": // tocarmano [DISTANCIA]: la mano se estira al peatón de delante (a partir de esa distancia) y le mata al llegar el dedo
+                    HandTouchOne(parts.Length > 1 ? Number(parts[1]) : 0f);
                     break;
 
                 case "efecto": // efecto sombra [SEGUNDOS] | efecto aura RADIO [INTERVALO] | efecto lento ESCALA | efecto pajaro [N] [DIST] (B7)
@@ -986,6 +995,79 @@ namespace GranVia.Gameplay
                     Log($"segar: fotograma {frame}, cadera a {Flat(body.Hips.position, before):0.00} m");
                 }
             }
+        }
+
+        private void HandTouchOne(float minDistance)
+        {
+            DeathArmView arm = DeathArmView.Instance;
+            Transform view = Camera.main.transform;
+            Unity.Entities.Entity agent = Unity.Entities.Entity.Null;
+            for (float offset = 0f; offset < 40f && agent == Unity.Entities.Entity.Null; offset += 2f)
+            {
+                foreach (float sign in new[] { 1f, -1f })
+                {
+                    if (agent == Unity.Entities.Entity.Null)
+                    {
+                        Vector3 direction = Quaternion.AngleAxis(offset * sign, Vector3.up) * Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
+                        CrowdCommands.TryPickAgent(new Ray(view.position + Vector3.down * 0.5f + direction * minDistance, direction), 3.2f - minDistance * 0.6f, out agent, out _);
+                    }
+                }
+            }
+
+            if (arm == null || !CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+            {
+                Log("tocarmano: nadie a tiro");
+                return;
+            }
+
+            Vector3 chest = (Vector3)feet + Vector3.up * 1.25f;
+            Unity.Entities.Entity target = agent;
+            void OnContact(bool reached)
+            {
+                arm.Contact -= OnContact;
+                Vector3 touch = chest + Vector3.ProjectOnPlane(view.position - chest, Vector3.up).normalized * 0.14f;
+                bool touched = reached && CrowdCommands.KillWithTouch(target, touch);
+
+                Log($"tocarmano: {(reached ? "llega" : "no llega")}, {(touched ? "muere" : "no muere")}");
+            }
+
+            arm.Contact += OnContact;
+            if (!arm.TryStartTouch(chest))
+            {
+                arm.Contact -= OnContact;
+                Log("tocarmano: la mano no puede");
+            }
+        }
+
+        private void TouchOne(float closeUp)
+        {
+            Transform view = Camera.main.transform;
+            Unity.Entities.Entity agent = Unity.Entities.Entity.Null;
+            for (float offset = 0f; offset < 25f && agent == Unity.Entities.Entity.Null; offset += 1f)
+            {
+                CrowdCommands.TryPickAgent(new Ray(view.position, Quaternion.AngleAxis(offset, Vector3.up) * view.forward), 12f, out agent, out _);
+            }
+
+            if (!CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+            {
+                Log("toque: nadie a tiro");
+                return;
+            }
+
+            // Como ScytheAttack: el pecho, por el lado que mira a la cámara, sobre la ropa.
+            Vector3 chest = (Vector3)feet + Vector3.up * 1.25f;
+            if (closeUp > 0f)
+            {
+                Vector3 back = Vector3.ProjectOnPlane(view.position - chest, Vector3.up).normalized;
+                Vector3 eye = chest + back * closeUp + Vector3.up * 0.35f;
+                Vector3 look = ((Vector3)feet + Vector3.up * 0.9f - eye).normalized;
+                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+            }
+
+            Vector3 touch = chest + Vector3.ProjectOnPlane(view.position - chest, Vector3.up).normalized * 0.14f;
+            bool touched = CrowdCommands.KillWithTouch(agent, touch);
+
+            Log($"toque: {(touched ? "sí" : "no")}");
         }
 
         private static float Flat(Vector3 a, Unity.Mathematics.float3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;

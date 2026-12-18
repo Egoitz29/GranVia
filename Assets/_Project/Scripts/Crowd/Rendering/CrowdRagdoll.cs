@@ -20,6 +20,7 @@ namespace GranVia.Crowd
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int LookId = Shader.PropertyToID("_Look");
         private static readonly int GreyId = Shader.PropertyToID("_Grey");
+        private static readonly int CutId = Shader.PropertyToID("_Cut");
 
         [Tooltip("Animator del personaje. Solo se usa para poner la pose inicial; después lo mueve la física.")]
         [SerializeField] private Animator animator;
@@ -624,14 +625,14 @@ namespace GranVia.Crowd
         /// <summary>Color base en espacio lineal (igual que <see cref="AgentTint"/> en la malla VAT).</summary>
         public void SetTint(Color linearTint)
         {
-            SetTint(linearTint, Vector4.zero);
+            SetTint(linearTint, Vector4.zero, Vector4.zero);
         }
 
         /// <summary>
         /// Color base y, a la vez, el gris del toque de la Muerte (<see cref="AgentGrey"/>: punto en el
-        /// mundo y radio; cero = sin toque).
+        /// mundo y radio; cero = sin toque) y, si lo cortó la guadaña, el plano del tajo (<see cref="AgentCut"/>).
         /// </summary>
-        public void SetTint(Color linearTint, Vector4 grey)
+        public void SetTint(Color linearTint, Vector4 grey, Vector4 cut)
         {
             _properties ??= new MaterialPropertyBlock();
             foreach (Renderer meshRenderer in renderers)
@@ -645,6 +646,7 @@ namespace GranVia.Crowd
                 // SetVector no convierte de gamma a lineal: el valor ya es lineal.
                 _properties.SetVector(BaseColorId, new Vector4(linearTint.r, linearTint.g, linearTint.b, linearTint.a));
                 _properties.SetVector(GreyId, grey);
+                _properties.SetVector(CutId, cut);
                 meshRenderer.SetPropertyBlock(_properties);
             }
 

@@ -84,6 +84,12 @@ namespace GranVia.Crowd
 
         /// <summary>Punto del mundo donde le dio.</summary>
         public float3 ImpactPoint;
+
+        /// <summary>
+        /// Lo cortó la guadaña: normal (unitaria, en el mundo) del plano del tajo, que pasa por <see cref="ImpactPoint"/>.
+        /// Cero = no es un corte. La tinta se abre desde esa línea en vez de desde un punto (ver <see cref="AgentCut"/>).
+        /// </summary>
+        public float3 CutNormal;
     }
 
     /// <summary>
@@ -217,19 +223,42 @@ namespace GranVia.Crowd
     }
 
     /// <summary>
-    /// Toque de la Muerte: el gris de los muertos crece desde donde tocó el dedo hasta cubrir el cuerpo,
-    /// con una franja clara por delante. Se sube a la GPU como <c>_Grey</c>: xyz = punto en el mundo,
-    /// w = radio (m); 0 = sin toque. Mientras crece, el resto del cuerpo conserva su color.
+    /// Tinta de la Muerte: en toda muerte, desde donde tocó el dedo o pegó el golpe, se abre una mancha de tinta con filo violeta (como el
+    /// charco de la Sombra) que cubre el cuerpo y, por detrás, se seca al gris de los muertos. Se sube a la
+    /// GPU como <c>_Grey</c>: xyz = punto en el mundo, w = radio (m); 0 = sin toque. Mientras crece, el resto
+    /// del cuerpo conserva su color.
     /// </summary>
     [MaterialProperty("_Grey")]
     public struct AgentGrey : IComponentData
     {
-        /// <summary>Metros por segundo que crece el gris.</summary>
-        public const float Speed = 1.5f;
+        /// <summary>Metros por segundo que crece la mancha al final; al principio va <see cref="Burst"/> veces más rápido.</summary>
+        public const float Speed = 1.2f;
+
+        /// <summary>Arranque: la mancha sale disparada del dedo y frena al cubrir el cuerpo.</summary>
+        public const float Burst = 2.6f;
 
         /// <summary>Radio (m) con el que ya cubre a cualquiera, tumbado o de pie. El shader lo repite.</summary>
         public const float MaxRadius = 1.9f;
 
+        /// <summary>El radio <paramref name="deltaTime"/> segundos después: rápido al principio, frenando.</summary>
+        public static float Grow(float radius, float deltaTime)
+        {
+            float left = 1f - Unity.Mathematics.math.saturate(radius / MaxRadius);
+            return radius + Speed * (1f + (Burst - 1f) * left * left) * deltaTime;
+        }
+
+        public float4 Value;
+    }
+
+    /// <summary>
+    /// Tajo de la guadaña: con él la tinta de <see cref="AgentGrey"/> no sale de un punto sino de una línea recta que
+    /// cruza el cuerpo (el plano del barrido, que pasa por el punto de <see cref="AgentGrey"/>). Primero se ve el corte,
+    /// un filo violeta limpio; luego la tinta se abre hacia los dos lados. Se sube a la GPU como <c>_Cut</c>:
+    /// xyz = normal del plano en el mundo, w = 1 si es un corte; 0 = tinta normal, desde un punto.
+    /// </summary>
+    [MaterialProperty("_Cut")]
+    public struct AgentCut : IComponentData
+    {
         public float4 Value;
     }
 
@@ -289,6 +318,12 @@ namespace GranVia.Crowd
 
         /// <summary>Altura (m) del golpe en el mundo, para saber en qué parte del cuerpo da.</summary>
         public float Height;
+
+        /// <summary>
+        /// Solo tajo: normal del plano del barrido (unitaria; cero = sin corte). A cada uno se le inclina un poco
+        /// distinto para que no queden todos cortados por la misma raya (ver <see cref="AgentDeath.CutNormal"/>).
+        /// </summary>
+        public float3 CutNormal;
 
         /// <summary>Los que mata esta orden mueren sin sangre (ver <see cref="AgentDeath.Bloodless"/>).</summary>
         public bool Bloodless;

@@ -312,6 +312,8 @@ namespace GranVia.EditorTools
                     }
                 }
 
+                ShotColliders(name, model);
+
                 if (lods != null && lods.Length > 0)
                 {
                     var group = root.AddComponent<LODGroup>();
@@ -325,6 +327,44 @@ namespace GranVia.EditorTools
             finally
             {
                 Object.DestroyImmediate(root);
+            }
+        }
+
+        /// <summary>
+        /// Lo que para los disparos: la malla de LOD1 de la pieza (la de LOD0 si no hay otra), en la capa
+        /// «Impactos», que no choca con nada (StreetDresser) y solo la ven los rayos. Van apagados: StreetDresser los
+        /// enciende después de hornear el suelo, o la gente andaría por encima. Bancos, terrazas y marquesinas no
+        /// llevan: si no, el asiento de enfrente protegería a quien está sentado. Los cristales tampoco.
+        /// </summary>
+        private static void ShotColliders(string name, GameObject model)
+        {
+            if (name == "Banco" || name == "Terraza" || name == "Marquesina")
+            {
+                return;
+            }
+
+            int layer = LayerMask.NameToLayer("Impactos");
+            MeshFilter[] filters = model.GetComponentsInChildren<MeshFilter>();
+            string lod = System.Array.Exists(filters, f => f.name.EndsWith("_LOD1")) ? "_LOD1" : "_LOD0";
+            foreach (MeshFilter filter in filters)
+            {
+                if (filter.sharedMesh == null || !filter.name.EndsWith(lod) || filter.name.Contains("Cristal"))
+                {
+                    continue;
+                }
+
+                // Hijo aparte: el que pinta se queda en su capa (cámaras y luces filtran por capa).
+                var holder = new GameObject("Impacto");
+                holder.transform.SetParent(filter.transform, false);
+                if (layer >= 0)
+                {
+                    holder.layer = layer;
+                }
+
+                var shape = holder.AddComponent<MeshCollider>();
+                shape.sharedMesh = filter.sharedMesh;
+                shape.excludeLayers = ~0;
+                shape.enabled = false;
             }
         }
     }

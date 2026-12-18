@@ -78,6 +78,19 @@ namespace GranVia.Gameplay
         private bool _hasTarget;
         private Vector3 _targetWorld;
         private bool _targetReachable;
+        private Transform _indexTip;
+        private Transform _indexMid;
+        private Transform _armBone;
+        private float _inkRadius; // Radio del pulso de tinta después del toque (0 = sin pulso).
+
+        private static readonly int HandInkId = Shader.PropertyToID("_HandInk");
+        private static readonly int HandInkBandId = Shader.PropertyToID("_HandInkBand");
+        private static readonly int HandInkDirId = Shader.PropertyToID("_HandInkDir");
+
+        /// <summary>Metros de tinta del pulso del toque por detrás de su frente (más atrás el brazo vuelve a su color).</summary>
+        private const float InkBand = 0.16f;
+        private float _flash;
+        private Color _flashColor;
 
         public static DeathArmView Instance { get; private set; }
 
@@ -118,6 +131,33 @@ namespace GranVia.Gameplay
         public void Glow(float amount)
         {
             _glow = Mathf.Min(_glow + amount, 3f);
+        }
+
+        /// <summary>
+        /// Enciende el hueso de <paramref name="color"/> (HDR) un momento, aparte del brillo de las almas: la Muerte
+        /// que pasa del dedo al tocado (<see cref="TouchTransmitFx"/>). Nunca baja lo que ya brilla.
+        /// </summary>
+        public void Flash(Color color, float amount)
+        {
+            _flashColor = color;
+            _flash = Mathf.Max(_flash, amount);
+        }
+
+        /// <summary>Segundos desde que empezó a tocar (negativo si no toca). El dedo llega en <see cref="ContactTime"/>.</summary>
+        public float TouchTime => _touchTime;
+
+        /// <summary>Dónde está ahora la punta del índice en el mundo (la cámara de brazos va en la misma pose que la principal).</summary>
+        public bool TryGetFingertip(out Vector3 fingertip, out Vector3 direction)
+        {
+            if (_indexTip == null || _indexMid == null || !_pivot.gameObject.activeInHierarchy)
+            {
+                fingertip = direction = Vector3.zero;
+                return false;
+            }
+
+            direction = (_indexTip.position - _indexMid.position).normalized;
+            fingertip = _indexTip.position + direction * (0.028f * scale);
+            return true;
         }
 
         /// <summary>Cuánto (m) puede estirarse el brazo más allá de su posición de tocar para llegar al objetivo.</summary>
@@ -185,6 +225,7 @@ namespace GranVia.Gameplay
             if (!visible)
             {
                 _touchTime = -1f;
+                UpdateInk();
                 return;
             }
 
@@ -203,18 +244,65 @@ namespace GranVia.Gameplay
             float lower = _lowered * _lowered * (3f - 2f * _lowered);
             _pivot.localPosition = _bob + ReachOffset() + new Vector3(0.05f, -0.45f, -0.05f) * lower;
             UpdateGlow();
+            UpdateInk();
+        }
+
+        /// <summary>
+        /// El toque transmite la Muerte: un pulso de tinta con filo violeta sale del codo y recorre el brazo hasta la
+        /// punta del índice, acelerando, y llega justo en <see cref="ContactTime"/> (cuando muere el peatón). Después
+        /// sigue y se mete en él: por detrás el brazo vuelve a su color. Solo si se toca a alguien.
+        /// </summary>
+        private void UpdateInk()
+        {
+            bool tip = TryGetFingertip(out Vector3 fingertip, out _);
+            if (!tip || _armBone == null || !_hasTarget || HandHidden || (_touchTime < 0f && _inkRadius <= 0f))
+            {
+                _inkRadius = 0f;
+                Shader.SetGlobalVector(HandInkId, Vector4.zero);
+                return;
+            }
+
+            // Nace un poco por detrás del codo, fuera de la vista.
+            Vector3 elbow = _armBone.position;
+            Vector3 along = (fingertip - elbow).normalized;
+            Vector3 start = elbow - along * (0.06f * scale);
+            float length = Vector3.Distance(start, fingertip);
+            float radius;
+            if (_touchTime >= 0f && _touchTime < ContactTime)
+            {
+                float t = _touchTime / ContactTime;
+                radius = length * (0.08f + 0.92f * t * t); // Arranca despacio y se dispara hacia el dedo.
+                _inkRadius = 0f;
+            }
+            else
+            {
+                // Ya ha tocado: el pulso sigue a toda velocidad y la cola se mete por el dedo.
+                _inkRadius = _inkRadius <= 0f ? length : _inkRadius + 2.4f * Time.unscaledDeltaTime;
+                radius = _inkRadius;
+                if (radius - InkBand * 1.3f > length)
+                {
+                    _inkRadius = 0f;
+                    Shader.SetGlobalVector(HandInkId, Vector4.zero);
+                    return;
+                }
+            }
+
+            Shader.SetGlobalVector(HandInkId, new Vector4(start.x, start.y, start.z, radius));
+            Shader.SetGlobalVector(HandInkDirId, along);
+            Shader.SetGlobalFloat(HandInkBandId, InkBand * scale);
         }
 
         private void UpdateGlow()
         {
             _glow = Mathf.MoveTowards(_glow, 0f, glowFade * Mathf.Max(_glow, 0.25f) * Time.deltaTime);
-            if (Mathf.Abs(_glow - _appliedGlow) < 0.002f)
+            _flash = Mathf.MoveTowards(_flash, 0f, glowFade * 1.5f * Mathf.Max(_flash, 0.25f) * Time.unscaledDeltaTime);
+            if (Mathf.Abs(_glow + _flash - _appliedGlow) < 0.002f)
             {
                 return;
             }
 
-            _appliedGlow = _glow;
-            Color emission = soulGlowColor * _glow;
+            _appliedGlow = _glow + _flash;
+            Color emission = soulGlowColor * _glow + _flashColor * _flash;
             foreach (Material material in _boneMaterials)
             {
                 material.SetColor("_EmissionColor", emission);
@@ -334,6 +422,9 @@ namespace GranVia.Gameplay
             SetLayerRecursively(_model.transform, layer);
             SetupRenderers();
             _hand = FindDeep(_model.transform, "Hand");
+            _armBone = FindDeep(_model.transform, "Arm");
+            _indexTip = FindDeep(_model.transform, "Index3");
+            _indexMid = FindDeep(_model.transform, "Index2");
             AlignToCamera(framing);
             MeasureFingertip();
             return true;

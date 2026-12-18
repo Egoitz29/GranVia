@@ -30,9 +30,6 @@ namespace GranVia.Gameplay
         private const float GroundProbeHeight = 3f;
         private const int RingSegments = 64;
 
-        /// <summary>Radio (m) del anillo que marca una siega de un solo peatón.</summary>
-        private const float SingleTargetRingRadius = 0.7f;
-
         /// <summary>Un crítico deja como mínimo este radio (m), aunque solo se matara a uno.</summary>
         private const float CritMinRadius = 2f;
 
@@ -50,6 +47,9 @@ namespace GranVia.Gameplay
 
         /// <summary>Metros del centro del pecho a la ropa, por delante: ahí empieza el gris del toque.</summary>
         private const float TouchSurface = 0.14f;
+
+        /// <summary>La raya del corte se inclina esto por cada grado que se inclina la hoja al barrer: en diagonal se lee mejor.</summary>
+        private const float CutTiltGain = 1.8f;
 
         [Header("Golpe")]
         [Tooltip("Radio (m) alrededor del punto apuntado en el que mueren los peatones. 0 = solo muere aquel al que apuntas (el comienzo; el radio llega como mejora).")]
@@ -70,6 +70,9 @@ namespace GranVia.Gameplay
 
         [Tooltip("Velocidad (m/s) a la que salen los cuerpos hacia el lado del tajo.")]
         [SerializeField, Min(0f)] private float sweepImpulse = 6.5f;
+
+        [Tooltip("Segundos (reales) que se para el tiempo cuando el tajo corta a alguien. 0 = sin parón.")]
+        [SerializeField, Min(0f)] private float cutHitStop = 0.055f;
 
         [Header("Mejoras (las fija UpgradeSystem)")]
         [Tooltip("Probabilidad de golpe crítico: el golpe abarca critRadiusMultiplier veces el radio (y CritMinRadius × multiplicador / 2 como mínimo).")]
@@ -252,8 +255,26 @@ namespace GranVia.Gameplay
             float duration = Mathf.Clamp(cooldown * 1.15f, 0.34f, 0.8f);
             _readyTime = Time.time + Mathf.Max(cooldown, 0.05f);
             float tilt = (_swings++ % 3) switch { 0 => -6f, 1 => 16f, _ => -20f };
+            _lastTilt = tilt;
             Arsenal.Instance.Sounds.SwingBlade();
             view.Swing(duration, tilt, OnSwingHit);
+        }
+
+        private float _lastTilt;
+        private bool _hitStopping;
+
+        /// <summary>El parón del tajo: el corte recién hecho (la raya que brilla) se queda un instante a la vista.</summary>
+        private System.Collections.IEnumerator CutHitStop()
+        {
+            _hitStopping = true;
+            Time.timeScale = 0.05f;
+            yield return new WaitForSecondsRealtime(cutHitStop);
+            if (Mathf.Approximately(Time.timeScale, 0.05f))
+            {
+                Time.timeScale = 1f;
+            }
+
+            _hitStopping = false;
         }
 
         private void OnSwingHit()
@@ -274,12 +295,29 @@ namespace GranVia.Gameplay
             bool critical = critChance > 0f && Random.value < critChance;
             float length = sweepReach + (critical ? radius * critRadiusMultiplier : radius);
             float halfAngle = critical ? 180f : sweepHalfAngle; // Un crítico da la vuelta entera.
-            bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out _);
-            CrowdCommands.KillInArc(feet, forward, length, halfAngle, -eye.right, sweepImpulse, feet.y + 1.1f);
+            bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out Unity.Mathematics.float3 nearest);
+
+            // El plano del tajo: el del barrido, inclinado como la hoja (y algo más, para que la raya se lea en diagonal).
+            Vector3 sweep = -eye.right;
+            Vector3 cutNormal = Quaternion.AngleAxis(_lastTilt * CutTiltGain, forward) * Vector3.up;
+            CrowdCommands.KillInArc(feet, forward, length, halfAngle, sweep, sweepImpulse, feet.y + 1.1f, cutNormal);
             if (someone)
             {
                 Arsenal.Instance.Sounds.CutBody();
                 _player.AddRecoil(0.25f, -0.8f);
+
+                // Del corte del más cercano salta tinta hacia donde va la hoja; y el tiempo se para un instante.
+                if (InkFx.Instance != null)
+                {
+                    Vector3 cutPoint = (Vector3)nearest + Vector3.up * 1.1f;
+                    InkFx.Instance.Splash(cutPoint, (sweep + Vector3.up * 0.35f).normalized, 9, new Vector2(2.2f, 4.2f), new Vector2(0.035f, 0.08f), InkFx.Ink, 0.45f);
+                    InkFx.Instance.Splash(cutPoint, (-sweep + Vector3.up * 0.6f).normalized, 3, new Vector2(1f, 2f), new Vector2(0.03f, 0.05f), InkFx.Ink, 0.5f);
+                }
+
+                if (cutHitStop > 0f && !_hitStopping && Mathf.Approximately(Time.timeScale, 1f))
+                {
+                    StartCoroutine(CutHitStop());
+                }
             }
 
             if (critical)
@@ -420,7 +458,11 @@ namespace GranVia.Gameplay
                 CrowdCommands.KillInRadius(center, killRadius, bloodless: true);
             }
 
-            SpawnRing(center, killRadius > 0f ? killRadius : SingleTargetRingRadius, critical ? critRingColor : ringColor);
+            // Matar a uno solo no deja aro en el suelo (ya se ve la tinta en el cuerpo); con radio, el aro marca hasta dónde llega.
+            if (killRadius > 0f)
+            {
+                SpawnRing(center, killRadius, critical ? critRingColor : ringColor);
+            }
             _readyTime = Time.time + cooldown;
             if (reapEcho)
             {

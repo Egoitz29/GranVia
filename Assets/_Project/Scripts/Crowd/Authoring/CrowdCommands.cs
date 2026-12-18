@@ -194,8 +194,10 @@ namespace GranVia.Crowd
         /// <summary>
         /// Tajo: mata a los que están delante, a menos de <paramref name="reach"/> y dentro de
         /// <paramref name="halfAngleDegrees"/>, y los arrastra en la dirección <paramref name="sweep"/>.
+        /// Con <paramref name="cutNormal"/> (normal del plano del barrido) les queda la raya del corte y la tinta se abre
+        /// desde ella (ver <see cref="AgentCut"/>).
         /// </summary>
-        public static bool KillInArc(float3 origin, float3 forward, float reach, float halfAngleDegrees, float3 sweep, float speed, float height, World world = null)
+        public static bool KillInArc(float3 origin, float3 forward, float reach, float halfAngleDegrees, float3 sweep, float speed, float height, float3 cutNormal = default, World world = null)
         {
             return reach > 0f && Enqueue(world, new CrowdKillCommand
             {
@@ -208,6 +210,7 @@ namespace GranVia.Crowd
                 Impulse = speed,
                 Lift = 0.3f,
                 Height = height,
+                CutNormal = math.normalizesafe(cutNormal),
             });
         }
 

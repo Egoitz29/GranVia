@@ -126,6 +126,37 @@ def grow(rows, dx, dy):
     return [(z, rx + dx, ry + dy, cy, w) for z, rx, ry, cy, w in rows]
 
 
+def dense(rows, step):
+    """Más anillos (uno cada step metros) para los estampados: los pesos se mezclan como la tela."""
+    out = [rows[0]]
+    for a, c in zip(rows, rows[1:]):
+        n = max(1, round((c[0] - a[0]) / step))
+        for k in range(1, n + 1):
+            t = k / n
+            w = {key: a[4].get(key, 0) * (1 - t) + c[4].get(key, 0) * t for key in {**a[4], **c[4]}}
+            out.append(tuple(a[i] + (c[i] - a[i]) * t for i in range(4)) + (w,))
+    return out
+
+
+def plaid(ring, side):
+    """Cuadros escoceses: fondo, franjas cruzadas del segundo tono y, donde se cruzan, el oscuro."""
+    across, down = ring % 2, side % 2
+    return 'boton' if across and down else 'torso2' if across or down else 'torso'
+
+
+def belt(b, q, z, rx, ry, cy, strap='bolso2', metal='hebilla', weights=None):
+    """Cinturón: una tira alrededor y, delante, la hebilla (de cerca, un marco con la punta del cinturón)."""
+    w = weights or {'Hips': 0.8, 'Spine': 0.2}
+    band(b, q, [(z - 0.021, rx, ry, cy), (z + 0.021, rx, ry, cy)], strap, w)
+    front = cy - ry * math.cos(math.pi / SIDES[q]) - 0.004
+    if q == 2:
+        for dx, dz, sx, sz in ((-0.021, 0, 0.008, 0.044), (0.021, 0, 0.008, 0.044), (0, 0.019, 0.050, 0.007), (0, -0.019, 0.050, 0.007)):
+            b.box((dx, front, z + dz), (sx, 0.010, sz), metal, w)
+        b.box((0.004, front - 0.002, z), (0.006, 0.010, 0.032), metal, w)
+    elif q == 1:
+        b.box((0, front, z), (0.048, 0.010, 0.044), metal, w)
+
+
 def lite(q, rows):
     """En la versión lejana sobra la mitad de los anillos (siempre quedan el primero y el último)."""
     return rows if q else [r for i, r in enumerate(rows) if i % 2 == 0 or i == len(rows) - 1]
@@ -570,6 +601,10 @@ def torso_abrigo(b, q):
     suit_front(b, q, rows, False)
     if q:
         band(b, q, [(1.050, 0.222, 0.196, -0.022), (1.095, 0.220, 0.196, -0.022)], 'torso2', {'Hips': 0.4, 'Spine': 0.6})
+        if q == 2:
+            front = -0.022 - 0.196 * math.cos(math.pi / SIDES[q]) - 0.006
+            for dx, dz, sx, sz in ((-0.020, 0, 0.008, 0.040), (0.020, 0, 0.008, 0.040), (0, 0.017, 0.048, 0.007), (0, -0.017, 0.048, 0.007)):
+                b.box((dx, front, 1.0725 + dz), (sx, 0.010, sz), 'hebilla', {'Hips': 0.4, 'Spine': 0.6})
     for z in (1.16, 0.98, 0.86) if q == 2 else ():
         for s in (-1, 1):
             b.box(chest(rows, q, s * 0.045, z, 0.006), (0.026, 0.014, 0.026), 'boton', chest_w(z))
@@ -732,6 +767,39 @@ def torso_sudadera(b, q):
         band(b, q, [(0.875, 0.212, 0.178, -0.016), (0.925, 0.214, 0.180, -0.016)], 'torso2', {'Hips': 1.0})
 
 
+def torso_cuadros(b, q):
+    """Camisa de cuadros por fuera, de manga larga, con cuello y botones."""
+    rows = [(0.90, 0.200, 0.166, -0.016, {'Hips': 1.0})] + SHIRT[1:]
+    trunk(b, q, dense(rows, 0.062) if q == 2 else lite(q, rows), plaid if q else 'torso')
+    long_sleeves(b, q, plaid if q else 'torso', 'torso')
+    collar(b, q, 'torso')
+    buttons(b, q, rows, (1.44, 1.32, 1.20, 1.08, 0.96), 'boton', 0.016)
+
+
+def torso_marinera(b, q):
+    """Jersey marinero de rayas, manga larga."""
+    rows = [(0.88, 0.202, 0.168, -0.016, {'Hips': 1.0})] + SHIRT[1:]
+    stripes = (lambda ring, side: 'camisa' if ring % 2 else 'torso') if q else 'torso'
+    trunk(b, q, dense(rows, 0.052) if q == 2 else lite(q, rows), stripes)
+    long_sleeves(b, q, stripes, 'torso')
+    band(b, q, [(1.525, 0.086, 0.082, -0.014), (1.570, 0.080, 0.078, -0.016)], 'torso', {'Spine2': 0.6, 'Neck': 0.4}, True)
+
+
+def torso_polo(b, q):
+    """Polo metido por dentro del pantalón, con cinturón."""
+    waist = 1.035
+    rows = [(0.93, 0.190, 0.156, -0.016, {'Hips': 1.0}), (waist, 0.190, 0.163, -0.021, {'Hips': 0.75, 'Spine': 0.25})] + SHIRT[2:]
+    if not q:
+        rows = [rows[i] for i in (0, 1, 3, 4, 6)]
+    trunk(b, q, rows, lambda ring, side: 'piernas' if ring == 0 else 'torso')
+    short_sleeves(b, q, 'torso', 0.36)
+    belt(b, q, 0.985, 0.199, 0.169, -0.019, weights={'Hips': 1.0})
+    collar(b, q, 'torso2')
+    if q:
+        strip(b, q, rows, lambda z: -0.016, lambda z: 0.016, 'torso2', 0.008, (1.50, 1.38))
+    buttons(b, q, rows, (1.47, 1.41), 'boton', 0.014)
+
+
 BODICE = [(1.04, 0.168, 0.146, -0.022, {'Hips': 0.6, 'Spine': 0.4}), (1.13, 0.164, 0.146, -0.022, {'Spine': 1.0}), (1.28, 0.186, 0.158, -0.022, {'Spine1': 1.0})] + grow(JACKET[4:], -0.012, -0.006)
 
 
@@ -742,14 +810,19 @@ def skirt(b, q, color, bottom, wide, trim):
         band(b, q, [(z, wide + 0.005, wide * 0.92 + 0.005, -0.016) for z in (bottom + 0.002, bottom + 0.040)], trim, skirt_w(0.15))
 
 
-def torso_vestido(b, q):
+def torso_vestido(b, q, color='torso'):
     """Vestido de vuelo con cinturón."""
-    trunk(b, q, lite(q, BODICE), 'torso')
-    skirt(b, q, 'torso', 0.56, 0.290, 'torso2')
-    band(b, q, [(1.035, 0.184, 0.162, -0.022), (1.085, 0.182, 0.162, -0.022)], 'acento', {'Hips': 0.7, 'Spine': 0.3}, True)
+    trunk(b, q, lite(q, BODICE), color)
+    skirt(b, q, color, 0.56, 0.290, 'torso2')
+    belt(b, q, 1.060, 0.184, 0.162, -0.022, 'acento', 'hebilla', {'Hips': 0.7, 'Spine': 0.3})
     short_sleeves(b, q, 'torso', 0.33)
     collar(b, q, 'camisa')      # Cuello blanco y botones hasta el cinturón.
     buttons(b, q, lite(q, BODICE), (1.42, 1.31, 1.20), 'boton', 0.018)
+
+
+def torso_vestido_rayas(b, q):
+    """El mismo vestido, a rayas verticales (de lejos, liso)."""
+    torso_vestido(b, q, (lambda ring, side: 'camisa' if side % 2 else 'torso') if q else 'torso')
 
 
 def torso_falda(b, q):
@@ -757,6 +830,7 @@ def torso_falda(b, q):
     rows = lite(q, BODICE)
     trunk(b, q, rows, 'camisa')
     skirt(b, q, 'piernas', 0.60, 0.222, 'torso2')
+    belt(b, q, 1.058, 0.182, 0.160, -0.022)
     long_sleeves(b, q, 'camisa', 'torso2')
     for s in (-1, 1) if q else ():
         b.box(chest(rows, q, s * 0.036, 1.490, 0.022), (0.064, 0.022, 0.040), 'acento', {'Spine2': 1.0}, rot(0.25 if s > 0 else math.pi - 0.25, 'Y'), 1.4)
@@ -1007,6 +1081,7 @@ PIEZAS = {
     'Gafas_Redondas': gafas(False), 'Gafas_Sol': gafas(True),
     'Torso_Traje': torso_traje, 'Torso_Abrigo': torso_abrigo, 'Torso_Camisa': torso_camisa, 'Torso_Camiseta': torso_camiseta,
     'Torso_Jersey': torso_jersey, 'Torso_Sudadera': torso_sudadera, 'Torso_Vestido': torso_vestido, 'Torso_Falda': torso_falda,
+    'Torso_Cuadros': torso_cuadros, 'Torso_Marinera': torso_marinera, 'Torso_Polo': torso_polo, 'Torso_VestidoRayas': torso_vestido_rayas,
     'Piernas_Pantalon': piernas_pantalon, 'Piernas_Pitillo': piernas_pitillo, 'Piernas_Corto': piernas_corto, 'Piernas_Medias': piernas_medias,
     'Zapatos_Zapato': zapatos_zapato, 'Zapatos_Deportiva': zapatos_deportiva, 'Zapatos_Bota': zapatos_bota,
     'Extra_Bufanda': extra_bufanda, 'Extra_Mochila': extra_mochila,
@@ -1025,6 +1100,10 @@ MUESTRA = (     # Para la vista previa.
     'Ojos_Pestanas Cejas_Preocupadas Nariz_Chata Boca_Sonrisa Pelo_Coleta Sombrero_Panama Torso_Sudadera Piernas_Corto Zapatos_Deportiva',
     'Ojos_Susto Cejas_Rectas Nariz_Chata Boca_Sonrisa Coronilla_Pelo Pelo_Flequillo Torso_Abrigo Piernas_Medias Zapatos_Bota Extra_Bufanda',
     'Ojos_Muertos Cejas_Enfadadas Nariz_Patata Boca_Seria Barba_Perilla Coronilla_Pelo Pelo_Tupe Torso_Jersey Piernas_Pantalon Zapatos_Zapato Extra_Mochila',
+    'Ojos_Tranquilos Cejas_Rectas Nariz_Larga Boca_Sonrisa Barba_Poblada Pelo_Corto Torso_Cuadros Piernas_Pantalon Zapatos_Bota',
+    'Ojos_Susto Cejas_Preocupadas Nariz_Chata Boca_Seria Pelo_Corto Sombrero_Gorra Torso_Marinera Piernas_Pitillo Zapatos_Deportiva',
+    'Ojos_Tranquilos Cejas_Enfadadas Nariz_Patata Boca_Sonrisa Barba_Bigote Pelo_Tupe Coronilla_Pelo Torso_Polo Piernas_Pantalon Zapatos_Zapato',
+    'Ojos_Pestanas Cejas_Rectas Nariz_Chata Boca_Sonrisa Pelo_Coleta Coronilla_Pelo Torso_VestidoRayas Piernas_Medias Zapatos_Zapato',
 )
 
 
@@ -1097,7 +1176,7 @@ def preview(rig, made):
         scene.render.filepath = base.PREVIEW + name + '.png'
         bpy.ops.render.render(write_still=True)
 
-    for half, x in (('a', 2.1), ('b', 7.2)):
+    for half, x in (('a', 2.1), ('b', 7.2), ('c', 12.3)):
         shot('cuerpo_' + half, 'Cerca', (x, 0, 1.05), (x + 0.6, -7.5, 1.7), 48)
         shot('cara_' + half, 'Cerca', (x, 0, 1.70), (x + 0.4, -6.0, 1.9), 46)
     shot('espalda', 'Cerca', (4.7, 0, 1.05), (4.0, 13.0, 2.0), 46)
