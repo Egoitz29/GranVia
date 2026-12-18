@@ -1147,7 +1147,7 @@ namespace GranVia.Gameplay
 
                 Vector3 look = (target - eye).normalized;
                 FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
-                Log($"vercorte: {(upper ? "arriba" : "abajo")} en {target}, sale hacia {outward}, cadera {ragdoll.Hips.position}, pecho {ragdoll.Chest.position}, ojo {eye}");
+                Log($"vercorte: {(upper ? "arriba" : "abajo")} en {target}, sale hacia {outward}, cadera {ragdoll.Hips.position}, pecho {ragdoll.Chest.position}, ojo {eye}. {ragdoll.DebugSection()}");
                 return;
             }
 

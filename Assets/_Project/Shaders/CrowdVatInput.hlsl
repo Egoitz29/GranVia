@@ -37,6 +37,18 @@ CBUFFER_START(UnityPerMaterial)
     float4 _Section;      // Partido por la guadaña: centro de la sección (mundo); w = +1 mitad de abajo, -1 la de arriba, 0 entero.
     float4 _SectionRight; // Semieje de la sección hacia la derecha del cuerpo (mundo, m).
     float4 _SectionFront; // Semieje de la sección hacia delante del cuerpo (mundo, m).
+    float4 _SectionRim0;  // Contorno real del corte: su radio (en semiejes) en 16 direcciones, de 4 en 4.
+    float4 _SectionRim1;
+    float4 _SectionRim2;
+    float4 _SectionRim3;
+    float4 _SectionSkin0; // Hasta dónde llega la piel bajo la ropa en esas 16 direcciones.
+    float4 _SectionSkin1;
+    float4 _SectionSkin2;
+    float4 _SectionSkin3;
+    float4 _SectionCloth0; // Columna del atlas de la ropa cortada por fuera de la piel (-1: no hay) en esas direcciones.
+    float4 _SectionCloth1;
+    float4 _SectionCloth2;
+    float4 _SectionCloth3;
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 
@@ -210,7 +222,7 @@ half3 CrowdAlbedo(float2 uv)
 
 // Partido por la guadaña (CrowdRagdoll.Split, palabra clave _CROWD_SECTION): cada mitad acaba recta en el plano del
 // corte y, por el hueco, en vez de ver el cuerpo hueco por dentro se ve su sección, como un corte de anatomía low poly:
-// carne en caras planas, la columna, la grasa junto a la piel y las tripas, con bordes de tinta. Es el punto de impacto:
+// carne en caras planas, la columna y las tripas, con bordes de tinta. Es el punto de impacto:
 // se queda gris en cuanto empieza la tinta de la Muerte, que desde ahí se abre por fuera.
 
 // Hacia el hueco: sale de esta mitad por el corte.
@@ -237,6 +249,38 @@ float CrowdFacets(float2 p, float2 center, float apothem, float sides, float tur
     return length(q) * cos(k) - apothem;
 }
 
+// Hasta dónde llega el cuerpo en la dirección de p (en semiejes): el contorno real del corte, medido al partir la malla
+// (CrowdRagdoll.Halves) en 16 direcciones y suavizado entre ellas.
+// Un valor por dirección (16, de 4 en 4) en la dirección de p: suavizado entre direcciones o el de la más cercana.
+float CrowdSectionTable(float4 v0, float4 v1, float4 v2, float4 v3, float2 p, bool smooth)
+{
+    float values[16] =
+    {
+        v0.x, v0.y, v0.z, v0.w, v1.x, v1.y, v1.z, v1.w,
+        v2.x, v2.y, v2.z, v2.w, v3.x, v3.y, v3.z, v3.w,
+    };
+    float sector = (atan2(p.y, p.x) + PI) / (2.0 * PI) * 16.0 - 0.5;
+    float first = floor(sector);
+    int a = ((int)first + 16) % 16;
+    int b = (a + 1) % 16;
+    float blend = sector - first;
+    return smooth ? lerp(values[a], values[b], blend) : (blend < 0.5 ? values[a] : values[b]);
+}
+
+float CrowdSectionRim(float2 p)
+{
+    float rim = CrowdSectionTable(_SectionRim0, _SectionRim1, _SectionRim2, _SectionRim3, p, true);
+    return rim > 0.0 ? rim : 1.25; // Sin contorno: el óvalo de la sección, con margen (como antes).
+}
+
+// Si en p el corte pasa por la ropa (por fuera de la piel), la columna del atlas de esa prenda; si es carne, -1.
+float CrowdSectionCloth(float2 p)
+{
+    float skin = CrowdSectionTable(_SectionSkin0, _SectionSkin1, _SectionSkin2, _SectionSkin3, p, true);
+    float column = CrowdSectionTable(_SectionCloth0, _SectionCloth1, _SectionCloth2, _SectionCloth3, p, false);
+    return skin > 0.0 && column >= 0.0 && length(p) > skin ? column : -1.0;
+}
+
 half3 CrowdLinear(half3 srgb)
 {
     return pow(srgb, 2.2);
@@ -247,7 +291,6 @@ half3 CrowdSectionAlbedo(float2 p, out half ink)
 {
     const half3 muscle = CrowdLinear(half3(0.54, 0.11, 0.13));     // #8A1C22, algo más oscuro que la sangre del suelo
     const half3 deepMuscle = CrowdLinear(half3(0.42, 0.07, 0.10)); // #6A1219
-    const half3 fat = CrowdLinear(half3(0.89, 0.73, 0.54));        // #E2B98A
     const half3 bone = CrowdLinear(half3(0.93, 0.85, 0.66));       // InkFx.BoneWarm (#EDD9A8)
     const half3 liver = CrowdLinear(half3(0.37, 0.12, 0.16));      // #5E1F2A
     const half3 stomach = CrowdLinear(half3(0.78, 0.42, 0.45));    // #C76A73
@@ -262,13 +305,8 @@ half3 CrowdSectionAlbedo(float2 p, out half ink)
     float sector = floor((atan2(p.y, p.x) + 3.14159) / 0.6981);
     half3 color = muscle * (1.0 + (frac(sin(sector * 12.9898) * 43758.5453) - 0.5) * 0.16);
 
-    // Grasa bajo la piel.
-    float d = CrowdFacets(p, 0.0, 0.84, 14.0, 0.1);
-    color = lerp(color, fat, CrowdCrisp(d, aa));
-    lines = min(lines, abs(d));
-
-    // Lomos a los lados de la columna.
-    d = min(CrowdFacets(p, float2(-0.30, -0.58), 0.20, 6.0, 0.3), CrowdFacets(p, float2(0.30, -0.58), 0.20, 6.0, -0.3));
+    // Lomos a los lados de la columna (la carne llega hasta la piel, sin borde de grasa).
+    float d = min(CrowdFacets(p, float2(-0.30, -0.58), 0.20, 6.0, 0.3), CrowdFacets(p, float2(0.30, -0.58), 0.20, 6.0, -0.3));
     color = lerp(color, deepMuscle, 1.0 - CrowdCrisp(d, aa));
     lines = min(lines, abs(d));
 

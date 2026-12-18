@@ -29,6 +29,9 @@ namespace GranVia.Crowd
         /// <summary>Distancia aproximada de los pies al centro del cuerpo tumbado, a escala 1.</summary>
         private const float BodyCenterDistance = 0.85f;
 
+        /// <summary>Tamaño de cada uno de los dos charcos de un partido por la guadaña (~0,7: entre los dos, el área de uno).</summary>
+        private const float SplitStainScale = 0.7f;
+
         /// <summary>Dónde (respecto a los pies, a escala 1) y cuándo toca el suelo el cuerpo en cada animación de muerte.</summary>
         private struct Landings
         {
@@ -253,13 +256,28 @@ namespace GranVia.Crowd
                             center = transform.Position.xz + fall.xz * (BodyCenterDistance * transform.Scale);
                         }
 
+                        // Partido por la guadaña: un charco más pequeño bajo cada mitad (entre los dos, como uno entero).
+                        bool split = death.HasLanded && death.LandedSplit;
+                        float stainScale = split ? transform.Scale * SplitStainScale : transform.Scale;
                         Events.Add(new CrowdBloodEvent
                         {
                             Agent = entities[i],
                             Position = new float3(center.x, death.StartHeight, center.y),
-                            Scale = transform.Scale,
+                            Scale = stainScale,
                             IsStain = true,
                         });
+
+                        if (split)
+                        {
+                            Events.Add(new CrowdBloodEvent
+                            {
+                                Agent = entities[i],
+                                Position = new float3(death.LandedUpperCenter.x, death.StartHeight, death.LandedUpperCenter.z),
+                                Scale = stainScale,
+                                IsStain = true,
+                            });
+                        }
+
                         death.BloodStage = 2;
                     }
 

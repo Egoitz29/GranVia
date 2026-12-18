@@ -25,6 +25,21 @@ namespace GranVia.Crowd
         private static readonly int SectionId = Shader.PropertyToID("_Section");
         private static readonly int SectionRightId = Shader.PropertyToID("_SectionRight");
         private static readonly int SectionFrontId = Shader.PropertyToID("_SectionFront");
+        private static readonly int[] SectionRimIds =
+        {
+            Shader.PropertyToID("_SectionRim0"), Shader.PropertyToID("_SectionRim1"),
+            Shader.PropertyToID("_SectionRim2"), Shader.PropertyToID("_SectionRim3"),
+        };
+        private static readonly int[] SectionSkinIds =
+        {
+            Shader.PropertyToID("_SectionSkin0"), Shader.PropertyToID("_SectionSkin1"),
+            Shader.PropertyToID("_SectionSkin2"), Shader.PropertyToID("_SectionSkin3"),
+        };
+        private static readonly int[] SectionClothIds =
+        {
+            Shader.PropertyToID("_SectionCloth0"), Shader.PropertyToID("_SectionCloth1"),
+            Shader.PropertyToID("_SectionCloth2"), Shader.PropertyToID("_SectionCloth3"),
+        };
         private const string SectionKeyword = "_CROWD_SECTION";
         private static readonly int CullId = Shader.PropertyToID("_Cull");
 
@@ -492,6 +507,59 @@ namespace GranVia.Crowd
             return position * share;
         }
 
+        /// <summary>
+        /// Partido por la guadaña: dónde está cada mitad (media de sus piezas, corrida hacia el corte, que es por donde
+        /// sangra) y la velocidad (m/s) de la que más se mueve. False si está entero.
+        /// </summary>
+        public bool HalfCenters(out Vector3 lower, out Vector3 upper, out float speed)
+        {
+            lower = upper = Vector3.zero;
+            speed = 0f;
+            if (!_split || _shape == null || chest == null)
+            {
+                return false;
+            }
+
+            Vector3 lowerVelocity = Vector3.zero;
+            Vector3 upperVelocity = Vector3.zero;
+            int lowerCount = 0;
+            int upperCount = 0;
+            Transform top = chest.transform;
+            foreach (Rigidbody body in bodies)
+            {
+                if (body.transform.IsChildOf(top))
+                {
+                    upper += body.worldCenterOfMass;
+                    upperVelocity += body.linearVelocity;
+                    upperCount++;
+                }
+                else
+                {
+                    lower += body.worldCenterOfMass;
+                    lowerVelocity += body.linearVelocity;
+                    lowerCount++;
+                }
+            }
+
+            if (lowerCount == 0 || upperCount == 0)
+            {
+                return false;
+            }
+
+            lower /= lowerCount;
+            upper /= upperCount;
+            speed = Mathf.Max(lowerVelocity.magnitude / lowerCount, upperVelocity.magnitude / upperCount);
+
+            SectionFrame(false, out Vector3 lowerCut, out _, out _, out _);
+            SectionFrame(true, out Vector3 upperCut, out _, out _, out _);
+            lower = Vector3.Lerp(lower, lowerCut, CutPoolBias);
+            upper = Vector3.Lerp(upper, upperCut, CutPoolBias);
+            return true;
+        }
+
+        /// <summary>Cuánto se corre el charco de cada mitad desde su centro hacia el corte (0 = centro, 1 = el corte).</summary>
+        private const float CutPoolBias = 0.35f;
+
         /// <summary>Congela el cuerpo donde ha caído: deja de gastar física pero sigue viéndose.</summary>
         public void Freeze()
         {
@@ -663,10 +731,7 @@ namespace GranVia.Crowd
                 if (_split && (meshRenderer == _body || meshRenderer == _upper))
                 {
                     bool lower = meshRenderer == _body;
-                    Transform frame = lower ? _waistBone : chest.transform;
-                    Vector3 center = frame.TransformPoint(lower ? _shape.LowerCenter : _shape.UpperCenter);
-                    Vector3 right = frame.TransformVector(lower ? _shape.LowerRight : _shape.UpperRight);
-                    Vector3 front = frame.TransformVector(lower ? _shape.LowerFront : _shape.UpperFront);
+                    SectionFrame(!lower, out Vector3 center, out Vector3 right, out Vector3 front, out _);
                     section = new Vector4(center.x, center.y, center.z, lower ? 1f : -1f);
                     sectionRight = right;
                     sectionFront = front;
@@ -686,6 +751,13 @@ namespace GranVia.Crowd
                 _properties.SetVector(SectionId, section);
                 _properties.SetVector(SectionRightId, sectionRight);
                 _properties.SetVector(SectionFrontId, sectionFront);
+                bool hasSection = section.w != 0f && _shape != null;
+                for (int r = 0; r < SectionRimIds.Length; r++)
+                {
+                    _properties.SetVector(SectionRimIds[r], hasSection ? _shape.Rim[r] : Vector4.zero);
+                    _properties.SetVector(SectionSkinIds[r], hasSection ? _shape.Skin[r] : Vector4.zero);
+                    _properties.SetVector(SectionClothIds[r], hasSection ? _shape.Cloth[r] : Vector4.zero);
+                }
                 meshRenderer.SetPropertyBlock(_properties);
                 if (_still && _stillRenderers != null && i < _stillRenderers.Length && _stillRenderers[i] != null)
                 {
@@ -714,10 +786,56 @@ namespace GranVia.Crowd
         private Transform _waistBone;       // El padre del pecho: lleva el borde del corte de la mitad de abajo.
         private Vector3 _forwardInMesh;     // Hacia dónde mira el cuerpo, en el espacio de la malla.
         private SplitShape _shape;
+        private CrowdStump _lowerStump;     // Lo que tapa el corte en cada mitad: carne y hueso (se crean al primer tajo).
+        private CrowdStump _upperStump;
         private bool _split;
 
         /// <summary>Lo ha partido la guadaña: dos mitades sueltas.</summary>
         public bool IsSplit => _split;
+
+        /// <summary>Centro de la sección de una mitad, sus semiejes (derecha y delante del cuerpo) y hacia dónde sale.</summary>
+        private void SectionFrame(bool upperHalf, out Vector3 center, out Vector3 right, out Vector3 front, out Vector3 outward)
+        {
+            Transform frame = upperHalf ? chest.transform : _waistBone;
+            center = frame.TransformPoint(upperHalf ? _shape.UpperCenter : _shape.LowerCenter);
+            right = frame.TransformVector(upperHalf ? _shape.UpperRight : _shape.LowerRight);
+            front = frame.TransformVector(upperHalf ? _shape.UpperFront : _shape.LowerFront);
+            outward = Vector3.Cross(front, right).normalized * (upperHalf ? -1f : 1f);
+        }
+
+        /// <summary>Tapa el corte de cada mitad con su muñón (<see cref="CrowdStump"/>), pegado al hueso que la mueve.</summary>
+        private void ShowStumps()
+        {
+            Material body = _wholeMaterial != null ? _wholeMaterial : _body.sharedMaterial;
+            _lowerStump ??= new CrowdStump(transform, body, BodyLayer);
+            _upperStump ??= new CrowdStump(transform, body, BodyLayer);
+
+            SectionFrame(false, out Vector3 center, out Vector3 right, out Vector3 front, out Vector3 outward);
+            _lowerStump.Show(_waistBone, center, right, front, outward);
+            SectionFrame(true, out center, out right, out front, out outward);
+            _upperStump.Show(chest.transform, center, right, front, outward);
+        }
+
+        private void HideStumps()
+        {
+            _lowerStump?.Hide();
+            _upperStump?.Hide();
+        }
+
+        /// <summary>Medidas del corte y escalas de sus huesos, para pruebas.</summary>
+        public string DebugSection()
+        {
+            if (!_split || _shape == null)
+            {
+                return "entero";
+            }
+
+            SectionFrame(false, out _, out Vector3 lowRight, out Vector3 lowFront, out _);
+            SectionFrame(true, out _, out Vector3 upRight, out Vector3 upFront, out _);
+            return $"abajo {lowRight.magnitude:0.000}x{lowFront.magnitude:0.000} m (escala {_waistBone.lossyScale}), "
+                + $"arriba {upRight.magnitude:0.000}x{upFront.magnitude:0.000} m (escala {chest.transform.lossyScale}), raíz {transform.lossyScale}. "
+                + $"Borde {string.Join(" ", _shape.Rim)}; piel {string.Join(" ", _shape.Skin)}; ropa {string.Join(" ", _shape.Cloth)}";
+        }
 
         /// <summary>Centro de la sección de una mitad y hacia dónde mira (sale del cuerpo por el corte). Para pruebas.</summary>
         public bool TryGetSection(bool upperHalf, out Vector3 center, out Vector3 outward)
@@ -728,11 +846,7 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            Transform frame = upperHalf ? chest.transform : _waistBone;
-            center = frame.TransformPoint(upperHalf ? _shape.UpperCenter : _shape.LowerCenter);
-            Vector3 right = frame.TransformVector(upperHalf ? _shape.UpperRight : _shape.LowerRight);
-            Vector3 front = frame.TransformVector(upperHalf ? _shape.UpperFront : _shape.LowerFront);
-            outward = Vector3.Cross(front, right).normalized * (upperHalf ? -1f : 1f);
+            SectionFrame(upperHalf, out center, out _, out _, out outward);
             return true;
         }
 
@@ -768,8 +882,8 @@ namespace GranVia.Crowd
 
         /// <summary>
         /// El tajo de la guadaña lo parte por la mitad, a la altura del pecho: el pecho (con brazos y cabeza) se suelta de
-        /// la cadera y sale volando hacia <paramref name="sweep"/>. Por el corte se ve la sección del cuerpo (carne, columna
-        /// y tripas; ver CrowdSection en CrowdVatInput.hlsl), y la tinta de la Muerte se abre desde ahí en cada mitad.
+        /// la cadera y sale volando hacia <paramref name="sweep"/>. Cada mitad acaba recta en el corte y la tapa un muñón
+        /// (<see cref="CrowdStump"/>: carne y hueso); la tinta de la Muerte se abre desde ahí en cada mitad.
         /// Llamar justo después de <see cref="Activate"/>.
         /// </summary>
         public bool Split(Vector3 sweep)
@@ -793,6 +907,8 @@ namespace GranVia.Crowd
             _body.sharedMaterial = inside;
             _upper.sharedMesh = shape.Upper;
             _upper.sharedMaterial = inside;
+            // Su caja de dibujo va con el pecho: sale volando lejos de la cadera y, si no, desaparecería según desde dónde se mire.
+            _upper.rootBone = chest.transform;
             _upper.localBounds = _body.localBounds;
             _body.GetPropertyBlock(_properties);
             _upper.SetPropertyBlock(_properties); // Sus colores (_Look).
@@ -805,6 +921,7 @@ namespace GranVia.Crowd
             Vector3 along = Vector3.ProjectOnPlane(sweep, Vector3.up);
             chest.AddForce(along * 0.35f + Vector3.up * SplitLift, ForceMode.VelocityChange);
             chest.AddTorque(Vector3.Cross(Vector3.up, along.normalized) * SplitSpin + Random.insideUnitSphere * 2f, ForceMode.VelocityChange);
+            ShowStumps();
             return true;
         }
 
@@ -822,6 +939,7 @@ namespace GranVia.Crowd
             }
 
             _split = false;
+            HideStumps();
             _shape = null;
             _upper.enabled = false;
             _upper.sharedMesh = null;
@@ -855,13 +973,28 @@ namespace GranVia.Crowd
             public Vector3 UpperCenter;
             public Vector3 UpperRight;
             public Vector3 UpperFront;
+
+            // El contorno del corte: su radio en cada una de las direcciones (de 4 en 4), igual en las dos mitades.
+            public readonly Vector4[] Rim = new Vector4[SectionRimSectors / 4];
+
+            // Hasta dónde llega la piel en cada dirección y, por fuera de ella, la columna del atlas de la ropa (-1: no hay).
+            public readonly Vector4[] Skin = new Vector4[SectionRimSectors / 4];
+            public readonly Vector4[] Cloth = new Vector4[SectionRimSectors / 4];
         }
+
+        /// <summary>Grosor de la franja de tela del borde del corte, en parte del radio, cuando no hay piel debajo.</summary>
+        private const float ClothBand = 0.12f;
+
+        private static bool IsIn(RangeInt range, int index) => index >= range.start && index < range.end;
+
+        /// <summary>Direcciones en las que se mide el contorno del corte (múltiplo de 4; ver _SectionRim en el shader).</summary>
+        private const int SectionRimSectors = 16;
 
         /// <summary>
         /// Parte la malla en dos. El tronco (lo que mueven sobre todo el pecho o su padre) se parte por un plano a la altura
         /// del pecho, perpendicular a la columna; lo demás va por pesos: arriba brazos, cuello y cabeza; abajo, cadera y
-        /// piernas. Los triángulos que cruzan el plano van a las dos mitades y el shader los recorta justo en él, así que el
-        /// corte queda recto y la sección encaja. Cada mitad se pega solo a sus huesos (los del otro lado pasan al hueso del
+        /// piernas (la mochila, entera arriba). Los triángulos del tronco que cruzan el plano se recortan justo en él, así que
+        /// el corte queda recto, del grosor del cuerpo, y la sección encaja. Cada mitad se pega solo a sus huesos (los del otro lado pasan al hueso del
         /// corte), así que al separarse no se estira nada. Null si la malla no se puede leer.
         /// </summary>
         private static SplitShape Halves(Mesh source, Transform[] bones, Transform chestBone, Vector3 forwardInMesh)
@@ -897,6 +1030,7 @@ namespace GranVia.Crowd
                 above[b] = bones[b] != null && (bones[b] == chestBone || bones[b].IsChildOf(chestBone));
             }
 
+            RangeInt whole = CrowdLookBook.WholeUpperVertices(source);
             Vector3[] vertices = source.vertices;
             var upperVertex = new bool[weights.Length];
             var torsoVertex = new bool[weights.Length];
@@ -914,7 +1048,12 @@ namespace GranVia.Crowd
                 if (w.weight3 > strongestWeight) { strongest = w.boneIndex3; }
 
                 torsoVertex[v] = strongest == chestIndex || strongest == waistIndex;
-                if (torsoVertex[v])
+                if (v >= whole.start && v < whole.end)
+                {
+                    torsoVertex[v] = false; // La mochila no se parte: va entera arriba.
+                    upperVertex[v] = true;
+                }
+                else if (torsoVertex[v])
                 {
                     upperVertex[v] = height[v] > 0f;
                 }
@@ -939,88 +1078,98 @@ namespace GranVia.Crowd
                 upperWeights[v] = high;
             }
 
-            Mesh lowerMesh = Object.Instantiate(source);
-            Mesh upperMesh = Object.Instantiate(source);
-            lowerMesh.name = source.name + " (abajo)";
-            upperMesh.name = source.name + " (arriba)";
-            lowerMesh.boneWeights = lowerWeights;
-            upperMesh.boneWeights = upperWeights;
-
-            // El tronco que pasa del plano (los triángulos que lo cruzan están en las dos mitades) se aplasta contra él:
-            // el corte queda recto en la propia malla, sin recortar nada en el shader.
-            var lowerVertices = (Vector3[])vertices.Clone();
-            var upperVertices = (Vector3[])vertices.Clone();
+            // Cada mitad lleva sus triángulos. Los del tronco que cruzan el plano se recortan justo en él (con vértices
+            // nuevos en las aristas), así que el corte queda recto y del grosor del cuerpo, sin pestañas. Los pocos
+            // triángulos que mezclan tronco con brazos van enteros y su tronco del otro lado se aplasta contra el plano.
+            var lower = new HalfBuilder(source, vertices, lowerWeights);
+            var upper = new HalfBuilder(source, vertices, upperWeights);
             for (int v = 0; v < vertices.Length; v++)
             {
-                if (!torsoVertex[v])
+                if (torsoVertex[v] && height[v] > 0f)
                 {
-                    continue;
+                    lower.Positions[v] = vertices[v] - up * height[v];
                 }
-
-                if (height[v] > 0f)
+                else if (torsoVertex[v])
                 {
-                    lowerVertices[v] = vertices[v] - up * height[v];
-                }
-                else
-                {
-                    upperVertices[v] = vertices[v] - up * height[v];
+                    upper.Positions[v] = vertices[v] - up * height[v];
                 }
             }
 
-            lowerMesh.vertices = lowerVertices;
-            upperMesh.vertices = upperVertices;
-
             // Lo que mide la sección: hasta dónde llega el tronco donde lo cruza el plano (derecha y delante).
             float minRight = float.MaxValue, maxRight = float.MinValue, minFront = float.MaxValue, maxFront = float.MinValue;
-            var lowerTriangles = new List<int>();
-            var upperTriangles = new List<int>();
+            var contour = new List<Vector2>(); // Tramos (de dos en dos puntos) donde el tronco cruza el plano.
+            var contourColumn = new List<float>(); // Columna del atlas de colores en cada punto (la zona de ropa).
+            var contourSkin = new List<bool>(); // Si cada tramo es de la piel (lo de debajo de la ropa).
+            RangeInt skin = CrowdLookBook.SkinVertices(source);
+            Vector2[] uvs = source.uv;
             for (int s = 0; s < source.subMeshCount; s++)
             {
                 int[] triangles = source.GetTriangles(s);
-                lowerTriangles.Clear();
-                upperTriangles.Clear();
+                lower.Triangles.Clear();
+                upper.Triangles.Clear();
                 for (int t = 0; t + 2 < triangles.Length; t += 3)
                 {
-                    int up3 = (upperVertex[triangles[t]] ? 1 : 0) + (upperVertex[triangles[t + 1]] ? 1 : 0) + (upperVertex[triangles[t + 2]] ? 1 : 0);
-                    if (up3 < 3)
+                    int a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
+                    bool allTorso = torsoVertex[a] && torsoVertex[b] && torsoVertex[c];
+                    if (allTorso)
                     {
-                        lowerTriangles.Add(triangles[t]);
-                        lowerTriangles.Add(triangles[t + 1]);
-                        lowerTriangles.Add(triangles[t + 2]);
+                        lower.Clip(a, b, c, height, -1f);
+                        upper.Clip(a, b, c, height, 1f);
+                    }
+                    else
+                    {
+                        int up3 = (upperVertex[a] ? 1 : 0) + (upperVertex[b] ? 1 : 0) + (upperVertex[c] ? 1 : 0);
+                        if (up3 < 3)
+                        {
+                            lower.Add(a, b, c);
+                        }
+
+                        if (up3 > 0)
+                        {
+                            upper.Add(a, b, c);
+                        }
                     }
 
-                    if (up3 > 0)
-                    {
-                        upperTriangles.Add(triangles[t]);
-                        upperTriangles.Add(triangles[t + 1]);
-                        upperTriangles.Add(triangles[t + 2]);
-                    }
-
+                    int crossings = 0;
                     for (int e = 0; e < 3; e++)
                     {
-                        int a = triangles[t + e];
-                        int b = triangles[t + (e + 1) % 3];
-                        if ((height[a] > 0f) == (height[b] > 0f) || !(torsoVertex[a] || torsoVertex[b]))
+                        int from = triangles[t + e];
+                        int to = triangles[t + (e + 1) % 3];
+                        if ((height[from] > 0f) == (height[to] > 0f) || !(torsoVertex[from] || torsoVertex[to]))
                         {
                             continue;
                         }
 
-                        Vector3 crossing = Vector3.Lerp(vertices[a], vertices[b], height[a] / (height[a] - height[b])) - cutPoint;
+                        Vector3 crossing = Vector3.Lerp(vertices[from], vertices[to], height[from] / (height[from] - height[to])) - cutPoint;
                         float x = Vector3.Dot(crossing, right);
                         float y = Vector3.Dot(crossing, front);
                         minRight = Mathf.Min(minRight, x);
                         maxRight = Mathf.Max(maxRight, x);
                         minFront = Mathf.Min(minFront, y);
                         maxFront = Mathf.Max(maxFront, y);
+                        contour.Add(new Vector2(x, y));
+                        contourColumn.Add(uvs.Length > 0 ? Mathf.Lerp(uvs[from].x, uvs[to].x, height[from] / (height[from] - height[to])) : -1f);
+                        crossings++;
+                    }
+
+                    if (crossings % 2 == 1)
+                    {
+                        contour.RemoveAt(contour.Count - 1); // Un tramo del contorno son dos puntos.
+                        contourColumn.RemoveAt(contourColumn.Count - 1);
+                    }
+                    else if (crossings > 0)
+                    {
+                        bool skinTriangle = IsIn(skin, triangles[t]) && IsIn(skin, triangles[t + 1]) && IsIn(skin, triangles[t + 2]);
+                        contourSkin.Add(skinTriangle);
                     }
                 }
 
-                lowerMesh.SetTriangles(lowerTriangles, s, false);
-                upperMesh.SetTriangles(upperTriangles, s, false);
+                lower.EndSubMesh();
+                upper.EndSubMesh();
             }
 
-            lowerMesh.bounds = source.bounds;
-            upperMesh.bounds = source.bounds;
+            Mesh lowerMesh = lower.ToMesh(source, source.name + " (abajo)");
+            Mesh upperMesh = upper.ToMesh(source, source.name + " (arriba)");
 
             Vector3 center = cutPoint;
             Vector3 halfRight = right * spineLength;
@@ -1030,6 +1179,68 @@ namespace GranVia.Crowd
                 center += right * (0.5f * (minRight + maxRight)) + front * (0.5f * (minFront + maxFront));
                 halfRight = right * (0.5f * (maxRight - minRight));
                 halfFront = front * (0.5f * (maxFront - minFront));
+            }
+
+            // El contorno real del corte: hasta dónde llega el tronco en cada dirección (en semiejes de la sección). El
+            // shader solo pinta la sección dentro, así que los costados del cuerpo junto al corte no se pintan como corte.
+            // Y por dentro, hasta dónde llega la piel: entre ella y el contorno está la ropa cortada, que se pinta del color
+            // de su prenda (la columna del atlas de su tramo más de fuera) y no de carne.
+            var rim = new float[SectionRimSectors];
+            var skinRim = new float[SectionRimSectors];
+            var clothRim = new float[SectionRimSectors];
+            var clothColumn = new float[SectionRimSectors];
+            for (int i = 0; i < SectionRimSectors; i++)
+            {
+                clothColumn[i] = -1f;
+            }
+
+            if (maxRight > minRight && maxFront > minFront)
+            {
+                var middle = new Vector2(0.5f * (minRight + maxRight), 0.5f * (minFront + maxFront));
+                var half = new Vector2(0.5f * (maxRight - minRight), 0.5f * (maxFront - minFront));
+                for (int i = 0; i + 1 < contour.Count; i += 2)
+                {
+                    bool skinSegment = contourSkin[i / 2];
+                    for (int step = 0; step <= 8; step++)
+                    {
+                        Vector2 point = Vector2.Lerp(contour[i], contour[i + 1], step / 8f) - middle;
+                        point = new Vector2(point.x / half.x, point.y / half.y);
+                        float angle = Mathf.Atan2(point.y, point.x);
+                        int sector = Mathf.FloorToInt((angle + Mathf.PI) / (2f * Mathf.PI) * SectionRimSectors) % SectionRimSectors;
+                        float radius = point.magnitude;
+                        rim[sector] = Mathf.Max(rim[sector], radius);
+                        if (skinSegment)
+                        {
+                            skinRim[sector] = Mathf.Max(skinRim[sector], radius);
+                        }
+                        else if (radius > clothRim[sector])
+                        {
+                            clothRim[sector] = radius;
+                            clothColumn[sector] = Mathf.Lerp(contourColumn[i], contourColumn[i + 1], step / 8f);
+                        }
+                    }
+                }
+            }
+
+            for (int i = 0; i < rim.Length; i++)
+            {
+                if (rim[i] <= 0f)
+                {
+                    rim[i] = 1f; // Sin datos: el óvalo de la sección.
+                }
+
+                // Bajo la ropa del tronco no hay piel (el ropero la quita): la tela es una franja fina por el borde.
+                if (skinRim[i] <= 0f)
+                {
+                    skinRim[i] = rim[i] * (1f - ClothBand);
+                }
+
+                // Sin ropa por fuera de la piel (piel al aire): todo carne.
+                if (clothRim[i] <= skinRim[i] || clothColumn[i] < 0f)
+                {
+                    skinRim[i] = rim[i] * 2f;
+                    clothColumn[i] = -1f;
+                }
             }
 
             Matrix4x4 lowerBind = bindposes[waistIndex];
@@ -1045,8 +1256,156 @@ namespace GranVia.Crowd
                 UpperRight = upperBind.MultiplyVector(halfRight),
                 UpperFront = upperBind.MultiplyVector(halfFront),
             };
+            for (int i = 0; i < SectionRimSectors; i++)
+            {
+                shape.Rim[i / 4][i % 4] = rim[i];
+                shape.Skin[i / 4][i % 4] = skinRim[i];
+                shape.Cloth[i / 4][i % 4] = clothColumn[i];
+            }
+
             SplitMeshes[source] = shape;
             return shape;
+        }
+
+        /// <summary>
+        /// Una mitad de la malla partida: los vértices de la original (que se pueden mover) más los nuevos que salen al
+        /// recortar triángulos por el plano del corte, y sus triángulos por submalla.
+        /// </summary>
+        private sealed class HalfBuilder
+        {
+            public readonly Vector3[] Positions;
+            public readonly List<int> Triangles = new List<int>();
+
+            private readonly List<Vector3> _newPositions = new List<Vector3>();
+            private readonly List<Vector3> _newNormals = new List<Vector3>();
+            private readonly List<Vector2> _newUv0 = new List<Vector2>();
+            private readonly List<Vector2> _newUv1 = new List<Vector2>();
+            private readonly List<BoneWeight> _newWeights = new List<BoneWeight>();
+            private readonly Dictionary<long, int> _edgeVertices = new Dictionary<long, int>();
+            private readonly List<int[]> _subMeshes = new List<int[]>();
+            private readonly Vector3[] _source;
+            private readonly Vector3[] _normals;
+            private readonly Vector2[] _uv0;
+            private readonly Vector2[] _uv1;
+            private readonly BoneWeight[] _weights;
+
+            public HalfBuilder(Mesh mesh, Vector3[] vertices, BoneWeight[] weights)
+            {
+                _source = vertices;
+                Positions = (Vector3[])vertices.Clone();
+                _normals = mesh.normals;
+                _uv0 = mesh.uv;
+                _uv1 = mesh.uv2;
+                _weights = weights;
+            }
+
+            public void Add(int a, int b, int c)
+            {
+                Triangles.Add(a);
+                Triangles.Add(b);
+                Triangles.Add(c);
+            }
+
+            /// <summary>
+            /// El trozo del triángulo que queda en esta mitad: donde <paramref name="side"/> × altura ≤ 0 (abajo, -1) o
+            /// ≥ 0 (arriba, 1). Lo que cruza el plano acaba justo en él.
+            /// </summary>
+            public void Clip(int a, int b, int c, float[] height, float side)
+            {
+                int[] corners = { a, b, c };
+                System.Span<int> polygon = stackalloc int[4];
+                int count = 0;
+                for (int i = 0; i < 3; i++)
+                {
+                    int from = corners[i];
+                    int to = corners[(i + 1) % 3];
+                    float fromDistance = height[from] * side;
+                    float toDistance = height[to] * side;
+                    if (fromDistance >= 0f)
+                    {
+                        polygon[count++] = from;
+                    }
+
+                    if ((fromDistance > 0f && toDistance < 0f) || (fromDistance < 0f && toDistance > 0f))
+                    {
+                        polygon[count++] = EdgeVertex(from, to, height);
+                    }
+                }
+
+                for (int i = 1; i + 1 < count; i++)
+                {
+                    Add(polygon[0], polygon[i], polygon[i + 1]);
+                }
+            }
+
+            /// <summary>El vértice nuevo donde la arista corta el plano (uno por arista, compartido por sus triángulos).</summary>
+            private int EdgeVertex(int from, int to, float[] height)
+            {
+                long key = from < to ? ((long)from << 32) | (uint)to : ((long)to << 32) | (uint)from;
+                if (_edgeVertices.TryGetValue(key, out int index))
+                {
+                    return index;
+                }
+
+                float t = height[from] / (height[from] - height[to]);
+                _newPositions.Add(Vector3.Lerp(_source[from], _source[to], t));
+                _newNormals.Add(Vector3.Lerp(_normals[from], _normals[to], t).normalized);
+                _newUv0.Add(_uv0.Length > 0 ? Vector2.Lerp(_uv0[from], _uv0[to], t) : Vector2.zero);
+                _newUv1.Add(_uv1.Length > 0 ? Vector2.Lerp(_uv1[from], _uv1[to], t) : Vector2.zero);
+                _newWeights.Add(_weights[t < 0.5f ? from : to]);
+                index = _source.Length + _newPositions.Count - 1;
+                _edgeVertices.Add(key, index);
+                return index;
+            }
+
+            public void EndSubMesh()
+            {
+                _subMeshes.Add(Triangles.ToArray());
+            }
+
+            public Mesh ToMesh(Mesh source, string name)
+            {
+                int count = _source.Length + _newPositions.Count;
+                var positions = new List<Vector3>(Positions);
+                positions.AddRange(_newPositions);
+                var normals = new List<Vector3>(_normals);
+                normals.AddRange(_newNormals);
+                var weights = new List<BoneWeight>(_weights);
+                weights.AddRange(_newWeights);
+
+                var mesh = new Mesh
+                {
+                    name = name,
+                    hideFlags = HideFlags.DontSave,
+                    indexFormat = count > ushort.MaxValue ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16,
+                };
+                mesh.SetVertices(positions);
+                mesh.SetNormals(normals);
+                if (_uv0.Length > 0)
+                {
+                    var uv0 = new List<Vector2>(_uv0);
+                    uv0.AddRange(_newUv0);
+                    mesh.SetUVs(0, uv0);
+                }
+
+                if (_uv1.Length > 0)
+                {
+                    var uv1 = new List<Vector2>(_uv1);
+                    uv1.AddRange(_newUv1);
+                    mesh.SetUVs(1, uv1);
+                }
+
+                mesh.boneWeights = weights.ToArray();
+                mesh.bindposes = source.bindposes;
+                mesh.subMeshCount = _subMeshes.Count;
+                for (int s = 0; s < _subMeshes.Count; s++)
+                {
+                    mesh.SetTriangles(_subMeshes[s], s, false);
+                }
+
+                mesh.bounds = source.bounds;
+                return mesh;
+            }
         }
 
         /// <summary>Lo que hace falta para volver a poner la articulación de la cintura tal como la dejó el editor.</summary>

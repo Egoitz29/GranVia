@@ -101,6 +101,26 @@ namespace GranVia.Crowd
             return copy;
         }
 
+        /// <summary>Pieza que no se parte con el tajo: va entera con la mitad de arriba.</summary>
+        private const string WholeUpperPiece = "Extra_Mochila";
+
+        /// <summary>La piel, bajo la ropa: en el corte, lo de dentro de ella es carne y lo de fuera, ropa.</summary>
+        private const string SkinPiece = "Cuerpo_Base";
+
+        private static readonly Dictionary<Mesh, RangeInt> WholeUpper = new Dictionary<Mesh, RangeInt>();
+        private static readonly Dictionary<Mesh, RangeInt> Skin = new Dictionary<Mesh, RangeInt>();
+
+        /// <summary>
+        /// Los vértices de un cuerpo caído que no se parten con el tajo (la mochila): van enteros con la mitad de arriba.
+        /// Longitud 0 si no hay.
+        /// </summary>
+        public static RangeInt WholeUpperVertices(Mesh fallenBody) =>
+            fallenBody != null && WholeUpper.TryGetValue(fallenBody, out RangeInt range) ? range : default;
+
+        /// <summary>Los vértices de la piel de un cuerpo caído (lo que va bajo la ropa). Longitud 0 si no se sabe.</summary>
+        public static RangeInt SkinVertices(Mesh fallenBody) =>
+            fallenBody != null && Skin.TryGetValue(fallenBody, out RangeInt range) ? range : default;
+
         /// <summary>El cuerpo caído de una silueta, con huesos. Se crea la primera vez que muere alguien así.</summary>
         public Mesh FallenBody(int silhouette)
         {
@@ -108,7 +128,19 @@ namespace GranVia.Crowd
             if (_fallen[silhouette] == null)
             {
                 _skinned ??= new Source(_wardrobe.SkinnedMesh, true);
-                _fallen[silhouette] = _skinned.Combine(_recipes[silhouette].Fallen, $"Cuerpo {silhouette}");
+                int[] marked = { _wardrobe.FindPiece(WholeUpperPiece), _wardrobe.FindPiece(SkinPiece) };
+                var ranges = new RangeInt[marked.Length];
+                _fallen[silhouette] = _skinned.Combine(_recipes[silhouette].Fallen, $"Cuerpo {silhouette}", marked, ranges);
+                if (ranges[0].length > 0)
+                {
+                    WholeUpper[_fallen[silhouette]] = ranges[0];
+                }
+
+                if (ranges[1].length > 0)
+                {
+                    Skin[_fallen[silhouette]] = ranges[1];
+                }
+
                 _owned.Add(_fallen[silhouette]);
             }
 
@@ -180,13 +212,20 @@ namespace GranVia.Crowd
             }
 
             /// <summary>Solo las piezas pedidas y solo sus vértices, en una submalla.</summary>
-            public Mesh Combine(int[] pieces, string name)
+            public Mesh Combine(int[] pieces, string name) => Combine(pieces, name, null, null);
+
+            /// <summary>
+            /// Como el otro, y dice en <paramref name="ranges"/> qué vértices son de cada pieza de <paramref name="marked"/>
+            /// (van seguidos; longitud 0 si no está).
+            /// </summary>
+            public Mesh Combine(int[] pieces, string name, int[] marked, RangeInt[] ranges)
             {
                 var remap = new Dictionary<int, int>();
                 var kept = new List<int>();
                 var triangles = new List<int>();
                 foreach (int piece in pieces)
                 {
+                    int first = kept.Count;
                     foreach (int index in _pieces[piece])
                     {
                         if (!remap.TryGetValue(index, out int target))
@@ -197,6 +236,12 @@ namespace GranVia.Crowd
                         }
 
                         triangles.Add(target);
+                    }
+
+                    int at = marked != null ? Array.IndexOf(marked, piece) : -1;
+                    if (at >= 0)
+                    {
+                        ranges[at] = new RangeInt(first, kept.Count - first);
                     }
                 }
 

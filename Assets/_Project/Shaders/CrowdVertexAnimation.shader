@@ -31,6 +31,18 @@ Shader "GranVia/Crowd Vertex Animation"
         [HideInInspector] _Section("Partido por la guadaña: centro de la sección y mitad (+1 abajo, -1 arriba)", Vector) = (0, 0, 0, 0)
         [HideInInspector] _SectionRight("Semieje de la sección a la derecha (mundo)", Vector) = (0, 0, 0, 0)
         [HideInInspector] _SectionFront("Semieje de la sección hacia delante (mundo)", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionRim0("Contorno del corte 0-3", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionRim1("Contorno del corte 4-7", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionRim2("Contorno del corte 8-11", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionRim3("Contorno del corte 12-15", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionSkin0("Piel en el corte 0-3", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionSkin1("Piel en el corte 4-7", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionSkin2("Piel en el corte 8-11", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionSkin3("Piel en el corte 12-15", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionCloth0("Ropa en el corte 0-3", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionCloth1("Ropa en el corte 4-7", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionCloth2("Ropa en el corte 8-11", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _SectionCloth3("Ropa en el corte 12-15", Vector) = (0, 0, 0, 0)
 
         // Requeridos por los pases de Simple Lit.
         [HideInInspector] _Cutoff("Alpha Cutoff", Float) = 0.5
@@ -197,7 +209,8 @@ Shader "GranVia/Crowd Vertex Animation"
 
                 float3 hit = camera + ray * t;
                 float2 p = CrowdSectionCoordinates(hit);
-                if (dot(p, p) > 1.6) // El rayo cruza el plano fuera del hueco (la caja de la sección, con sus esquinas).
+                // El rayo cruza el plano fuera del cuerpo: no ha entrado por el corte sino por un costado (que ya lo tapa).
+                if (length(p) > CrowdSectionRim(p) * 1.04)
                 {
                     return insideInk;
                 }
@@ -212,6 +225,23 @@ Shader "GranVia/Crowd Vertex Animation"
                 half luminance = dot(albedo, half3(0.2126, 0.7152, 0.0722));
                 albedo = lerp(albedo, deathTint * (0.75 + luminance * 1.6), dry);
                 albedo = lerp(albedo, CrowdInkColor, ink);
+
+                // La ropa cortada (entre la piel y el borde) es tela: del color de su prenda, gris como el resto de la
+                // ropa del muerto, sin carne ni órganos.
+                float cloth = CrowdSectionCloth(p);
+                if (cloth >= 0.0)
+                {
+                    CrowdGreyAmount = dry;
+                    CrowdInkAmount = 0;
+                    albedo = CrowdAlbedo(CrowdLookUv(float2(cloth, 0.5)));
+                }
+
+                // Raya de tinta entre la tela y la carne, como los demás bordes de la sección.
+                float skin = CrowdSectionTable(_SectionSkin0, _SectionSkin1, _SectionSkin2, _SectionSkin3, p, true);
+                float seam = abs(length(p) - skin);
+                float seamWidth = max(fwidth(length(p)), 1e-4);
+                half seamInk = (1.0 - CrowdCrisp(seam - max(0.016, seamWidth * 0.75), seamWidth)) * 0.9;
+                albedo = lerp(albedo, CrowdInkColor, CrowdSectionCloth(p * (skin + 0.05) / max(skin, 1e-4)) >= 0.0 ? seamInk : 0.0);
 
                 float3 tint = _CityShadowTint.a > 0 ? _CityShadowTint.rgb : float3(0.71, 0.64, 0.93);
                 float softness = _CityRampSoftness > 0 ? _CityRampSoftness : 0.12;

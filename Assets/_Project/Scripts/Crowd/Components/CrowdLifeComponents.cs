@@ -56,6 +56,13 @@ namespace GranVia.Crowd
         public float3 LandedCenter;
 
         /// <summary>
+        /// Lo partió la guadaña: <see cref="LandedCenter"/> es la mitad de abajo y esta, la de arriba. Cada una deja su
+        /// propio charco, más pequeño.
+        /// </summary>
+        public bool LandedSplit;
+        public float3 LandedUpperCenter;
+
+        /// <summary>
         /// Eslabón de la cadena de contagio: 0 = lo mató el jugador (o la depuración), 1 = lo marcó
         /// un muerto de generación 0, etc. Limita lo larga que puede ser una cadena.
         /// </summary>

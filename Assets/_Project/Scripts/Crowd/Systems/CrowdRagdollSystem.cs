@@ -357,7 +357,13 @@ namespace GranVia.Crowd
                 return;
             }
 
-            Vector3 center = slot.Ragdoll.Center(out float speed);
+            // Partido: cada mitad cae por su lado y las dos tienen que estar ya en el suelo.
+            bool split = slot.Ragdoll.HalfCenters(out Vector3 center, out Vector3 upper, out float speed);
+            if (!split)
+            {
+                center = upper = slot.Ragdoll.Center(out speed);
+            }
+
             if (!force && speed > LandedSpeed)
             {
                 return;
@@ -365,7 +371,8 @@ namespace GranVia.Crowd
 
             AgentDeath death = EntityManager.GetComponentData<AgentDeath>(slot.Agent);
             float scale = EntityManager.GetComponentData<LocalTransform>(slot.Agent).Scale;
-            if (!force && center.y > death.StartHeight + LandedHeight * scale)
+            float landedTop = death.StartHeight + LandedHeight * scale;
+            if (!force && (center.y > landedTop || upper.y > landedTop))
             {
                 return;
             }
@@ -373,6 +380,8 @@ namespace GranVia.Crowd
             slot.Landed = true;
             death.HasLanded = true;
             death.LandedCenter = center;
+            death.LandedSplit = split;
+            death.LandedUpperCenter = upper;
             EntityManager.SetComponentData(slot.Agent, death);
         }
 
