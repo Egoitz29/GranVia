@@ -71,7 +71,7 @@ namespace GranVia.Gameplay
         private static Shader _shader;
 
         /// <summary>El shader de la familia (Resources/Arsenal/WeaponFx).</summary>
-        public static Shader Shader => _shader != null ? _shader : _shader = Resources.Load<Shader>("Arsenal/WeaponFx");
+        public static Shader Shader => _shader != null ? _shader : _shader = Resources.Load<Shader>("Arsenal/Shaders/WeaponFx");
 
         /// <summary>Cuatro bocanadas de humo en 2 × 2 (para la animación de hoja de texturas con fotograma al azar).</summary>
         public static Texture2D Puffs => _puffs != null ? _puffs : _puffs = PaintPuffs(256);

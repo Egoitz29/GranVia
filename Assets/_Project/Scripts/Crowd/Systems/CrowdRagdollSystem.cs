@@ -456,6 +456,32 @@ namespace GranVia.Crowd
             return false;
         }
 
+        /// <summary>
+        /// Como <see cref="TryGetBodyPosition"/>, y además a qué velocidad (m/s) se mueve el cuerpo entero
+        /// (0 si ya está congelado en el suelo).
+        /// </summary>
+        public bool TryGetBodyMotion(Entity agent, out Vector3 hips, out float speed)
+        {
+            foreach (Slot slot in _slots)
+            {
+                if (slot.State != SlotState.Free && slot.Agent == agent)
+                {
+                    hips = slot.Ragdoll.Hips.position;
+                    speed = 0f;
+                    if (slot.State == SlotState.Falling)
+                    {
+                        slot.Ragdoll.Center(out speed);
+                    }
+
+                    return true;
+                }
+            }
+
+            hips = default;
+            speed = 0f;
+            return false;
+        }
+
         // ------------------------------------------------------------ Golpes a los cuerpos
 
         /// <summary>Cuerpos quietos que una explosión puede volver a soltar de golpe (la física de cada uno cuesta).</summary>

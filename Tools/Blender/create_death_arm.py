@@ -267,6 +267,10 @@ FINGERS = {
 THUMB = ((-0.022, 0.296, -0.004), (-0.045, 0.325, -0.012), (-0.62, 0.78, -0.10), (0.040, 0.032), 0.0074)
 
 
+# Un hueso por metacarpo (Meta<Dedo>, de la muñeca al nudillo) para posar la palma a mano; el brazo animado no los lleva.
+METACARPALS = False
+
+
 def build_armature():
     data = bpy.data.armatures.new("DeathArmRig")
     armature = bpy.data.objects.new("DeathArmRig", data)
@@ -286,19 +290,25 @@ def build_armature():
 
     bone("Arm", (0, 0, 0), (0, 0.27, 0))
     bone("Hand", (0, 0.27, 0), (0, 0.30, 0), "Arm", True)
-    for name, (_, knuckle, direction, lengths, _) in FINGERS.items():
+    for name, (base, knuckle, direction, lengths, _) in FINGERS.items():
         d = Vector(direction).normalized()
         point = Vector(knuckle)
         parent = "Hand"
+        if METACARPALS:
+            bone(f"Meta{name}", base, knuckle, "Hand")
+            parent = f"Meta{name}"
         for i, length in enumerate(lengths):
             end = point + d * length
             bone(f"{name}{i + 1}", point, end, parent, i > 0)
             parent = f"{name}{i + 1}"
             point = end
-    _, knuckle, direction, lengths, _ = THUMB
+    base, knuckle, direction, lengths, _ = THUMB
     d = Vector(direction).normalized()
     point = Vector(knuckle)
     parent = "Hand"
+    if METACARPALS:
+        bone("MetaThumb", base, knuckle, "Hand")
+        parent = "MetaThumb"
     for i, length in enumerate(lengths):
         end = point + d * length
         bone(f"Thumb{i + 1}", point, end, parent, i > 0)
@@ -326,13 +336,13 @@ def build_mesh(armature, bone_material, cloth_material):
 
     # Metacarpos (palma) y falanges.
     for name, (base, knuckle, _, _, radius) in FINGERS.items():
-        parts.long_bone(base, knuckle, radius * 1.0, radius * 0.98, "Hand", BONE)
+        parts.long_bone(base, knuckle, radius * 1.0, radius * 0.98, f"Meta{name}" if METACARPALS else "Hand", BONE)
         for i in range(3):
             b = bones[f"{name}{i + 1}"]
             taper = 0.94 - 0.12 * i
             parts.long_bone(b.head_local, b.tail_local, radius * taper, radius * (taper - 0.10), b.name, BONE, tip=i == 2)
     base, knuckle, _, _, radius = THUMB
-    parts.long_bone(base, knuckle, radius, radius * 0.95, "Hand", BONE)
+    parts.long_bone(base, knuckle, radius, radius * 0.95, "MetaThumb" if METACARPALS else "Hand", BONE)
     for i in range(2):
         b = bones[f"Thumb{i + 1}"]
         parts.long_bone(b.head_local, b.tail_local, radius * (0.96 - 0.12 * i), radius * (0.86 - 0.12 * i), b.name, BONE, tip=i == 1)

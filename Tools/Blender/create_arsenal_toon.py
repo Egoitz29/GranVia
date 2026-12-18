@@ -2,10 +2,12 @@
 Las armas de la Muerte en low poly, con las manos low poly ya empuñándolas.
 
 Uso:
-    blender --background --factory-startup --python Tools/Blender/create_arsenal_toon.py -- <raiz_del_proyecto> [carpeta_renders]
+    blender --background --factory-startup --python Tools/Blender/create_arsenal_toon.py -- <raiz_del_proyecto> [armas...] [carpeta_renders]
 
-Crea Assets/_Project/Resources/Arsenal/ArsenalToon.fbx con las mismas piezas, nombres, orígenes y marcas que
-Arsenal.fbx (create_arsenal.py): WeaponView.cs las mueve sin saber cuál está puesta. Formas gruesas, caras planas
+    armas: Scythe, Pistol, Smg y/o Grenade; sin ninguna se hacen todas.
+
+Crea Assets/_Project/Resources/Arsenal/<Arma>/<Arma>Toon.fbx con las mismas piezas, nombres, orígenes y marcas
+que <Arma>.fbx (create_arsenal.py): el código de cada arma las mueve sin saber cuál está puesta. Formas gruesas, caras planas
 y un color por material; el brillo y el color de verdad los pone WeaponSurface.cs. Diseño propio.
 """
 
@@ -202,13 +204,18 @@ def build_pistol():
         part.lathe((way * 0.0130, 0.128, 0.058), (way, 0, 0), [(0, 0.0058), (0.0035, 0.0058), (0.0045, 0.0035)], "Brass", 6)
         part.lathe((way * 0.0130, 0.034, 0.058), (way, 0, 0), [(0, 0.0052), (0.0035, 0.0052), (0.0045, 0.0030)], "SteelWorn", 6)
     part.sweep([(p, 0.0046) for p in ((0, 0.022, 0.050), (0, 0.028, 0.026), (0, 0.042, 0.0150), (0, 0.066, 0.0165), (0, 0.080, 0.030), (0, 0.083, 0.052))], "Steel", 5, 1.3)
-    part.sweep([((0, 0.046, 0.052), 0.0046), ((0, 0.0515, 0.038), 0.0044), ((0, 0.0530, 0.024), 0.0024)], "Brass", 5, 1.3)  # Gatillo.
     part.profile([(-0.004, 0.058), (0.020, 0.058), (0.016, 0.066), (-0.004, 0.066)], 0.0050, "SteelWorn", 0.0, -0.0155)
     part.profile([(0.094, 0.036), (0.142, 0.036), (0.148, 0.042), (0.148, 0.052), (0.088, 0.052), (0.088, 0.042)], 0.0220, "SteelWorn", 0.0020)
     part.lathe((0, 0.090, 0.085), (0, 1, 0), [(0, 0.0105), (0.084, 0.0105), (0.085, 0.0150), (0.1020, 0.0150), (0.1021, 0.0085), (0.098, 0.0080)], "Brass", 8)
     part.lathe((0, 0.185, 0.085), (0, 1, 0), [(0, 0.0086), (0.0045, 0.0086)], "Hole", 8)
-    part.profile([(-0.046, 0.062), (-0.056, 0.066), (-0.074, 0.092), (-0.066, 0.097), (-0.052, 0.080)], 0.0090, "SteelWorn", 0.0015)  # Martillo.
     part.finish()
+
+    trigger = ToonPart("Pistol_Trigger", arsenal.PISTOL_TRIGGER_PIVOT)
+    trigger.sweep([((0, 0.046, 0.052), 0.0046), ((0, 0.0515, 0.038), 0.0044), ((0, 0.0530, 0.024), 0.0024)], "Brass", 5, 1.3)
+    trigger.finish()
+    hammer = ToonPart("Pistol_Hammer", arsenal.PISTOL_HAMMER_PIVOT)
+    hammer.profile([(-0.046, 0.062), (-0.056, 0.066), (-0.074, 0.092), (-0.066, 0.097), (-0.052, 0.080)], 0.0090, "SteelWorn", 0.0015)
+    hammer.finish()
 
     slide = ToonPart("Pistol_Slide", (0, 0, 0.085))
     slide.profile([(-0.056, 0.0685), (0.172, 0.0685), (0.172, 0.0950), (0.1600, 0.1060), (-0.046, 0.1060), (-0.056, 0.0960)], 0.0330, "SteelWorn", 0.0060)
@@ -237,7 +244,7 @@ def build_pistol():
         for way in (-1, 1):
             mag.box((way * 0.0090, -0.016 + z * tilt, z), (0.0016, 0.0110, 0.0060), "Brass", 0.0)
     mag.finish()
-    arsenal.hand("Pistol_HandR", arsenal.frame((0.0, -0.010, 0.010), pitch=8), arsenal.TRIGGER, wrist=(-4, 0, 8))
+    arsenal.hand("Pistol_HandR", arsenal.frame((0.0, -0.010, 0.010), pitch=8), arsenal.TRIGGER, wrist=(-4, 0, 8), split=("Index",))
     arsenal.marker("Pistol_Muzzle", (0, 0.192, 0.085))
     arsenal.marker("Pistol_Eject", (0.016, 0.040, 0.096))
 
@@ -349,7 +356,7 @@ def build_grenade():
 
 # --------------------------------------------------------------------------- comprobación y exportación
 
-def render_previews(folder):
+def render_previews(folder, weapons):
     for name, color in COLORS.items():
         tree = bpy.data.materials[name].node_tree
         bsdf = tree.nodes["Principled BSDF"]
@@ -359,31 +366,27 @@ def render_previews(folder):
         bsdf.inputs["Metallic"].default_value = 0.0
         bsdf.inputs["Roughness"].default_value = 0.8
     os.makedirs(folder, exist_ok=True)
-    arsenal.render_previews(folder)
+    arsenal.render_previews(folder, weapons)
 
 
 def main():
-    argv = sys.argv[sys.argv.index("--") + 1:]
+    root, weapons, renders = arsenal.parse_args()
+    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade}
     arm.PartBuilder = hands.ToonBuilder
     arsenal.MATERIALS["Hole"] = ((0.01, 0.01, 0.015), 0.0, 1.0)  # Agujeros y huecos.
     arsenal.MATERIAL_NAMES.append("Hole")
     arm.reset_scene()
     arsenal.build_materials()
-    for build in (build_scythe, build_pistol, build_smg, build_grenade):
-        build()
+    for group in weapons:
+        builders[group]()
     bpy.context.view_layer.update()
+    arsenal.bake_hands([obj for obj in bpy.data.objects if obj.type == 'MESH'])
     for obj in bpy.data.objects:
         if obj.type == 'MESH':
-            if "_Hand" in obj.name:
-                arm.bake_light([obj])
             print(f"ARSENAL {obj.name}: {sum(len(p.vertices) - 2 for p in obj.data.polygons)} triángulos")
-    if len(argv) > 1:
-        render_previews(argv[1])
-    bpy.ops.object.select_all(action='SELECT')
-    bpy.ops.export_scene.fbx(
-        filepath=os.path.join(argv[0], "Assets", "_Project", "Resources", "Arsenal", "ArsenalToon.fbx"), use_selection=True,
-        object_types={'EMPTY', 'MESH'}, apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Z', axis_up='Y', bake_anim=False,
-        use_mesh_modifiers=True, mesh_smooth_type='FACE', colors_type='LINEAR')
+    if renders:
+        render_previews(renders, weapons)
+    arsenal.export_weapons(root, weapons, suffix="Toon", smooth='FACE')
 
 
 if __name__ == "__main__":

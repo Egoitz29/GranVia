@@ -6,73 +6,49 @@ using UnityEngine.Rendering;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Las armas en primera persona (modelos de Tools/Blender/create_arsenal.py → Resources/Arsenal/Arsenal.fbx,
-    /// o create_arsenal_toon.py → ArsenalToon.fbx si está puesto el low poly: mismas piezas y mismos nombres).
+    /// Las armas en primera persona. Cada una es un FBX propio en Resources/Arsenal/&lt;Arma&gt;/
+    /// (&lt;Arma&gt;.fbx de Tools/Blender/create_arsenal.py, o &lt;Arma&gt;Toon.fbx de create_arsenal_toon.py
+    /// si está puesto el low poly: mismas piezas y mismos nombres), y se anima por código en su propio rig
+    /// (Weapons/&lt;Arma&gt;/), con sus números en &lt;Arma&gt;Motion.asset junto al FBX.
+    /// Aquí solo va lo común: cargarlas, sus materiales, sacarlas y guardarlas, el balanceo y el retroceso.
     /// Van en la cámara de brazos de <see cref="DeathArmView"/>; mientras hay una en la mano, el brazo suelto
-    /// se esconde. Todo el movimiento es por código: sacar y guardar, balanceo, retroceso, corredera,
-    /// cambio de cargador, el barrido de la guadaña y el lanzamiento de la granada.
-    /// Espacio de cada arma: origen en la empuñadura, z hacia delante, y hacia arriba.
+    /// se esconde. Espacio de cada arma: origen en la empuñadura, z hacia delante, y hacia arriba.
     /// </summary>
     [DefaultExecutionOrder(25)]
     internal sealed class WeaponView : MonoBehaviour
     {
-        private static string ResourcePath => WeaponSurface.LowPoly ? "Arsenal/ArsenalToon" : "Arsenal/Arsenal";
+        /// <summary>La pistola va primero: con su boca se sabe si el FBX llega mirando hacia atrás.</summary>
+        private static readonly string[] ModelNames = { "Pistol", "Smg", "Scythe", "Grenade" };
 
-        /// <summary>Dónde va la mano izquierda en el mástil de la guadaña (m por encima de la derecha).</summary>
-        private const float ScytheLeftGrip = 0.36f;
-
-        /// <summary>Momento del barrido (0..1) en el que la hoja pasa por delante y mata.</summary>
-        private const float SwingHit = 0.36f;
-
-        private const float ThrowDuration = 0.78f;
-        private const float ThrowRelease = 0.5f;
-        private const int TrailSamples = 14;
-        private const float TrailTime = 0.13f;
-
-        private sealed class Part
-        {
-            public Transform Transform;
-            public Vector3 Position;
-            public Quaternion Rotation;
-
-            public void Move(Vector3 offset) => Transform.SetLocalPositionAndRotation(Position + offset, Rotation);
-        }
-
-        private readonly Dictionary<string, Transform> _holders = new Dictionary<string, Transform>();
-        private readonly Dictionary<string, Part> _parts = new Dictionary<string, Part>();
-        private readonly List<Material> _materials = new List<Material>();
-        private readonly Vector3[] _trailBase = new Vector3[TrailSamples];
-        private readonly Vector3[] _trailTip = new Vector3[TrailSamples];
-        private readonly float[] _trailAge = new float[TrailSamples];
+        private readonly Dictionary<WeaponId, WeaponRig> _inHand = new Dictionary<WeaponId, WeaponRig>();
+        private readonly List<WeaponRig> _rigs = new List<WeaponRig>();
+        private readonly Dictionary<string, Material> _madeMaterials = new Dictionary<string, Material>();
         private DeathArmView _arm;
         private Transform _root;
-        private Material _bladeEmber;
-        private Transform _handRight;
-        private Transform _handLeft;
-        private Mesh _trailMesh;
-        private Vector3[] _trailVertices;
-        private Color[] _trailColors;
-        private int _trailCount;
+        private bool? _backwards;
+        private ScytheRig _scythe;
+        private GunRig _pistol;
+        private GunRig _smg;
+        private GrenadeRig _grenade;
 
         private WeaponId _shown = WeaponId.None;
         private WeaponId _wanted = WeaponId.None;
         private float _raise;
-        private float _kickBack;
-        private float _kickUp;
-        private float _slide;
-        private float _reloadTime = -1f;
-        private float _reloadDuration;
-        private bool _magazineOutSent;
-        private bool _magazineInSent;
-        private float _swingTime = -1f;
-        private float _swingDuration;
-        private float _swingTilt;
-        private Action _swingHit;
-        private float _throwTime = -1f;
-        private Action _throwRelease;
+        private Spring _kickBack;
+        private Spring _kickUp;
+        private Spring _kickRoll;
+        private Spring _kickYaw;
+        private float _kickStiffness = 190f;
+        private float _kickDamping = 0.6f;
         private Quaternion _lastCamera = Quaternion.identity;
         private Vector2 _sway;
-        private float _scythePower;
+        private Spring _swayX;
+        private Spring _swayY;
+        private Vector3 _lastEye;
+        private bool _eyeKnown;
+        private Spring _moveX; // Velocidad del jugador vista desde la cámara (m/s), suavizada.
+        private Spring _moveY;
+        private Spring _moveZ;
 
         public event Action MagazineOut;
         public event Action MagazineIn;
@@ -80,36 +56,56 @@ namespace GranVia.Gameplay
         public bool Ready => _root != null;
 
         /// <summary>El arma está en la mano y no se está haciendo otra cosa con ella.</summary>
-        public bool CanAct => Ready && _shown == _wanted && _raise > 0.85f && _reloadTime < 0f && _throwTime < 0f;
+        public bool CanAct => Ready && _shown == _wanted && _raise > 0.85f && !AnyBusy();
 
-        public bool IsThrowing => _throwTime >= 0f;
-        public bool IsSwinging => _swingTime >= 0f && _swingTime < _swingDuration * 0.6f;
-        public bool IsReloading => _reloadTime >= 0f;
-        public float ReloadProgress => _reloadTime < 0f ? 1f : Mathf.Clamp01(_reloadTime / _reloadDuration);
+        public bool IsThrowing => _grenade != null && _grenade.IsThrowing;
+        public bool IsSwinging => _scythe != null && _scythe.IsSwinging;
+        public bool IsReloading => ReloadingGun() != null;
+        public float ReloadProgress => ReloadingGun()?.ReloadProgress ?? 1f;
 
-        /// <summary>La corredera se queda atrás con el cargador vacío.</summary>
+        /// <summary>La corredera se queda atrás con el cargador vacío (si su <see cref="GunMotion"/> lo dice).</summary>
         public bool SlideLocked { get; set; }
 
         /// <summary>0..1: lo mejorada que está la siega. La hoja crece y sus runas arden más.</summary>
         public float ScythePower
         {
-            get => _scythePower;
-            set => _scythePower = Mathf.Clamp01(value);
+            get => _scythe != null ? _scythe.Power : 0f;
+            set
+            {
+                if (_scythe != null)
+                {
+                    _scythe.Power = Mathf.Clamp01(value);
+                }
+            }
         }
 
-        public Vector3 Muzzle => MarkerPosition(_shown == WeaponId.Smg ? "Smg_Muzzle" : "Pistol_Muzzle");
-        public Vector3 Ejector => MarkerPosition(_shown == WeaponId.Smg ? "Smg_Eject" : "Pistol_Eject");
+        public Vector3 Muzzle => (ShownGun() ?? _pistol).Muzzle;
+        public Vector3 Ejector => (ShownGun() ?? _pistol).Ejector;
         public Transform Eye => _arm.ArmsCamera.transform;
+
+        /// <summary>El objeto bajo la cámara de brazos del que cuelgan todas las armas.</summary>
+        internal Transform Root => _root;
+
+        /// <summary>La cámara que pinta las armas.</summary>
+        internal Camera ArmsCamera => _arm.ArmsCamera;
 
         // ------------------------------------------------------------ Preparación
 
+        private static string ModelPath(string weapon) => $"Arsenal/{weapon}/{weapon}{(WeaponSurface.LowPoly ? "Toon" : "")}";
+
         public bool Build(DeathArmView arm, Material trailMaterial)
         {
-            var prefab = Resources.Load<GameObject>(ResourcePath);
-            if (prefab == null)
+            var prefabs = new Dictionary<string, GameObject>();
+            foreach (string weapon in ModelNames)
             {
-                Debug.LogError($"{nameof(WeaponView)}: falta Resources/{ResourcePath}.fbx.", this);
-                return false;
+                var prefab = Resources.Load<GameObject>(ModelPath(weapon));
+                if (prefab == null)
+                {
+                    Debug.LogError($"{nameof(WeaponView)}: falta Resources/{ModelPath(weapon)}.fbx.", this);
+                    return false;
+                }
+
+                prefabs[weapon] = prefab;
             }
 
             _arm = arm;
@@ -117,16 +113,50 @@ namespace GranVia.Gameplay
             _root = new GameObject("Armas").transform;
             _root.SetParent(arm.ArmsCamera.transform, false);
 
+            var unpacked = new Dictionary<string, (Transform Holder, Dictionary<string, WeaponPart> Parts)>();
+            foreach (string weapon in ModelNames)
+            {
+                unpacked[weapon] = Unpack(weapon, prefabs[weapon], layer);
+            }
+
+            _madeMaterials.TryGetValue("BladeEmber", out Material bladeEmber);
+            _pistol = new GunRig(this, "Pistol", unpacked["Pistol"].Holder, unpacked["Pistol"].Parts);
+            _smg = new GunRig(this, "Smg", unpacked["Smg"].Holder, unpacked["Smg"].Parts);
+            _scythe = new ScytheRig(this, unpacked["Scythe"].Holder, unpacked["Scythe"].Parts, bladeEmber, trailMaterial, layer);
+            _grenade = new GrenadeRig(this, unpacked["Grenade"].Holder, unpacked["Grenade"].Parts);
+            _inHand[WeaponId.Scythe] = _scythe;
+            _inHand[WeaponId.Pistol] = _pistol;
+            _inHand[WeaponId.Smg] = _smg;
+            _rigs.AddRange(new WeaponRig[] { _scythe, _pistol, _smg, _grenade });
+            foreach (WeaponRig rig in _rigs)
+            {
+                rig.Holder.SetParent(_root, false);
+                rig.Holder.gameObject.SetActive(false);
+            }
+
+            return true;
+        }
+
+        /// <summary>Saca las piezas del FBX de un arma a un objeto propio, con los materiales del juego.</summary>
+        private (Transform, Dictionary<string, WeaponPart>) Unpack(string weapon, GameObject prefab, int layer)
+        {
             GameObject model = Instantiate(prefab);
             model.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            // Blender mira a +Y y Unity a +Z: según la conversión del FBX puede llegar del revés.
-            Transform muzzle = model.transform.Find("Pistol_Muzzle");
-            if (muzzle != null && muzzle.position.z < 0f)
+            if (_backwards == null && model.transform.Find(weapon + "_Muzzle") is Transform muzzle)
+            {
+                // Blender mira a +Y y Unity a +Z: según la conversión del FBX puede llegar del revés.
+                // Todos se exportan igual, así que lo que diga la pistola vale para todas.
+                _backwards = muzzle.position.z < 0f;
+            }
+
+            if (_backwards == true)
             {
                 model.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             }
 
             SetupMaterials(model);
+            var holder = new GameObject(weapon).transform;
+            var parts = new Dictionary<string, WeaponPart>();
             var children = new List<Transform>();
             foreach (Transform child in model.transform)
             {
@@ -135,43 +165,18 @@ namespace GranVia.Gameplay
 
             foreach (Transform child in children)
             {
-                string group = child.name.Split('_')[0];
-                if (!_holders.TryGetValue(group, out Transform holder))
-                {
-                    holder = new GameObject(group).transform;
-                    _holders[group] = holder;
-                }
-
                 child.SetParent(holder, true);
                 child.gameObject.layer = layer;
-                _parts[child.name] = new Part { Transform = child, Position = child.localPosition, Rotation = child.localRotation };
+                parts[child.name] = new WeaponPart { Transform = child, Position = child.localPosition, Rotation = child.localRotation };
             }
 
             Destroy(model);
-            _handRight = MakeHandPivot("Scythe_HandR", 0f);
-            _handLeft = MakeHandPivot("Scythe_HandL", ScytheLeftGrip);
-            foreach (Transform holder in _holders.Values)
-            {
-                holder.SetParent(_root, false);
-                holder.gameObject.SetActive(false);
-            }
-
-            BuildTrail(trailMaterial, layer);
-            return true;
+            return (holder, parts);
         }
 
-        private Transform MakeHandPivot(string part, float height)
-        {
-            Transform pivot = new GameObject(part + "_Giro").transform;
-            pivot.SetParent(_holders["Scythe"], false);
-            _parts[part].Transform.SetParent(pivot, false); // La mano viene con el agarre en su origen.
-            pivot.localPosition = new Vector3(0f, height, 0f);
-            return pivot;
-        }
-
+        /// <summary>Los materiales se comparten entre todas las armas: uno por nombre de material del FBX.</summary>
         private void SetupMaterials(GameObject model)
         {
-            var made = new Dictionary<string, Material>();
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
             {
                 part.shadowCastingMode = ShadowCastingMode.Off;
@@ -182,11 +187,10 @@ namespace GranVia.Gameplay
                     string name = materials[i] != null ? materials[i].name : "Steel";
                     bool hand = part.name.Contains("_Hand"); // Las cachas y la calavera también son de hueso, pero no de la mano.
                     string key = name == "Ember" && part.name == "Scythe" ? "BladeEmber" : hand ? "Hand" + name : name;
-                    if (!made.TryGetValue(key, out Material material))
+                    if (!_madeMaterials.TryGetValue(key, out Material material))
                     {
                         material = hand ? WeaponSurface.CreateHand(name == "Cloth") : WeaponSurface.Create(name);
-                        made[key] = material;
-                        _materials.Add(material);
+                        _madeMaterials[key] = material;
                         if (name == "Bone")
                         {
                             _arm.AddGlowMaterial(material); // También brilla al recoger almas.
@@ -198,18 +202,19 @@ namespace GranVia.Gameplay
 
                 part.sharedMaterials = materials;
             }
-
-            made.TryGetValue("BladeEmber", out _bladeEmber);
         }
 
         private void OnDestroy()
         {
-            foreach (Material material in _materials)
+            foreach (WeaponRig rig in _rigs)
+            {
+                rig.Dispose();
+            }
+
+            foreach (Material material in _madeMaterials.Values)
             {
                 Destroy(material);
             }
-
-            Destroy(_trailMesh);
         }
 
         // ------------------------------------------------------------ Órdenes
@@ -223,56 +228,89 @@ namespace GranVia.Gameplay
             }
 
             _wanted = weapon;
-            _reloadTime = -1f;
-            _swingTime = -1f;
-            _swingHit = null;
+            foreach (WeaponRig rig in _inHand.Values)
+            {
+                rig.Cancel();
+            }
         }
 
         public void Kick(float strength)
         {
-            _kickBack = Mathf.Min(_kickBack + 0.032f * strength, 0.07f);
-            _kickUp = Mathf.Min(_kickUp + 5.5f * strength, 13f);
-            _slide = 1f;
+            GunRig gun = ShownGun();
+            GunMotion m = gun != null ? gun.Motion : null;
+            float back = m != null ? m.recoilBack : 0.032f;
+            float up = m != null ? m.recoilUp : 5.5f;
+            float roll = m != null ? m.recoilRoll : 1.5f;
+            float yaw = m != null ? m.recoilYaw : 0.8f;
+            _kickStiffness = m != null ? m.recoilStiffness : 190f;
+            _kickDamping = m != null ? m.recoilDamping : 0.6f;
+            float speed = Mathf.Sqrt(_kickStiffness);
+            _kickBack.Hit(back * strength, speed, back * 2.5f);
+            _kickUp.Hit(up * strength, speed, up * 2.4f);
+            _kickRoll.Hit(UnityEngine.Random.Range(-1f, 1f) * roll * strength, speed, roll * 2f);
+            _kickYaw.Hit(UnityEngine.Random.Range(-1f, 1f) * yaw * strength, speed, yaw * 2f);
+            gun?.Fired();
         }
 
-        public void Reload(float duration)
-        {
-            _reloadTime = 0f;
-            _reloadDuration = Mathf.Max(duration, 0.2f);
-            _magazineOutSent = false;
-            _magazineInSent = false;
-        }
+        public void Reload(float duration) => ShownGun()?.Reload(duration);
 
         /// <summary>Barrido de derecha a izquierda; <paramref name="hit"/> se llama cuando la hoja cruza por delante.</summary>
-        public void Swing(float duration, float tilt, Action hit)
-        {
-            _swingHit?.Invoke(); // Si se encadena otro antes de tiempo, el anterior no se pierde.
-            _swingTime = 0f;
-            _swingDuration = duration;
-            _swingTilt = tilt;
-            _swingHit = hit;
-            _trailCount = 0;
-        }
+        public void Swing(float duration, float tilt, Action hit) => _scythe.Swing(duration, tilt, hit);
 
         /// <summary>Saca una granada, le quita la anilla y la lanza; <paramref name="release"/> al soltarla.</summary>
         public void Throw(Action release)
         {
-            _throwTime = 0f;
-            _throwRelease = release;
-            _reloadTime = -1f;
+            _grenade.Throw(release);
+            _pistol.Cancel();
+            _smg.Cancel();
         }
 
         /// <summary>Una copia de la granada (sin mano ni anilla) para lanzarla al mundo.</summary>
-        public GameObject CloneGrenade(Vector3 position)
+        public GameObject CloneGrenade(Vector3 position) => _grenade.Clone(position);
+
+        // ------------------------------------------------------------ Para los rigs
+
+        /// <summary>Un golpe hacia arriba (grados), como el del retroceso.</summary>
+        internal void Nudge(float degrees) => _kickUp.Value += degrees;
+
+        internal void NotifyMagazineOut() => MagazineOut?.Invoke();
+
+        internal void NotifyMagazineIn() => MagazineIn?.Invoke();
+
+        /// <summary>Coloca un arma aplicando lo común: paso, guardar, inercia y retroceso.</summary>
+        internal void Place(Transform holder, Vector3 position, Quaternion rotation)
         {
-            var grenade = new GameObject("Granada");
-            grenade.transform.position = position;
-            Part body = _parts["Grenade"];
-            GameObject copy = Instantiate(body.Transform.gameObject, grenade.transform);
-            copy.transform.SetLocalPositionAndRotation(Vector3.zero, body.Rotation);
-            copy.layer = 0;
-            copy.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.On;
-            return grenade;
+            float hidden = 1f - Mathf.SmoothStep(0f, 1f, _raise);
+            float menu = Mathf.SmoothStep(0f, 1f, _arm.Lowered);
+            float swayX = _swayX.Value;
+            float swayY = _swayY.Value;
+
+            // Respira: un vaivén lento para que el arma no parezca clavada a la pantalla.
+            float time = Time.time;
+            float calm = 1f - Mathf.Max(hidden, menu);
+            Vector3 breath = new Vector3(Mathf.Sin(time * 0.9f) * 0.003f, Mathf.Sin(time * 1.8f) * 0.0025f, 0f) * calm;
+            float breathPitch = Mathf.Sin(time * 1.8f + 0.6f) * 0.7f * calm;
+            float breathRoll = Mathf.Sin(time * 0.9f + 1.1f) * 0.8f * calm;
+
+            // Al andar se queda atrás y se inclina hacia donde se va; el paso la balancea.
+            float moveX = _moveX.Value;
+            float moveY = _moveY.Value;
+            float moveZ = _moveZ.Value;
+            Vector3 bob = _arm.Bob * 1.8f;
+            Vector3 lag = new Vector3(-moveX * 0.006f, -moveY * 0.004f, -moveZ * 0.005f);
+
+            // Al sacarla entra girando desde abajo a la derecha.
+            float swing = hidden * hidden;
+
+            // El retroceso empuja hacia atrás y algo hacia abajo (la muñeca hace de bisagra) y levanta la boca.
+            float back = _kickBack.Value;
+            position += bob + breath + lag
+                        + new Vector3(-swayX * 0.005f + _kickYaw.Value * 0.0015f, swayY * 0.005f - back * 0.18f + _kickUp.Value * 0.0006f, -back)
+                        + new Vector3(0.02f, -0.42f, -0.06f) * Mathf.Max(hidden, menu) + new Vector3(0.08f, 0f, 0f) * swing;
+            rotation = Quaternion.Euler(-_kickUp.Value + 38f * hidden + swayY * 1.1f + breathPitch + moveZ * 0.8f + bob.y * 60f,
+                           -swayX * 1.5f + _kickYaw.Value - 18f * swing,
+                           swayX * 1f + _kickRoll.Value + breathRoll - moveX * 2.2f + bob.x * 90f - 35f * swing) * rotation;
+            holder.SetLocalPositionAndRotation(position, rotation);
         }
 
         // ------------------------------------------------------------ Cada fotograma
@@ -288,38 +326,21 @@ namespace GranVia.Gameplay
             UpdateRaise(deltaTime);
             UpdateSway(deltaTime);
 
-            _kickBack = Mathf.Lerp(_kickBack, 0f, 1f - Mathf.Exp(-14f * deltaTime));
-            _kickUp = Mathf.Lerp(_kickUp, 0f, 1f - Mathf.Exp(-11f * deltaTime));
-            _slide = Mathf.MoveTowards(_slide, SlideLocked && _shown == WeaponId.Pistol ? 1f : 0f, deltaTime * 15f);
+            _kickBack.Step(0f, _kickStiffness, _kickDamping, deltaTime);
+            _kickUp.Step(0f, _kickStiffness * 0.8f, _kickDamping, deltaTime); // La boca baja un poco después que el cuerpo.
+            _kickRoll.Step(0f, _kickStiffness * 0.7f, _kickDamping, deltaTime);
+            _kickYaw.Step(0f, _kickStiffness * 0.7f, _kickDamping, deltaTime);
 
+            _inHand.TryGetValue(_shown, out WeaponRig shown);
             bool handHidden = _shown != WeaponId.None || _wanted != WeaponId.None || IsThrowing;
             _arm.HandHidden = handHidden;
-            _arm.HandOverride = handHidden ? CurrentHand() : null;
+            _arm.HandOverride = handHidden ? shown?.Hand : null;
 
-            switch (_shown)
+            shown?.Animate(deltaTime);
+            foreach (WeaponRig rig in _rigs)
             {
-                case WeaponId.Scythe:
-                    AnimateScythe(deltaTime);
-                    break;
-                case WeaponId.Pistol:
-                case WeaponId.Smg:
-                    AnimateGun(deltaTime);
-                    break;
+                rig.Tick(deltaTime);
             }
-
-            AnimateThrow(deltaTime);
-            UpdateTrail(deltaTime);
-        }
-
-        private Transform CurrentHand()
-        {
-            return _shown switch
-            {
-                WeaponId.Scythe => _handRight,
-                WeaponId.Pistol => _holders["Pistol"],
-                WeaponId.Smg => _holders["Smg"],
-                _ => null,
-            };
         }
 
         private void UpdateRaise(float deltaTime)
@@ -338,9 +359,9 @@ namespace GranVia.Gameplay
 
         private void SetHolder(WeaponId weapon, bool active)
         {
-            if (weapon != WeaponId.None)
+            if (_inHand.TryGetValue(weapon, out WeaponRig rig))
             {
-                _holders[weapon.ToString()].gameObject.SetActive(active);
+                rig.Holder.gameObject.SetActive(active);
             }
         }
 
@@ -351,283 +372,78 @@ namespace GranVia.Gameplay
             Vector3 turned = (Quaternion.Inverse(_lastCamera) * camera).eulerAngles;
             _lastCamera = camera;
             var delta = new Vector2(Mathf.DeltaAngle(0f, turned.y), Mathf.DeltaAngle(0f, turned.x));
-            _sway = Vector2.ClampMagnitude(_sway + delta * 0.12f, 5f) * Mathf.Exp(-9f * deltaTime);
-        }
+            _sway = Vector2.ClampMagnitude(_sway + delta * 0.14f, 6f) * Mathf.Exp(-9f * deltaTime);
+            // Lo sigue con un muelle blando: se queda atrás, llega y se pasa un poco.
+            _swayX.Step(_sway.x, 80f, 0.45f, deltaTime);
+            _swayY.Step(_sway.y, 80f, 0.45f, deltaTime);
 
-        /// <summary>Coloca un arma aplicando lo común: paso, guardar, inercia y retroceso.</summary>
-        private void Place(Transform holder, Vector3 position, Quaternion rotation)
-        {
-            float hidden = 1f - Mathf.SmoothStep(0f, 1f, _raise);
-            float menu = Mathf.SmoothStep(0f, 1f, _arm.Lowered);
-            position += _arm.Bob * 1.3f + new Vector3(-_sway.x * 0.0035f, _sway.y * 0.0035f, -_kickBack)
-                        + new Vector3(0.02f, -0.42f, -0.06f) * Mathf.Max(hidden, menu);
-            rotation = Quaternion.Euler(-_kickUp + 38f * hidden + _sway.y * 0.8f, -_sway.x * 1.1f, _sway.x * 0.7f) * rotation;
-            holder.SetLocalPositionAndRotation(position, rotation);
-        }
-
-        // ------------------------------------------------------------ Pistola y metralleta
-
-        private void AnimateGun(float deltaTime)
-        {
-            bool smg = _shown == WeaponId.Smg;
-            Vector3 position = smg ? new Vector3(0.155f, -0.185f, 0.36f) : new Vector3(0.15f, -0.165f, 0.45f);
-            Quaternion rotation = smg ? Quaternion.Euler(-1.5f, -3.5f, 0f) : Quaternion.Euler(-1f, -5f, 2f);
-
-            float magazine = 0f; // 0 puesto, 1 fuera.
-            float tilt = 0f;
-            if (_reloadTime >= 0f)
+            // Cuánto y hacia dónde se mueve el jugador, en el espacio de la cámara.
+            Transform eye = _arm.ArmsCamera.transform;
+            Vector3 local = Vector3.zero;
+            if (_eyeKnown && deltaTime > 0.0001f)
             {
-                _reloadTime += deltaTime;
-                float t = _reloadTime / _reloadDuration;
-                tilt = Mathf.SmoothStep(0f, 1f, t / 0.16f) * Mathf.SmoothStep(1f, 0f, (t - 0.8f) / 0.2f);
-                magazine = t < 0.42f ? Mathf.Clamp01((t - 0.14f) / 0.16f) : 1f - Mathf.Clamp01((t - 0.5f) / 0.16f);
-                magazine *= magazine;
-                if (!_magazineOutSent && t > 0.14f)
+                local = Quaternion.Inverse(camera) * ((eye.position - _lastEye) / deltaTime);
+                if (local.sqrMagnitude > 400f)
                 {
-                    _magazineOutSent = true;
-                    MagazineOut?.Invoke();
-                }
-
-                if (!_magazineInSent && t > 0.62f)
-                {
-                    _magazineInSent = true;
-                    _kickUp += 3f;
-                    MagazineIn?.Invoke();
-                }
-
-                if (t >= 1f)
-                {
-                    _reloadTime = -1f;
+                    local = Vector3.zero; // Un salto de sitio (teletransporte, reaparecer), no un paso.
                 }
             }
 
-            position += new Vector3(-0.02f, 0.045f, -0.02f) * tilt;
-            rotation = Quaternion.Euler(-16f * tilt, 10f * tilt, (smg ? 24f : 30f) * tilt) * rotation;
-            Place(_holders[smg ? "Smg" : "Pistol"], position, rotation);
-
-            Part clip = _parts[smg ? "Smg_Mag" : "Pistol_Mag"];
-            clip.Move(new Vector3(0f, -0.3f, smg ? 0f : -0.07f) * magazine);
-            clip.Transform.gameObject.SetActive(magazine < 0.98f);
-            if (smg)
-            {
-                _parts["Smg_Bolt"].Move(new Vector3(0f, 0f, -0.04f * _slide));
-                // La izquierda deja el puño delantero y acompaña al tambor.
-                _parts["Smg_HandL"].Move((new Vector3(0f, -0.06f, -0.07f) + new Vector3(0f, -0.28f, 0f) * magazine) * tilt);
-            }
-            else
-            {
-                _parts["Pistol_Slide"].Move(new Vector3(0f, 0f, -0.034f * _slide));
-            }
+            _lastEye = eye.position;
+            _eyeKnown = true;
+            local = Vector3.ClampMagnitude(local, 7f);
+            _moveX.Step(local.x, 45f, 0.5f, deltaTime);
+            _moveY.Step(local.y, 45f, 0.5f, deltaTime);
+            _moveZ.Step(local.z, 45f, 0.5f, deltaTime);
         }
 
-        // ------------------------------------------------------------ Guadaña
-
-        private void AnimateScythe(float deltaTime)
+        /// <summary>Un muelle con freno: va hacia su objetivo, se pasa un poco y se asienta.</summary>
+        private struct Spring
         {
-            Transform holder = _holders["Scythe"];
-            float breath = Mathf.Sin(Time.time * 1.6f);
-            var restPosition = new Vector3(0.25f, -0.25f + 0.004f * breath, 0.52f);
-            Quaternion restRotation = Quaternion.Euler(0f, 0f, -3f) * Quaternion.Euler(40f + 0.6f * breath, 0f, 0f) * Quaternion.Euler(0f, 30f, 0f);
-            Vector3 position = restPosition;
-            Quaternion rotation = restRotation;
-            float bothHands = 0f;
+            public float Value;
+            public float Speed;
 
-            if (_swingTime >= 0f)
+            /// <summary>Un golpe: salta casi todo de una vez y sigue subiendo un poco; nunca pasa de limit.</summary>
+            public void Hit(float amount, float frequency, float limit)
             {
-                _swingTime += deltaTime;
-                float t = _swingTime / _swingDuration;
-                if (t >= SwingHit && _swingHit != null)
+                Value += amount * 0.8f;
+                Speed += amount * 0.6f * frequency;
+                if (Mathf.Abs(Value) > limit)
                 {
-                    Action hit = _swingHit;
-                    _swingHit = null;
-                    hit();
-                }
-
-                const float WindEnd = 0.2f;
-                const float CutEnd = 0.54f;
-                float wind = Mathf.SmoothStep(0f, 1f, t / WindEnd);
-                float cut = Mathf.SmoothStep(0f, 1f, (t - WindEnd) / (CutEnd - WindEnd));
-                float back = Mathf.SmoothStep(0f, 1f, (t - CutEnd) / (1f - CutEnd));
-                float yaw = Mathf.Lerp(60f, -70f, cut);
-                // Mástil tumbado hacia delante, hoja a la izquierda: barre como segando trigo.
-                Quaternion slash = Quaternion.Euler(0f, 0f, _swingTilt) * Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(108f, 0f, 0f);
-                Vector3 arc = new Vector3(Mathf.Lerp(0.24f, -0.2f, cut), -0.17f - 0.03f * Mathf.Sin(cut * Mathf.PI), 0.36f + 0.14f * Mathf.Sin(cut * Mathf.PI));
-                float blend = wind * (1f - back);
-                bothHands = blend;
-                position = Vector3.Lerp(restPosition, arc, blend);
-                rotation = Quaternion.Slerp(restRotation, slash, blend);
-                if (t >= 1f)
-                {
-                    _swingTime = -1f;
+                    Value = Mathf.Sign(Value) * limit;
+                    Speed = 0f;
                 }
             }
 
-            Place(holder, position, rotation);
-            holder.localScale = Vector3.one * Mathf.Lerp(0.92f, 1.12f, _scythePower);
-            PoseHand(_handRight, new Vector3(0.24f, -0.62f, 0.02f));
-            // En reposo la lleva a una mano; la izquierda sube a agarrarla para dar el tajo.
-            _handLeft.localPosition = new Vector3(0f, ScytheLeftGrip, 0f);
-            PoseHand(_handLeft, new Vector3(-0.30f, -0.62f, 0.10f));
-
-            _handLeft.position += _root.TransformVector(new Vector3(-0.12f, -0.75f, -0.15f)) * (1f - Mathf.SmoothStep(0f, 1f, bothHands * 1.4f));
-
-            if (_bladeEmber != null)
+            public void Step(float target, float stiffness, float damping, float deltaTime)
             {
-                float heat = (0.35f + 2.4f * _scythePower) * (1f + 0.18f * Mathf.Sin(Time.time * 2.7f)) + (IsSwinging ? 1.6f : 0f);
-                _bladeEmber.SetColor("_EmissionColor", new Color(2.2f, 0.26f, 0.1f) * heat);
-            }
-
-            if (_swingTime >= 0f && _swingTime > 0.18f * _swingDuration && _swingTime < 0.6f * _swingDuration)
-            {
-                // Lomo y punta de la hoja, en el espacio del arma.
-                PushTrail(_root.InverseTransformPoint(holder.TransformPoint(new Vector3(-0.25f, 0.92f, 0f))),
-                    _root.InverseTransformPoint(holder.TransformPoint(new Vector3(-0.544f, 0.19f, 0f))));
-            }
-        }
-
-        /// <summary>La mano agarra el mástil y el antebrazo viene siempre del hombro, gire lo que gire el arma.</summary>
-        private void PoseHand(Transform pivot, Vector3 shoulder)
-        {
-            Vector3 grip = _root.InverseTransformPoint(pivot.position);
-            Vector3 axis = _root.InverseTransformDirection(pivot.parent.up);
-            Vector3 forward = grip - shoulder;
-            forward -= axis * Vector3.Dot(forward, axis);
-            if (forward.sqrMagnitude > 1e-4f)
-            {
-                // La muñeca cede un poco hacia el hombro en vez de quedar en ángulo recto con el mástil.
-                forward = Vector3.RotateTowards(forward.normalized, (grip - shoulder).normalized, 22f * Mathf.Deg2Rad, 0f);
-                axis = Vector3.ProjectOnPlane(axis, forward);
-                pivot.rotation = _root.rotation * Quaternion.LookRotation(forward, axis);
-            }
-        }
-
-        // ------------------------------------------------------------ Granada
-
-        private void AnimateThrow(float deltaTime)
-        {
-            Transform holder = _holders["Grenade"];
-            if (_throwTime < 0f)
-            {
-                return;
-            }
-
-            _throwTime += deltaTime;
-            float t = _throwTime / ThrowDuration;
-            holder.gameObject.SetActive(t is > 0.1f and < 1f);
-            float appear = Mathf.SmoothStep(0f, 1f, (t - 0.1f) / 0.16f);
-            float wind = Mathf.SmoothStep(0f, 1f, (t - 0.28f) / 0.14f);
-            float fling = Mathf.SmoothStep(0f, 1f, (t - 0.42f) / 0.14f);
-            float leave = Mathf.SmoothStep(0f, 1f, (t - 0.62f) / 0.36f);
-            Vector3 position = new Vector3(0.14f, -0.13f, 0.42f) + new Vector3(0.06f, -0.40f, -0.05f) * (1f - appear)
-                               + new Vector3(0.05f, 0.07f, -0.09f) * (wind * (1f - fling)) + new Vector3(-0.04f, -0.09f, 0.20f) * fling
-                               + new Vector3(-0.04f, -0.55f, -0.10f) * leave;
-            Quaternion rotation = Quaternion.Euler(-30f * wind + 24f * fling, -6f, 0f);
-            holder.SetLocalPositionAndRotation(position, rotation);
-
-            bool released = t >= ThrowRelease;
-            _parts["Grenade"].Transform.gameObject.SetActive(!released);
-            _parts["Grenade_Lever"].Transform.gameObject.SetActive(!released);
-            float pulled = Mathf.Clamp01((t - 0.24f) / 0.08f);
-            Part pin = _parts["Grenade_Pin"];
-            pin.Transform.gameObject.SetActive(pulled < 1f);
-            pin.Move(new Vector3(0.09f, 0.02f, 0f) * pulled);
-            if (released && _throwRelease != null)
-            {
-                Action release = _throwRelease;
-                _throwRelease = null;
-                release();
-            }
-
-            if (t >= 1f)
-            {
-                _throwTime = -1f;
-                holder.gameObject.SetActive(false);
-            }
-        }
-
-        private Vector3 MarkerPosition(string marker)
-        {
-            return _parts.TryGetValue(marker, out Part part) ? part.Transform.position : _root.position;
-        }
-
-        // ------------------------------------------------------------ Estela de la hoja
-
-        private void BuildTrail(Material material, int layer)
-        {
-            var trail = new GameObject("Estela de la guadaña") { layer = layer };
-            trail.transform.SetParent(_root, false);
-            _trailMesh = new Mesh { name = "Estela" };
-            _trailMesh.MarkDynamic();
-            _trailVertices = new Vector3[TrailSamples * 2];
-            _trailColors = new Color[TrailSamples * 2];
-            var uvs = new Vector2[TrailSamples * 2];
-            var triangles = new int[(TrailSamples - 1) * 6];
-            for (int i = 0; i < TrailSamples; i++)
-            {
-                uvs[2 * i] = new Vector2(0.5f, 0.02f);
-                uvs[2 * i + 1] = new Vector2(0.5f, 0.62f);
-                if (i < TrailSamples - 1)
+                float frequency = Mathf.Sqrt(stiffness);
+                // Pasos pequeños: con un fotograma largo el muelle no se dispara.
+                int steps = Mathf.CeilToInt(deltaTime * frequency / 0.4f);
+                float step = deltaTime / Mathf.Max(steps, 1);
+                for (int i = 0; i < steps; i++)
                 {
-                    int v = 2 * i, k = 6 * i;
-                    (triangles[k], triangles[k + 1], triangles[k + 2]) = (v, v + 1, v + 2);
-                    (triangles[k + 3], triangles[k + 4], triangles[k + 5]) = (v + 1, v + 3, v + 2);
+                    Speed += (stiffness * (target - Value) - 2f * damping * frequency * Speed) * step;
+                    Value += Speed * step;
+                }
+            }
+        }
+
+        private GunRig ShownGun() => _inHand.TryGetValue(_shown, out WeaponRig rig) ? rig as GunRig : null;
+
+        private GunRig ReloadingGun() => _pistol != null && _pistol.IsReloading ? _pistol : _smg != null && _smg.IsReloading ? _smg : null;
+
+        private bool AnyBusy()
+        {
+            foreach (WeaponRig rig in _rigs)
+            {
+                if (rig.Busy)
+                {
+                    return true;
                 }
             }
 
-            _trailMesh.vertices = _trailVertices;
-            _trailMesh.uv = uvs;
-            _trailMesh.triangles = triangles;
-            _trailMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 10f);
-            trail.AddComponent<MeshFilter>().sharedMesh = _trailMesh;
-            var trailRenderer = trail.AddComponent<MeshRenderer>();
-            trailRenderer.sharedMaterial = material;
-            trailRenderer.shadowCastingMode = ShadowCastingMode.Off;
-            trailRenderer.receiveShadows = false;
-        }
-
-        private void PushTrail(Vector3 from, Vector3 tip)
-        {
-            for (int i = Mathf.Min(_trailCount, TrailSamples - 1); i > 0; i--)
-            {
-                (_trailBase[i], _trailTip[i], _trailAge[i]) = (_trailBase[i - 1], _trailTip[i - 1], _trailAge[i - 1]);
-            }
-
-            (_trailBase[0], _trailTip[0], _trailAge[0]) = (from, tip, 0f);
-            _trailCount = Mathf.Min(_trailCount + 1, TrailSamples);
-        }
-
-        private void UpdateTrail(float deltaTime)
-        {
-            if (_trailCount == 0)
-            {
-                return;
-            }
-
-            bool any = false;
-            for (int i = 0; i < TrailSamples; i++)
-            {
-                int source = Mathf.Min(i, _trailCount - 1);
-                if (i < _trailCount)
-                {
-                    _trailAge[i] += deltaTime;
-                }
-
-                float alpha = i < _trailCount ? Mathf.Clamp01(1f - _trailAge[i] / TrailTime) : 0f;
-                any |= alpha > 0f;
-                Color color = Color.Lerp(new Color(0.55f, 0.65f, 0.85f), new Color(1f, 0.3f, 0.16f), _scythePower);
-                color.a = 0.14f * alpha * alpha;
-                _trailVertices[2 * i] = _trailBase[source];
-                _trailVertices[2 * i + 1] = _trailTip[source];
-                _trailColors[2 * i] = color;
-                _trailColors[2 * i + 1] = color;
-            }
-
-            _trailMesh.vertices = _trailVertices;
-            _trailMesh.colors = _trailColors;
-            if (!any)
-            {
-                _trailCount = 0;
-            }
+            return false;
         }
     }
 }

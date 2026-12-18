@@ -2,18 +2,21 @@
 Genera las armas en primera persona de la Muerte y las exporta para Unity.
 
 Uso:
-    blender --background --factory-startup --python Tools/Blender/create_arsenal.py -- <raiz_del_proyecto> [carpeta_renders]
+    blender --background --factory-startup --python Tools/Blender/create_arsenal.py -- <raiz_del_proyecto> [armas...] [carpeta_renders]
 
-Crea Assets/_Project/Resources/Arsenal/Arsenal.fbx con, para cada arma, sus piezas y las manos de
+    armas: Scythe, Pistol, Smg y/o Grenade; sin ninguna se hacen todas. Así se rehace un arma sin tocar
+    los FBX de las demás.
+
+Crea un FBX por arma, Assets/_Project/Resources/Arsenal/<Arma>/<Arma>.fbx, con sus piezas y las manos de
 hueso (las mismas de create_death_arm.py) ya empuñándola:
     Scythe  + Scythe_HandR, Scythe_HandL
-    Pistol  + Pistol_Slide, Pistol_Mag, Pistol_HandR            (Pistol_Muzzle, Pistol_Eject)
+    Pistol  + Pistol_Slide, Pistol_Mag, Pistol_Trigger, Pistol_Hammer, Pistol_HandR, Pistol_HandR_Index  (Pistol_Muzzle, Pistol_Eject)
     Smg     + Smg_Bolt, Smg_Mag, Smg_HandR, Smg_HandL           (Smg_Muzzle, Smg_Eject)
     Grenade + Grenade_Lever, Grenade_Pin, Grenade_HandR
 
 Espacio de cada arma: origen en la empuñadura, +Y hacia delante, +Z arriba, +X a la derecha.
 Todo el diseño es propio; ninguna copia un modelo real. Las piezas se mueven por código
-(WeaponView.cs), por eso van sueltas y sin esqueleto.
+(Scripts/Gameplay/Arsenal/Weapons/<Arma>/), por eso van sueltas y sin esqueleto.
 """
 
 import math
@@ -477,10 +480,16 @@ CUP = {"Index": (-34, -44, -30), "Middle": (-38, -46, -32), "Ring": (-40, -48, -
 GRIP_CENTER = Vector((0.0, 0.352, -0.030))
 
 
-def hand(name, frame, curls, left=False, wrist=(0, 0, 0), thumb_spread=0.0, grip=GRIP_CENTER):
+def hand(name, frame, curls, left=False, wrist=(0, 0, 0), thumb_spread=0.0, grip=GRIP_CENTER, split=(), fit=None, fit_fingers=None, finger_trees=None, spreads=None,
+         keep_rig=False):
     """
     Mano (con antebrazo y manga) empuñando. frame: del espacio de la empuñadura (Z = eje que se agarra,
     Y = hacia delante, la palma queda a +X en la derecha y a -X en la izquierda) al del arma.
+    split: dedos que salen como pieza aparte (<name>_<Dedo>, con el origen en el nudillo) para moverlos en el juego.
+    fit: BVHTree del arma (en su espacio): los dedos de fit_fingers (todos si no se dice) se cierran desde estirados,
+    falange a falange, hasta tocarla, en vez de quedarse con los ángulos de curls. finger_trees: lo que toca algún dedo
+    en vez del arma entera (el índice, solo el gatillo: así no se queda en el guardamonte). spreads: cuánto se abre
+    cada dedo hacia un lado antes de cerrarlo (grados).
     """
     rig = arm.build_armature()
     mesh = arm.build_mesh(rig, bpy.data.materials["Bone"], bpy.data.materials["Cloth"])
@@ -496,17 +505,161 @@ def hand(name, frame, curls, left=False, wrist=(0, 0, 0), thumb_spread=0.0, grip
     delta = bone.matrix @ rig.data.bones["Hand"].matrix_local.inverted()
     mirror = Matrix.Diagonal((-1, 1, 1, 1)) if left else Matrix.Identity(4)
     place = frame @ mirror @ Matrix.Rotation(math.pi / 2, 4, 'Y') @ Matrix.Translation(-grip) @ delta.inverted()
+    if fit is not None:
+        place = rest_against(rig, place, fit)
+        for finger in fit_fingers or curls:
+            spread = (spreads or {}).get(finger, thumb_spread if finger == "Thumb" else 0.0)
+            close_on(rig, place, (finger_trees or {}).get(finger, fit), finger, spread)
 
+    if keep_rig:
+        # Para editar la postura a mano en Blender: el esqueleto queda colocado y la malla lo sigue.
+        # bake_rigged (o rig_flat_gun_hands.py export) la convierte después en la pieza fija del juego.
+        rig.matrix_world = place
+        rig.name = name + "_Rig"
+        rig.show_in_front = True
+        rig["split"] = ",".join(split)
+        mesh.name = name
+        return mesh
+    rig.matrix_world = place
+    return bake_rigged(rig, mesh, name, split)
+
+
+def bake_rigged(rig, mesh, name, split=(), align_split=False):
+    """
+    La mano con su postura, fija en el espacio del arma, y los dedos de split como piezas aparte; borra el esqueleto.
+    align_split: cada dedo suelto lleva el giro de su primera falange, así su eje x es el del nudillo y en el juego
+    se dobla como un dedo (WeaponPart.Turn gira en el eje x de la pieza); sin él, la pieza va sin girar.
+    """
+    bpy.context.view_layer.update()
+    place = rig.matrix_world.copy()
     baked = bpy.data.meshes.new_from_object(mesh.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     baked.transform(place)
-    if left:
+    if place.determinant() < 0:  # La izquierda es la derecha en espejo.
         baked.flip_normals()
+    groups = {g.index: g.name for g in mesh.vertex_groups}
+    knuckles = {finger: place @ rig.pose.bones[f"{finger}1"].head for finger in split}
+    turns = {finger: (place @ rig.pose.bones[f"{finger}1"].matrix).to_3x3().normalized() if align_split else None for finger in split}
+    bpy.data.objects.remove(mesh)
+    bpy.data.objects.remove(rig)
     baked.name = name
     obj = bpy.data.objects.new(name, baked)
     bpy.context.collection.objects.link(obj)
-    bpy.data.objects.remove(mesh)
-    bpy.data.objects.remove(rig)
+    for finger in split:
+        # Cada falange va entera con un hueso: el dedo se separa sin cortar caras.
+        verts = {v.index for v in baked.vertices if any(groups[g.group].startswith(finger) and g.weight > 0.5 for g in v.groups)}
+        split_off(obj, verts, f"{name}_{finger}", knuckles[finger], turns[finger])
     return obj
+
+
+# Hasta dónde se puede cerrar cada falange al ajustar los dedos (grados, hacia la palma).
+CLOSE_LIMITS = {"Thumb": (-45, -60), "Index": (-85, -95, -70)}
+CLOSE_LIMIT = (-90, -100, -75)
+
+
+def finger_points(rig, place, finger):
+    """Puntos a lo largo de los huesos del dedo, en el espacio del arma."""
+    for bone in rig.pose.bones:
+        if bone.name.startswith(finger) and bone.name[len(finger):].isdigit():
+            head, tail = place @ bone.head, place @ bone.tail
+            for k in range(6):
+                yield head.lerp(tail, k / 5)
+
+
+def rest_against(rig, place, tree, fingers=("Middle", "Ring", "Pinky"), contact=0.0015):
+    """Con los dedos estirados, aparta la mano del arma lo justo para que la palma quede apoyada sin hundirse."""
+    for finger in fingers:
+        for bone in rig.pose.bones:
+            if bone.name.startswith(finger) and bone.name[len(finger):].isdigit():
+                bone.rotation_mode = 'XYZ'
+                bone.rotation_euler = (0, 0, 0)
+    bpy.context.view_layer.update()
+    for _ in range(12):
+        push = Vector()
+        for finger in fingers:
+            need = arm.FINGERS[finger][-1] + contact
+            for point in finger_points(rig, place, finger):
+                nearest = tree.find_nearest(point)[0]
+                if nearest is not None and (point - nearest).length < need:
+                    away = (point - nearest).normalized() * (need - (point - nearest).length)
+                    if away.length > push.length:
+                        push = away
+        if push.length < 1e-5:
+            break
+        place = Matrix.Translation(push * 1.05) @ place
+    return place
+
+
+def close_on(rig, place, tree, finger, spread=0.0, step=3.0, contact=0.0035):
+    """Cierra el dedo desde estirado hasta que toca lo que hay en tree (contact: holgura sobre el grosor del hueso)."""
+    bones = [b for b in rig.pose.bones if b.name.startswith(finger) and b.name[len(finger):].isdigit()]
+    bones.sort(key=lambda b: b.name)
+    radius = (arm.THUMB if finger == "Thumb" else arm.FINGERS[finger])[-1] + contact
+
+    def touches(chain):
+        for bone in chain:
+            head, tail = place @ bone.head, place @ bone.tail
+            for k in range(6):
+                if tree.find_nearest(head.lerp(tail, k / 5), radius)[0] is not None:
+                    return True
+        return False
+
+    for bone in bones:
+        bone.rotation_mode = 'XYZ'
+        bone.rotation_euler = (0, 0, math.radians(spread) if bone is bones[0] else 0)
+    bpy.context.view_layer.update()
+    limits = CLOSE_LIMITS.get(finger, CLOSE_LIMIT)
+    angles = [0.0] * len(bones)
+    # Como un dedo de verdad: se doblan todas las falanges a la vez; cuando toca, siguen solo las de más allá.
+    for first in range(len(bones)):
+        chain = bones[first:]
+        if touches(chain):
+            break
+        while True:
+            moved = False
+            for i in range(first, len(bones)):
+                if angles[i] - step >= limits[i]:
+                    angles[i] -= step
+                    moved = True
+            if not moved:
+                break
+            for i in range(first, len(bones)):
+                bones[i].rotation_euler[0] = math.radians(angles[i])
+            bpy.context.view_layer.update()
+            if touches(chain):
+                for i in range(first, len(bones)):
+                    angles[i] = min(angles[i] + step, 0.0)
+                    bones[i].rotation_euler[0] = math.radians(angles[i])
+                bpy.context.view_layer.update()
+                break
+    if os.environ.get("HAND_DEBUG"):
+        print(f"DEBUG {finger}: {angles}")
+
+
+def split_off(obj, verts, name, origin, turn=None):
+    """Saca esos vértices de obj a un objeto nuevo con el origen en origin (y girado como turn, si se da)."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    piece = bm.copy()
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in verts], context='VERTS')
+    bm.to_mesh(obj.data)
+    bm.free()
+    piece.verts.index_update()
+    bmesh.ops.delete(piece, geom=[v for v in piece.verts if v.index not in verts], context='VERTS')
+    bmesh.ops.translate(piece, vec=-Vector(origin), verts=piece.verts)
+    if turn is not None:
+        bmesh.ops.rotate(piece, cent=(0, 0, 0), matrix=turn.inverted(), verts=piece.verts)
+    data = bpy.data.meshes.new(name)
+    piece.to_mesh(data)
+    piece.free()
+    for material in obj.data.materials:
+        data.materials.append(material)
+    child = bpy.data.objects.new(name, data)
+    child.location = origin
+    if turn is not None:
+        child.rotation_euler = turn.to_euler()
+    bpy.context.collection.objects.link(child)
+    return child
 
 
 def frame(origin=(0, 0, 0), pitch=0.0, yaw=0.0, roll=0.0):
@@ -684,6 +837,10 @@ def trigger_guard(part, points, radius):
     part.sweep(curve([(p, radius) for p in points], 5), "Steel", 10, 1.5)
 
 
+PISTOL_TRIGGER_PIVOT = (0, 0.046, 0.052)
+PISTOL_HAMMER_PIVOT = (0, -0.050, 0.063)
+
+
 def build_pistol():
     tilt = math.tan(math.radians(14))
     part = Part("Pistol")
@@ -717,7 +874,6 @@ def build_pistol():
         part.screw((way * 0.0120, 0.134, 0.0575), (way, 0, 0), 0.0028, "SteelWorn", 10)
         part.scroll(way * 0.01205, (0.062, 0.0580), (0.124, 0.0580), 0.0075, 5)
     trigger_guard(part, [(0, 0.024, 0.050), (0, 0.0275, 0.030), (0, 0.036, 0.0175), (0, 0.054, 0.0155), (0, 0.069, 0.0200), (0, 0.0765, 0.034), (0, 0.078, 0.052)], 0.0026)
-    part.sweep(curve([((0, 0.046, 0.052), 0.0030), ((0, 0.0505, 0.041), 0.0029), ((0, 0.0495, 0.031), 0.0025), ((0, 0.0530, 0.023), 0.0016)]), "Brass", 10, 1.5)  # Gatillo.
     # Palancas: retén de la corredera y seguro; botón del cargador.
     part.profile([(0.014, 0.0585), (0.044, 0.0600), (0.044, 0.0640), (0.018, 0.0645)], 0.0022, "SteelWorn", 0.0006, -0.0130)
     for i in range(4):
@@ -733,12 +889,18 @@ def build_pistol():
     part.lathe((0, 0.090, 0.085), (0, 1, 0), [(0, 0.0082), (0.084, 0.0082), (0.086, 0.0098), (0.0905, 0.0098), (0.092, 0.0086), (0.0965, 0.0086), (0.0985, 0.0076), (0.0985, 0.0056),
                                               (0.0960, 0.0050), (0.066, 0.0048)], "SteelWorn", 28)
     part.lathe((0, 0.156, 0.085), (0, 1, 0), [(0, 0.0047), (0.002, 0.0047)], "Cloth", 14)
-    # Martillo con agujero.
-    ring = [((0, -0.0590 + 0.0055 * math.cos(a), 0.0800 + 0.0055 * math.sin(a)), 0.0023) for a in (2 * math.pi * k / 18 for k in range(18))]
-    part.sweep(ring, "SteelWorn", 8, closed=True)
-    part.box((0, -0.0555, 0.0690), (0.0060, 0.0060, 0.0150), "SteelWorn", 0.001, (-14, 0, 0))
-    part.box((0, -0.0650, 0.0845), (0.0072, 0.0060, 0.0028), "SteelWorn", 0.0008, (28, 0, 0))
     part.finish()
+
+    # El gatillo y el martillo van aparte, con el origen en su eje, para moverlos al disparar.
+    trigger = Part("Pistol_Trigger", PISTOL_TRIGGER_PIVOT)
+    trigger.sweep(curve([((0, 0.046, 0.052), 0.0030), ((0, 0.0505, 0.041), 0.0029), ((0, 0.0495, 0.031), 0.0025), ((0, 0.0530, 0.023), 0.0016)]), "Brass", 10, 1.5)
+    trigger.finish()
+    hammer = Part("Pistol_Hammer", PISTOL_HAMMER_PIVOT)  # Con agujero.
+    ring = [((0, -0.0590 + 0.0055 * math.cos(a), 0.0800 + 0.0055 * math.sin(a)), 0.0023) for a in (2 * math.pi * k / 18 for k in range(18))]
+    hammer.sweep(ring, "SteelWorn", 8, closed=True)
+    hammer.box((0, -0.0555, 0.0690), (0.0060, 0.0060, 0.0150), "SteelWorn", 0.001, (-14, 0, 0))
+    hammer.box((0, -0.0650, 0.0845), (0.0072, 0.0060, 0.0028), "SteelWorn", 0.0008, (28, 0, 0))
+    hammer.finish()
 
     slide = Part("Pistol_Slide", (0, 0, 0.085))
     slide.profile([(-0.056, 0.0670), (0.172, 0.0670), (0.172, 0.0900), (0.1600, 0.1005), (-0.047, 0.1005), (-0.056, 0.0930)], 0.0262, "SteelWorn", 0.0030, segments=3)
@@ -776,7 +938,7 @@ def build_pistol():
             mag.lathe((way * 0.0078, -0.016 + z * tilt, z), (way, 0, 0), [(0, 0.0024), (0.0006, 0.0024)], "Cloth", 10)
             mag.ball((way * 0.0081, -0.016 + z * tilt, z), (0.0008, 0.0018, 0.0018), "Brass", detail=8)
     mag.finish()
-    hand("Pistol_HandR", frame((0.0, -0.010, 0.010), pitch=8), TRIGGER, wrist=(-4, 0, 8))
+    hand("Pistol_HandR", frame((0.0, -0.010, 0.010), pitch=8), TRIGGER, wrist=(-4, 0, 8), split=("Index",))
     marker("Pistol_Muzzle", (0, 0.192, 0.085))
     marker("Pistol_Eject", (0.016, 0.040, 0.096))
 
@@ -952,7 +1114,7 @@ VIEWS = {  # arma: lista de (posición de cámara, punto al que mira, focal)
 }
 
 
-def render_previews(folder):
+def render_previews(folder, weapons=GROUPS):
     scene = bpy.context.scene
     scene.render.engine = 'BLENDER_EEVEE'
     scene.render.resolution_x, scene.render.resolution_y = 900, 640
@@ -969,6 +1131,8 @@ def render_previews(folder):
     bpy.context.collection.objects.link(camera)
     scene.camera = camera
     for group, views in VIEWS.items():
+        if group not in weapons:
+            continue
         for obj in bpy.data.objects:
             if obj.type == 'MESH':
                 obj.hide_render = obj.name.split("_")[0] != group
@@ -982,34 +1146,54 @@ def render_previews(folder):
     bpy.data.objects.remove(sun)
 
 
-def main():
+def bake_hands(meshes):
+    for obj in meshes:
+        if obj.name.endswith(("_HandR", "_HandL")):
+            arm.bake_light([obj] + [o for o in meshes if o.name.startswith(obj.name + "_")])
+
+
+def parse_args():
+    """<raiz> [armas...] [carpeta_renders] -> (raiz, armas, carpeta_renders o None)."""
     argv = sys.argv[sys.argv.index("--") + 1:]
+    weapons = [a for a in argv[1:] if a in GROUPS]
+    others = [a for a in argv[1:] if a not in GROUPS]
+    return argv[0], weapons or list(GROUPS), others[0] if others else None
+
+
+def export_weapons(root, weapons, suffix="", smooth='OFF'):
+    """Un FBX por arma con sus piezas, sus manos y sus marcas, en Resources/Arsenal/<Arma>/."""
+    for group in weapons:
+        folder = os.path.join(root, "Assets", "_Project", "Resources", "Arsenal", group)
+        os.makedirs(folder, exist_ok=True)
+        bpy.ops.object.select_all(action='DESELECT')
+        for obj in bpy.data.objects:
+            obj.select_set(obj.type in {'MESH', 'EMPTY'} and obj.name.split("_")[0] == group)
+        bpy.ops.export_scene.fbx(
+            filepath=os.path.join(folder, f"{group}{suffix}.fbx"), use_selection=True, object_types={'EMPTY', 'MESH'},
+            apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Z', axis_up='Y', bake_anim=False,
+            use_mesh_modifiers=True, mesh_smooth_type=smooth, colors_type='LINEAR')
+        print(f"ARSENAL exportado {group}/{group}{suffix}.fbx")
+
+
+def main():
+    root, weapons, renders = parse_args()
+    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade}
     arm.reset_scene()
     build_materials()
-    build_scythe()
-    build_pistol()
-    build_smg()
-    build_grenade()
+    for group in weapons:
+        builders[group]()
     meshes = [obj for obj in bpy.data.objects if obj.type == 'MESH']
     bpy.context.view_layer.update()
-    for group in GROUPS:  # Sombra de rincón: las piezas de un arma entre sí; cada mano por su cuenta.
+    for group in weapons:  # Sombra de rincón: las piezas de un arma entre sí; cada mano (con sus dedos sueltos) por su cuenta.
         arm.bake_light([o for o in meshes if o.name.split("_")[0] == group and "_Hand" not in o.name])
-    for obj in meshes:
-        if "_Hand" in obj.name:
-            arm.bake_light([obj])
+    bake_hands(meshes)
     for obj in bpy.data.objects:
         if obj.type == 'MESH':
             print(f"ARSENAL {obj.name}: {sum(len(p.vertices) - 2 for p in obj.data.polygons)} triángulos")
-    if len(argv) > 1:
-        os.makedirs(argv[1], exist_ok=True)
-        render_previews(argv[1])
-    folder = os.path.join(argv[0], "Assets", "_Project", "Resources", "Arsenal")
-    os.makedirs(folder, exist_ok=True)
-    bpy.ops.object.select_all(action='SELECT')
-    bpy.ops.export_scene.fbx(
-        filepath=os.path.join(folder, "Arsenal.fbx"), use_selection=True, object_types={'EMPTY', 'MESH'},
-        apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Z', axis_up='Y', bake_anim=False,
-        use_mesh_modifiers=True, mesh_smooth_type='OFF', colors_type='LINEAR')
+    if renders:
+        os.makedirs(renders, exist_ok=True)
+        render_previews(renders, weapons)
+    export_weapons(root, weapons)
 
 
 if __name__ == "__main__":
