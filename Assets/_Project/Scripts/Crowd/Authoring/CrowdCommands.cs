@@ -113,6 +113,34 @@ namespace GranVia.Crowd
         /// </summary>
         public static bool Kill(Entity agent, bool bloodless, World world = null)
         {
+            return KillNow(world, agent, bloodless, null, default, default);
+        }
+
+        /// <summary>
+        /// El toque de la Muerte: muere sin sangre y el gris le crece desde <paramref name="point"/>
+        /// (donde llegó el dedo) hasta cubrirle entero (ver <see cref="AgentGrey"/>).
+        /// </summary>
+        public static bool KillWithTouch(Entity agent, float3 point, World world = null)
+        {
+            return KillNow(world, agent, true, point, default, default);
+        }
+
+        /// <summary>
+        /// Mata a un peatón con un golpe: <paramref name="velocity"/> (m/s) es el empujón que recibe la parte
+        /// del cuerpo más cercana a <paramref name="point"/> cuando pasa a ser un muñeco.
+        /// </summary>
+        public static bool KillWithImpact(Entity agent, float3 point, float3 velocity, World world = null)
+        {
+            return KillNow(world, agent, false, null, point, velocity, true);
+        }
+
+        /// <summary>
+        /// Mata a un peatón concreto en el acto y lo deja ya preparado para caer (ver
+        /// <see cref="AdvanceDyingAgentsJob.Prepare"/>). Sin eso, <see cref="CrowdRagdollSystem"/>, que va el primero
+        /// de la simulación, no lo veía hasta el frame siguiente y entre tanto se quedaba congelado de pie.
+        /// </summary>
+        private static bool KillNow(World world, Entity agent, bool bloodless, float3? touch, float3 impactPoint, float3 impactVelocity, bool hasImpact = false)
+        {
             world ??= World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
             {
@@ -126,54 +154,56 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            if (bloodless)
+            AgentDeath death = entityManager.GetComponentData<AgentDeath>(agent);
+            death.Bloodless |= bloodless;
+            if (hasImpact)
             {
-                AgentDeath death = entityManager.GetComponentData<AgentDeath>(agent);
-                death.Bloodless = true;
-                entityManager.SetComponentData(agent, death);
+                death.HasImpact = true;
+                death.ImpactPoint = impactPoint;
+                death.ImpactVelocity = impactVelocity;
             }
 
+            using EntityQuery settingsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<CrowdSimulationSettings>());
+            bool prepared = death.Elapsed <= 0f
+                            && entityManager.HasComponent<AgentFade>(agent)
+                            && settingsQuery.TryGetSingleton(out CrowdSimulationSettings settings)
+                            && Prepare(entityManager, agent, settings.RandomSeed, ref death);
+            entityManager.SetComponentData(agent, death);
             entityManager.SetComponentEnabled<AgentDeath>(agent, true);
+
+            // La tinta: el toque la trae de donde llegó el dedo; si no, sale de donde la pondría AgentDeathSystem
+            // (que ya no lo hará, porque el muerto llega preparado).
+            if (entityManager.HasComponent<AgentGrey>(agent)
+                && (touch.HasValue || (prepared && entityManager.GetComponentData<AgentGrey>(agent).Value.w <= 0f)))
+            {
+                float4 grey;
+                float4 cut = float4.zero;
+                if (touch.HasValue)
+                {
+                    grey = new float4(touch.Value, 0.01f);
+                }
+                else
+                {
+                    grey = AdvanceDyingAgentsJob.InkStart(agent, death, entityManager.GetComponentData<LocalTransform>(agent),
+                        entityManager.HasComponent<AgentCut>(agent), out cut);
+                }
+
+                entityManager.SetComponentData(agent, new AgentGrey { Value = grey });
+                if (cut.w > 0f)
+                {
+                    entityManager.SetComponentData(agent, new AgentCut { Value = cut });
+                }
+            }
+
             return true;
         }
 
-        /// <summary>
-        /// El toque de la Muerte: muere sin sangre y el gris le crece desde <paramref name="point"/>
-        /// (donde llegó el dedo) hasta cubrirle entero (ver <see cref="AgentGrey"/>).
-        /// </summary>
-        public static bool KillWithTouch(Entity agent, float3 point, World world = null)
+        private static bool Prepare(EntityManager entityManager, Entity agent, uint seed, ref AgentDeath death)
         {
-            world ??= World.DefaultGameObjectInjectionWorld;
-            if (!Kill(agent, true, world))
-            {
-                return false;
-            }
-
-            if (world.EntityManager.HasComponent<AgentGrey>(agent))
-            {
-                world.EntityManager.SetComponentData(agent, new AgentGrey { Value = new float4(point, 0.01f) });
-            }
-
-            return true;
-        }
-
-        /// <summary>
-        /// Mata a un peatón con un golpe: <paramref name="velocity"/> (m/s) es el empujón que recibe la parte
-        /// del cuerpo más cercana a <paramref name="point"/> cuando pasa a ser un muñeco.
-        /// </summary>
-        public static bool KillWithImpact(Entity agent, float3 point, float3 velocity, World world = null)
-        {
-            world ??= World.DefaultGameObjectInjectionWorld;
-            if (!Kill(agent, world))
-            {
-                return false;
-            }
-
-            AgentDeath death = world.EntityManager.GetComponentData<AgentDeath>(agent);
-            death.HasImpact = true;
-            death.ImpactPoint = point;
-            death.ImpactVelocity = velocity;
-            world.EntityManager.SetComponentData(agent, death);
+            float phase = entityManager.HasComponent<AgentAnimationPhase>(agent) ? entityManager.GetComponentData<AgentAnimationPhase>(agent).Value : 0f;
+            int clipCount = entityManager.HasComponent<AgentAnimationGait>(agent) ? entityManager.GetComponentData<AgentAnimationGait>(agent).DeathClipCount : 0;
+            AdvanceDyingAgentsJob.Prepare(agent, phase, clipCount, seed, ref death,
+                entityManager.GetComponentData<AgentFade>(agent), entityManager.GetComponentData<LocalTransform>(agent));
             return true;
         }
 

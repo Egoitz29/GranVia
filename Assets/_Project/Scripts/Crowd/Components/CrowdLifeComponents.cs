@@ -232,7 +232,7 @@ namespace GranVia.Crowd
     public struct AgentGrey : IComponentData
     {
         /// <summary>Metros por segundo que crece la mancha al final; al principio va <see cref="Burst"/> veces más rápido.</summary>
-        public const float Speed = 1.2f;
+        public const float Speed = 0.3f; // Antes 1,2: cuatro veces más lenta.
 
         /// <summary>Arranque: la mancha sale disparada del dedo y frena al cubrir el cuerpo.</summary>
         public const float Burst = 2.6f;

@@ -34,6 +34,7 @@ CBUFFER_START(UnityPerMaterial)
     float _LookRows;
     float4 _Grey;
     float4 _Cut;
+    half _InkInside;
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 
@@ -113,8 +114,8 @@ half4 SampleSpecularSmoothness(float2 uv, half alpha, half4 specColor, TEXTURE2D
 // ---------------------------------------------------------------------------- Toque de la Muerte
 
 // Al tocar con el dedo se abre una mancha de tinta desde ese punto (AgentGrey), en el estilo del charco de la
-// Sombra: cuerpo de tinta, borde ondulado y limpio, filo violeta que brilla. Por detrás la tinta se seca al
-// gris de los muertos (con otro borde limpio), así que cuando cubre a alguien ya es el muerto de siempre.
+// Sombra: borde ondulado y limpio con un filo violeta que brilla; por detrás va directamente el
+// gris de los muertos, así que cuando cubre a alguien ya es el muerto de siempre.
 // _Grey: xyz = punto en el mundo, w = radio (m); 0 = sin toque.
 float4 _CrowdDeathTint; // El color de los muertos (lo pone CrowdRagdollSystem).
 static half CrowdGreyAmount = 0; // Lo que este píxel ya es gris seco (lo fija CrowdGreyTouch).
@@ -179,17 +180,12 @@ half CrowdGreyTouch(float3 positionWS)
 
     // El filo: una línea limpia en el borde, más gruesa al principio. Al cubrirlo todo se come hasta desaparecer.
     float fadeOut = saturate((1.9 - radius) * 3.0); // AgentGrey.MaxRadius = 1,9 m.
-    float rimWidth = lerp(0.055, 0.03, saturate(radius / 1.2)) * fadeOut;
+    float rimWidth = lerp(0.0275, 0.015, saturate(radius / 1.2)) * fadeOut; // Mitad del grosor de antes (0,055 → 0,03).
     half rim = inside * CrowdCrisp(front + rimWidth, pixel);
 
-    // La tinta fresca va por detrás del filo y se seca al gris desde el punto del toque, con su propio borde ondulado.
-    float dryBlotch = CrowdInkBlotch(positionWS * 5.0 + 7.7) * 0.06;
-    float inkBand = 0.32 + 0.12 * saturate(radius);
-    float dry = distanceToTouch + dryBlotch - (radius - inkBand);
-    half wet = CrowdCrisp(dry, max(fwidth(dry) * 0.8, 0.002));
-
+    // Sin banda de tinta fresca: detrás del filo violeta va directamente el gris de los muertos.
     CrowdGreyAmount = inside;
-    CrowdInkAmount = inside * max(wet, rim);
+    CrowdInkAmount = inside * rim;
     return rim;
 }
 

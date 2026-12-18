@@ -1332,23 +1332,28 @@ namespace GranVia.Gameplay.Upgrades
 
             _batch.Sprite(TreeAtlas.Uv(TreeSprite.Vignette), screen.center, screen.size * 1.05f, 0f, new Color(0f, 0f, 0f, 0.85f * alpha));
 
-            // Anillos de un círculo ritual alrededor de la calavera.
+            // Anillos de un círculo ritual alrededor de la calavera: polígonos de pocos lados, low poly
+            // como la calle (los pares, a tramos).
             Vector2 root = ToScreen(Vector2.zero);
             float[] radii = { 1.55f, 2.6f, 3.65f, 4.7f };
             for (int i = 0; i < radii.Length; i++)
             {
                 float radius = radii[i] * Scale;
-                _batch.Circle(root, radius, 1.2f * _ui, new Color(Bone.r, Bone.g, Bone.b, (i == 3 ? 0.075f : 0.05f) * alpha),
-                    i == 3 ? 180 : 140, i % 2 == 0 ? 0.55f : 1f, now * (i % 2 == 0 ? 1.5f : -1f));
+                _batch.Circle(root, radius, 1.3f * _ui, new Color(Bone.r, Bone.g, Bone.b, (i == 3 ? 0.08f : 0.055f) * alpha),
+                    12 + 4 * i, i % 2 == 0 ? 0.72f : 1f, now * (i % 2 == 0 ? 1.5f : -1f));
             }
 
+            // Dientes triangulares por fuera del último anillo.
             float outer = 4.7f * Scale;
             for (int i = 0; i < 72; i++)
             {
                 float angle = (i * 5f + now * 1.5f) * Mathf.Deg2Rad;
                 var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                var side = new Vector2(-direction.y, direction.x) * ((i % 6 == 0 ? 4.5f : 2.5f) * _ui);
                 float length = (i % 6 == 0 ? 16f : 7f) * _ui;
-                _batch.Line(root + direction * (outer + 3f * _ui), root + direction * (outer + 3f * _ui + length), 1.3f * _ui,
+                Vector2 basePoint = root + direction * (outer + 3f * _ui);
+                Vector2 tip = basePoint + direction * length;
+                _batch.Quad(basePoint - side, basePoint + side, tip, tip, TreeAtlas.Uv(TreeSprite.White),
                     new Color(Bone.r, Bone.g, Bone.b, (i % 6 == 0 ? 0.11f : 0.06f) * alpha));
             }
 
