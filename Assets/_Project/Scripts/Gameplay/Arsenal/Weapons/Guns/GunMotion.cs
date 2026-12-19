@@ -118,5 +118,57 @@ namespace GranVia.Gameplay
 
         [Tooltip("Cuánto acompaña al cargador al sacarlo.")]
         public Vector3 supportHandFollow = new Vector3(0f, -0.28f, 0f);
+
+        [Header("Animación del FBX (<Arma>ToonAnim.fbx; sin él se anima por código con lo de arriba)")]
+        [Tooltip("Fotogramas por segundo de la toma (los fotogramas de abajo los escribe Tools/Blender/exportar_animaciones_pistola.py).")]
+        public float animFps = 60f;
+
+        [Tooltip("La postura en la mano.")]
+        public float animIdleFrame = 1f;
+
+        [Tooltip("Sacarla: primer fotograma y el de cuando llega a la mano (desde ahí ya se puede disparar).")]
+        public Vector2 animDrawFrames = new Vector2(31f, 91f);
+
+        [Tooltip("Último fotograma de sacarla: tras llegar a la mano revisa la corredera (disparar o recargar lo corta).")]
+        public float animDrawSettleEnd = 149f;
+
+        [Tooltip("Guardarla: primer y último fotograma.")]
+        public Vector2 animHolsterFrames = new Vector2(455f, 563f);
+
+        [Tooltip("Disparo: primer fotograma, el del pico del retroceso y el último.")]
+        public Vector3 animAttackFrames = new Vector3(169f, 199f, 287f);
+
+        [Tooltip("Recarga: primer y último fotograma (se estira a lo que dura la recarga en el juego).")]
+        public Vector2 animReloadFrames = new Vector2(307f, 425f);
+
+        [Tooltip("Cuándo sale el cargador en la animación de recarga (suena).")]
+        [Range(0f, 1f)] public float animMagazineOutAt = 0.186f;
+
+        [Tooltip("Cuándo encaja el nuevo (suena y da un golpe).")]
+        [Range(0f, 1f)] public float animMagazineInAt = 0.424f;
+
+        [Tooltip("Lo que tarda en llegar a la mano al sacarla (segundos; en VHS dura 1 s).")]
+        [Min(0.05f)] public float drawTime = 0.32f;
+
+        [Tooltip("Lo que dura revisar la corredera después (segundos; en VHS dura 2 s).")]
+        [Min(0.05f)] public float drawSettleTime = 0.6f;
+
+        [Tooltip("Lo que tarda en guardarla (segundos; en VHS dura 1,8 s).")]
+        [Min(0.05f)] public float holsterTime = 0.35f;
+
+        [Tooltip("Lo que tarda el disparo en llegar al pico del retroceso (segundos).")]
+        [Min(0.01f)] public float attackRiseTime = 0.05f;
+
+        [Tooltip("Lo que dura el disparo entero, hasta volver a la postura (segundos; en VHS dura 2 s).")]
+        [Min(0.05f)] public float attackTime = 0.32f;
+
+        [Tooltip("Cuánto del retroceso de la animación se usa (en VHS la boca sube 37°).")]
+        [Range(0f, 1f)] public float attackWeight = 0.45f;
+
+        [Tooltip("Cuánto del retroceso por código se suma al de la animación.")]
+        [Range(0f, 1f)] public float animKick = 0.4f;
+
+        [Tooltip("Lo que tarda en pasar de una animación a otra (segundos).")]
+        [Min(0f)] public float animBlendTime = 0.12f;
     }
 }

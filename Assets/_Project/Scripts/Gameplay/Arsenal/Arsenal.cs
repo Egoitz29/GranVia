@@ -58,7 +58,7 @@ namespace GranVia.Gameplay
 
         private readonly Gun _pistol = new Gun
         {
-            Name = "Pistola", Magazine = 12, Ammo = 12, Interval = 0.17f, ReloadTime = 1.15f, Range = 90f,
+            Name = "Pistola", Magazine = 12, Ammo = 12, Interval = 0.17f, ReloadTime = 1.75f, Range = 90f,
             SpreadMin = 0.25f, SpreadMax = 2.2f, SpreadPerShot = 0.7f, Impact = 7.5f, CameraKick = 1.5f, ModelKick = 1f, ScareRadius = 15f,
         };
 

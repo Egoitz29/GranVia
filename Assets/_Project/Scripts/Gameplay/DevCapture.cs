@@ -234,9 +234,9 @@ namespace GranVia.Gameplay
                     yield return ReapOne();
                     break;
 
-                case "arma": // arma 1..3
+                case "arma": // arma 1..3 [ESPERA] (por defecto 0,8 s; 0 para capturar mientras la saca)
                     Arsenal.Instance.Select((WeaponId)int.Parse(parts[1], CultureInfo.InvariantCulture));
-                    yield return new WaitForSeconds(0.8f);
+                    yield return new WaitForSeconds(parts.Length > 2 ? float.Parse(parts[2], CultureInfo.InvariantCulture) : 0.8f);
                     break;
 
                 case "disparar": // disparar SEGUNDOS (sin esperar a que acabe)

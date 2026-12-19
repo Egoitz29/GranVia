@@ -71,9 +71,6 @@ namespace GranVia.Gameplay
         [Tooltip("Velocidad (m/s) a la que salen los cuerpos hacia el lado del tajo.")]
         [SerializeField, Min(0f)] private float sweepImpulse = 6.5f;
 
-        [Tooltip("Segundos (reales) que se para el tiempo cuando el tajo corta a alguien. 0 = sin parón.")]
-        [SerializeField, Min(0f)] private float cutHitStop = 0.055f;
-
         [Header("Mejoras (las fija UpgradeSystem)")]
         [Tooltip("Probabilidad de golpe crítico: el golpe abarca critRadiusMultiplier veces el radio (y CritMinRadius × multiplicador / 2 como mínimo).")]
         [SerializeField, Range(0f, 1f)] private float critChance;
@@ -261,21 +258,6 @@ namespace GranVia.Gameplay
         }
 
         private float _lastTilt;
-        private bool _hitStopping;
-
-        /// <summary>El parón del tajo: el corte recién hecho (la raya que brilla) se queda un instante a la vista.</summary>
-        private System.Collections.IEnumerator CutHitStop()
-        {
-            _hitStopping = true;
-            Time.timeScale = 0.05f;
-            yield return new WaitForSecondsRealtime(cutHitStop);
-            if (Mathf.Approximately(Time.timeScale, 0.05f))
-            {
-                Time.timeScale = 1f;
-            }
-
-            _hitStopping = false;
-        }
 
         private void OnSwingHit()
         {
@@ -306,17 +288,12 @@ namespace GranVia.Gameplay
                 Arsenal.Instance.Sounds.CutBody();
                 _player.AddRecoil(0.25f, -0.8f);
 
-                // Del corte del más cercano salta tinta hacia donde va la hoja; y el tiempo se para un instante.
+                // Del corte del más cercano salta tinta hacia donde va la hoja.
                 if (InkFx.Instance != null)
                 {
                     Vector3 cutPoint = (Vector3)nearest + Vector3.up * 1.1f;
                     InkFx.Instance.Splash(cutPoint, (sweep + Vector3.up * 0.35f).normalized, 9, new Vector2(2.2f, 4.2f), new Vector2(0.035f, 0.08f), InkFx.Ink, 0.45f);
                     InkFx.Instance.Splash(cutPoint, (-sweep + Vector3.up * 0.6f).normalized, 3, new Vector2(1f, 2f), new Vector2(0.03f, 0.05f), InkFx.Ink, 0.5f);
-                }
-
-                if (cutHitStop > 0f && !_hitStopping && Mathf.Approximately(Time.timeScale, 1f))
-                {
-                    StartCoroutine(CutHitStop());
                 }
             }
 

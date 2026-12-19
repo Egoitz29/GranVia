@@ -51,6 +51,14 @@ namespace GranVia.Gameplay
         /// <summary>Está haciendo algo que no deja usar el arma (recargar, lanzar).</summary>
         public virtual bool Busy => false;
 
+        /// <summary>Saca y guarda el arma con su propia animación (sin el giro desde abajo de <see cref="WeaponView.Place"/>).</summary>
+        public virtual bool AnimatesRaise => false;
+
+        /// <summary>Lo que tarda en sacarse y en guardarse (segundos).</summary>
+        public virtual float RaiseTime => 1f / 4.6f;
+
+        public virtual float LowerTime => 1f / 9f;
+
         /// <summary>La pieza <c>&lt;Arma&gt;_&lt;suffix&gt;</c>, o el cuerpo del arma sin sufijo; null si no está.</summary>
         protected WeaponPart Part(string suffix = null)
         {

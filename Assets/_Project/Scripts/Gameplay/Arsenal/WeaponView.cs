@@ -93,6 +93,9 @@ namespace GranVia.Gameplay
 
         private static string ModelPath(string weapon) => $"Arsenal/{weapon}/{weapon}{(WeaponSurface.LowPoly ? "Toon" : "")}";
 
+        /// <summary>El arma con sus manos animadas (Tools/Blender/exportar_animaciones_pistola.py), si la hay: solo en low poly.</summary>
+        private static string AnimatedPath(string weapon) => $"Arsenal/{weapon}/{weapon}ToonAnim";
+
         public bool Build(DeathArmView arm, Material trailMaterial)
         {
             var prefabs = new Dictionary<string, GameObject>();
@@ -120,7 +123,13 @@ namespace GranVia.Gameplay
             }
 
             _madeMaterials.TryGetValue("BladeEmber", out Material bladeEmber);
-            _pistol = new GunRig(this, "Pistol", unpacked["Pistol"].Holder, unpacked["Pistol"].Parts);
+            var pistol = UnpackAnimated("Pistol", layer, out AnimationClip pistolClip) ?? unpacked["Pistol"];
+            if (pistolClip != null)
+            {
+                Destroy(unpacked["Pistol"].Holder.gameObject);
+            }
+
+            _pistol = new GunRig(this, "Pistol", pistol.Holder, pistol.Parts, pistolClip);
             _smg = new GunRig(this, "Smg", unpacked["Smg"].Holder, unpacked["Smg"].Parts);
             _scythe = new ScytheRig(this, unpacked["Scythe"].Holder, unpacked["Scythe"].Parts, bladeEmber, trailMaterial, layer);
             _grenade = new GrenadeRig(this, unpacked["Grenade"].Holder, unpacked["Grenade"].Parts);
@@ -171,6 +180,54 @@ namespace GranVia.Gameplay
             }
 
             Destroy(model);
+            return (holder, parts);
+        }
+
+        /// <summary>
+        /// El arma animada: el FBX entero bajo un objeto propio (la animación va por la jerarquía de huesos), con
+        /// todas sus piezas por nombre, estén donde estén. Null si no hay FBX animado o no trae animación.
+        /// </summary>
+        private (Transform Holder, Dictionary<string, WeaponPart> Parts)? UnpackAnimated(string weapon, int layer, out AnimationClip clip)
+        {
+            clip = null;
+            if (!WeaponSurface.LowPoly)
+            {
+                return null;
+            }
+
+            var prefab = Resources.Load<GameObject>(AnimatedPath(weapon));
+            if (prefab == null)
+            {
+                return null;
+            }
+
+            foreach (AnimationClip candidate in Resources.LoadAll<AnimationClip>(AnimatedPath(weapon)))
+            {
+                if (!candidate.name.StartsWith("__preview__", StringComparison.Ordinal))
+                {
+                    clip = candidate;
+                    break;
+                }
+            }
+
+            if (clip == null)
+            {
+                Debug.LogWarning($"{nameof(WeaponView)}: Resources/{AnimatedPath(weapon)}.fbx no trae animación; se anima por código.", this);
+                return null;
+            }
+
+            var holder = new GameObject(weapon).transform;
+            GameObject model = Instantiate(prefab, holder, false);
+            model.name = weapon + "Anim";
+            model.transform.localRotation = _backwards == true ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
+            SetupMaterials(model);
+            var parts = new Dictionary<string, WeaponPart>();
+            foreach (Transform child in model.GetComponentsInChildren<Transform>(true))
+            {
+                child.gameObject.layer = layer;
+                parts[child.name] = new WeaponPart { Transform = child, Position = child.localPosition, Rotation = child.localRotation };
+            }
+
             return (holder, parts);
         }
 
@@ -244,6 +301,11 @@ namespace GranVia.Gameplay
             float yaw = m != null ? m.recoilYaw : 0.8f;
             _kickStiffness = m != null ? m.recoilStiffness : 190f;
             _kickDamping = m != null ? m.recoilDamping : 0.6f;
+            if (gun != null && gun.Animated)
+            {
+                strength *= m.animKick; // El resto del retroceso lo pone la animación del disparo.
+            }
+
             float speed = Mathf.Sqrt(_kickStiffness);
             _kickBack.Hit(back * strength, speed, back * 2.5f);
             _kickUp.Hit(up * strength, speed, up * 2.4f);
@@ -270,6 +332,12 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Para los rigs
 
+        /// <summary>0 guardada, 1 en la mano.</summary>
+        internal float Raise => _raise;
+
+        /// <summary>Se está guardando (para cambiar de arma o para lanzar una granada).</summary>
+        internal bool Lowering => _shown != _wanted || IsThrowing;
+
         /// <summary>Un golpe hacia arriba (grados), como el del retroceso.</summary>
         internal void Nudge(float degrees) => _kickUp.Value += degrees;
 
@@ -278,9 +346,10 @@ namespace GranVia.Gameplay
         internal void NotifyMagazineIn() => MagazineIn?.Invoke();
 
         /// <summary>Coloca un arma aplicando lo común: paso, guardar, inercia y retroceso.</summary>
-        internal void Place(Transform holder, Vector3 position, Quaternion rotation)
+        internal void Place(Transform holder, Vector3 position, Quaternion rotation, bool animatedRaise = false)
         {
-            float hidden = 1f - Mathf.SmoothStep(0f, 1f, _raise);
+            // Si el arma se saca y se guarda con su animación, aquí no se esconde: solo baja con el menú.
+            float hidden = animatedRaise ? 0f : 1f - Mathf.SmoothStep(0f, 1f, _raise);
             float menu = Mathf.SmoothStep(0f, 1f, _arm.Lowered);
             float swayX = _swayX.Value;
             float swayY = _swayY.Value;
@@ -345,8 +414,10 @@ namespace GranVia.Gameplay
 
         private void UpdateRaise(float deltaTime)
         {
-            bool away = _shown != _wanted || IsThrowing;
-            _raise = Mathf.MoveTowards(_raise, away ? 0f : 1f, deltaTime * (away ? 9f : 4.6f));
+            bool away = Lowering;
+            _inHand.TryGetValue(_shown, out WeaponRig rig);
+            float time = rig == null ? (away ? 1f / 9f : 1f / 4.6f) : away ? rig.LowerTime : rig.RaiseTime;
+            _raise = Mathf.MoveTowards(_raise, away ? 0f : 1f, deltaTime / Mathf.Max(time, 0.01f));
             if (_raise > 0f || _shown == _wanted)
             {
                 return;
