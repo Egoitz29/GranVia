@@ -527,6 +527,25 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
 #endif
 }
 
+// Dónde mide la tinta de la Muerte (CrowdGreyTouch) este vértice, en espacio de objeto. La mancha se abre desde un
+// punto fijo del mundo durante varios segundos; si cae con una animación de muerte (sin ragdoll, de 2 a 4 s), el
+// cuerpo salía de la mancha: lo ya gris recuperaba el color y la tinta lo volvía a alcanzar (se veía dos veces).
+// Mientras cae se mide sobre la pose del primer fotograma de la caída, así que la mancha va pegada al cuerpo.
+float3 CrowdInkPositionOS(float2 vatCoordinates, float3 positionOS)
+{
+#ifndef _SKINNED
+    if (_Grey.w > 0 && _AnimPhase >= 1.0 && _VatDeathClipCount >= 1.0)
+    {
+        uint vertexIndex = (uint)(vatCoordinates.x + 0.5);
+        uint deathClipIndex = (uint)min(floor((_AnimPhase - 1.0) * 0.5), _VatDeathClipCount - 1.0);
+        float4 selector = float4(deathClipIndex == 0, deathClipIndex == 1, deathClipIndex == 2, deathClipIndex == 3);
+        uint deathStart = (uint)dot(_VatDeathStartFrames, selector);
+        return LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, deathStart), 0).xyz;
+    }
+#endif
+    return positionOS;
+}
+
 // Fundido de aparición/desaparición por tramado (dither): sigue siendo geometría opaca,
 // sin ordenación ni mezcla, y funciona igual en sombras y profundidad. _Fade = 1 es totalmente visible.
 void ApplyCrowdFade(float4 positionCS)

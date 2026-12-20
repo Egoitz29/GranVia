@@ -8,7 +8,7 @@ namespace GranVia.Gameplay
     /// <summary>
     /// HUD (T4), arriba a la izquierda, sobre una pincelada de tinta:
     ///  - almas disponibles en un medallón de hueso, con un "+N" dorado que aparece al ganarlas y se desvanece,
-    ///  - segados y % de ciudad apagada, con la esfera del día (mañana, tarde, ocaso y noche) debajo.
+    ///  - muertos / población, con una barra de progreso.
     /// Se dibuja como el árbol de mejoras (<see cref="HudPainter"/>). Se oculta en la cámara libre de
     /// depuración. Se crea sola al cargar la escena.
     /// </summary>
@@ -164,36 +164,32 @@ namespace GranVia.Gameplay
             var medal = new Vector2(70f, 70f) * u;
             float medalSize = 86f * u * (1f + 0.07f * bump * bump);
             float textX = 126f * u;
-            var skull = new Vector2(46f, 150f) * u;
-            var dialFrom = new Vector2(36f, 182f) * u;
-            float dialLength = 286f * u;
+            var crowdIcon = new Vector2(48f, 151f) * u;
 
             if (!HudPainter.Begin())
             {
                 return;
             }
 
-            // Respaldo: una mancha de tinta que se lee sobre la calle soleada, más densa bajo cada fila de texto.
-            HudPainter.InkBacking(new Vector2(170f, 108f) * u, new Vector2(560f, 330f) * u, 1f, Vector2.zero);
-            HudPainter.Glow(new Vector2(200f, 60f) * u, new Vector2(380f, 130f) * u, HudPainter.WithAlpha(HudPainter.Ink, 0.35f));
-            HudPainter.Glow(new Vector2(185f, 165f) * u, new Vector2(420f, 92f) * u, HudPainter.WithAlpha(HudPainter.Ink, 0.4f));
+            HudPainter.InkBacking(new Vector2(160f, 106f) * u, new Vector2(520f, 310f) * u, 0.85f, Vector2.zero);
 
             // Medallón del alma, como la calavera del árbol.
             HudPainter.Glow(medal + new Vector2(0f, 6f * u), Vector2.one * medalSize * 1.75f, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
             if (bump > 0f)
             {
-                HudPainter.Glow(medal, Vector2.one * medalSize * (1.9f + 0.7f * bump), HudPainter.WithAlpha(HudPainter.Gold, 0.4f * bump), 1f);
+                HudPainter.Glow(medal, Vector2.one * medalSize * (1.9f + 0.7f * bump), HudPainter.WithAlpha(HudPainter.VioletDeep, 0.55f * bump), 0.35f);
             }
 
             HudPainter.Sprite(TreeSprite.RuneRing, medal, medalSize * 1.32f, HudPainter.WithAlpha(HudPainter.Bone, 0.22f), Time.unscaledTime * 5f);
-            HudPainter.Medal(medal, medalSize, HudPainter.MedalFace, HudPainter.WithAlpha(HudPainter.Gold, 0.9f));
-            HudPainter.Glyph(UpgradeGlyph.Soul, medal, medalSize * 0.56f, Color.Lerp(HudPainter.Gold, HudPainter.BoneWarm, bump));
+            HudPainter.Medal(medal, medalSize, HudPainter.MedalFace, HudPainter.WithAlpha(HudPainter.Bone, 0.88f));
+            HudPainter.Glyph(UpgradeGlyph.Soul, medal, medalSize * 0.56f, Color.Lerp(HudPainter.Bone, HudPainter.Violet, bump));
 
-            HudPainter.Glyph(UpgradeGlyph.Skull, skull, 24f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.85f));
-            DrawDial(dialFrom, dialLength, faded, u);
+            // Fila: muertos, con la barra de progreso debajo (muertos / población).
+            HudPainter.Glyph(UpgradeGlyph.Skull, crowdIcon, 26f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.8f));
+            HudPainter.Bar(new Vector2(36f * u, 184f * u), 272f * u, faded, 3.2f * u, HudPainter.Violet, 1f);
             HudPainter.End();
 
-            // Número de almas (con su salto), en oro: es lo que importa (guía, «Interfaz»).
+            // Número de almas (con su salto).
             float numberSize = 46f;
             Vector2 numberExtent = HudPainter.Measure(souls, numberSize, FontStyle.Bold);
             var numberRect = new Rect(textX, 26f * u, numberExtent.x + 8f * u, 56f * u);
@@ -204,10 +200,10 @@ namespace GranVia.Gameplay
                 GUIUtility.ScaleAroundPivot(new Vector2(jump, jump), new Vector2(textX, numberRect.center.y));
             }
 
-            HudPainter.Text(numberRect, souls, numberSize, TextAnchor.MiddleLeft, Color.Lerp(HudPainter.BoneWarm, Color.white, 0.6f * bump), FontStyle.Bold, 1.3f);
+            HudPainter.Text(numberRect, souls, numberSize, TextAnchor.MiddleLeft, Color.Lerp(HudPainter.Bone, HudPainter.Violet, 0.8f * bump), FontStyle.Bold);
             GUI.matrix = straight;
-            HudPainter.Text(new Rect(textX + 3f * u, 82f * u, 300f * u, 22f * u), GameFonts.Spaced("ALMAS"), 12f, TextAnchor.MiddleLeft,
-                HudPainter.WithAlpha(HudPainter.Gold, 0.9f), FontStyle.Bold, 1.2f);
+            HudPainter.Text(new Rect(textX + 2f * u, 82f * u, 300f * u, 24f * u), "almas", 18f, TextAnchor.MiddleLeft,
+                HudPainter.WithAlpha(HudPainter.Bone, 0.7f), FontStyle.Italic);
 
             float sinceGain = Time.time - _lastGainTime;
             if (_recentGain > 0 && sinceGain < GainFadeTime)
@@ -215,68 +211,12 @@ namespace GranVia.Gameplay
                 // Sube un poco mientras se desvanece.
                 float t = sinceGain / GainFadeTime;
                 HudPainter.Text(new Rect(textX + numberExtent.x * (1f + 0.2f * bump * bump) + 16f * u, 36f * u - 10f * u * t, 260f * u, 34f * u),
-                    "+" + FormatAmount(_recentGain), 27f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Gold, 1f - t * t), FontStyle.Bold, 1.3f);
+                    "+" + FormatAmount(_recentGain), 27f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Violet, 1f - t * t), FontStyle.Bold);
             }
 
-            // Segados y cuánto de la ciudad se ha apagado (lo que mueve el día hacia la medianoche).
-            string dead = population.Dead == 1 ? "1 segado" : $"{population.Dead.ToString("N0", Spanish)} segados";
-            HudPainter.Text(new Rect(skull.x + 20f * u, skull.y - 13f * u, 260f * u, 26f * u), dead, 20f, TextAnchor.MiddleLeft,
-                HudPainter.Bone, FontStyle.Normal, 1.3f);
-            HudPainter.Text(new Rect(dialFrom.x + dialLength - 200f * u, skull.y - 12f * u, 200f * u, 24f * u), FormatPercent(faded), 16f,
-                TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Bone, 0.75f), FontStyle.Italic, 1.3f);
-        }
-
-        /// <summary>Colores de las cuatro etapas del día a la medianoche: mañana, tarde, ocaso y noche.</summary>
-        private static readonly Color[] DialColors =
-        {
-            new Color(0.93f, 0.85f, 0.66f), // Hueso cálido: mañana.
-            new Color(0.90f, 0.71f, 0.36f), // Oro: tarde.
-            new Color(1f, 0.38f, 0.18f), // Brasa: ocaso.
-            new Color(0.68f, 0.54f, 1f), // Sombra lila: noche.
-        };
-
-        /// <summary>
-        /// La esfera del día: cuatro tramos (mañana, tarde, ocaso y noche), encendidos hasta donde ha llegado la
-        /// Muerte, y un rombo que marca el punto aunque aún no se haya apagado casi nada. Al final, la luna.
-        /// </summary>
-        private static void DrawDial(Vector2 from, float length, float faded, float u)
-        {
-            float gap = 4f * u;
-            float width = 4f * u;
-            float segment = (length - 3f * gap) / 4f;
-            HudPainter.Line(from - new Vector2(2f * u, 0f), from + new Vector2(length + 2f * u, 0f), width + 5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.7f));
-            for (int i = 0; i < 4; i++)
-            {
-                float start = from.x + i * (segment + gap);
-                float lit = Mathf.Clamp01(faded * 4f - i);
-                Color color = DialColors[i];
-                HudPainter.Line(new Vector2(start, from.y), new Vector2(start + segment, from.y), width, HudPainter.WithAlpha(color, 0.34f));
-                if (lit > 0f)
-                {
-                    HudPainter.Line(new Vector2(start, from.y), new Vector2(start + segment * lit, from.y), width, color);
-                }
-            }
-
-            int stage = Mathf.Min(3, Mathf.FloorToInt(faded * 4f));
-            float inStage = Mathf.Clamp01(faded * 4f - stage);
-            var tip = new Vector2(from.x + stage * (segment + gap) + segment * inStage, from.y);
-            Color tipColor = DialColors[stage];
-            float pulse = 0.8f + 0.2f * Mathf.Sin(Time.unscaledTime * 3f);
-            HudPainter.Glow(tip, Vector2.one * 34f * u, HudPainter.WithAlpha(tipColor, 0.45f * pulse), 1f);
-            HudPainter.Sprite(TreeSprite.DiamondFace, tip, 15f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.85f));
-            HudPainter.Sprite(TreeSprite.DiamondFace, tip, 10f * u, Color.Lerp(tipColor, Color.white, 0.3f));
-
-            var moon = new Vector2(from.x + length + 18f * u, from.y);
-            HudPainter.Glow(moon, Vector2.one * 30f * u, HudPainter.WithAlpha(DialColors[3], 0.2f + 0.5f * faded), 1f);
-            HudPainter.Glyph(UpgradeGlyph.Moon, moon, 20f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.45f + 0.5f * faded));
-        }
-
-        /// <summary>«0,07 %», «3,4 %», «58 %».</summary>
-        private static string FormatPercent(float fraction)
-        {
-            float percent = fraction * 100f;
-            string format = percent < 1f ? "0.00" : percent < 10f ? "0.0" : "0";
-            return percent.ToString(format, Spanish) + " %";
+            HudPainter.Text(new Rect(crowdIcon.x + 24f * u, crowdIcon.y - 13f * u, 300f * u, 26f * u),
+                $"Muertos  {population.Dead.ToString("N0", Spanish)} / {population.Spawned.ToString("N0", Spanish)}",
+                19f, TextAnchor.MiddleLeft, HudPainter.Bone);
         }
     }
 }

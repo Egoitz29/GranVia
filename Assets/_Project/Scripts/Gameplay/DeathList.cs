@@ -18,10 +18,7 @@ namespace GranVia.Gameplay
     ///  - Siega: tantos muertos en tantos segundos.
     ///  - Lugar: tantos muertos junto a la fuente, un quiosco, una parada...
     ///  - Cadena: que la marca llegue a tal eslabón (cuando ya hay contagio).
-    /// Cumplirlos da almas (según lo que se gana en ese momento) y un sello; cada sello sube para siempre
-    /// las almas por muerte. Cada cinco seguidos llega el Frenesí: un rato de almas dobles.
-    ///
-    /// Además, la torre da una campanada por cada doceavo de ciudad apagado, y cada hora es otro sello.
+    /// Cumplirlos da almas (según lo que se gana en ese momento, más cuantos más se lleven seguidos).
     /// </summary>
     [DefaultExecutionOrder(75)]
     public sealed class DeathList : MonoBehaviour
@@ -30,11 +27,6 @@ namespace GranVia.Gameplay
 
         private enum State { Idle, Active, Done, Failed }
 
-        /// <summary>Lo que sube cada sello las almas por muerte.</summary>
-        private const double SealBonus = 0.02;
-
-        private const int FrenzyEvery = 5;
-        private const float FrenzySeconds = 20f;
         private const float PlaceRadius = 15f;
 
         private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
@@ -76,14 +68,8 @@ namespace GranVia.Gameplay
             "Se te ha escapado. Volverá a la lista.", "Tarde. Hoy ha tenido suerte.", "El reloj ha ganado esta vez.",
         };
 
-        private static readonly string[] Hours =
-        {
-            "la UNA", "las DOS", "las TRES", "las CUATRO", "las CINCO", "las SEIS", "las SIETE", "las OCHO", "las NUEVE",
-            "las DIEZ", "las ONCE", "las DOCE",
-        };
-
         private static readonly Color SoulBlue = new Color(0.62f, 0.85f, 1f);
-        private static readonly Color Gold = new Color(1f, 0.78f, 0.36f);
+        private static readonly Color Violet = new Color(0.68f, 0.54f, 1f); // #AD8AFF, el del contagio.
 
         [Tooltip("Segundos entre un encargo y el siguiente.")]
         [SerializeField, Min(0.5f)] private float pause = 3.5f;
@@ -107,9 +93,6 @@ namespace GranVia.Gameplay
 
         // Progreso.
         private int _streak;
-        private float _frenzyUntil = -1f;
-        private int _hour = -1;
-        private float _quietUntil;
         private bool _started;
         private float _killRate;
         private int _deathsThisFrame;
@@ -122,20 +105,11 @@ namespace GranVia.Gameplay
         private LineRenderer _beam;
         private LineRenderer _ring;
         private Material _lineMaterial;
-        private string _banner;
-        private string _bannerDetail;
-        private UpgradeGlyph _bannerGlyph;
-        private float _bannerTime = -100f;
 
         public static DeathList Instance { get; private set; }
 
-        /// <summary>Sellos conseguidos en la partida.</summary>
-        public int Seals { get; private set; }
-
         /// <summary>Encargos cumplidos en la partida.</summary>
         public int Completed { get; private set; }
-
-        public bool InFrenzy => Time.time < _frenzyUntil;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
@@ -168,37 +142,21 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Guardar y empezar de cero
 
-        public void LoadState(int seals, int completed)
+        public void LoadState(int completed)
         {
-            Seals = Mathf.Max(0, seals);
             Completed = Mathf.Max(0, completed);
             _started = true;
             _streak = 0;
-            _hour = -1;
-            _quietUntil = Time.time + 2f; // Los muertos de la partida guardada no son campanadas.
-            ApplyBonus();
         }
 
         public void ResetRun()
         {
-            Seals = 0;
             Completed = 0;
             _streak = 0;
-            _hour = -1;
             _started = false;
-            _frenzyUntil = -1f;
             _longestChainSeen = 0;
             _killRate = 0f;
             SetState(State.Idle);
-            ApplyBonus();
-        }
-
-        private void ApplyBonus()
-        {
-            if (SoulBank.Instance != null)
-            {
-                SoulBank.Instance.Multiplier = (1.0 + SealBonus * Seals) * (InFrenzy ? 2.0 : 1.0);
-            }
         }
 
         // ------------------------------------------------------------ Marcha
@@ -216,12 +174,7 @@ namespace GranVia.Gameplay
             }
 
             CountDeaths();
-            ApplyBonus();
             bool ending = GameEnding.Instance != null && GameEnding.Instance.IsOver;
-            if (!ending)
-            {
-                StrikeHours();
-            }
 
             if (ending || _player == null || !CrowdCommands.TryGetPopulation(out CrowdPopulation population) || population.Spawned <= 0)
             {
@@ -313,40 +266,6 @@ namespace GranVia.Gameplay
                 float blend = 1f - Mathf.Exp(-Time.deltaTime / 12f);
                 _killRate = Mathf.Lerp(_killRate, _deathsThisFrame / Time.deltaTime, blend);
             }
-        }
-
-        private void StrikeHours()
-        {
-            float faded = GameHud.CityFadedFraction();
-            if (faded < 0f)
-            {
-                return;
-            }
-
-            int hour = Mathf.FloorToInt(faded * 12f + 1e-4f);
-            if (_hour < 0 || hour < _hour || Time.time < _quietUntil)
-            {
-                _hour = hour; // Al empezar o al cargar: sin campanadas.
-                return;
-            }
-
-            if (hour == _hour)
-            {
-                return;
-            }
-
-            _hour = hour;
-            Seals++;
-            StartCoroutine(_sounds.Strike(hour));
-            Announce($"La torre da {Hours[Mathf.Clamp(hour, 1, 12) - 1]}", $"Un sello más: +{Seals * SealBonus * 100:0} % de almas por muerte", UpgradeGlyph.Bell);
-        }
-
-        private void Announce(string text, string detail, UpgradeGlyph glyph)
-        {
-            _banner = text;
-            _bannerDetail = detail;
-            _bannerGlyph = glyph;
-            _bannerTime = Time.time;
         }
 
         private void SetState(State state)
@@ -555,16 +474,10 @@ namespace GranVia.Gameplay
 
             _streak++;
             Completed++;
-            Seals++;
             _closing = DoneLines[Random.Range(0, DoneLines.Length)];
             SoulBank.Instance?.Add(_reward);
             SetState(State.Done);
             _sounds.Stamp();
-            if (_streak % FrenzyEvery == 0)
-            {
-                _frenzyUntil = Time.time + FrenzySeconds;
-                Announce("FRENESÍ", $"Almas dobles durante {FrenzySeconds:0} segundos", UpgradeGlyph.Soul);
-            }
         }
 
         // ------------------------------------------------------------ En la calle
@@ -594,7 +507,7 @@ namespace GranVia.Gameplay
             bool place = _kind == Kind.Place;
             Vector3 foot = place ? _place : _targetPosition;
             float radius = place ? PlaceRadius : 0.75f + 0.08f * Mathf.Sin(Time.time * 5f);
-            Color color = place ? Gold : SoulBlue;
+            Color color = place ? Violet : SoulBlue;
             float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 3f);
             float near = Mathf.Clamp01((Vector3.Distance(_player.transform.position, foot) - 3f) / 8f);
 
@@ -629,47 +542,10 @@ namespace GranVia.Gameplay
 
             // Todo en píxeles de pantalla, medido para 1080 de alto (HudPainter.Unit).
             DrawPointer();
-            DrawSeals();
             DrawCard();
-            DrawBanner();
         }
 
         private float CardWidth => 400f * HudPainter.Unit;
-
-        /// <summary>Arriba a la derecha: un sello de lacre con los sellos ganados (o el Frenesí, en oro).</summary>
-        private void DrawSeals()
-        {
-            if (Seals <= 0 && !InFrenzy)
-            {
-                return; // «0 sellos · +0 %» solo ensucia la esquina.
-            }
-
-            float u = HudPainter.Unit;
-            string seals = Seals == 1 ? "1 sello" : $"{Seals.ToString("N0", Spanish)} sellos";
-            bool frenzy = InFrenzy;
-            string text = frenzy
-                ? $"FRENESÍ ×2 · {Mathf.CeilToInt(_frenzyUntil - Time.time)} s"
-                : $"{seals} · +{(Seals * SealBonus * 100).ToString("0", Spanish)} % de almas";
-            var wax = new Vector2(Screen.width - 26f * u - 17f * u, 30f * u);
-            float textWidth = HudPainter.Measure(text, 17f, FontStyle.Bold).x;
-            if (HudPainter.Begin())
-            {
-                HudPainter.Glow(new Vector2(wax.x - 0.5f * textWidth, wax.y), new Vector2(textWidth * 1.7f + 120f * u, 90f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.5f));
-                if (frenzy)
-                {
-                    float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 6f);
-                    HudPainter.Glow(wax, Vector2.one * 90f * u, HudPainter.WithAlpha(HudPainter.Gold, 0.45f * pulse), 1f);
-                }
-
-                HudPainter.Glow(wax + new Vector2(0f, 3f * u), Vector2.one * 58f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
-                HudPainter.Medal(wax, 34f * u, frenzy ? HudPainter.OldGold : HudPainter.Crimson * 0.72f + new Color(0f, 0f, 0f, 0.28f), HudPainter.WithAlpha(HudPainter.Gold, 0.85f));
-                HudPainter.Glyph(UpgradeGlyph.Skull, wax, 18f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.9f));
-                HudPainter.End();
-            }
-
-            HudPainter.Text(new Rect(wax.x - 26f * u - 600f * u, wax.y - 12f * u, 600f * u, 24f * u), text, 17f, TextAnchor.MiddleRight,
-                frenzy ? HudPainter.Gold : HudPainter.WithAlpha(HudPainter.Bone, 0.9f), FontStyle.Bold);
-        }
 
         /// <summary>La ficha del encargo: pergamino como la del árbol, reloj de arena de tinta y el sello al acabar.</summary>
         private void DrawCard()
@@ -744,7 +620,7 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
-            string header = _streak > 0 ? $"{GameFonts.Spaced("LA LISTA")}   ·   {_streak} seguidos" : GameFonts.Spaced("LA LISTA");
+            string header = _streak > 0 ? $"{GameFonts.Title("LA LISTA")}   ·   {_streak} seguidos" : GameFonts.Title("LA LISTA");
             HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), header, 13f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.PenInk, 0.65f), FontStyle.Bold, 0f);
             HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), reward, 15f, TextAnchor.MiddleRight, HudPainter.RedInk, FontStyle.Bold, 0f);
             float titleSize = _title.Length > 22 ? 24f : 30f;
@@ -764,7 +640,7 @@ namespace GranVia.Gameplay
 
             Matrix4x4 matrix = GUI.matrix;
             GUI.matrix = matrix * Matrix4x4.TRS(stampCenter, Quaternion.Euler(0f, 0f, -11f), new Vector3(stampScale, stampScale, 1f));
-            HudPainter.Text(new Rect(-90f * u, -24f * u, 180f * u, 48f * u), GameFonts.Spaced(done ? "CUMPLIDO" : "PERDIDO"), 22f, TextAnchor.MiddleCenter, stamp, FontStyle.Bold, 0f);
+            HudPainter.Text(new Rect(-90f * u, -24f * u, 180f * u, 48f * u), GameFonts.Title(done ? "CUMPLIDO" : "PERDIDO"), 22f, TextAnchor.MiddleCenter, stamp, FontStyle.Bold, 0f);
             GUI.matrix = matrix;
         }
 
@@ -791,7 +667,7 @@ namespace GranVia.Gameplay
             var point = new Vector2(screen.x, height - screen.y);
             float margin = 36f * u;
             bool visible = screen.z > 0f && point.x > margin && point.x < width - margin && point.y > margin && point.y < height - margin;
-            Color color = _kind == Kind.Place ? Gold : SoulBlue;
+            Color color = _kind == Kind.Place ? Violet : SoulBlue;
             float bob = 3.5f * u * Mathf.Sin(Time.time * 4f);
             if (!visible)
             {
@@ -830,40 +706,6 @@ namespace GranVia.Gameplay
             }
 
             HudPainter.Text(new Rect(point.x - 70f * u, diamond.y - 40f * u, 140f * u, 24f * u), $"{distance:0} m", 17f, TextAnchor.MiddleCenter, HudPainter.Bone, FontStyle.Bold);
-        }
-
-        /// <summary>Rótulo grande (la campanada de la torre, el Frenesí): icono, letra de hueso y filete.</summary>
-        private void DrawBanner()
-        {
-            float age = Time.time - _bannerTime;
-            const float duration = 4.2f;
-            if (age > duration || _banner == null)
-            {
-                return;
-            }
-
-            float u = HudPainter.Unit;
-            float alpha = Mathf.Min(Mathf.Clamp01(age / 0.5f), Mathf.Clamp01((duration - age) / 1f));
-            float y = Screen.height * 0.17f - 10f * u * (1f - Mathf.Clamp01(age / 0.5f));
-            float middle = 0.5f * Screen.width;
-            float titleWidth = HudPainter.Measure(_banner, 44f, FontStyle.Bold).x;
-            if (HudPainter.Begin())
-            {
-                HudPainter.Glow(new Vector2(middle, y + 34f * u), new Vector2(titleWidth * 1.6f + 400f * u, 280f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.55f * alpha));
-                if (_bannerGlyph != UpgradeGlyph.None)
-                {
-                    var icon = new Vector2(middle, y - 34f * u);
-                    float ring = 1f + 0.4f * (1f - Mathf.Clamp01(age / 0.8f));
-                    HudPainter.Glow(icon, Vector2.one * 90f * u * ring, HudPainter.WithAlpha(HudPainter.Gold, 0.3f * alpha), 1f);
-                    HudPainter.Glyph(_bannerGlyph, icon, 40f * u, HudPainter.WithAlpha(HudPainter.BoneWarm, alpha));
-                }
-
-                HudPainter.Ornament(new Vector2(middle, y + 52f * u), Mathf.Max(160f * u, 0.5f * titleWidth), HudPainter.WithAlpha(HudPainter.Bone, 0.45f * alpha));
-                HudPainter.End();
-            }
-
-            HudPainter.Text(new Rect(0f, y - 4f * u, Screen.width, 52f * u), _banner, 44f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Bold);
-            HudPainter.Text(new Rect(0f, y + 62f * u, Screen.width, 26f * u), _bannerDetail, 20f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.9f * alpha), FontStyle.Italic);
         }
     }
 }

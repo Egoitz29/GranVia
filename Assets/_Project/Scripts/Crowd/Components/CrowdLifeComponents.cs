@@ -97,6 +97,12 @@ namespace GranVia.Crowd
         /// Cero = no es un corte. La tinta se abre desde esa línea en vez de desde un punto (ver <see cref="AgentCut"/>).
         /// </summary>
         public float3 CutNormal;
+
+        /// <summary>
+        /// Lo partió la guadaña. Tiene que caer como ragdoll partido, nunca con la animación de muerte horneada
+        /// (ver <see cref="CrowdRagdollSystem"/>).
+        /// </summary>
+        public readonly bool IsCut => HasImpact && math.lengthsq(CutNormal) > 0.5f;
     }
 
     /// <summary>

@@ -51,7 +51,7 @@ namespace GranVia.Gameplay.Upgrades
         private static readonly Color BoneWarm = new Color(0.93f, 0.85f, 0.66f);
         private static readonly Color LockedFace = new Color(0.2f, 0.19f, 0.19f);
         private static readonly Color Ink = new Color(0.09f, 0.065f, 0.07f);
-        private static readonly Color Gold = new Color(0.9f, 0.71f, 0.36f);
+        private static readonly Color Violet = new Color(0.68f, 0.54f, 1f); // #AD8AFF, el del contagio.
         private static readonly Color Crimson = new Color(0.86f, 0.2f, 0.14f);
         private static readonly Color Ember = new Color(1f, 0.3f, 0.12f);
         private static readonly Color Backdrop = new Color(0.022f, 0.018f, 0.022f);
@@ -59,7 +59,7 @@ namespace GranVia.Gameplay.Upgrades
 
         private const string TipInk = "#231a17";
         private const string TipRed = "#8a1a10";
-        private const string TipGold = "#7a5714";
+        private const string TipViolet = "#4b2f8f";
 
         private enum Visibility
         {
@@ -244,7 +244,6 @@ namespace GranVia.Gameplay.Upgrades
         private float _rate;
         private float _nextRateSample;
 
-        private Font _serif;
         private float _stylesUi = -1f;
         private GUIStyle _soulsStyle;
         private GUIStyle _rateStyle;
@@ -1016,8 +1015,8 @@ namespace GranVia.Gameplay.Upgrades
 
             if (node.Availability == UpgradeAvailability.Maxed && !keystone)
             {
-                _floaters.Add(new Floater { Position = node.Position - new Vector2(0f, 0.6f * radius), Text = "MÁXIMO", Born = now + 0.15f, Color = Gold });
-                AddWave(node.Position, 0.5f * radius, 3.6f * radius, 0.9f, Gold, 1f, TreeSprite.Ring);
+                _floaters.Add(new Floater { Position = node.Position - new Vector2(0f, 0.6f * radius), Text = "Máximo", Born = now + 0.15f, Color = Violet });
+                AddWave(node.Position, 0.5f * radius, 3.6f * radius, 0.9f, Violet, 1f, TreeSprite.Ring);
             }
 
             foreach (Edge edge in node.Out)
@@ -1332,28 +1331,23 @@ namespace GranVia.Gameplay.Upgrades
 
             _batch.Sprite(TreeAtlas.Uv(TreeSprite.Vignette), screen.center, screen.size * 1.05f, 0f, new Color(0f, 0f, 0f, 0.85f * alpha));
 
-            // Anillos de un círculo ritual alrededor de la calavera: polígonos de pocos lados, low poly
-            // como la calle (los pares, a tramos).
+            // Anillos de un círculo ritual alrededor de la calavera.
             Vector2 root = ToScreen(Vector2.zero);
             float[] radii = { 1.55f, 2.6f, 3.65f, 4.7f };
             for (int i = 0; i < radii.Length; i++)
             {
                 float radius = radii[i] * Scale;
-                _batch.Circle(root, radius, 1.3f * _ui, new Color(Bone.r, Bone.g, Bone.b, (i == 3 ? 0.08f : 0.055f) * alpha),
-                    12 + 4 * i, i % 2 == 0 ? 0.72f : 1f, now * (i % 2 == 0 ? 1.5f : -1f));
+                _batch.Circle(root, radius, 1.2f * _ui, new Color(Bone.r, Bone.g, Bone.b, (i == 3 ? 0.075f : 0.05f) * alpha),
+                    i == 3 ? 180 : 140, i % 2 == 0 ? 0.55f : 1f, now * (i % 2 == 0 ? 1.5f : -1f));
             }
 
-            // Dientes triangulares por fuera del último anillo.
             float outer = 4.7f * Scale;
             for (int i = 0; i < 72; i++)
             {
                 float angle = (i * 5f + now * 1.5f) * Mathf.Deg2Rad;
                 var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-                var side = new Vector2(-direction.y, direction.x) * ((i % 6 == 0 ? 4.5f : 2.5f) * _ui);
                 float length = (i % 6 == 0 ? 16f : 7f) * _ui;
-                Vector2 basePoint = root + direction * (outer + 3f * _ui);
-                Vector2 tip = basePoint + direction * length;
-                _batch.Quad(basePoint - side, basePoint + side, tip, tip, TreeAtlas.Uv(TreeSprite.White),
+                _batch.Line(root + direction * (outer + 3f * _ui), root + direction * (outer + 3f * _ui + length), 1.3f * _ui,
                     new Color(Bone.r, Bone.g, Bone.b, (i % 6 == 0 ? 0.11f : 0.06f) * alpha));
             }
 
@@ -1541,12 +1535,12 @@ namespace GranVia.Gameplay.Upgrades
             }
             else if (maxed)
             {
-                _batch.Sprite(TreeSprite.Glow, center, size * 2.1f, new Color(Gold.r, Gold.g, Gold.b, 0.15f * a), 1f);
+                _batch.Sprite(TreeSprite.Glow, center, size * 2.1f, new Color(Violet.r, Violet.g, Violet.b, 0.15f * a), 1f);
             }
 
             if (node.Keystone)
             {
-                Color frame = owned ? Gold : Bone;
+                Color frame = owned ? Violet : Bone;
                 _batch.Sprite(TreeSprite.DiamondBorder, center, size * 1.24f, new Color(frame.r, frame.g, frame.b, (owned ? 0.85f : 0.32f) * a));
             }
 
@@ -1560,7 +1554,7 @@ namespace GranVia.Gameplay.Upgrades
                 _batch.Sprite(face, center, size, new Color(node.Accent.r, node.Accent.g, node.Accent.b, 0.22f * node.Flash * a), 1f);
             }
 
-            Color borderColor = maxed ? Gold : locked ? new Color(0.46f, 0.42f, 0.37f, 0.7f) : new Color(0.13f, 0.1f, 0.09f);
+            Color borderColor = maxed ? Violet : locked ? new Color(0.46f, 0.42f, 0.37f, 0.7f) : new Color(0.13f, 0.1f, 0.09f);
             borderColor.a *= a;
             _batch.Sprite(border, center, size, borderColor);
 
@@ -1580,7 +1574,7 @@ namespace GranVia.Gameplay.Upgrades
                 {
                     Center = center + new Vector2(0f, size * (node.Keystone ? 0.62f : 0.52f)),
                     Text = UpgradeText.Roman(node.Level),
-                    TextColor = maxed ? Gold : Bone,
+                    TextColor = maxed ? Violet : Bone,
                     Fill = new Color(0.08f, 0.065f, 0.065f, 0.95f),
                     Alpha = a,
                 });
@@ -1791,7 +1785,7 @@ namespace GranVia.Gameplay.Upgrades
             string rate = _rate > 0.05f ? $"almas  ·  +{UpgradeText.Number(_rate)} por segundo" : "almas";
             Label(new Rect(72f * _ui, 62f * _ui, 500f * _ui, 22f * _ui), rate, _rateStyle, new Color(Bone.r, Bone.g, Bone.b, 0.6f * alpha), 1f);
 
-            Label(new Rect(0f, 20f * _ui, Screen.width, 30f * _ui), Spaced("EL ÁRBOL DE LA MUERTE"), _titleStyle,
+            Label(new Rect(0f, 20f * _ui, Screen.width, 30f * _ui), GameFonts.Title("EL ÁRBOL DE LA MUERTE"), _titleStyle,
                 new Color(Bone.r, Bone.g, Bone.b, 0.85f * alpha), 1f);
 
             int owned = 0, total = 0, keystones = 0, keystonesOwned = 0;
@@ -1881,7 +1875,7 @@ namespace GranVia.Gameplay.Upgrades
                 if (node.Availability == UpgradeAvailability.Maxed)
                 {
                     effect = $"<b>{current}</b>";
-                    cost = single ? $"<color={TipGold}><b>Ya es tuya</b></color>" : $"<color={TipGold}><b>Nivel máximo</b></color>";
+                    cost = single ? $"<color={TipViolet}><b>Ya es tuya</b></color>" : $"<color={TipViolet}><b>Nivel máximo</b></color>";
                 }
                 else
                 {
@@ -2011,11 +2005,6 @@ namespace GranVia.Gameplay.Upgrades
 
         private void EnsureStyles()
         {
-            if (_serif == null)
-            {
-                _serif = GameFonts.Serif; // La misma letra en toda la interfaz.
-            }
-
             if (Mathf.Abs(_stylesUi - _ui) < 0.01f && _soulsStyle != null)
             {
                 return;
@@ -2024,7 +2013,7 @@ namespace GranVia.Gameplay.Upgrades
             _stylesUi = _ui;
             _soulsStyle = MakeStyle(36, FontStyle.Bold, TextAnchor.UpperLeft);
             _rateStyle = MakeStyle(15, FontStyle.Italic, TextAnchor.UpperLeft);
-            _titleStyle = MakeStyle(17, FontStyle.Normal, TextAnchor.UpperCenter);
+            _titleStyle = MakeStyle(26, FontStyle.Bold, TextAnchor.UpperCenter);
             _footerStyle = MakeStyle(14, FontStyle.Normal, TextAnchor.LowerRight);
             _badgeStyle = MakeStyle(12, FontStyle.Bold, TextAnchor.MiddleCenter);
             _hintStyle = MakeStyle(18, FontStyle.Bold, TextAnchor.MiddleCenter);
@@ -2042,9 +2031,10 @@ namespace GranVia.Gameplay.Upgrades
         {
             return new GUIStyle(GUI.skin.label)
             {
-                font = _serif,
+                // La misma letra en toda la interfaz; cada estilo es su propia letra (GameFonts.For).
+                font = GameFonts.For(fontStyle),
                 fontSize = Mathf.Max(8, Mathf.RoundToInt(size * _ui)),
-                fontStyle = fontStyle,
+                fontStyle = FontStyle.Normal,
                 alignment = alignment,
                 wordWrap = wrap,
                 richText = rich,
@@ -2074,18 +2064,6 @@ namespace GranVia.Gameplay.Upgrades
             style.hover.textColor = color;
             style.active.textColor = color;
             style.focused.textColor = color;
-        }
-
-        /// <summary>Separa las letras (versalitas espaciadas para el título).</summary>
-        private static string Spaced(string text)
-        {
-            var spaced = new StringBuilder(text.Length * 2);
-            foreach (char character in text)
-            {
-                spaced.Append(character).Append(character == ' ' ? "  " : " ");
-            }
-
-            return spaced.ToString().TrimEnd();
         }
 
         // ------------------------------------------------------------ Curvas

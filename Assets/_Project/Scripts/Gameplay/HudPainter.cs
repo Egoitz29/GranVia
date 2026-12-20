@@ -19,8 +19,8 @@ namespace GranVia.Gameplay
         public static readonly Color BoneDim = Hex(0x9E9480);
         public static readonly Color Ink = Hex(0x171112);
         public static readonly Color InkBrown = Hex(0x231A17);
-        public static readonly Color Gold = Hex(0xE6B55C);
-        public static readonly Color OldGold = Hex(0xB88A3E);
+        public static readonly Color Violet = Hex(0xAD8AFF); // El filo violeta del contagio (InkFx.ShadowViolet): sustituye al oro de la UI.
+        public static readonly Color VioletDeep = Hex(0x7A5BC4);
         public static readonly Color Ember = Hex(0xFF4D1F);
         public static readonly Color Crimson = Hex(0xDB3324);
         public static readonly Color Parchment = Hex(0xEDDEBD);
@@ -208,7 +208,6 @@ namespace GranVia.Gameplay
         {
             _style ??= new GUIStyle(GUI.skin.label)
             {
-                font = GameFonts.Serif,
                 wordWrap = false,
                 richText = false,
                 clipping = TextClipping.Overflow,
@@ -216,8 +215,10 @@ namespace GranVia.Gameplay
                 margin = new RectOffset(0, 0, 0, 0),
             };
 
+            // Cada estilo es su propia letra (GameFonts.For): negrita = New Rocker, el resto Grenze.
+            _style.font = GameFonts.For(font);
+            _style.fontStyle = FontStyle.Normal;
             _style.fontSize = FontSize(size);
-            _style.fontStyle = font;
             _style.alignment = anchor;
             return _style;
         }

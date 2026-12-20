@@ -220,8 +220,10 @@ La oscuridad (0 → 1, lo que lleva segado la Muerte) recorre seis etapas, que s
   mosaico de triángulos y los anillos son polígonos de 8–16 lados. En los iconos, `G.Circle`, `Ring`,
   `Ellipse`, `Arc` y `Curve` ya salen facetados (6–14 lados, curvas de 7 tramos).
 - Formas solo en `EventType.Repaint`; el texto (`HudPainter.Text`) va después del lote y lleva un halo de tinta
-  y una sombra, así se lee sobre la calle sin cajas negras. Una sola letra en todo el juego: `GameFonts.Serif`
-  (Palatino o la serif clásica que haya); los rótulos pequeños, espaciados en versalitas (`GameFonts.Spaced`).
+  y una sombra, así se lee sobre la calle sin cajas negras. Dos letras en todo el juego, en `Resources/Fonts`
+  (OFL): **New Rocker** para números, nombres y títulos (lo que va en negrita) y **Grenze** para el resto
+  (`GameFonts.For`). Los títulos van con mayúscula inicial (`GameFonts.Title`), nunca en mayúsculas espaciadas:
+  en gótica no se leen.
 - Hueso para lo que se lee, oro para lo que importa (almas, arma elegida, cifras del final), brasa para avisos
   (cargador bajo, impacto), tinta parda y roja solo sobre pergamino (la Lista). Nunca negro puro ni blanco puro.
 - Los fondos son manchas de tinta suaves (`InkBacking`), no rectángulos. Los iconos son glifos del atlas
@@ -230,7 +232,7 @@ La oscuridad (0 → 1, lo que lleva segado la Muerte) recorre seis etapas, que s
   **esfera del día**, cuatro tramos (mañana hueso, tarde oro, ocaso brasa, noche lila) que se encienden hasta donde
   ha llegado la Muerte, con un rombo que marca el punto y la luna al final. Así el marcador cuenta lo mismo que la
   luz de la calle. Nada de barras que al empezar no se mueven.
-- Lo que vale cero no se enseña (los sellos de la Lista salen con el primero o con el frenesí).
+- Lo que vale cero no se enseña.
 - La ayuda de controles son **teclas de hueso** achaflanadas (rectángulos, sin piezas del atlas, letra de pluma) con la acción al lado; se ve
   entera al cambiar y a los 7 s se queda tenue.
 - Capturas de referencia en `Docs/Estilo/hud/` (portada, marcador con la Lista, armas, mira, sello de

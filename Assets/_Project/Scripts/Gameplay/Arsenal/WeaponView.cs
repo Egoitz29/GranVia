@@ -52,6 +52,8 @@ namespace GranVia.Gameplay
 
         public event Action MagazineOut;
         public event Action MagazineIn;
+        public event Action BoltBack;
+        public event Action BoltHome;
 
         public bool Ready => _root != null;
 
@@ -344,6 +346,12 @@ namespace GranVia.Gameplay
         internal void NotifyMagazineOut() => MagazineOut?.Invoke();
 
         internal void NotifyMagazineIn() => MagazineIn?.Invoke();
+
+        /// <summary>Se ha tirado del todo de la palanca de carga (al sacar el arma).</summary>
+        internal void NotifyBoltBack() => BoltBack?.Invoke();
+
+        /// <summary>Se ha soltado la palanca y ha vuelto de golpe.</summary>
+        internal void NotifyBoltHome() => BoltHome?.Invoke();
 
         /// <summary>Coloca un arma aplicando lo común: paso, guardar, inercia y retroceso.</summary>
         internal void Place(Transform holder, Vector3 position, Quaternion rotation, bool animatedRaise = false)

@@ -173,15 +173,26 @@ Shader "GranVia/Crowd Vertex Animation"
                 return half4(color, 1);
             }
 
-            Varyings CrowdVatForwardVertex(Attributes input)
+            // Lo de SimpleLit más dónde mide la tinta de la Muerte (ver CrowdInkPositionOS).
+            struct CrowdVaryings
+            {
+                Varyings base;
+                float3 inkPositionWS : TEXCOORD10;
+            };
+
+            CrowdVaryings CrowdVatForwardVertex(Attributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                ApplyVertexAnimation(input.texcoord, input.positionOS.xyz, input.normalOS);
+                float2 vatCoordinates = input.texcoord;
+                ApplyVertexAnimation(vatCoordinates, input.positionOS.xyz, input.normalOS);
+                CrowdVaryings output;
+                output.inkPositionWS = TransformObjectToWorld(CrowdInkPositionOS(vatCoordinates, input.positionOS.xyz));
             #ifndef _SKINNED
                 input.texcoord = input.staticLightmapUV; // La UV1: coordenadas del atlas.
             #endif
                 input.texcoord = CrowdLookUv(input.texcoord);
-                return LitPassVertexSimple(input);
+                output.base = LitPassVertexSimple(input);
+                return output;
             }
 
         #ifdef _CROWD_SECTION
@@ -255,7 +266,7 @@ Shader "GranVia/Crowd Vertex Animation"
         #endif
 
             void CrowdVatForwardFragment(
-                Varyings input
+                CrowdVaryings crowdInput
                 , FRONT_FACE_TYPE isFrontFace : FRONT_FACE_SEMANTIC
                 , out half4 outColor : SV_Target0
             #ifdef _WRITE_RENDERING_LAYERS
@@ -266,6 +277,7 @@ Shader "GranVia/Crowd Vertex Animation"
             #endif
             )
             {
+                Varyings input = crowdInput.base;
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyCrowdFade(input.positionCS);
             #ifdef _WRITE_RENDERING_LAYERS
@@ -282,7 +294,7 @@ Shader "GranVia/Crowd Vertex Animation"
                 }
             #endif
 
-                half greyAura = CrowdGreyTouch(input.positionWS);
+                half greyAura = CrowdGreyTouch(crowdInput.inkPositionWS);
             #ifdef _CROWD_DETAIL
                 input.normalWS = CrowdDetailNormal(input.uv, input.positionWS, input.normalWS);
             #endif

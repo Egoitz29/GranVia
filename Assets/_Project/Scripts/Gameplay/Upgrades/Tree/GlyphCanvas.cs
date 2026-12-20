@@ -425,112 +425,23 @@ namespace GranVia.Gameplay.Upgrades.Tree
         }
     }
 
-    /// <summary>Contorno de un polígono con grosor (para anillos facetados).</summary>
-    public sealed class OutlineShape : Shape
-    {
-        private readonly Shape _shape;
-        private readonly float _halfWidth;
-
-        public OutlineShape(Shape shape, float halfWidth)
-        {
-            _shape = shape;
-            _halfWidth = halfWidth;
-        }
-
-        public override float Distance(float x, float y) => Math.Abs(_shape.Distance(x, y)) - _halfWidth;
-
-        public override void GetBounds(out float minX, out float minY, out float maxX, out float maxY)
-        {
-            _shape.GetBounds(out minX, out minY, out maxX, out maxY);
-            minX -= _halfWidth;
-            minY -= _halfWidth;
-            maxX += _halfWidth;
-            maxY += _halfWidth;
-        }
-    }
-
-    /// <summary>
-    /// Atajos para construir formas con pocas letras al dibujar iconos.
-    ///
-    /// Estilo low poly (como el resto del juego): los círculos, anillos, elipses, arcos y curvas salen
-    /// facetados, con pocos lados, no redondos.
-    /// </summary>
+    /// <summary>Atajos para construir formas con pocas letras al dibujar iconos.</summary>
     public static class G
     {
-        /// <summary>Lados de un círculo facetado de ese radio: 6 en los pequeños, hasta 14 en los grandes.</summary>
-        public static int Sides(float radius) => Math.Max(6, Math.Min(14, (int)Math.Round(5f + radius * 12f)));
+        public static Shape Circle(float x, float y, float radius) => new CircleShape(x, y, radius);
 
-        /// <summary>Vértices de un polígono regular, en sentido antihorario.</summary>
-        public static float[] Regular(float x, float y, float radius, int sides, float degrees)
-        {
-            var xy = new float[sides * 2];
-            for (int i = 0; i < sides; i++)
-            {
-                float angle = (degrees + i * 360f / sides) * (float)Math.PI / 180f;
-                xy[2 * i] = x + radius * (float)Math.Cos(angle);
-                xy[2 * i + 1] = y + radius * (float)Math.Sin(angle);
-            }
+        public static Shape Ring(float x, float y, float radius, float width) => new RingShape(x, y, radius, 0.5f * width);
 
-            return xy;
-        }
-
-        /// <summary>Polígono regular con el lado plano arriba; el radio es el de un círculo de área parecida.</summary>
-        public static Shape Ngon(float x, float y, float radius, int sides, float degrees = 0f)
-        {
-            float circumradius = radius * (1f + 0.5f * (1f / (float)Math.Cos(Math.PI / sides) - 1f));
-            return new PolygonShape(Regular(x, y, circumradius, sides, 90f + 180f / sides + degrees));
-        }
-
-        public static Shape Circle(float x, float y, float radius) => Ngon(x, y, radius, Sides(radius));
-
-        public static Shape Ring(float x, float y, float radius, float width) =>
-            new OutlineShape(Ngon(x, y, radius, Sides(radius)), 0.5f * width);
-
-        public static Shape Ellipse(float x, float y, float radiusX, float radiusY, float degrees = 0f)
-        {
-            int sides = Sides(Math.Max(radiusX, radiusY));
-            float radians = degrees * (float)Math.PI / 180f;
-            float cos = (float)Math.Cos(radians), sin = (float)Math.Sin(radians);
-            var xy = new float[sides * 2];
-            for (int i = 0; i < sides; i++)
-            {
-                float angle = (90f + 180f / sides + i * 360f / sides) * (float)Math.PI / 180f;
-                float localX = radiusX * (float)Math.Cos(angle), localY = radiusY * (float)Math.Sin(angle);
-                xy[2 * i] = x + cos * localX - sin * localY;
-                xy[2 * i + 1] = y + sin * localX + cos * localY;
-            }
-
-            return new PolygonShape(xy);
-        }
+        public static Shape Ellipse(float x, float y, float radiusX, float radiusY, float degrees = 0f) =>
+            new EllipseShape(x, y, radiusX, radiusY, degrees);
 
         public static Shape Box(float x, float y, float halfX, float halfY, float corner = 0f, float degrees = 0f) =>
             new BoxShape(x, y, halfX, halfY, corner, degrees);
 
         public static Shape Poly(params float[] xy) => new PolygonShape(xy);
 
-        /// <summary>Arco facetado: tramos rectos de unos 30°.</summary>
-        public static Shape Arc(float x, float y, float radius, float fromDegrees, float toDegrees, float width)
-        {
-            float span = toDegrees - fromDegrees;
-            while (span <= 0f)
-            {
-                span += 360f;
-            }
-
-            int segments = Math.Max(2, (int)Math.Round(span / 30f));
-            var xs = new float[segments + 1];
-            var ys = new float[segments + 1];
-            var radii = new float[segments + 1];
-            for (int i = 0; i <= segments; i++)
-            {
-                float angle = (fromDegrees + span * i / segments) * (float)Math.PI / 180f;
-                xs[i] = x + radius * (float)Math.Cos(angle);
-                ys[i] = y + radius * (float)Math.Sin(angle);
-                radii[i] = 0.5f * width;
-            }
-
-            return new StrokeShape(xs, ys, radii);
-        }
+        public static Shape Arc(float x, float y, float radius, float fromDegrees, float toDegrees, float width) =>
+            new ArcShape(x, y, radius, fromDegrees, toDegrees, 0.5f * width);
 
         /// <summary>Segmento recto de grosor <paramref name="width"/> con extremos redondos.</summary>
         public static Shape Line(float ax, float ay, float bx, float by, float width) =>
@@ -560,7 +471,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
         /// <summary>Curva de Bézier cúbica con grosor que pasa de <paramref name="widthStart"/> a <paramref name="widthEnd"/>.</summary>
         public static Shape Curve(
             float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3,
-            float widthStart, float widthEnd, int segments = 7)
+            float widthStart, float widthEnd, int segments = 28)
         {
             var x = new float[segments + 1];
             var y = new float[segments + 1];

@@ -520,7 +520,7 @@ namespace GranVia.Gameplay
                 case "cargada": // Como al cargar una partida con tantos muertos.
                     SoulBank.Instance?.SuspendCounting(1f);
                     CrowdCommands.KillSilently((int)Number(parts[1]), 7u);
-                    DeathList.Instance?.LoadState(5, 4);
+                    DeathList.Instance?.LoadState(4);
                     break;
 
                 case "poblacion": // poblacion N : llena la calle con N personas, solo para esta prueba.
@@ -529,10 +529,6 @@ namespace GranVia.Gameplay
 
                 case "reiniciar":
                     GameEnding.Instance?.SendMessage("Restart");
-                    break;
-
-                case "titulo":
-                    TitleCard.Instance?.Show();
                     break;
 
                 case "encargo": // encargo 0..3 | encargo ok | encargo mal

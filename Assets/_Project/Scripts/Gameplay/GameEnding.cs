@@ -293,9 +293,7 @@ namespace GranVia.Gameplay
             UpgradeSystem.Instance?.LoadProgress(new UpgradeProgress());
             BloodStains.Instance?.Clear();
             SoulCollectFx.Instance?.ResetFx();
-            CityAtmosphere.Instance?.ResetMilestones();
             DeathList.Instance?.ResetRun();
-            TitleCard.Instance?.Show();
             SaveGame.Instance?.DeleteSave(); // Partida nueva: la vieja ya no vale.
             ResetStats();
 
@@ -398,7 +396,7 @@ namespace GranVia.Gameplay
                     var skull = new Vector2(0.5f * Screen.width, y - 70f * u);
                     HudPainter.Glow(skull, Vector2.one * 150f * u, HudPainter.WithAlpha(HudPainter.Ember, 0.12f * first), 1f);
                     HudPainter.Glyph(UpgradeGlyph.Skull, skull, 74f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.9f * first));
-                    HudPainter.Ornament(new Vector2(0.5f * Screen.width, y + 46f * u), 220f * u, HudPainter.WithAlpha(HudPainter.Gold, 0.5f * first));
+                    HudPainter.Ornament(new Vector2(0.5f * Screen.width, y + 46f * u), 220f * u, HudPainter.WithAlpha(HudPainter.Violet, 0.5f * first));
                 }
 
                 HudPainter.End();
@@ -450,7 +448,7 @@ namespace GranVia.Gameplay
                     HudPainter.Sprite(TreeSprite.Vignette, screen.center, screen.size * 1.05f, HudPainter.WithAlpha(HudPainter.Ink, 0.8f * alpha));
                     var skull = new Vector2(middle, titleY - 6f * u);
                     HudPainter.Sprite(TreeSprite.RuneRing, skull + new Vector2(0f, 30f * u), 300f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.06f * alpha), now * 3f);
-                    HudPainter.Ornament(new Vector2(middle, titleY + 66f * u), 260f * u, HudPainter.WithAlpha(HudPainter.Gold, 0.5f * alpha));
+                    HudPainter.Ornament(new Vector2(middle, titleY + 66f * u), 260f * u, HudPainter.WithAlpha(HudPainter.Violet, 0.5f * alpha));
                     for (int i = 0; i < _summaryLines.Length; i++)
                     {
                         HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(middle, rowsTop + (i + 0.5f) * rowStep), 7f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.35f * alpha));
@@ -461,7 +459,7 @@ namespace GranVia.Gameplay
                     HudPainter.Glow(lifted.center + new Vector2(0f, 8f * u), new Vector2(lifted.width * 1.4f, lifted.height * 2f), HudPainter.WithAlpha(Color.black, 0.5f * alpha));
                     if (restartHover > 0f)
                     {
-                        HudPainter.Glow(lifted.center, new Vector2(lifted.width * 1.6f, lifted.height * 2.6f), HudPainter.WithAlpha(HudPainter.Gold, 0.22f * alpha), 1f);
+                        HudPainter.Glow(lifted.center, new Vector2(lifted.width * 1.6f, lifted.height * 2.6f), HudPainter.WithAlpha(HudPainter.Violet, 0.22f * alpha), 1f);
                     }
 
                     HudPainter.NineSlice(TreeSprite.Parchment, lifted, 26f, 18f * u, HudPainter.WithAlpha(Color.Lerp(HudPainter.Parchment, Color.white, 0.25f * restartHover), alpha));
@@ -489,7 +487,7 @@ namespace GranVia.Gameplay
                     HudPainter.Text(new Rect(middle - 22f * u - columnWidth, y, columnWidth, rowStep), line.Substring(0, split), 21f, TextAnchor.MiddleRight,
                         HudPainter.WithAlpha(HudPainter.Bone, 0.62f * alpha), FontStyle.Italic, 0f);
                     HudPainter.Text(new Rect(middle + 22f * u, y, columnWidth + 80f * u, rowStep), line.Substring(split + 1), 22f, TextAnchor.MiddleLeft,
-                        HudPainter.WithAlpha(HudPainter.Gold, alpha), FontStyle.Bold, 0f);
+                        HudPainter.WithAlpha(HudPainter.Violet, alpha), FontStyle.Bold, 0f);
                 }
 
                 HudPainter.Text(new Rect(restart.x, restart.y - 2f * u * restartHover, restart.width, restart.height), "Volver a empezar", 21f, TextAnchor.MiddleCenter,

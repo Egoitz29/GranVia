@@ -92,7 +92,7 @@ namespace GranVia.Crowd
 
                 _landings.X[clip] = end.x;
                 _landings.Z[clip] = end.z;
-                _landings.Time[clip] = profile.DeathDuration(clip) * landed / math.max(frames - 1, 1);
+                _landings.Time[clip] = profile.DeathDuration(clip) / AdvanceDyingAgentsJob.DeathAnimationSpeed * landed / math.max(frames - 1, 1);
             }
         }
 

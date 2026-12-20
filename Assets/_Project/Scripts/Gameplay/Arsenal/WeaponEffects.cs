@@ -52,6 +52,8 @@ namespace GranVia.Gameplay
         private Light _muzzleLight;
         private Light _blastLight;
         private float _muzzleGlow;
+        private Transform _muzzleLightEye;
+        private Vector3 _muzzleLightLocal;
         private float _blastGlow;
 
         /// <summary>Material aditivo con forma de mancha suave (también lo usa la estela de la guadaña).</summary>
@@ -184,6 +186,11 @@ namespace GranVia.Gameplay
             _muzzleGlow = Mathf.MoveTowards(_muzzleGlow, 0f, Time.deltaTime * 16f);
             _muzzleLight.enabled = _muzzleGlow > 0f;
             _muzzleLight.intensity = 15f * _muzzleGlow;
+            if (_muzzleLight.enabled && _muzzleLightEye != null)
+            {
+                _muzzleLight.transform.position = _muzzleLightEye.TransformPoint(_muzzleLightLocal);
+            }
+
             _blastGlow = Mathf.MoveTowards(_blastGlow, 0f, Time.deltaTime * 2.6f);
             _blastLight.enabled = _blastGlow > 0f;
             _blastLight.intensity = 420f * _blastGlow * _blastGlow;
@@ -191,18 +198,30 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Disparos
 
-        public void Muzzle(Vector3 position, Vector3 forward, float size)
+        /// <summary>
+        /// Fogonazo en la boca del arma. La estrella vive en el espacio de <paramref name="eye"/> (la cámara de los
+        /// brazos): si fuese en el mundo, al moverse de lado se quedaría atrás, fuera del cañón.
+        /// </summary>
+        public void Muzzle(Vector3 position, Vector3 forward, float size, Transform eye)
         {
             // Estrella grande girada al azar y un corazón pequeño encima.
-            Emit(_flash, position, Vector3.zero, size * Random.Range(0.9f, 1.3f), 0.05f, Color.white);
-            Emit(_flash, position + forward * 0.03f, Vector3.zero, size * 0.45f, 0.06f, InkFx.BoneWarm);
+            ParticleSystem.MainModule flashMain = _flash.main;
+            flashMain.simulationSpace = ParticleSystemSimulationSpace.Custom;
+            flashMain.customSimulationSpace = eye;
+            Vector3 local = eye.InverseTransformPoint(position);
+            Vector3 localForward = eye.InverseTransformDirection(forward);
+            Emit(_flash, local, Vector3.zero, size * Random.Range(0.9f, 1.3f), 0.05f, Color.white);
+            Emit(_flash, local + localForward * 0.03f, Vector3.zero, size * 0.45f, 0.06f, InkFx.BoneWarm);
             for (int i = 0; i < 2; i++)
             {
                 Emit(_smoke, position + forward * 0.1f, forward * Random.Range(0.6f, 1.5f) + Random.insideUnitSphere * 0.2f + Vector3.up * 0.15f,
                     Random.Range(0.1f, 0.17f), Random.Range(0.45f, 0.75f), InkFx.Slab, true);
             }
 
-            _muzzleLight.transform.position = position + forward * 1.1f; // Adelantada: de cerca quemaba la mano.
+            // Adelantada: de cerca quemaba la mano. Sigue al ojo mientras brilla.
+            _muzzleLightEye = eye;
+            _muzzleLightLocal = eye.InverseTransformPoint(position + forward * 1.1f);
+            _muzzleLight.transform.position = position + forward * 1.1f;
             _muzzleGlow = 1f;
         }
 
@@ -249,10 +268,18 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Explosión
 
-        public void Explosion(Vector3 ground, float radius)
+        /// <summary>
+        /// Explosión en <paramref name="point"/>. Si <paramref name="grounded"/>, el punto es el suelo y sale la onda
+        /// de polvo; si no (una bala en un cuerpo o una pared), el fuego nace en el mismo punto, sin polvo a ras de suelo.
+        /// </summary>
+        public void Explosion(Vector3 point, float radius, bool grounded = true)
         {
-            Vector3 center = ground + Vector3.up * 0.35f;
+            Vector3 ground = point;
+            Vector3 center = grounded ? point + Vector3.up * 0.35f : point;
             float share = Mathf.Clamp01(radius / 6f);
+
+            // Las explosiones pequeñas (balas malditas) se disipan mucho antes: si no, a ráfagas la calle se llena de humo.
+            float smokeLife = radius > 2.5f ? 1f : 0.12f;
 
             // Destello: una bocanada enorme de puro corazón que dura un suspiro.
             Emit(_fire, center + Vector3.up * (0.3f * radius), Vector3.zero, radius * 2.1f, 0.12f, Color.white, true);
@@ -273,18 +300,22 @@ namespace GranVia.Gameplay
                 Vector3 direction = Dome();
                 Color grey = i % 3 == 0 ? InkFx.Granite : Color.Lerp(InkFx.Slab, InkFx.Cornice, Random.value * 0.6f);
                 Emit(_smoke, center + direction * (0.35f * radius), direction * (Random.Range(0.25f, 0.6f) * radius) + Vector3.up * Random.Range(0.9f, 1.6f),
-                    radius * Random.Range(0.55f, 0.95f), Random.Range(1.6f, 2.8f), grey, true);
+                    radius * Random.Range(0.55f, 0.95f), Random.Range(1.6f, 2.8f) * smokeLife, grey, true);
             }
 
-            // Polvo a ras de suelo: una onda que se abre y unas bocanadas que salen hacia fuera.
-            Emit(_dustRing, ground + Vector3.up * 0.08f, Vector3.zero, radius * 3f, 0.42f, Color.Lerp(InkFx.Sand, InkFx.Cornice, 0.4f), false);
-            int skirt = Mathf.RoundToInt(Mathf.Lerp(4f, 8f, share));
+            // Polvo a ras de suelo: una onda que se abre y unas bocanadas que salen hacia fuera. Solo en el suelo.
+            if (grounded)
+            {
+                Emit(_dustRing, ground + Vector3.up * 0.08f, Vector3.zero, radius * 3f, 0.42f, Color.Lerp(InkFx.Sand, InkFx.Cornice, 0.4f), false);
+            }
+
+            int skirt = grounded ? Mathf.RoundToInt(Mathf.Lerp(4f, 8f, share)) : 0;
             for (int i = 0; i < skirt; i++)
             {
                 float angle = (i + Random.value * 0.5f) / skirt * Mathf.PI * 2f;
                 var outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                 Emit(_smoke, ground + outward * (0.4f * radius) + Vector3.up * 0.25f, outward * (Random.Range(1.4f, 2.2f) * radius) + Vector3.up * 0.3f,
-                    radius * Random.Range(0.3f, 0.45f), Random.Range(0.8f, 1.3f), InkFx.Slab, true);
+                    radius * Random.Range(0.3f, 0.45f), Random.Range(0.8f, 1.3f) * smokeLife, InkFx.Slab, true);
             }
 
             int chunks = Mathf.RoundToInt(Mathf.Lerp(6f, 16f, share));
@@ -307,7 +338,7 @@ namespace GranVia.Gameplay
             _blastLight.transform.position = center + Vector3.up * 0.8f;
             _blastLight.range = radius * 5f;
             _blastGlow = Mathf.Max(_blastGlow, Mathf.Clamp01(radius / 4.5f));
-            if (radius > 2.5f)
+            if (grounded && radius > 2.5f)
             {
                 Scorch(ground, radius * 1.25f);
             }

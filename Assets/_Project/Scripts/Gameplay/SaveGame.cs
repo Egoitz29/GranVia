@@ -36,7 +36,6 @@ namespace GranVia.Gameplay
             public int dead;
             public int maxStreak;
             public bool bloodEnabled = true;
-            public int seals;
             public int errands;
             public GameEnding.RunStats stats;
         }
@@ -143,7 +142,6 @@ namespace GranVia.Gameplay
                     {
                         CityAtmosphere.Instance?.SnapToCurrent();
                         _state = LoadState.Done;
-                        ShowToast("Partida cargada");
                     }
 
                     break;
@@ -215,7 +213,7 @@ namespace GranVia.Gameplay
                 SoulCollectFx.Instance.SetMaxStreak(data.maxStreak);
             }
 
-            DeathList.Instance?.LoadState(data.seals, data.errands);
+            DeathList.Instance?.LoadState(data.errands);
             GameEnding.Instance?.RestoreStats(data.stats);
             _restoreTime = Time.time;
             _state = LoadState.Restoring;
@@ -274,7 +272,6 @@ namespace GranVia.Gameplay
                 dead = population.Dead,
                 maxStreak = SoulCollectFx.Instance != null ? SoulCollectFx.Instance.MaxStreak : 0,
                 bloodEnabled = BloodStains.Instance == null || BloodStains.Instance.BloodEnabled,
-                seals = DeathList.Instance != null ? DeathList.Instance.Seals : 0,
                 errands = DeathList.Instance != null ? DeathList.Instance.Completed : 0,
                 stats = GameEnding.Instance != null ? GameEnding.Instance.CaptureStats() : null,
             };

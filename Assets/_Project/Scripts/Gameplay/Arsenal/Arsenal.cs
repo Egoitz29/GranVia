@@ -299,6 +299,8 @@ namespace GranVia.Gameplay
             _view = view;
             _view.MagazineOut += _sounds.MagazineOut;
             _view.MagazineIn += OnMagazineIn;
+            _view.BoltBack += _sounds.BoltBack;
+            _view.BoltHome += _sounds.BoltHome;
             return true;
         }
 
@@ -414,8 +416,11 @@ namespace GranVia.Gameplay
 
             if (CursedRounds && (victims > 0 || solid))
             {
-                Vector3 center = victims > 0 ? ray.GetPoint(_hits[0].Distance) : hit.point;
-                Blast(center, CursedRadius, CursedImpulse);
+                // En el suelo, la explosión de siempre (con su onda de polvo); en un cuerpo o una pared, el fuego
+                // sale donde pega la bala (separado un poco de la pared para que no se meta dentro).
+                bool grounded = victims == 0 && hit.normal.y > 0.7f;
+                Vector3 center = victims > 0 ? ray.GetPoint(_hits[0].Distance) : grounded ? hit.point : hit.point + hit.normal * 0.25f;
+                Blast(center, CursedRadius, CursedImpulse, grounded);
             }
 
             CrowdCommands.Scare(eye.position, gun.ScareRadius);
@@ -426,7 +431,7 @@ namespace GranVia.Gameplay
             _player.AddRecoil(gun.CameraKick, Random.Range(-0.45f, 0.45f) * gun.CameraKick);
             if (withEffects)
             {
-                _effects.Muzzle(muzzle, eye.forward, gun.Automatic ? 0.16f : 0.2f);
+                _effects.Muzzle(muzzle, eye.forward, gun.Automatic ? 0.16f : 0.2f, eye);
                 _sounds.Shoot(gun.Automatic);
             }
         }
@@ -496,8 +501,12 @@ namespace GranVia.Gameplay
             grenade.AddComponent<GrenadeProjectile>().Launch(velocity, GrenadeFuse, _effects, center => Blast(center, BlastRadius, GrenadeImpulse), _sounds.Bounce);
         }
 
-        /// <summary>Explosión: mata en círculo, lanza los cuerpos (los nuevos y los que ya estaban) y asusta a media calle.</summary>
-        public void Blast(Vector3 center, float radius, float impulse)
+        /// <summary>
+        /// Explosión: mata en círculo, lanza los cuerpos (los nuevos y los que ya estaban) y asusta a media calle.
+        /// Con <paramref name="grounded"/> a false (una bala en un cuerpo o una pared) el fuego sale en
+        /// <paramref name="center"/> y no hay onda de polvo en el suelo.
+        /// </summary>
+        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true)
         {
             Vector3 ground = center;
             foreach (RaycastHit hit in Physics.RaycastAll(center + Vector3.up * 0.3f, Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -512,7 +521,7 @@ namespace GranVia.Gameplay
             CrowdCommands.KillInBlast(ground, radius, impulse, big ? 0.85f : 0.5f);
             CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f);
             CrowdCommands.Scare(ground, big ? radius * 4f + 12f : 14f);
-            _effects.Explosion(ground, radius);
+            _effects.Explosion(grounded ? ground : center, radius, grounded);
             float distance = Vector3.Distance(_view.Eye.position, ground);
             if (big)
             {

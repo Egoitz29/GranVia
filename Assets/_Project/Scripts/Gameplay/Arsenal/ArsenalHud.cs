@@ -108,14 +108,14 @@ namespace GranVia.Gameplay
                     HudPainter.WithAlpha(HudPainter.Bone, 0.6f));
                 HudPainter.Text(new Rect(right - totalWidth - 300f * u, numberTop, 300f * u, 60f * u), ammo.ToString(), 52f, TextAnchor.MiddleRight,
                     low ? HudPainter.Ember : HudPainter.Bone, FontStyle.Bold);
-                HudPainter.Text(new Rect(right - 400f * u, numberTop - 16f * u, 400f * u, 22f * u), GameFonts.Spaced(gunName.ToUpperInvariant()), 14f,
-                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Gold, 0.95f), FontStyle.Bold);
+                HudPainter.Text(new Rect(right - 400f * u, numberTop - 22f * u, 400f * u, 26f * u), GameFonts.Title(gunName), 20f,
+                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, 0.95f), FontStyle.Bold);
             }
             else
             {
                 Slot selected = _slots[_slotCount - 1];
-                HudPainter.Text(new Rect(right - 400f * u, infoBottom - 30f * u, 400f * u, 24f * u), GameFonts.Spaced(selected.Name.ToUpperInvariant()), 15f,
-                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Gold, 0.9f), FontStyle.Bold);
+                HudPainter.Text(new Rect(right - 400f * u, infoBottom - 34f * u, 400f * u, 28f * u), GameFonts.Title(selected.Name), 20f,
+                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, 0.9f), FontStyle.Bold);
             }
         }
 
@@ -160,8 +160,8 @@ namespace GranVia.Gameplay
             HudPainter.Glow(center + new Vector2(0f, 5f * u), Vector2.one * size * 1.6f, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
             if (slot.Selected)
             {
-                HudPainter.Glow(center, Vector2.one * size * 2.1f, HudPainter.WithAlpha(HudPainter.Gold, 0.16f), 1f);
-                HudPainter.Tile(center, size, HudPainter.Bone, HudPainter.WithAlpha(HudPainter.Gold, 0.95f));
+                HudPainter.Glow(center, Vector2.one * size * 2.1f, HudPainter.WithAlpha(HudPainter.Violet, 0.16f), 1f);
+                HudPainter.Tile(center, size, HudPainter.Bone, HudPainter.WithAlpha(HudPainter.Violet, 0.95f));
                 HudPainter.Glyph(slot.Glyph, center, size * 0.58f, HudPainter.PenInk);
             }
             else
@@ -171,7 +171,7 @@ namespace GranVia.Gameplay
             }
 
             Vector2 key = KeyCenter(slot, u);
-            HudPainter.Medal(key, 24f * u, HudPainter.MedalFace, HudPainter.WithAlpha(slot.Selected ? HudPainter.Gold : HudPainter.Bone, slot.Dim ? 0.3f : 0.7f));
+            HudPainter.Medal(key, 24f * u, HudPainter.MedalFace, HudPainter.WithAlpha(slot.Selected ? HudPainter.Violet : HudPainter.Bone, slot.Dim ? 0.3f : 0.7f));
         }
 
         /// <summary>Una granada por cada hueco; la que se está recargando lleva debajo su mecha de brasa.</summary>
@@ -214,7 +214,7 @@ namespace GranVia.Gameplay
             if (_arsenal.View.IsReloading)
             {
                 float length = magazine * step;
-                HudPainter.Bar(new Vector2(right - length, y + 15f * u), length, _arsenal.View.ReloadProgress, 2.6f * u, HudPainter.Gold, 1f);
+                HudPainter.Bar(new Vector2(right - length, y + 15f * u), length, _arsenal.View.ReloadProgress, 2.6f * u, HudPainter.Violet, 1f);
             }
         }
 

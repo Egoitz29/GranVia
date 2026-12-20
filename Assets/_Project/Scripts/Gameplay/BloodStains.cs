@@ -215,7 +215,13 @@ namespace GranVia.Gameplay
 
         private readonly RaycastHit[] _hits = new RaycastHit[8];
 
-        /// <summary>Suelo bajo el punto, saltándose los cuerpos (los ragdolls tienen Rigidbody).</summary>
+        /// <summary>Por debajo de esto (coseno con la vertical) la superficie es una pared o un tronco, no suelo.</summary>
+        private const float MinGroundNormalY = 0.7f;
+
+        /// <summary>
+        /// Suelo bajo el punto, saltándose los cuerpos (los ragdolls tienen Rigidbody) y las caras empinadas: un rayo
+        /// que roza un tronco o una farola chocaba con su lado y la mancha se quedaba pegada a media altura.
+        /// </summary>
         private bool TryFindGround(Vector3 position, out RaycastHit ground)
         {
             ground = default;
@@ -223,7 +229,7 @@ namespace GranVia.Gameplay
             float best = float.MaxValue;
             for (int i = 0; i < count; i++)
             {
-                if (_hits[i].collider.attachedRigidbody == null && _hits[i].distance < best)
+                if (_hits[i].collider.attachedRigidbody == null && _hits[i].normal.y >= MinGroundNormalY && _hits[i].distance < best)
                 {
                     best = _hits[i].distance;
                     ground = _hits[i];

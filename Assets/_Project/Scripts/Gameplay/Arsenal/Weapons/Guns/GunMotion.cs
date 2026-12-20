@@ -109,6 +109,124 @@ namespace GranVia.Gameplay
         [Tooltip("Golpe hacia arriba al encajar (grados).")]
         public float magazineInKick = 3f;
 
+        [Header("Recarga con sacudidas (sin FBX animado; muelles: velocidades en m/s y grados/s)")]
+        [Tooltip("Lo duro del muelle de las sacudidas: más, se asientan antes.")]
+        public float joltStiffness = 230f;
+
+        [Tooltip("Freno del muelle de las sacudidas: menos, rebota más.")]
+        [Range(0.1f, 1.2f)] public float joltDamping = 0.42f;
+
+        [Tooltip("Justo antes de sacar el cargador la mano tira de él: el arma baja un poco (metros) y se tuerce (grados).")]
+        public Vector3 magazineYankPosition = new Vector3(0f, -0.016f, 0.004f);
+
+        public Vector3 magazineYankRotation = new Vector3(5f, 0f, -4f);
+
+        [Tooltip("Cuánto antes de sacarlo empieza a tirar (fracción de la recarga).")]
+        [Range(0f, 0.3f)] public float magazineYankLead = 0.08f;
+
+        [Tooltip("Al soltarse el cargador el arma, más ligera, salta: velocidad de golpe.")]
+        public Vector3 magazineOutJoltPosition = new Vector3(0.05f, 0.32f, 0.05f);
+
+        public Vector3 magazineOutJoltRotation = new Vector3(-70f, 25f, 90f);
+
+        [Tooltip("Antes de encajar el nuevo, el arma baja a buscarlo.")]
+        public Vector3 magazineMeetPosition = new Vector3(0f, -0.018f, 0.006f);
+
+        public Vector3 magazineMeetRotation = new Vector3(6f, -3f, 6f);
+
+        [Tooltip("El golpe al encajarlo (además de Magazine In Kick).")]
+        public Vector3 magazineInJoltPosition = new Vector3(-0.04f, 0.42f, -0.12f);
+
+        public Vector3 magazineInJoltRotation = new Vector3(-110f, -30f, -120f);
+
+        [Tooltip("La mano de apoyo da un manotazo hacia arriba al encajarlo.")]
+        public Vector3 handMagazineInJolt = new Vector3(0f, 0.55f, 0.08f);
+
+        [Tooltip("Al volver a su sitio al final de la recarga, un último vaivén.")]
+        public Vector3 reloadEndJoltRotation = new Vector3(25f, 0f, -45f);
+
+        [Header("Sacarla por código, tirando de la palanca de carga (sin FBX animado)")]
+        [Tooltip("Al sacarla, la mano de apoyo tira de la palanca (la pieza de Slide Part) y la suelta, como la UMP del CS.")]
+        public bool codeDraw;
+
+        [Tooltip("Lo que tarda en llegar a la mano (segundos; desde ahí ya se puede disparar y eso corta el resto).")]
+        [Min(0.05f)] public float codeDrawTime = 0.3f;
+
+        [Tooltip("Lo que tarda en guardarla (segundos).")]
+        [Min(0.05f)] public float codeHolsterTime = 0.16f;
+
+        [Tooltip("De dónde sale (respecto a la postura en la mano): abajo a la derecha, con la boca hacia abajo y girada.")]
+        public Vector3 drawFromPosition = new Vector3(0.08f, -0.3f, -0.1f);
+
+        public Vector3 drawFromRotation = new Vector3(55f, -12f, -45f);
+
+        [Tooltip("Cómo se lleva mientras se tira de la palanca: enseñando el costado izquierdo y la palanca.")]
+        public Vector3 chargePosition = new Vector3(-0.04f, 0.03f, 0f);
+
+        public Vector3 chargeRotation = new Vector3(-6f, -22f, 16f);
+
+        [Tooltip("Dónde va la mano de apoyo para coger la palanca (respecto a donde sujeta el arma, en el espacio del arma).")]
+        public Vector3 chargeHandGrab = new Vector3(-0.075f, 0.13f, 0f);
+
+        [Tooltip("Camino de la mano para no atravesar el arma: primero baja (metros) soltando el cargador y sale hacia fuera; " +
+                 "cuánto se adelanta el salir de lado al subir (0 en línea recta, 0..1).")]
+        public float chargeHandDip = 0.03f;
+
+        [Range(0f, 0.9f)] public float chargeHandLead = 0.45f;
+
+        [Tooltip("Cuánto va atrás la palanca (y la mano con ella).")]
+        public float chargeTravel = 0.055f;
+
+        [Tooltip("Al tirar, el arma se va un poco con la mano.")]
+        public Vector3 chargePullPosition = new Vector3(0f, 0f, -0.012f);
+
+        public Vector3 chargePullRotation = new Vector3(-2f, -3f, 5f);
+
+        [Tooltip("Desde que empieza a sacarla (segundos): la mano sale hacia la palanca, la coge, ha tirado del todo y la suelta.")]
+        public Vector4 chargeTimes = new Vector4(0.1f, 0.36f, 0.5f, 0.58f);
+
+        [Tooltip("Cuándo ha vuelto todo a su sitio (segundos desde que empieza a sacarla).")]
+        public float chargeEnd = 0.98f;
+
+        [Tooltip("Lo que tarda la palanca en volver de golpe al soltarla (segundos).")]
+        [Min(0.01f)] public float chargeSnapTime = 0.045f;
+
+        [Tooltip("El golpe al soltar la palanca: grados hacia arriba y sacudida.")]
+        public float chargeKick = 4f;
+
+        public Vector3 chargeJoltPosition = new Vector3(0f, 0.18f, 0.22f);
+
+        public Vector3 chargeJoltRotation = new Vector3(-60f, 30f, -80f);
+
+        [Header("Sacarla: la toma de Blender (si la hay, manda sobre lo de arriba)")]
+        [Tooltip("La escribe Tools/Blender/saque_subfusil.py exportar desde SmgConManos.blend, junto con Code Draw Time, " +
+                 "Charge Times (cuándo coge la palanca, ha tirado y la suelta) y Charge End. Vacía: se saca por código con lo de arriba.")]
+        public float drawSampleRate = 60f;
+
+        [Tooltip("El arma entera, por fotograma, desde su reposo (en su propio espacio).")]
+        public Vector3[] drawGunPosition = new Vector3[0];
+
+        public Quaternion[] drawGunRotation = new Quaternion[0];
+
+        [Tooltip("La palanca (Slide Part), por fotograma, en el espacio del arma.")]
+        public Vector3[] drawBoltPosition = new Vector3[0];
+
+        [Tooltip("La mano de apoyo, por fotograma, en el espacio del arma (gira alrededor de su origen).")]
+        public Vector3[] drawHandPosition = new Vector3[0];
+
+        public Quaternion[] drawHandRotation = new Quaternion[0];
+
+        /// <summary>Hay toma de Blender para sacarla, con todo lo que hace falta.</summary>
+        public bool HasDrawTake
+        {
+            get
+            {
+                int n = drawGunPosition != null ? drawGunPosition.Length : 0;
+                return n > 1 && drawGunRotation != null && drawGunRotation.Length == n && drawBoltPosition != null && drawBoltPosition.Length == n
+                       && drawHandPosition != null && drawHandPosition.Length == n && drawHandRotation != null && drawHandRotation.Length == n;
+            }
+        }
+
         [Header("Mano de apoyo (vacío si no tiene)")]
         [Tooltip("La pieza de la otra mano: <Arma>_<esto> (HandL).")]
         public string supportHand = "";

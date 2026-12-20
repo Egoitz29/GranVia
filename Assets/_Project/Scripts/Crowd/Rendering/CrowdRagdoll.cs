@@ -42,6 +42,7 @@ namespace GranVia.Crowd
         };
         private const string SectionKeyword = "_CROWD_SECTION";
         private static readonly int CullId = Shader.PropertyToID("_Cull");
+        private static readonly int DeathTintId = Shader.PropertyToID("_CrowdDeathTint");
 
         [Tooltip("Animator del personaje. Solo se usa para poner la pose inicial; después lo mueve la física.")]
         [SerializeField] private Animator animator;
@@ -85,6 +86,73 @@ namespace GranVia.Crowd
         private bool _wearsHat;
         private bool _hasHat = true;
         private float _hatTime;
+
+        /// <summary>Segundos que tarda una pieza suelta (sombrero, gafas) en pasar de su color al gris de los muertos.</summary>
+        private const float LooseGreyTime = 0.9f;
+
+        // Lo último que pidió SetTint para el cuerpo: las piezas sueltas salen volando con eso.
+        private Color _lastTint;
+        private Vector4 _lastGrey;
+        private Vector4 _lastCut;
+
+        private readonly LooseGrey _hatGrey = new LooseGrey();
+        private readonly LooseGrey _glassesGrey = new LooseGrey();
+
+        /// <summary>
+        /// Pieza tocada por la Muerte que sale volando: si no, se quedaría fuera de la mancha con su color hasta que el
+        /// cuerpo acabase y luego cambiaría de golpe. Se lleva la mancha pegada y pasa ella sola al gris poco a poco.
+        /// </summary>
+        private sealed class LooseGrey
+        {
+            public Renderer Renderer;
+            public bool Active;
+            private Transform _piece;
+            private float _start;
+            private Color _startTint;
+            private Vector3 _inkLocal;
+            private Vector3 _cutLocal;
+            private float _radius;
+
+            public void Begin(Transform piece, Color tint, Vector4 grey, Vector4 cut)
+            {
+                Active = grey.w > 0f; // Sin toque el cuerpo ya pasa al gris poco a poco: nada que hacer.
+                if (!Active)
+                {
+                    return;
+                }
+
+                _piece = piece;
+                _start = Time.time;
+                _startTint = tint;
+                _inkLocal = piece.InverseTransformPoint(grey);
+                _radius = grey.w;
+                _cutLocal = cut.w > 0f ? piece.InverseTransformDirection(cut) : Vector3.zero;
+            }
+
+            public void Tint(Color bodyTint, Vector4 bodyGrey, out Color tint, out Vector4 grey, out Vector4 cut)
+            {
+                float t = Mathf.Clamp01((Time.time - _start) / LooseGreyTime);
+                Color deathTint = Shader.GetGlobalVector(DeathTintId);
+                tint = Color.LerpUnclamped(_startTint, deathTint, t * t * (3f - 2f * t));
+                if (bodyGrey.w > 0f)
+                {
+                    _radius = bodyGrey.w; // Sigue abriéndose al ritmo del cuerpo.
+                }
+
+                Vector3 point = _piece.TransformPoint(_inkLocal);
+                grey = new Vector4(point.x, point.y, point.z, _radius);
+                Vector3 normal = _piece.TransformDirection(_cutLocal);
+                cut = _cutLocal != Vector3.zero ? new Vector4(normal.x, normal.y, normal.z, 1f) : Vector4.zero;
+                if (t >= 1f && bodyGrey.w <= 0f)
+                {
+                    // Ya gris entero y el cuerpo también: vuelve a lo normal.
+                    Active = false;
+                    tint = bodyTint;
+                    grey = Vector4.zero;
+                    cut = Vector4.zero;
+                }
+            }
+        }
 
         // Las gafas: como el sombrero, pero se crean la primera vez que hacen falta.
         private const float GlassesFallTilt = 0.72f;
@@ -184,6 +252,11 @@ namespace GranVia.Crowd
                 _hatTurn = Quaternion.Inverse(head.rotation) * hat.transform.rotation;
                 _headUp = head.InverseTransformDirection(transform.up);
             }
+
+            if (hat != null)
+            {
+                _hatGrey.Renderer = hat.GetComponent<Renderer>();
+            }
         }
 
         /// <summary>Material que lee los colores de cada persona (ver <see cref="CrowdLookBook.Colorize"/>).</summary>
@@ -257,6 +330,7 @@ namespace GranVia.Crowd
                 _glasses.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
                 System.Array.Resize(ref renderers, renderers.Length + 1);
                 renderers[renderers.Length - 1] = meshRenderer;
+                _glassesGrey.Renderer = meshRenderer;
             }
 
             _glassesBone = System.Array.Find(renderers, part => part is SkinnedMeshRenderer) is SkinnedMeshRenderer skinned
@@ -345,8 +419,11 @@ namespace GranVia.Crowd
                 chest.AddForce(push, ForceMode.VelocityChange);
             }
 
+            _hatGrey.Active = false;
+            _glassesGrey.Active = false;
             SetTint(linearTint);
             IsSimulating = true;
+            _driftSampled = false;
             _wearsHat = hat != null && _hasHat && head != null;
             _hatTime = 0f;
             if (_wearsHat)
@@ -464,6 +541,7 @@ namespace GranVia.Crowd
             _glasses.linearVelocity = carried * 1.15f + ahead * Random.Range(0.9f, 1.6f) + Vector3.up * Random.Range(0.6f, 1.4f)
                 + Random.insideUnitSphere * 0.4f;
             _glasses.angularVelocity = Random.insideUnitSphere * 8f;
+            _glassesGrey.Begin(_glasses.transform, _lastTint, _lastGrey, _lastCut);
         }
 
         /// <summary>El sombrero salta de la cabeza con lo que llevaba el cuerpo y un poco de giro.</summary>
@@ -477,6 +555,7 @@ namespace GranVia.Crowd
             Vector3 carried = chest != null ? chest.linearVelocity : Vector3.zero;
             hat.linearVelocity = carried * 1.3f + Vector3.up * Random.Range(1.2f, 2.4f) + Random.insideUnitSphere * 0.6f;
             hat.angularVelocity = Random.insideUnitSphere * 7f;
+            _hatGrey.Begin(hat.transform, _lastTint, _lastGrey, _lastCut);
         }
 
         /// <summary>Velocidad lineal máxima (m/s) entre todos los huesos: indica si sigue moviéndose.</summary>
@@ -489,6 +568,36 @@ namespace GranVia.Crowd
             }
 
             return Mathf.Sqrt(maxSqr);
+        }
+
+        // Dónde estaba cada pieza en la última muestra de DriftSinceSample.
+        private Vector3[] _driftSample;
+        private bool _driftSampled;
+
+        /// <summary>
+        /// Distancia (m) máxima que ha recorrido una pieza desde la muestra anterior, y toma una nueva. Una pieza que
+        /// tiembla (la cabeza contra el tope del cuello) tiene velocidad pero no se mueve del sitio: esto sí la da por quieta.
+        /// Infinito en la primera muestra tras soltarse.
+        /// </summary>
+        public float DriftSinceSample()
+        {
+            if (_driftSample == null || _driftSample.Length != bodies.Length)
+            {
+                _driftSample = new Vector3[bodies.Length];
+                _driftSampled = false;
+            }
+
+            float maxSqr = 0f;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                Vector3 position = bodies[i].position;
+                maxSqr = Mathf.Max(maxSqr, (position - _driftSample[i]).sqrMagnitude);
+                _driftSample[i] = position;
+            }
+
+            bool first = !_driftSampled;
+            _driftSampled = true;
+            return first ? float.PositiveInfinity : Mathf.Sqrt(maxSqr);
         }
 
         /// <summary>Centro del cuerpo (media de las piezas) y velocidad (m/s) a la que se mueve.</summary>
@@ -579,6 +688,7 @@ namespace GranVia.Crowd
             }
 
             IsSimulating = true;
+            _driftSampled = false;
         }
 
         /// <summary>Alcance (m) del golpe alrededor del punto: más lejos, el cuerpo solo se deja arrastrar.</summary>
@@ -615,6 +725,8 @@ namespace GranVia.Crowd
             IsSimulating = false;
             ShowStill(false);
             _wearsHat = false;
+            _hatGrey.Active = false;
+            _glassesGrey.Active = false;
             if (hat != null && !hat.isKinematic)
             {
                 hat.linearVelocity = Vector3.zero;
@@ -714,12 +826,28 @@ namespace GranVia.Crowd
         public void SetTint(Color linearTint, Vector4 grey, Vector4 cut)
         {
             _properties ??= new MaterialPropertyBlock();
+            Color bodyTint = linearTint;
+            Vector4 bodyGrey = grey;
+            Vector4 bodyCut = cut;
+            _lastTint = linearTint;
+            _lastGrey = grey;
+            _lastCut = cut;
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer meshRenderer = renderers[i];
                 if (meshRenderer == null)
                 {
                     continue;
+                }
+
+                linearTint = bodyTint;
+                grey = bodyGrey;
+                cut = bodyCut;
+                LooseGrey loose = meshRenderer == _hatGrey.Renderer ? _hatGrey
+                    : meshRenderer == _glassesGrey.Renderer ? _glassesGrey : null;
+                if (loose != null && loose.Active)
+                {
+                    loose.Tint(bodyTint, bodyGrey, out linearTint, out grey, out cut);
                 }
 
                 // Partido en dos: cada mitad lleva su sección del corte (que va con sus huesos) y abre su tinta desde ahí.

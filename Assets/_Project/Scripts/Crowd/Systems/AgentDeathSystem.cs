@@ -289,6 +289,12 @@ namespace GranVia.Crowd
         /// </summary>
         public bool RagdollMode;
 
+        /// <summary>
+        /// Velocidad de las animaciones de muerte horneadas (sin ragdoll): a su ritmo (2,4 a 4,3 s) parecían a
+        /// cámara lenta al lado de los ragdolls.
+        /// </summary>
+        public const float DeathAnimationSpeed = 4f;
+
         /// <summary>Segundos que un muerto espera su ragdoll antes de caer sin él.</summary>
         private const float RagdollPatience = 0.1f;
 
@@ -413,7 +419,8 @@ namespace GranVia.Crowd
             if (RagdollMode && !death.Rigid)
             {
                 death.Elapsed += DeltaTime;
-                if (death.Elapsed < RagdollPatience)
+                // Un cortado nunca cae rígido ni con la animación horneada: espera a su ragdoll partido (siempre lo tiene).
+                if (death.Elapsed < RagdollPatience || death.IsCut)
                 {
                     return;
                 }
@@ -425,7 +432,7 @@ namespace GranVia.Crowd
             // Con animaciones de muerte horneadas, la caída la hace la animación; si no, cae rígido.
             AgentAnimationGait gait = Gaits.HasComponent(entity) ? Gaits[entity] : default;
             bool animated = gait.DeathClipCount > 0 && Phases.HasComponent(entity);
-            float deathAnimationDuration = animated ? math.max(gait.DeathDurations[math.clamp(death.DeathClip, 0, 3)], 0.01f) : 0f;
+            float deathAnimationDuration = animated ? math.max(gait.DeathDurations[math.clamp(death.DeathClip, 0, 3)] / DeathAnimationSpeed, 0.01f) : 0f;
             float fallDuration = animated ? deathAnimationDuration : FallDuration;
 
             bool alreadySettled = KeepBodies && death.Elapsed >= math.max(fallDuration, FadeDuration);
@@ -445,10 +452,15 @@ namespace GranVia.Crowd
             else
             {
                 // Sin animación: pivota sobre los pies, levantado lo justo para no hundirse en el suelo.
+                LocalTransform before = transform;
                 float angle = FallAngle(fallProgress);
                 transform.Rotation = math.mul(quaternion.AxisAngle(death.FallAxis, angle), death.StartRotation);
                 float lift = LyingLift * transform.Scale * math.sin(math.min(angle, 0.5f * math.PI));
                 transform.Position.y = death.StartHeight + lift;
+                if (greying)
+                {
+                    CarryInk(entity, before, transform);
+                }
             }
 
             float fadeProgress = math.saturate(death.Elapsed / FadeDuration);
@@ -468,6 +480,23 @@ namespace GranVia.Crowd
             if (fadeProgress >= 1f && fallProgress >= 1f)
             {
                 Commands.DestroyEntity(chunkIndex, entity);
+            }
+        }
+
+        /// <summary>
+        /// La mancha de tinta acompaña al cuerpo que cae rígido: si se quedase quieta en el mundo, lo ya gris saldría
+        /// de ella, recuperaría el color y la tinta lo volvería a alcanzar. (Con animación de muerte lo hace el shader.)
+        /// </summary>
+        private void CarryInk(Entity entity, in LocalTransform before, in LocalTransform after)
+        {
+            float4 grey = Greys[entity].Value;
+            float3 point = after.TransformPoint(before.InverseTransformPoint(grey.xyz));
+            Greys[entity] = new AgentGrey { Value = new float4(point, grey.w) };
+            if (Cuts.HasComponent(entity) && Cuts[entity].Value.w > 0f)
+            {
+                float4 cut = Cuts[entity].Value;
+                float3 normal = math.mul(math.mul(after.Rotation, math.inverse(before.Rotation)), cut.xyz);
+                Cuts[entity] = new AgentCut { Value = new float4(normal, cut.w) };
             }
         }
 
