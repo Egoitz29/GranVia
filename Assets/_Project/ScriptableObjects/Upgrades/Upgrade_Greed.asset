@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 19
   keystone: 0
   flavor: "Nunca son suficientes."
+  displayNameEn: "Greed"
+  descriptionEn: "25% more souls per level."
+  flavorEn: "They're never enough."
   baseCost: 150
   costGrowth: 2
   maxLevel: 10

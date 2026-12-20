@@ -173,19 +173,27 @@ Shader "GranVia/City/SkyVolumetric"
                 return saturate((shape - threshold) / 0.5);
             }
 
-            // Campo de la nube: base plana, cabeza redonda; > 0 dentro.
-            float Field(float column, float h)
+            // Altura (0..1 de la capa) a la que empieza cada nube: no todas comparten el mismo plano de base.
+            // Las pequeñas (columna baja) arrancan más arriba; el ruido la sube o la baja un poco (puede caer bajo 0).
+            float BaseLift(float2 xz, float column)
             {
-                // sqrt: la cabeza sale redonda (cúpula) en vez de en cono; la base, plana.
+                return 0.08 * (Noise(xz * 0.8 + 3.7) * 2.0 - 1.0) + 0.2 * (1.0 - column);
+            }
+
+            // Campo de la nube: base casi plana, cabeza redonda; > 0 dentro.
+            float Field(float column, float h, float lift)
+            {
+                // sqrt: la cabeza sale redonda (cúpula) en vez de en cono. La base sube con pendiente suave para
+                // redondearse en vez de cortarse a regla.
                 float field = sqrt(column) * 1.05 - h - 0.12;
-                return min(field, h * 6.0);
+                return min(field, (h - lift) * 3.0);
             }
 
             float Density(float3 p, float h, out float columnOut)
             {
                 float column = Column(p.xz);
                 columnOut = column;
-                float field = Field(column, h);
+                float field = Field(column, h, BaseLift(p.xz, column));
                 if (field <= -0.3) return 0; // Lejos de cualquier nube: ni se mira el detalle.
 
                 // Coliflor: bultos redondos (ruido "billow") que se comen y abomban el borde, más arriba que abajo.
@@ -195,21 +203,24 @@ Shader "GranVia/City/SkyVolumetric"
                 float bump = billow - 0.62;
                 // Lo que abomba solo cuenta dentro de la planta de una nube: si no, las crestas del ruido dibujan hilos sueltos.
                 bump = min(bump, 0.0) + max(bump, 0.0) * saturate(column * 3.0);
-                field += bump * lerp(0.35, 0.6, saturate(h));
+                // Abajo también pesa: los bultos desgastan la base y rompen la línea recta.
+                field += bump * lerp(0.5, 0.6, saturate(h));
                 return saturate(field * 7.0);
             }
 
             float DensityCheap(float3 p)
             {
                 float h = (HeightOf(p) - CLOUD_BOTTOM) / (CLOUD_TOP - CLOUD_BOTTOM);
-                if (h < 0.0 || h > 1.0) return 0;
-                return saturate(Field(Column(p.xz), h) * 4.0);
+                if (h < -0.1 || h > 1.0) return 0;
+                float column = Column(p.xz);
+                return saturate(Field(column, h, BaseLift(p.xz, column)) * 4.0);
             }
 
             // Marcha por la capa de nubes. Devuelve la luz dispersada (rgb) y la transmitancia (a).
             float4 MarchClouds(float3 d, float3 sunDirection, float3 sunColor, float3 skyBehind, float jitter, out float hitDistance)
             {
-                float t0 = RayToShell(d, CLOUD_BOTTOM);
+                // Un poco por debajo de la capa: ahí caben las bases que BaseLift baja.
+                float t0 = RayToShell(d, CLOUD_BOTTOM - 0.16);
                 float t1 = min(RayToShell(d, CLOUD_TOP), t0 + MAX_MARCH);
                 hitDistance = t0;
 

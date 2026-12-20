@@ -59,6 +59,14 @@ namespace GranVia.Gameplay.Upgrades
         [Tooltip("Frase de ambiente al pie de la ficha.")]
         [SerializeField, TextArea(1, 3)] private string flavor;
 
+        [Header("Inglés")]
+        [Tooltip("Nombre en inglés. Vacío = el de español.")]
+        [SerializeField] private string displayNameEn;
+
+        [SerializeField, TextArea(2, 4)] private string descriptionEn;
+
+        [SerializeField, TextArea(1, 3)] private string flavorEn;
+
         [Header("Coste")]
         [Tooltip("Almas que cuesta el primer nivel.")]
         [SerializeField, Min(0f)] private float baseCost = 10f;
@@ -84,14 +92,14 @@ namespace GranVia.Gameplay.Upgrades
         [SerializeField] private List<UpgradeRequirement> requirements = new List<UpgradeRequirement>();
 
         public string Id => string.IsNullOrEmpty(id) ? name : id;
-        public string DisplayName => string.IsNullOrEmpty(displayName) ? name : displayName;
-        public string Description => description;
+        public string DisplayName => Pick(string.IsNullOrEmpty(displayName) ? name : displayName, displayNameEn);
+        public string Description => Pick(description, descriptionEn);
         public Sprite Icon => icon;
         public UpgradeBranch Branch => branch;
         public Vector2 NodePosition => nodePosition;
         public UpgradeGlyph Glyph => glyph;
         public bool Keystone => keystone;
-        public string Flavor => flavor;
+        public string Flavor => Pick(flavor, flavorEn);
         public float BaseCost => baseCost;
         public float CostGrowth => costGrowth;
         public int MaxLevel => maxLevel;
@@ -105,6 +113,10 @@ namespace GranVia.Gameplay.Upgrades
         {
             return Math.Ceiling(baseCost * Math.Pow(costGrowth, currentLevel));
         }
+
+        /// <summary>El texto en inglés si el juego está en inglés y lo hay; si no, el español.</summary>
+        private static string Pick(string spanish, string english) =>
+            Loc.English && !string.IsNullOrEmpty(english) ? english : spanish;
 
         public bool IsMaxed(int level) => HasMaxLevel && level >= maxLevel;
 

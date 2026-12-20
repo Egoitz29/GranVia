@@ -17,7 +17,7 @@ namespace GranVia.Gameplay
         private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
 
         /// <summary>Palabras que van siempre con mayúscula en los títulos.</summary>
-        private static readonly string[] Proper = { "lista", "muerte", "vía", "gran" };
+        private static readonly string[] Proper = { "lista", "muerte", "vía", "gran", "list", "death" };
 
         private static Font _display;
         private static Font _text;

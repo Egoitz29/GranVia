@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 11
   keystone: 0
   flavor: "Nunca se sacia."
+  displayNameEn: "Hungry Shadow"
+  descriptionEn: "The shadow reaps 15% faster per level."
+  flavorEn: "It is never sated."
   baseCost: 200
   costGrowth: 1.7
   maxLevel: 8

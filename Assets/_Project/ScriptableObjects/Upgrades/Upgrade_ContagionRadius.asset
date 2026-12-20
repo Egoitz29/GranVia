@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 14
   keystone: 0
   flavor: "Un escalofrío recorre la acera."
+  displayNameEn: "Icy Breath"
+  descriptionEn: "The mark reaches 0.4 m further per level: it catches more people around each body."
+  flavorEn: "A shiver runs along the pavement."
   baseCost: 40
   costGrowth: 1.6
   maxLevel: 10

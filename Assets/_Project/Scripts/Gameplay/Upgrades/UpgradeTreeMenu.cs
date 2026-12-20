@@ -222,6 +222,9 @@ namespace GranVia.Gameplay.Upgrades
         private bool _pressClose;
         private bool _closeHover;
         private float _closeHoverAmount;
+        private bool _pressLanguage;
+        private bool _languageHover;
+        private float _languageHoverAmount;
         private Vector2 _pressPosition;
         private Vector2 _lastDrag;
         private bool _dragging;
@@ -650,6 +653,10 @@ namespace GranVia.Gameplay.Upgrades
                 {
                     SetOpen(false);
                 }
+                else if (_open && keyboard.lKey.wasPressedThisFrame)
+                {
+                    ToggleLanguage();
+                }
                 else if (_open && keyboard.cKey.wasPressedThisFrame)
                 {
                     FitView(false);
@@ -702,7 +709,8 @@ namespace GranVia.Gameplay.Upgrades
             }
 
             _closeHover = CloseButtonCenter().x > 0f && (_pointer - CloseButtonCenter()).magnitude < 22f * _ui;
-            Node hover = _closeHover || _dragging ? null : PickNode(_pointer, now);
+            _languageHover = !_closeHover && (_pointer - LanguageButtonCenter()).magnitude < 22f * _ui;
+            Node hover = _closeHover || _languageHover || _dragging ? null : PickNode(_pointer, now);
             if (hover != _hover)
             {
                 _hover = hover;
@@ -722,8 +730,9 @@ namespace GranVia.Gameplay.Upgrades
             {
                 _pressPosition = _pointer;
                 _lastDrag = _pointer;
-                _press = _closeHover ? null : hover;
+                _press = _closeHover || _languageHover ? null : hover;
                 _pressClose = _closeHover;
+                _pressLanguage = _languageHover;
                 _dragging = false;
                 _repeats = 0;
                 _nextRepeat = now + HoldDelay;
@@ -741,7 +750,7 @@ namespace GranVia.Gameplay.Upgrades
             bool held = mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed;
             if (held)
             {
-                if (!_dragging && mouse.leftButton.isPressed && _repeats == 0 && !_pressClose
+                if (!_dragging && mouse.leftButton.isPressed && _repeats == 0 && !_pressClose && !_pressLanguage
                     && (_pointer - _pressPosition).magnitude > DragThreshold * _ui)
                 {
                     _dragging = true;
@@ -780,6 +789,10 @@ namespace GranVia.Gameplay.Upgrades
                     {
                         SetOpen(false);
                     }
+                    else if (_pressLanguage && _languageHover)
+                    {
+                        ToggleLanguage();
+                    }
                     else if (_press != null && hover == _press && _repeats == 0)
                     {
                         Click(_press);
@@ -788,6 +801,7 @@ namespace GranVia.Gameplay.Upgrades
 
                 _press = null;
                 _pressClose = false;
+                _pressLanguage = false;
                 _dragging = false;
             }
 
@@ -859,6 +873,7 @@ namespace GranVia.Gameplay.Upgrades
             bool showTooltip = _hover != null && !_dragging;
             _tooltipAmount = Mathf.MoveTowards(_tooltipAmount, showTooltip ? 1f : 0f, dt * (showTooltip ? 9f : 7f));
             _closeHoverAmount = Mathf.MoveTowards(_closeHoverAmount, _closeHover ? 1f : 0f, dt * 8f);
+            _languageHoverAmount = Mathf.MoveTowards(_languageHoverAmount, _languageHover ? 1f : 0f, dt * 8f);
             _denyFlash = Mathf.Max(0f, _denyFlash - dt * 2.5f);
             _screenFlash = Mathf.Max(0f, _screenFlash - dt * 2.4f);
             _rootFlare = Mathf.Max(0f, _rootFlare - dt * 1.5f);
@@ -1015,7 +1030,7 @@ namespace GranVia.Gameplay.Upgrades
 
             if (node.Availability == UpgradeAvailability.Maxed && !keystone)
             {
-                _floaters.Add(new Floater { Position = node.Position - new Vector2(0f, 0.6f * radius), Text = "Máximo", Born = now + 0.15f, Color = Violet });
+                _floaters.Add(new Floater { Position = node.Position - new Vector2(0f, 0.6f * radius), Text = Loc.T("Máximo", "Max"), Born = now + 0.15f, Color = Violet });
                 AddWave(node.Position, 0.5f * radius, 3.6f * radius, 0.9f, Violet, 1f, TreeSprite.Ring);
             }
 
@@ -1147,6 +1162,15 @@ namespace GranVia.Gameplay.Upgrades
             (shown == Visibility.Hinted ? HintSize : node.Size) * _ui * _zoom * OpenZoom;
 
         private Vector2 CloseButtonCenter() => new Vector2(Screen.width - 44f * _ui, 44f * _ui);
+
+        /// <summary>Botón de idioma (español / inglés), a la izquierda del de cerrar.</summary>
+        private Vector2 LanguageButtonCenter() => new Vector2(Screen.width - 100f * _ui, 44f * _ui);
+
+        private void ToggleLanguage()
+        {
+            Loc.Toggle();
+            _audio?.Hover();
+        }
 
         private Node PickNode(Vector2 pointer, float now)
         {
@@ -1723,6 +1747,12 @@ namespace GranVia.Gameplay.Upgrades
             _batch.Sprite(TreeSprite.Medallion, close, 40f * _ui, new Color(0.11f, 0.1f, 0.1f, 0.95f * alpha));
             _batch.Sprite(TreeSprite.MedallionBorder, close, 40f * _ui, new Color(Bone.r, Bone.g, Bone.b, (0.45f + 0.5f * hover) * alpha));
             _batch.Glyph(UpgradeGlyph.Close, close, 18f * _ui, new Color(Bone.r, Bone.g, Bone.b, (0.75f + 0.25f * hover) * alpha), 0f, 90f * EaseOut(hover));
+
+            // Botón de idioma: el texto (ES / EN) se pone en DrawHeader.
+            Vector2 language = LanguageButtonCenter();
+            float languageHover = _languageHoverAmount;
+            _batch.Sprite(TreeSprite.Medallion, language, 40f * _ui, new Color(0.11f, 0.1f, 0.1f, 0.95f * alpha));
+            _batch.Sprite(TreeSprite.MedallionBorder, language, 40f * _ui, new Color(Bone.r, Bone.g, Bone.b, (0.45f + 0.5f * languageHover) * alpha));
         }
 
         private void DrawBadgeShapes()
@@ -1782,10 +1812,10 @@ namespace GranVia.Gameplay.Upgrades
             Color soulsColor = Color.Lerp(Bone, Crimson, _spendFlash);
             soulsColor.a = alpha;
             Label(new Rect(70f * _ui, 22f * _ui, 500f * _ui, 44f * _ui), GameHud.FormatAmount(souls), _soulsStyle, soulsColor, 1f);
-            string rate = _rate > 0.05f ? $"almas  ·  +{UpgradeText.Number(_rate)} por segundo" : "almas";
+            string rate = _rate > 0.05f ? Loc.T($"almas  ·  +{UpgradeText.Number(_rate)} por segundo", $"souls  ·  +{UpgradeText.Number(_rate)} per second") : Loc.T("almas", "souls");
             Label(new Rect(72f * _ui, 62f * _ui, 500f * _ui, 22f * _ui), rate, _rateStyle, new Color(Bone.r, Bone.g, Bone.b, 0.6f * alpha), 1f);
 
-            Label(new Rect(0f, 20f * _ui, Screen.width, 30f * _ui), GameFonts.Title("EL ÁRBOL DE LA MUERTE"), _titleStyle,
+            Label(new Rect(0f, 20f * _ui, Screen.width, 30f * _ui), GameFonts.Title(Loc.T("EL ÁRBOL DE LA MUERTE", "THE TREE OF DEATH")), _titleStyle,
                 new Color(Bone.r, Bone.g, Bone.b, 0.85f * alpha), 1f);
 
             int owned = 0, total = 0, keystones = 0, keystonesOwned = 0;
@@ -1808,11 +1838,20 @@ namespace GranVia.Gameplay.Upgrades
             Color dim = new Color(Bone.r, Bone.g, Bone.b, 0.5f * alpha);
             _footerStyle.alignment = TextAnchor.LowerLeft;
             Label(new Rect(24f * _ui, Screen.height - 40f * _ui, 600f * _ui, 24f * _ui),
-                $"Mejoras {owned} / {total}    ·    Piedras angulares {keystonesOwned} / {keystones}", _footerStyle, dim, 1f);
+                Loc.T($"Mejoras {owned} / {total}    ·    Piedras angulares {keystonesOwned} / {keystones}", $"Upgrades {owned} / {total}    ·    Keystones {keystonesOwned} / {keystones}"), _footerStyle, dim, 1f);
             _footerStyle.alignment = TextAnchor.LowerRight;
             Label(new Rect(Screen.width - 1024f * _ui, Screen.height - 40f * _ui, 1000f * _ui, 24f * _ui),
-                "Clic: mejorar   ·   Mantén pulsado: varias   ·   Arrastra: moverte   ·   Rueda: acercar   ·   C: centrar   ·   Tab: cerrar",
+                Loc.T("Clic: mejorar   ·   Mantén pulsado: varias   ·   Arrastra: moverte   ·   Rueda: acercar   ·   C: centrar   ·   L: English   ·   Tab: cerrar",
+                      "Click: upgrade   ·   Hold: several   ·   Drag: move   ·   Wheel: zoom   ·   C: centre   ·   L: Español   ·   Tab: close"),
                 _footerStyle, dim, 1f);
+
+            // Botón de idioma: muestra el idioma actual; al pulsarlo se cambia al otro.
+            Vector2 language = LanguageButtonCenter();
+            _footerStyle.alignment = TextAnchor.MiddleCenter;
+            Label(new Rect(language.x - 20f * _ui, language.y - 12f * _ui, 40f * _ui, 24f * _ui), Loc.English ? "EN" : "ES", _footerStyle,
+                new Color(Bone.r, Bone.g, Bone.b, (0.75f + 0.25f * _languageHoverAmount) * alpha), 1f);
+            Label(new Rect(language.x - 60f * _ui, language.y + 22f * _ui, 120f * _ui, 20f * _ui), Loc.T("Idioma", "Language"), _footerStyle,
+                new Color(Bone.r, Bone.g, Bone.b, 0.5f * _languageHoverAmount * alpha), 1f);
         }
 
         private void DrawTooltip(float now, float alpha)
@@ -1838,25 +1877,25 @@ namespace GranVia.Gameplay.Upgrades
             bool soulIcon = false;
             if (node.IsRoot)
             {
-                title = "La Muerte";
-                subtitle = "Lo que eres ahora";
+                title = Loc.T("La Muerte", "Death");
+                subtitle = Loc.T("Lo que eres ahora", "What you are now");
                 body = UpgradeText.PowersSummary(_upgrades);
-                flavor = "Nadie se libra. Solo es cuestión de tiempo.";
+                flavor = Loc.T("Nadie se libra. Solo es cuestión de tiempo.", "No one escapes. It's only a matter of time.");
             }
             else if (shown == Visibility.Hinted)
             {
-                title = "¿?";
-                subtitle = "Mejora oculta · " + UpgradeText.BranchName(node.Upgrade.Branch);
+                title = Loc.T("¿?", "?");
+                subtitle = Loc.T("Mejora oculta · ", "Hidden upgrade · ") + UpgradeText.BranchName(node.Upgrade.Branch);
                 _text.Clear();
                 foreach (Edge edge in node.In)
                 {
                     if (!edge.From.IsRoot)
                     {
-                        _text.Append(_text.Length > 0 ? " o " : string.Empty).Append('«').Append(edge.From.Upgrade.DisplayName).Append('»');
+                        _text.Append(_text.Length > 0 ? Loc.T(" o ", " or ") : string.Empty).Append(Loc.T("«", "“")).Append(edge.From.Upgrade.DisplayName).Append(Loc.T("»", "”"));
                     }
                 }
 
-                body = $"Compra {_text} para descubrir qué hay aquí.";
+                body = Loc.T($"Compra {_text} para descubrir qué hay aquí.", $"Buy {_text} to discover what lies here.");
             }
             else
             {
@@ -1865,17 +1904,17 @@ namespace GranVia.Gameplay.Upgrades
                 bool single = upgrade.MaxLevel == 1;
                 level = node.Level > 0 && !single ? UpgradeText.Roman(node.Level) : null;
                 string branch = UpgradeText.BranchName(upgrade.Branch);
-                subtitle = node.Keystone ? $"Piedra angular · {branch}"
-                    : single ? $"{branch} · mejora única"
-                    : node.Level == 0 ? $"{branch} · sin comprar"
-                    : upgrade.HasMaxLevel ? $"{branch} · nivel {node.Level} de {upgrade.MaxLevel}"
-                    : $"{branch} · nivel {node.Level}";
+                subtitle = node.Keystone ? Loc.T($"Piedra angular · {branch}", $"Keystone · {branch}")
+                    : single ? Loc.T($"{branch} · mejora única", $"{branch} · one-off upgrade")
+                    : node.Level == 0 ? Loc.T($"{branch} · sin comprar", $"{branch} · not bought")
+                    : upgrade.HasMaxLevel ? Loc.T($"{branch} · nivel {node.Level} de {upgrade.MaxLevel}", $"{branch} · level {node.Level} of {upgrade.MaxLevel}")
+                    : Loc.T($"{branch} · nivel {node.Level}", $"{branch} · level {node.Level}");
                 body = upgrade.Description;
                 string current = UpgradeText.FormatStat(upgrade.Stat, _upgrades.GetStat(upgrade.Stat));
                 if (node.Availability == UpgradeAvailability.Maxed)
                 {
                     effect = $"<b>{current}</b>";
-                    cost = single ? $"<color={TipViolet}><b>Ya es tuya</b></color>" : $"<color={TipViolet}><b>Nivel máximo</b></color>";
+                    cost = $"<color={TipViolet}><b>{(single ? Loc.T("Ya es tuya", "Already yours") : Loc.T("Nivel máximo", "Max level"))}</b></color>";
                 }
                 else
                 {
@@ -1884,15 +1923,15 @@ namespace GranVia.Gameplay.Upgrades
                     double souls = SoulBank.Instance != null ? SoulBank.Instance.Souls : 0;
                     if (node.Availability == UpgradeAvailability.Locked)
                     {
-                        cost = $"<color={TipRed}><b>Requiere {MissingRequirements(node)}</b></color>";
+                        cost = $"<color={TipRed}><b>{Loc.T("Requiere", "Requires")} {MissingRequirements(node)}</b></color>";
                     }
                     else
                     {
                         soulIcon = true;
-                        string amount = $"<b>{GameHud.FormatAmount(node.Cost)}</b> almas";
+                        string amount = $"<b>{GameHud.FormatAmount(node.Cost)}</b> {Loc.T("almas", "souls")}";
                         cost = node.Availability == UpgradeAvailability.NotEnoughSouls
-                            ? $"<color={TipRed}>{amount}  ·  te faltan {GameHud.FormatAmount(node.Cost - souls)}</color>"
-                            : $"<color={TipInk}>{amount}</color>   <color=#6b5848>· clic para comprar</color>";
+                            ? $"<color={TipRed}>{amount}  ·  {Loc.T("te faltan", "you need")} {GameHud.FormatAmount(node.Cost - souls)}</color>"
+                            : $"<color={TipInk}>{amount}</color>   <color=#6b5848>· {Loc.T("clic para comprar", "click to buy")}</color>";
                     }
                 }
 
@@ -1994,7 +2033,7 @@ namespace GranVia.Gameplay.Upgrades
                     continue;
                 }
 
-                _text.Append(_text.Length > 0 ? " y " : string.Empty)
+                _text.Append(_text.Length > 0 ? Loc.T(" y ", " and ") : string.Empty)
                     .Append(requirement.upgrade.DisplayName).Append(' ').Append(UpgradeText.Roman(requirement.minLevel));
             }
 

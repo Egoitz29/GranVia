@@ -79,6 +79,12 @@ namespace GranVia.Gameplay
 
         public bool IsFirstPerson => _firstPerson;
 
+        /// <summary>La cámara libre está activa: no se dibuja nada de interfaz.</summary>
+        public static bool FreeCameraActive { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => FreeCameraActive = false;
+
         /// <summary>Factor sobre la velocidad al andar y al correr (la mejora «Zancada» lo sube).</summary>
         public float SpeedMultiplier
         {
@@ -212,6 +218,8 @@ namespace GranVia.Gameplay
         private void SetFirstPerson(bool firstPerson)
         {
             _firstPerson = firstPerson;
+            GranVia.Crowd.CrowdDetailLevelSystem.FreeCamera = !firstPerson;
+            FreeCameraActive = !firstPerson;
             if (_freeFly != null)
             {
                 _freeFly.enabled = !firstPerson;
@@ -403,32 +411,108 @@ namespace GranVia.Gameplay
 
             if (!_firstPerson)
             {
-                DrawHint("Cámara libre   [F] volver al jugador   [Shift+F] traer al jugador aquí");
-                return;
+                return; // Cámara libre: pantalla limpia, sin interfaz.
             }
 
             // Punto de mira: el clic y la J apuntan al centro de la pantalla. Un punto de hueso con su borde de tinta.
             if (Event.current.type == EventType.Repaint && HudPainter.Begin())
             {
                 float u = HudPainter.Unit;
-                float size = (Arsenal.Instance != null && Arsenal.Instance.UsingGun ? 4f : 6f) * u;
+                bool gun = Arsenal.Instance != null && Arsenal.Instance.UsingGun;
+                float size = (gun ? 4f : 5f) * u;
                 var center = new Vector2(0.5f * Screen.width, 0.5f * Screen.height);
                 HudPainter.Sprite(Upgrades.Tree.TreeSprite.Medallion, center, size + 3.5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
                 HudPainter.Sprite(Upgrades.Tree.TreeSprite.Medallion, center, size, HudPainter.WithAlpha(HudPainter.Bone, 0.95f));
+                if (!gun)
+                {
+                    DrawReapRing(center, u);
+                }
+
                 HudPainter.End();
             }
 
             DrawHint(Cursor.lockState == CursorLockMode.Locked
-                ? (ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? PrimaryHint() + "[Clic dcho] sombra   " : PrimaryHint())
+                ? (ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? PrimaryHint() + Loc.T("[Clic dcho] sombra   ", "[Right click] shadow   ") : PrimaryHint())
                   + (Arsenal.Instance != null && Arsenal.Instance.HasAnyWeapon
-                      ? "[Tab] mejoras   [Esc] soltar ratón"
-                      : "[Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón   [F] cámara libre")
-                : "Clic para mirar con el ratón");
+                      ? Loc.T("[Tab] mejoras   [Esc] soltar ratón", "[Tab] upgrades   [Esc] release mouse")
+                      : Loc.T("[Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón   [F] cámara libre", "[Tab] upgrades   [WASD] walk   [Shift] run   [Esc] release mouse   [F] free camera"))
+                : Loc.T("Clic para mirar con el ratón", "Click to look around with the mouse"));
+        }
+
+        private const float ReapRingRadius = 15f;
+
+        /// <summary>Grosor (a 1080 de alto) del trazo donde la pluma va de canto ancho y donde va de filo.</summary>
+        private const float ReapRingThick = 9f;
+        private const float ReapRingThin = 3.5f;
+
+        /// <summary>
+        /// Inclinación de la pluma, en los grados del arco (0 arriba, sentido horario): el trazo adelgaza arriba a la
+        /// izquierda y abajo a la derecha, como la «o» de la letra gótica del HUD.
+        /// </summary>
+        private const float ReapRingNib = 135f;
+
+        /// <summary>Segundos del destello del anillo al completarse la recarga.</summary>
+        private const float ReapRingFlash = 0.14f;
+
+        private ScytheAttack _scythe;
+
+        /// <summary>
+        /// La recarga de la mano o la guadaña: un anillo alrededor del punto que se llena en el sentido de las agujas
+        /// del reloj desde arriba, trazado como la letra del HUD (pluma ancha: gruesos y finos, la cola afilada y un
+        /// rombo de tinta en la punta, como en las barras). Aparece con un pequeño salto y, al cerrarse, se abre y se desvanece.
+        /// </summary>
+        private void DrawReapRing(Vector2 center, float u)
+        {
+            _scythe = _scythe != null ? _scythe : FindAnyObjectByType<ScytheAttack>();
+            if (_scythe == null)
+            {
+                return;
+            }
+
+            float readiness = _scythe.Readiness;
+            float radius = ReapRingRadius * u;
+            float thick = ReapRingThick * u;
+            float thin = ReapRingThin * u;
+            float outline = 3f * u;
+            if (readiness < 1f)
+            {
+                float pop = Mathf.Clamp01(readiness / 0.12f);
+                float scale = Mathf.Lerp(0.6f, 1f, 1f - (1f - pop) * (1f - pop));
+                float sweep = 360f * readiness;
+                float r = radius * scale;
+                HudPainter.PenArc(center, r, thick * scale + outline, thin * scale + outline, ReapRingNib, 30f, 18f, 0f, sweep,
+                    HudPainter.WithAlpha(HudPainter.Ink, 0.55f));
+                HudPainter.PenArc(center, r, thick * scale, thin * scale, ReapRingNib, 30f, 18f, 0f, sweep, HudPainter.WithAlpha(HudPainter.Bone, 0.95f));
+
+                // La punta de la pluma: un rombo de hueso con su borde de tinta, girado a lo largo del trazo.
+                float tip = sweep * Mathf.Deg2Rad;
+                Vector2 head = center + new Vector2(Mathf.Sin(tip), -Mathf.Cos(tip)) * r;
+                float diamond = (6f + 3f * pop) * u;
+                var lozenge = new Vector2(1.35f, 1f); // Alargado a lo largo del trazo, como el rombo de la gótica.
+                HudPainter.Sprite(Upgrades.Tree.TreeSprite.DiamondFace, head, lozenge * diamond + Vector2.one * outline, HudPainter.WithAlpha(HudPainter.Ink, 0.6f), sweep);
+                HudPainter.Sprite(Upgrades.Tree.TreeSprite.DiamondFace, head, lozenge * diamond, HudPainter.WithAlpha(HudPainter.BoneWarm, 1f), sweep);
+                return;
+            }
+
+            float flash = (Time.time - _scythe.RecoveredAt) / ReapRingFlash;
+            if (flash < 0f || flash >= 1f)
+            {
+                return;
+            }
+
+            // Cerrado: la «o» entera, sin afilar, que se abre y se apaga.
+            float grow = 1f + 0.35f * flash;
+            float alpha = 1f - flash;
+            float shrink = 1f - 0.5f * flash;
+            HudPainter.PenArc(center, radius * grow, thick * shrink + outline, thin * shrink + outline, ReapRingNib, 0f, 0f, 0f, 360f,
+                HudPainter.WithAlpha(HudPainter.Ink, 0.55f * alpha));
+            HudPainter.PenArc(center, radius * grow, thick * shrink, thin * shrink, ReapRingNib, 0f, 0f, 0f, 360f,
+                HudPainter.WithAlpha(HudPainter.Bone, 0.95f * alpha));
         }
 
         private static string PrimaryHint()
         {
-            return Arsenal.Instance != null && Arsenal.Instance.UsingGun ? "[Clic] disparar   [R] recargar   " : "[Clic] segar   ";
+            return Arsenal.Instance != null && Arsenal.Instance.UsingGun ? Loc.T("[Clic] disparar   [R] recargar   ", "[Click] shoot   [R] reload   ") : Loc.T("[Clic] segar   ", "[Click] reap   ");
         }
 
         private void DrawHint(string text)

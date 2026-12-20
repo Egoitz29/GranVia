@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 15
   keystone: 0
   flavor: "No les da tiempo ni a girarse."
+  displayNameEn: "Swift Affliction"
+  descriptionEn: "The marked fall 12% sooner per level: death runs faster through the crowd."
+  flavorEn: "They don't even have time to turn around."
   baseCost: 35
   costGrowth: 1.6
   maxLevel: 8

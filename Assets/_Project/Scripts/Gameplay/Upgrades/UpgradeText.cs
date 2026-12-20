@@ -6,7 +6,7 @@ namespace GranVia.Gameplay.Upgrades
     /// <summary>Textos de las mejoras: valores en palabras, números romanos y el resumen de poderes.</summary>
     public static class UpgradeText
     {
-        public static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+        public static CultureInfo Culture => Loc.Culture;
 
         private static readonly int[] RomanValues = { 1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1 };
         private static readonly string[] RomanSymbols = { "M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I" };
@@ -16,7 +16,7 @@ namespace GranVia.Gameplay.Upgrades
         {
             if (value <= 0 || value >= 4000)
             {
-                return value.ToString(Spanish);
+                return value.ToString(Culture);
             }
 
             var text = new StringBuilder();
@@ -36,51 +36,83 @@ namespace GranVia.Gameplay.Upgrades
         {
             return branch switch
             {
-                UpgradeBranch.Siega => "Siega",
-                UpgradeBranch.Sombra => "Sombra",
-                UpgradeBranch.Marca => "Marca",
-                UpgradeBranch.Cosecha => "Cosecha",
+                UpgradeBranch.Siega => Loc.T("Siega", "Reaping"),
+                UpgradeBranch.Sombra => Loc.T("Sombra", "Shadow"),
+                UpgradeBranch.Marca => Loc.T("Marca", "Mark"),
+                UpgradeBranch.Cosecha => Loc.T("Cosecha", "Harvest"),
                 UpgradeBranch.Aura => "Aura",
                 UpgradeBranch.Arsenal => "Arsenal",
                 _ => branch.ToString(),
             };
         }
 
+        private static string F(float value, string format) => value.ToString(format, Culture);
+
         /// <summary>Valor de un stat en palabras.</summary>
         public static string FormatStat(UpgradeStat stat, float value)
         {
             return stat switch
             {
-                UpgradeStat.ScytheRadius => value <= 0f ? "Un solo peatón" : $"Radio {value.ToString("0.0", Spanish)} m",
-                UpgradeStat.ScytheCooldown => $"Recarga {value.ToString("0.00", Spanish)} s",
-                UpgradeStat.SoulsPerDeath => $"{Number(value)} {(value == 1f ? "alma" : "almas")} por muerte",
-                UpgradeStat.CritChance => $"Crítico {(100f * value).ToString("0", Spanish)} %",
-                UpgradeStat.HoldToReap => value >= 1f ? "Mantener pulsado: sí" : "Mantener pulsado: no",
-                UpgradeStat.ContagionChance => value <= 0f ? "Sin marca" : $"Marca {(100f * value).ToString("0", Spanish)} % por vecino",
-                UpgradeStat.ContagionRadius => $"Alcance {value.ToString("0.0", Spanish)} m",
+                UpgradeStat.ScytheRadius => value <= 0f
+                    ? Loc.T("Un solo peatón", "A single pedestrian")
+                    : Loc.T($"Radio {F(value, "0.0")} m", $"Radius {F(value, "0.0")} m"),
+                UpgradeStat.ScytheCooldown => Loc.T($"Recarga {F(value, "0.00")} s", $"Cooldown {F(value, "0.00")} s"),
+                UpgradeStat.SoulsPerDeath => Loc.T($"{Number(value)} {(value == 1f ? "alma" : "almas")} por muerte",
+                                                   $"{Number(value)} {(value == 1f ? "soul" : "souls")} per death"),
+                UpgradeStat.CritChance => Loc.T($"Crítico {F(100f * value, "0")} %", $"Critical {F(100f * value, "0")}%"),
+                UpgradeStat.HoldToReap => value >= 1f
+                    ? Loc.T("Mantener pulsado: sí", "Hold to reap: yes")
+                    : Loc.T("Mantener pulsado: no", "Hold to reap: no"),
+                UpgradeStat.ContagionChance => value <= 0f
+                    ? Loc.T("Sin marca", "No mark")
+                    : Loc.T($"Marca {F(100f * value, "0")} % por vecino", $"Mark {F(100f * value, "0")}% per neighbour"),
+                UpgradeStat.ContagionRadius => Loc.T($"Alcance {F(value, "0.0")} m", $"Reach {F(value, "0.0")} m"),
                 // 3–6 s es el rango por defecto de CrowdSimulationConfig.
-                UpgradeStat.ContagionDelayScale => $"Caen en {(3f * value).ToString("0.0", Spanish)}–{(6f * value).ToString("0.0", Spanish)} s",
-                UpgradeStat.ContagionChain => value <= 1f ? "Solo contagian tus víctimas"
-                    : value < 2.5f ? "Cadena de 1 eslabón"
-                    : $"Cadena de {(value - 1f).ToString("0", Spanish)} eslabones",
-                UpgradeStat.AuraRadius => value <= 0f ? "Sin aura" : $"Aura de {value.ToString("0.0", Spanish)} m",
-                UpgradeStat.AuraInterval => $"Una muerte cada {value.ToString("0.0", Spanish)} s",
-                UpgradeStat.ShadowDuration => value <= 0f ? "Sin sombra" : $"Siega {value.ToString("0", Spanish)} s",
-                UpgradeStat.ShadowRadius => $"Sombra de {value.ToString("0", Spanish)} m",
-                UpgradeStat.ShadowCooldown => $"Recarga {value.ToString("0", Spanish)} s",
-                UpgradeStat.CritPower => $"Críticos ×{value.ToString("0.0", Spanish)}",
-                UpgradeStat.ReapEcho => value >= 1f ? "Cada siega resuena" : "Sin eco",
-                UpgradeStat.ShadowKillInterval => $"Siega cada {value.ToString("0.00", Spanish)} s",
-                UpgradeStat.AuraVictims => value < 1.5f ? "1 víctima por pulso" : $"{value.ToString("0", Spanish)} víctimas por pulso",
-                UpgradeStat.MoveSpeed => value <= 1.001f ? "Paso normal" : $"Paso +{((value - 1f) * 100f).ToString("0", Spanish)} %",
-                UpgradeStat.Pistol => value >= 1f ? "Pistola: tecla 2" : "Sin pistola",
-                UpgradeStat.Smg => value >= 1f ? "Metralleta: tecla 3" : "Sin metralleta",
-                UpgradeStat.Grenades => value < 0.5f ? "Sin granadas" : value < 1.5f ? "1 granada (tecla G)" : $"{value.ToString("0", Spanish)} granadas (tecla G)",
-                UpgradeStat.BulletPierce => value < 0.5f ? "La bala se queda en el primero" : $"Atraviesa a {value.ToString("0", Spanish)} más",
-                UpgradeStat.ReloadScale => value >= 0.999f ? "Recarga normal" : $"Recarga un {((1f - value) * 100f).ToString("0", Spanish)} % más rápida",
-                UpgradeStat.BlastRadius => $"Explosión de {value.ToString("0.0", Spanish)} m",
-                UpgradeStat.CursedRounds => value >= 1f ? "Cada bala estalla" : "Balas corrientes",
-                _ => value.ToString("0.##", Spanish),
+                UpgradeStat.ContagionDelayScale => Loc.T($"Caen en {F(3f * value, "0.0")}–{F(6f * value, "0.0")} s",
+                                                         $"They fall in {F(3f * value, "0.0")}–{F(6f * value, "0.0")} s"),
+                UpgradeStat.ContagionChain => value <= 1f ? Loc.T("Solo contagian tus víctimas", "Only your victims spread it")
+                    : value < 2.5f ? Loc.T("Cadena de 1 eslabón", "Chain of 1 link")
+                    : Loc.T($"Cadena de {F(value - 1f, "0")} eslabones", $"Chain of {F(value - 1f, "0")} links"),
+                UpgradeStat.AuraRadius => value <= 0f
+                    ? Loc.T("Sin aura", "No aura")
+                    : Loc.T($"Aura de {F(value, "0.0")} m", $"{F(value, "0.0")} m aura"),
+                UpgradeStat.AuraInterval => Loc.T($"Una muerte cada {F(value, "0.0")} s", $"One death every {F(value, "0.0")} s"),
+                UpgradeStat.ShadowDuration => value <= 0f
+                    ? Loc.T("Sin sombra", "No shadow")
+                    : Loc.T($"Siega {F(value, "0")} s", $"Reaps for {F(value, "0")} s"),
+                UpgradeStat.ShadowRadius => Loc.T($"Sombra de {F(value, "0")} m", $"{F(value, "0")} m shadow"),
+                UpgradeStat.ShadowCooldown => Loc.T($"Recarga {F(value, "0")} s", $"Cooldown {F(value, "0")} s"),
+                UpgradeStat.CritPower => Loc.T($"Críticos ×{F(value, "0.0")}", $"Criticals ×{F(value, "0.0")}"),
+                UpgradeStat.ReapEcho => value >= 1f
+                    ? Loc.T("Cada siega resuena", "Every reap echoes")
+                    : Loc.T("Sin eco", "No echo"),
+                UpgradeStat.ShadowKillInterval => Loc.T($"Siega cada {F(value, "0.00")} s", $"Reaps every {F(value, "0.00")} s"),
+                UpgradeStat.AuraVictims => value < 1.5f
+                    ? Loc.T("1 víctima por pulso", "1 victim per pulse")
+                    : Loc.T($"{F(value, "0")} víctimas por pulso", $"{F(value, "0")} victims per pulse"),
+                UpgradeStat.MoveSpeed => value <= 1.001f
+                    ? Loc.T("Paso normal", "Normal pace")
+                    : Loc.T($"Paso +{F((value - 1f) * 100f, "0")} %", $"Pace +{F((value - 1f) * 100f, "0")}%"),
+                UpgradeStat.Pistol => value >= 1f
+                    ? Loc.T("Pistola: tecla 2", "Pistol: key 2")
+                    : Loc.T("Sin pistola", "No pistol"),
+                UpgradeStat.Smg => value >= 1f
+                    ? Loc.T("Metralleta: tecla 3", "Submachine gun: key 3")
+                    : Loc.T("Sin metralleta", "No submachine gun"),
+                UpgradeStat.Grenades => value < 0.5f ? Loc.T("Sin granadas", "No grenades")
+                    : value < 1.5f ? Loc.T("1 granada (tecla G)", "1 grenade (key G)")
+                    : Loc.T($"{F(value, "0")} granadas (tecla G)", $"{F(value, "0")} grenades (key G)"),
+                UpgradeStat.BulletPierce => value < 0.5f
+                    ? Loc.T("La bala se queda en el primero", "The bullet stops at the first one")
+                    : Loc.T($"Atraviesa a {F(value, "0")} más", $"Goes through {F(value, "0")} more"),
+                UpgradeStat.ReloadScale => value >= 0.999f
+                    ? Loc.T("Recarga normal", "Normal reload")
+                    : Loc.T($"Recarga un {F((1f - value) * 100f, "0")} % más rápida", $"Reloads {F((1f - value) * 100f, "0")}% faster"),
+                UpgradeStat.BlastRadius => Loc.T($"Explosión de {F(value, "0.0")} m", $"{F(value, "0.0")} m blast"),
+                UpgradeStat.CursedRounds => value >= 1f
+                    ? Loc.T("Cada bala estalla", "Every bullet explodes")
+                    : Loc.T("Balas corrientes", "Ordinary bullets"),
+                _ => F(value, "0.##"),
             };
         }
 
@@ -92,7 +124,7 @@ namespace GranVia.Gameplay.Upgrades
                 return GameHud.FormatAmount(value);
             }
 
-            return value.ToString(value >= 100f ? "0" : "0.#", Spanish);
+            return value.ToString(value >= 100f ? "0" : "0.#", Culture);
         }
 
         /// <summary>Lo que hace ahora la Muerte, una línea por poder desbloqueado (con texto enriquecido).</summary>
@@ -100,53 +132,62 @@ namespace GranVia.Gameplay.Upgrades
         {
             var text = new StringBuilder();
             float radius = upgrades.GetStat(UpgradeStat.ScytheRadius);
-            Line(text, "Siega", (radius <= 0f ? "un solo peatón" : $"radio {radius.ToString("0.0", Spanish)} m")
-                                + $" · recarga {upgrades.GetStat(UpgradeStat.ScytheCooldown).ToString("0.00", Spanish)} s");
+            float cooldown = upgrades.GetStat(UpgradeStat.ScytheCooldown);
+            Line(text, Loc.T("Siega", "Reap"),
+                (radius <= 0f ? Loc.T("un solo peatón", "a single pedestrian") : Loc.T($"radio {F(radius, "0.0")} m", $"radius {F(radius, "0.0")} m"))
+                + Loc.T($" · recarga {F(cooldown, "0.00")} s", $" · cooldown {F(cooldown, "0.00")} s"));
 
             float crit = upgrades.GetStat(UpgradeStat.CritChance);
             if (crit > 0f)
             {
-                Line(text, "Crítico", $"{(100f * crit).ToString("0", Spanish)} % · radio ×{upgrades.GetStat(UpgradeStat.CritPower).ToString("0.0", Spanish)}");
+                string power = F(upgrades.GetStat(UpgradeStat.CritPower), "0.0");
+                Line(text, Loc.T("Crítico", "Critical"),
+                    Loc.T($"{F(100f * crit, "0")} % · radio ×{power}", $"{F(100f * crit, "0")}% · radius ×{power}"));
             }
 
             if (upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f || upgrades.GetStat(UpgradeStat.ReapEcho) >= 1f)
             {
-                string extras = upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f ? "siega continua" : string.Empty;
+                string extras = upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f ? Loc.T("siega continua", "nonstop reaping") : string.Empty;
                 if (upgrades.GetStat(UpgradeStat.ReapEcho) >= 1f)
                 {
-                    extras += (extras.Length > 0 ? " · " : string.Empty) + "eco";
+                    extras += (extras.Length > 0 ? " · " : string.Empty) + Loc.T("eco", "echo");
                 }
 
-                Line(text, "Guadaña", extras);
+                Line(text, Loc.T("Guadaña", "Scythe"), extras);
             }
 
-            Line(text, "Almas", $"{Number(upgrades.GetStat(UpgradeStat.SoulsPerDeath))} por muerte");
+            Line(text, Loc.T("Almas", "Souls"), Loc.T($"{Number(upgrades.GetStat(UpgradeStat.SoulsPerDeath))} por muerte",
+                                                      $"{Number(upgrades.GetStat(UpgradeStat.SoulsPerDeath))} per death"));
             float mark = upgrades.GetStat(UpgradeStat.ContagionChance);
             if (mark > 0f)
             {
-                Line(text, "Marca", $"{(100f * mark).ToString("0", Spanish)} % · {upgrades.GetStat(UpgradeStat.ContagionRadius).ToString("0.0", Spanish)} m"
-                                    + $" · {FormatStat(UpgradeStat.ContagionChain, upgrades.GetStat(UpgradeStat.ContagionChain)).ToLower(Spanish)}");
+                Line(text, Loc.T("Marca", "Mark"), $"{F(100f * mark, "0")}{Loc.T(" %", "%")} · {F(upgrades.GetStat(UpgradeStat.ContagionRadius), "0.0")} m"
+                                                   + $" · {FormatStat(UpgradeStat.ContagionChain, upgrades.GetStat(UpgradeStat.ContagionChain)).ToLower(Culture)}");
             }
 
             float aura = upgrades.GetStat(UpgradeStat.AuraRadius);
             if (aura > 0f)
             {
                 float victims = upgrades.GetStat(UpgradeStat.AuraVictims);
-                Line(text, "Aura", $"{aura.ToString("0.0", Spanish)} m · cada {upgrades.GetStat(UpgradeStat.AuraInterval).ToString("0.0", Spanish)} s"
-                                   + (victims >= 1.5f ? $" · {victims.ToString("0", Spanish)} a la vez" : string.Empty));
+                string interval = F(upgrades.GetStat(UpgradeStat.AuraInterval), "0.0");
+                Line(text, "Aura", Loc.T($"{F(aura, "0.0")} m · cada {interval} s", $"{F(aura, "0.0")} m · every {interval} s")
+                                   + (victims >= 1.5f ? Loc.T($" · {F(victims, "0")} a la vez", $" · {F(victims, "0")} at once") : string.Empty));
             }
 
             float shadow = upgrades.GetStat(UpgradeStat.ShadowDuration);
             if (shadow > 0f)
             {
-                Line(text, "Sombra", $"{shadow.ToString("0", Spanish)} s · {upgrades.GetStat(UpgradeStat.ShadowRadius).ToString("0", Spanish)} m"
-                                     + $" · recarga {upgrades.GetStat(UpgradeStat.ShadowCooldown).ToString("0", Spanish)} s");
+                string shadowCooldown = F(upgrades.GetStat(UpgradeStat.ShadowCooldown), "0");
+                Line(text, Loc.T("Sombra", "Shadow"), $"{F(shadow, "0")} s · {F(upgrades.GetStat(UpgradeStat.ShadowRadius), "0")} m"
+                                                      + Loc.T($" · recarga {shadowCooldown} s", $" · cooldown {shadowCooldown} s"));
             }
 
-            string guns = upgrades.GetStat(UpgradeStat.Pistol) >= 1f ? "pistola" : string.Empty;
-            guns += upgrades.GetStat(UpgradeStat.Smg) >= 1f ? " · metralleta" : string.Empty;
+            string guns = upgrades.GetStat(UpgradeStat.Pistol) >= 1f ? Loc.T("pistola", "pistol") : string.Empty;
+            guns += upgrades.GetStat(UpgradeStat.Smg) >= 1f ? Loc.T(" · metralleta", " · submachine gun") : string.Empty;
             float grenades = upgrades.GetStat(UpgradeStat.Grenades);
-            guns += grenades >= 1f ? $" · {grenades.ToString("0", Spanish)} {(grenades < 1.5f ? "granada" : "granadas")}" : string.Empty;
+            guns += grenades >= 1f
+                ? $" · {F(grenades, "0")} {(grenades < 1.5f ? Loc.T("granada", "grenade") : Loc.T("granadas", "grenades"))}"
+                : string.Empty;
             if (guns.Length > 0)
             {
                 Line(text, "Arsenal", guns.TrimStart(' ', '·'));
@@ -155,7 +196,7 @@ namespace GranVia.Gameplay.Upgrades
             float speed = upgrades.GetStat(UpgradeStat.MoveSpeed);
             if (speed > 1.001f)
             {
-                Line(text, "Paso", $"+{((speed - 1f) * 100f).ToString("0", Spanish)} %");
+                Line(text, Loc.T("Paso", "Pace"), Loc.T($"+{F((speed - 1f) * 100f, "0")} %", $"+{F((speed - 1f) * 100f, "0")}%"));
             }
 
             return text.ToString().TrimEnd('\n');

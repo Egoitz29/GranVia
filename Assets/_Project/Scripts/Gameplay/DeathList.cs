@@ -29,7 +29,7 @@ namespace GranVia.Gameplay
 
         private const float PlaceRadius = 15f;
 
-        private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+        private static CultureInfo Culture => Loc.Culture;
 
         private static readonly string[] Women =
         {
@@ -58,15 +58,54 @@ namespace GranVia.Gameplay
             "llevaba paraguas, por si acaso", "dice que hoy no es su día",
         };
 
+        private static readonly string[] ErrandsEn =
+        {
+            "was off to buy bread", "five minutes late, as always", "left the stew on the stove", "plays the lottery every Thursday",
+            "“I'll start the gym tomorrow”", "crosses without looking", "never read the small print", "owes two coffees",
+            "has an appointment at five", "laughs at horoscopes", "whistles pasodobles", "didn't tell anyone at home",
+            "collects stamps", "is wearing new shoes", "swears they're quitting smoking", "was arguing over a parking space",
+            "brought an umbrella, just in case", "says today's not their day",
+        };
+
         private static readonly string[] DoneLines =
         {
             "Puntual.", "Uno menos en la lista.", "Firmado y sellado.", "Ni se ha enterado.", "Como un reloj.",
+        };
+
+        private static readonly string[] DoneLinesEn =
+        {
+            "Right on time.", "One less on the list.", "Signed and sealed.", "Didn't even notice.", "Like clockwork.",
         };
 
         private static readonly string[] FailLines =
         {
             "Se te ha escapado. Volverá a la lista.", "Tarde. Hoy ha tenido suerte.", "El reloj ha ganado esta vez.",
         };
+
+        private static readonly string[] FailLinesEn =
+        {
+            "They got away. They'll be back on the list.", "Too late. Lucky day for them.", "The clock won this time.",
+        };
+
+        /// <summary>Los sitios de <see cref="StreetDresser"/> (en español, que es como se buscan) en inglés.</summary>
+        private static string PlaceName(string spanish)
+        {
+            if (!Loc.English)
+            {
+                return spanish;
+            }
+
+            return spanish switch
+            {
+                "La fuente de la plaza" => "The fountain in the square",
+                "El monumento al jinete" => "The horseman statue",
+                "El quiosco de prensa" => "The newsstand",
+                "El carrito del café" => "The coffee cart",
+                "La parada del autobús" => "The bus stop",
+                "La boca del metro" => "The metro entrance",
+                _ => spanish,
+            };
+        }
 
         private static readonly Color SoulBlue = new Color(0.62f, 0.85f, 1f);
         private static readonly Color Violet = new Color(0.68f, 0.54f, 1f); // #AD8AFF, el del contagio.
@@ -82,10 +121,12 @@ namespace GranVia.Gameplay
         private int _goal;
         private int _progress;
         private double _reward;
-        private string _title;
-        private string _detail;
-        private string _order;
-        private string _closing;
+        // El texto de la ficha se compone al pintarla (CardText), para que cambie si se cambia de idioma.
+        private string _title; // Nombre de la persona o del sitio (en español).
+        private bool _woman;
+        private int _age;
+        private int _errand;
+        private int _closing;
         private Entity _target;
         private Vector3 _targetPosition;
         private Vector3 _place;
@@ -317,11 +358,11 @@ namespace GranVia.Gameplay
             switch (kind)
             {
                 case Kind.Name:
-                    bool woman = Random.value < 0.5f;
-                    string[] names = woman ? Women : Men;
+                    _woman = Random.value < 0.5f;
+                    string[] names = _woman ? Women : Men;
                     _title = $"{names[Random.Range(0, names.Length)]} {Surnames[Random.Range(0, Surnames.Length)]}";
-                    _detail = $"{Random.Range(19, 94)} años · {Errands[Random.Range(0, Errands.Length)]}";
-                    _order = woman ? "Llega a ella antes que la arena" : "Llega a él antes que la arena";
+                    _age = Random.Range(19, 94);
+                    _errand = Random.Range(0, Errands.Length);
                     _goal = 1;
                     _limit = 14f + Vector3.Distance(eye, _targetPosition) / 3f;
                     _reward = worth * 1.5;
@@ -330,26 +371,18 @@ namespace GranVia.Gameplay
                 case Kind.Reap:
                     _limit = 20f;
                     _goal = Nice(Mathf.Min(Mathf.Max(6f, _killRate * _limit * 1.1f), Mathf.Max(5f, population.Alive / 3f)));
-                    _title = "Cosecha";
-                    _detail = "pedido urgente de abajo";
-                    _order = $"Siega {_goal.ToString("N0", Spanish)} antes de que se vacíe el reloj";
                     _reward = worth;
                     break;
 
                 case Kind.Place:
                     _limit = 22f + Vector3.Distance(eye, _place) / 3.5f;
                     _goal = Nice(Mathf.Min(Mathf.Max(4f, _killRate * 9f), Mathf.Max(4f, population.Alive / 60f))); // Lo que cabe en un sitio.
-                    _detail = "hay demasiada gente esperando";
-                    _order = $"Siega {_goal.ToString("N0", Spanish)} en ese sitio";
                     _reward = worth * 1.4;
                     break;
 
                 default:
                     _limit = 45f;
                     _goal = Mathf.Clamp(_longestChainSeen, 2, 8);
-                    _title = "Que corra la voz";
-                    _detail = "unos se lo pegan a otros";
-                    _order = $"Una cadena de {_goal} eslabones con la marca";
                     _reward = worth * 1.2;
                     break;
             }
@@ -466,7 +499,7 @@ namespace GranVia.Gameplay
             if (!success)
             {
                 _streak = 0;
-                _closing = FailLines[Random.Range(0, FailLines.Length)];
+                _closing = Random.Range(0, FailLines.Length);
                 SetState(State.Failed);
                 _sounds.Fail();
                 return;
@@ -474,7 +507,7 @@ namespace GranVia.Gameplay
 
             _streak++;
             Completed++;
-            _closing = DoneLines[Random.Range(0, DoneLines.Length)];
+            _closing = Random.Range(0, DoneLines.Length);
             SoulBank.Instance?.Add(_reward);
             SetState(State.Done);
             _sounds.Stamp();
@@ -570,7 +603,7 @@ namespace GranVia.Gameplay
             float left = Mathf.Clamp01(1f - _stateTime / Mathf.Max(_limit, 0.1f));
             bool hurry = left < 0.25f;
             Color bar = hurry ? Color.Lerp(HudPainter.RedInk, HudPainter.PenInk, 0.5f + 0.5f * Mathf.Sin(Time.time * 10f)) : HudPainter.PenInk;
-            string reward = $"{GameHud.FormatAmount(_reward)} almas";
+            string reward = $"{GameHud.FormatAmount(_reward)} {Loc.T("almas", "souls")}";
             float rewardWidth = HudPainter.Measure(reward, 15f, FontStyle.Bold).x;
             bool done = _state == State.Done;
             float fall = Mathf.Clamp01(_stateTime / 0.16f);
@@ -620,19 +653,21 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
-            string header = _streak > 0 ? $"{GameFonts.Title("LA LISTA")}   ·   {_streak} seguidos" : GameFonts.Title("LA LISTA");
+            string listTitle = GameFonts.Title(Loc.T("LA LISTA", "THE LIST"));
+            string header = _streak > 0 ? $"{listTitle}   ·   {_streak} {Loc.T("seguidos", "in a row")}" : listTitle;
+            CardText(out string title, out string detail, out string order);
             HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), header, 13f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.PenInk, 0.65f), FontStyle.Bold, 0f);
             HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), reward, 15f, TextAnchor.MiddleRight, HudPainter.RedInk, FontStyle.Bold, 0f);
-            float titleSize = _title.Length > 22 ? 24f : 30f;
-            HudPainter.Text(new Rect(x, card.y + 52f * u, inner, 38f * u), _title, titleSize, TextAnchor.MiddleLeft, HudPainter.PenInk, FontStyle.Bold, 0f);
-            HudPainter.Text(new Rect(x, card.y + 90f * u, inner, 22f * u), _detail, 17f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.PenInk, 0.8f), FontStyle.Italic, 0f);
-            HudPainter.Text(new Rect(x, card.y + 114f * u, inner, 22f * u), _state == State.Active ? _order : _closing, 17f, TextAnchor.MiddleLeft,
+            float titleSize = title.Length > 22 ? 24f : 30f;
+            HudPainter.Text(new Rect(x, card.y + 52f * u, inner, 38f * u), title, titleSize, TextAnchor.MiddleLeft, HudPainter.PenInk, FontStyle.Bold, 0f);
+            HudPainter.Text(new Rect(x, card.y + 90f * u, inner, 22f * u), detail, 17f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.PenInk, 0.8f), FontStyle.Italic, 0f);
+            HudPainter.Text(new Rect(x, card.y + 114f * u, inner, 22f * u), _state == State.Active ? order : ClosingLine(), 17f, TextAnchor.MiddleLeft,
                 HudPainter.PenInk, FontStyle.Normal, 0f);
 
             if (_state == State.Active)
             {
                 string count = _goal > 1
-                    ? $"{Mathf.Min(_progress, _goal).ToString("N0", Spanish)} / {_goal.ToString("N0", Spanish)}"
+                    ? $"{Mathf.Min(_progress, _goal).ToString("N0", Culture)} / {_goal.ToString("N0", Culture)}"
                     : $"{Mathf.CeilToInt(_limit - _stateTime)} s";
                 HudPainter.Text(new Rect(x, barY - 12f * u, inner, 24f * u), count, 18f, TextAnchor.MiddleRight, bar, FontStyle.Bold, 0f);
                 return;
@@ -640,8 +675,52 @@ namespace GranVia.Gameplay
 
             Matrix4x4 matrix = GUI.matrix;
             GUI.matrix = matrix * Matrix4x4.TRS(stampCenter, Quaternion.Euler(0f, 0f, -11f), new Vector3(stampScale, stampScale, 1f));
-            HudPainter.Text(new Rect(-90f * u, -24f * u, 180f * u, 48f * u), GameFonts.Title(done ? "CUMPLIDO" : "PERDIDO"), 22f, TextAnchor.MiddleCenter, stamp, FontStyle.Bold, 0f);
+            HudPainter.Text(new Rect(-90f * u, -24f * u, 180f * u, 48f * u), GameFonts.Title(done ? Loc.T("CUMPLIDO", "DONE") : Loc.T("PERDIDO", "MISSED")), 22f, TextAnchor.MiddleCenter, stamp, FontStyle.Bold, 0f);
             GUI.matrix = matrix;
+        }
+
+        /// <summary>Título, detalle y orden de la ficha, en el idioma actual.</summary>
+        private void CardText(out string title, out string detail, out string order)
+        {
+            string goal = _goal.ToString("N0", Culture);
+            switch (_kind)
+            {
+                case Kind.Name:
+                    title = _title;
+                    detail = Loc.English ? $"{_age} years old · {ErrandsEn[_errand]}" : $"{_age} años · {Errands[_errand]}";
+                    order = Loc.English
+                        ? (_woman ? "Reach her before the sand runs out" : "Reach him before the sand runs out")
+                        : (_woman ? "Llega a ella antes que la arena" : "Llega a él antes que la arena");
+                    break;
+
+                case Kind.Reap:
+                    title = Loc.T("Cosecha", "Harvest");
+                    detail = Loc.T("pedido urgente de abajo", "urgent order from down below");
+                    order = Loc.T($"Siega {goal} antes de que se vacíe el reloj", $"Reap {goal} before the hourglass empties");
+                    break;
+
+                case Kind.Place:
+                    title = PlaceName(_title);
+                    detail = Loc.T("hay demasiada gente esperando", "too many people waiting around");
+                    order = Loc.T($"Siega {goal} en ese sitio", $"Reap {goal} at that spot");
+                    break;
+
+                default:
+                    title = Loc.T("Que corra la voz", "Spread the word");
+                    detail = Loc.T("unos se lo pegan a otros", "they pass it on to each other");
+                    order = Loc.T($"Una cadena de {goal} eslabones con la marca", $"A chain of {goal} links with the mark");
+                    break;
+            }
+        }
+
+        private string ClosingLine()
+        {
+            if (_state == State.Done)
+            {
+                return (Loc.English ? DoneLinesEn : DoneLines)[_closing % DoneLines.Length];
+            }
+
+            return (Loc.English ? FailLinesEn : FailLines)[_closing % FailLines.Length];
         }
 
         /// <summary>Rombo sobre la cabeza de quien toca (o en el borde si no está a la vista), con la distancia.</summary>

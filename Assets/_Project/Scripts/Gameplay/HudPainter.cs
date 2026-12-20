@@ -89,6 +89,15 @@ namespace GranVia.Gameplay
 
         public static void Line(Vector2 a, Vector2 b, float width, Color color, float additive = 0f) => _batch.Line(a, b, width, color, additive);
 
+        /// <summary>Arco suave; grados desde arriba, en el sentido de las agujas del reloj.</summary>
+        public static void Arc(Vector2 center, float radius, float width, float fromDegrees, float sweepDegrees, Color color, float additive = 0f) =>
+            _batch.Arc(center, radius, width, fromDegrees, sweepDegrees, color, additive);
+
+        /// <summary>Arco de pluma ancha (grueso y fino como la letra gótica, con los extremos afilados). Ver <see cref="TreeBatch.PenArc"/>.</summary>
+        public static void PenArc(Vector2 center, float radius, float thick, float thin, float nibDegrees, float taperIn, float taperOut,
+            float fromDegrees, float sweepDegrees, Color color, float additive = 0f) =>
+            _batch.PenArc(center, radius, thick, thin, nibDegrees, taperIn, taperOut, fromDegrees, sweepDegrees, color, additive);
+
         public static void NineSlice(TreeSprite sprite, Rect rect, float sourceBorder, float border, Color color) =>
             _batch.NineSlice(sprite, rect, sourceBorder, border, color);
 

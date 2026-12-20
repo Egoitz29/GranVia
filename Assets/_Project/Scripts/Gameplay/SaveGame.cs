@@ -22,7 +22,7 @@ namespace GranVia.Gameplay
     public sealed class SaveGame : MonoBehaviour
     {
         private const int CurrentVersion = 1;
-        private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+        private static CultureInfo Culture => Loc.Culture;
 
         [Serializable]
         private sealed class SaveData
@@ -169,7 +169,7 @@ namespace GranVia.Gameplay
             {
                 DeleteSave();
                 _savingPaused = true;
-                ShowToast("Partida borrada: al volver a dar a Play empiezas de cero");
+                ShowToast(Loc.T("Partida borrada: al volver a dar a Play empiezas de cero", "Save deleted: next time you press Play you start from scratch"));
             }
         }
 
@@ -289,7 +289,7 @@ namespace GranVia.Gameplay
                 File.Move(temporary, SavePath);
                 if (announce)
                 {
-                    ShowToast($"Partida guardada ({DateTime.Now.ToString("HH:mm", Spanish)})");
+                    ShowToast($"{Loc.T("Partida guardada", "Game saved")} ({DateTime.Now.ToString("HH:mm", Culture)})");
                 }
             }
             catch (Exception exception)
@@ -297,7 +297,7 @@ namespace GranVia.Gameplay
                 Debug.LogWarning($"SaveGame: no se pudo guardar en {SavePath}: {exception.Message}");
                 if (announce)
                 {
-                    ShowToast("No se pudo guardar");
+                    ShowToast(Loc.T("No se pudo guardar", "Could not save"));
                 }
             }
         }
@@ -337,7 +337,7 @@ namespace GranVia.Gameplay
         private void OnGUI()
         {
             float age = Time.time - _toastTime;
-            if (string.IsNullOrEmpty(_toast) || age > 2.5f || Event.current.type != EventType.Repaint)
+            if (string.IsNullOrEmpty(_toast) || age > 2.5f || Event.current.type != EventType.Repaint || FirstPersonPlayer.FreeCameraActive)
             {
                 return;
             }

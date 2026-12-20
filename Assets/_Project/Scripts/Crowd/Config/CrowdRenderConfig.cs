@@ -85,6 +85,9 @@ namespace GranVia.Crowd
         [Tooltip("Más allá de esta distancia (m) a la cámara los peatones no se dibujan (0 = siempre). A esa distancia ocupan uno o dos píxeles.")]
         [SerializeField, Range(0f, 2000f)] private float maxRenderDistance = 260f;
 
+        [Tooltip("Lo mismo con la cámara libre (F): se ve la multitud desde más lejos (0 = siempre).")]
+        [SerializeField, Range(0f, 2000f)] private float freeCameraRenderDistance = 1000f;
+
         [Header("Sombras")]
         [SerializeField] private ShadowCastingMode shadowCasting = ShadowCastingMode.On;
         [SerializeField] private bool receiveShadows = true;
@@ -115,6 +118,7 @@ namespace GranVia.Crowd
         public bool UsesLowDetail => UsesAnimatedModel && animationProfile.HasLowLevel;
         public float LowDetailDistance => Mathf.Max(lowDetailDistance, nearDetailDistance + nearDetailHysteresis);
         public float MaxRenderDistance => maxRenderDistance;
+        public float FreeCameraRenderDistance => freeCameraRenderDistance;
         public ShadowCastingMode ShadowCasting => shadowCasting;
         public bool ReceiveShadows => receiveShadows;
     }

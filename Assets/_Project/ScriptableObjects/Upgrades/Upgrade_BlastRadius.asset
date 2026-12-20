@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 33
   keystone: 0
   flavor: "Para coro y mucha percusión."
+  displayNameEn: "Requiem"
+  descriptionEn: "Grenade blasts grow 0.7 m per level."
+  flavorEn: "For choir and plenty of percussion."
   baseCost: 600
   costGrowth: 1.7
   maxLevel: 6

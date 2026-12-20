@@ -120,8 +120,8 @@ namespace GranVia.Gameplay
         };
 
         internal (string name, int ammo, int magazine) GunInfo => Current == WeaponId.Smg
-            ? (_smg.Name, _smg.Ammo, _smg.Magazine)
-            : (_pistol.Name, _pistol.Ammo, _pistol.Magazine);
+            ? (Loc.T(_smg.Name, "Submachine gun"), _smg.Ammo, _smg.Magazine)
+            : (Loc.T(_pistol.Name, "Pistol"), _pistol.Ammo, _pistol.Magazine);
 
         private Gun CurrentGun => Current == WeaponId.Smg ? _smg : Current == WeaponId.Pistol ? _pistol : null;
 

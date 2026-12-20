@@ -34,6 +34,8 @@ namespace GranVia.Gameplay
     ///   toque (el toque del dedo, con su mancha de tinta, al peatón más cercano al centro de la pantalla)
     ///   partir [DISTANCIA] [GRADOS] (la cámara de lado ante el peatón más cercano y un tajo que lo parte en dos)
     ///   rafaga NOMBRE [N] (N fotogramas seguidos: para ver parpadeos)
+    ///   retrato [DISTANCIA] [GIRO] [CABECEO] [SALTAR] [ALTURA] (ante un peatón que viene de frente, la mano le toca el pecho)
+    ///   foto NOMBRE [ANCHO] [ALTO] (la cámara con los brazos, sin HUD, a ese tamaño)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
     {
@@ -327,6 +329,23 @@ namespace GranVia.Gameplay
                 case "tocarmano": // tocarmano [DISTANCIA]: la mano se estira al peatón de delante (a partir de esa distancia) y le mata al llegar el dedo
                     HandTouchOne(parts.Length > 1 ? Number(parts[1]) : 0f);
                     break;
+
+                case "retrato": // retrato [DISTANCIA] [GIRO] [CABECEO] [SALTAR] [ALTURA] [ADELANTO] (la tinta se abre ADELANTO s antes de llegar el dedo) : el jugador se planta delante de un peatón que viene de frente y la mano le toca el pecho
+                    yield return PortraitTouch(parts.Length > 1 ? Number(parts[1]) : 1.9f, parts.Length > 2 ? Number(parts[2]) : 0f,
+                        parts.Length > 3 ? Number(parts[3]) : 8f, parts.Length > 4 ? (int)Number(parts[4]) : 0,
+                        parts.Length > 5 ? Number(parts[5]) : 1.25f, parts.Length > 6 ? Number(parts[6]) : 0f);
+                    break;
+
+                case "foto": // foto NOMBRE [ANCHO] [ALTO] : la cámara principal (con los brazos) a ese tamaño, sin HUD
+                {
+                    int width = parts.Length > 2 ? (int)Number(parts[2]) : 3840;
+                    int height = parts.Length > 3 ? (int)Number(parts[3]) : 2160;
+                    yield return new WaitForEndOfFrame();
+                    string path = Path.Combine(folder, parts[1] + ".png");
+                    RenderCamera(Camera.main, width, height, path);
+                    Log($"Foto {parts[1]} ({width}x{height})");
+                    break;
+                }
 
                 case "efecto": // efecto sombra [SEGUNDOS] | efecto aura RADIO [INTERVALO] | efecto lento ESCALA | efecto pajaro [N] [DIST] (B7)
                     switch (parts[1])
@@ -1042,6 +1061,105 @@ namespace GranVia.Gameplay
             {
                 arm.Contact -= OnContact;
                 Log("tocarmano: la mano no puede");
+            }
+        }
+
+        /// <summary>
+        /// Para la cápsula de Steam: el jugador, en primera persona, a <paramref name="distance"/> m delante de un peatón
+        /// que viene hacia él (girado <paramref name="yawOffset"/> grados para que no quede centrado) y la mano le toca
+        /// el pecho a <paramref name="height"/> m; al llegar el dedo, muere con su mancha de tinta.
+        /// </summary>
+        private IEnumerator PortraitTouch(float distance, float yawOffset, float pitch, int skip, float height, float lead)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            DeathArmView arm = DeathArmView.Instance;
+            if (player == null || arm == null
+                || !CrowdCommands.TryFindOncomingAgent(Camera.main.transform.position, 25f, distance + 1.2f, skip,
+                    out Unity.Entities.Entity agent, out Unity.Mathematics.float3 feet, out Unity.Mathematics.float3 heading))
+            {
+                Log("retrato: nadie que venga de frente");
+                yield break;
+            }
+
+            Vector3 spot = (Vector3)feet + (Vector3)heading * distance;
+            float yaw = Mathf.Atan2(-heading.x, -heading.z) * Mathf.Rad2Deg + yawOffset;
+            if (!player.DebugPlace(spot.x, spot.z, yaw, pitch))
+            {
+                Log("retrato: no hay suelo delante del peatón");
+                yield break;
+            }
+
+            yield return null;
+            yield return null;
+            if (!CrowdCommands.TryGetLivingAgentPosition(agent, out feet))
+            {
+                Log("retrato: el peatón ya no está");
+                yield break;
+            }
+
+            Transform view = Camera.main.transform;
+            Vector3 chest = (Vector3)feet + Vector3.up * height;
+            Vector3 touch = chest + Vector3.ProjectOnPlane(view.position - chest, Vector3.up).normalized * 0.14f;
+            void OnContact(bool reached)
+            {
+                arm.Contact -= OnContact;
+                bool touched = reached && lead <= 0f && CrowdCommands.KillWithTouch(agent, touch);
+                Log($"retrato: {(reached ? "llega" : "no llega")}, {(touched ? "muere" : "no muere")}");
+            }
+
+            arm.Contact += OnContact;
+            if (!arm.TryStartTouch(touch))
+            {
+                arm.Contact -= OnContact;
+                Log("retrato: la mano no puede");
+                yield break;
+            }
+
+            Log($"retrato: peatón a {Vector3.Distance(view.position, chest):0.00} m");
+            if (lead > 0f)
+            {
+                StartCoroutine(KillAfter(agent, touch, Mathf.Max(0f, DeathArmView.ContactTime - lead)));
+            }
+        }
+
+        private IEnumerator KillAfter(Unity.Entities.Entity agent, Vector3 touch, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            Log($"retrato: la tinta se abre ({(CrowdCommands.KillWithTouch(agent, touch) ? "muere" : "no muere")})");
+        }
+
+        /// <summary>La cámara (con su pila: los brazos) a una textura, con el posprocesado y sin el HUD de OnGUI.</summary>
+        private static void RenderCamera(Camera camera, int width, int height, string path)
+        {
+            var descriptor = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24) { sRGB = true, msaaSamples = 1 };
+            RenderTexture target = RenderTexture.GetTemporary(descriptor);
+            try
+            {
+                var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = target };
+                if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(camera, request))
+                {
+                    UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(camera, request);
+                }
+                else
+                {
+                    RenderTexture previous = camera.targetTexture;
+                    camera.targetTexture = target;
+                    camera.Render();
+                    camera.targetTexture = previous;
+                }
+
+                RenderTexture active = RenderTexture.active;
+                RenderTexture.active = target;
+                var pixels = new Texture2D(width, height, TextureFormat.RGB24, false);
+                pixels.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                pixels.Apply();
+                RenderTexture.active = active;
+                File.WriteAllBytes(path, pixels.EncodeToPNG());
+                Destroy(pixels);
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(target);
             }
         }
 

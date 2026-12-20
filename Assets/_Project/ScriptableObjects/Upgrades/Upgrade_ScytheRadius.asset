@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 2
   keystone: 0
   flavor: "Donde cae uno, caen todos."
+  displayNameEn: "Wide Scythe"
+  descriptionEn: "The reap catches everyone around your victim. The first level opens a 1.5 m radius; each further level, 0.5 m."
+  flavorEn: "Where one falls, all fall."
   baseCost: 15
   costGrowth: 1.6
   maxLevel: 10

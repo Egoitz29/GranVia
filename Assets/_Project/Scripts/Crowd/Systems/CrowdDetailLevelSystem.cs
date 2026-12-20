@@ -40,6 +40,17 @@ namespace GranVia.Crowd
         private float3 _boundaries; // Distancias cerca|media, media|lejos, lejos|oculto (infinito = no existe).
         private float _hysteresis;
         private float _maxRenderDistance;
+        private float _freeCameraRenderDistance;
+
+        /// <summary>
+        /// La cámara libre está activa: se usa <see cref="CrowdRenderConfig.FreeCameraRenderDistance"/> en vez de
+        /// <see cref="CrowdRenderConfig.MaxRenderDistance"/>. Lo pone el jugador al cambiar de modo; sin jugador la
+        /// cámara es libre.
+        /// </summary>
+        public static bool FreeCamera = true;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => FreeCamera = true;
         private int3 _levelIndices; // Nivel del RenderMeshArray para cerca, media y lejos (el de media si falta).
         private int _silhouettes = 1;
         private EntityQuery _query;
@@ -65,6 +76,7 @@ namespace GranVia.Crowd
 
             CrowdAgentPrototypeFactory.GetLevelIndices(config, out int nearIndex, out int lowIndex);
             _maxRenderDistance = config.MaxRenderDistance;
+            _freeCameraRenderDistance = config.FreeCameraRenderDistance;
             _hysteresis = config.NearDetailHysteresis;
             _boundaries = new float3(
                 nearIndex >= 0 ? config.NearDetailDistance : -1f,
@@ -73,7 +85,7 @@ namespace GranVia.Crowd
 
             int mid = CrowdAgentPrototypeFactory.MidIndex;
             _levelIndices = new int3(nearIndex >= 0 ? nearIndex : mid, mid, lowIndex >= 0 ? lowIndex : mid);
-            _active = nearIndex >= 0 || lowIndex >= 0 || _maxRenderDistance > 0f;
+            _active = nearIndex >= 0 || lowIndex >= 0 || _maxRenderDistance > 0f || _freeCameraRenderDistance > 0f;
         }
 
         protected override void OnUpdate()
@@ -91,7 +103,8 @@ namespace GranVia.Crowd
 
             float3 cameraPosition = camera.transform.position;
             float3 boundaries = _boundaries;
-            if (_maxRenderDistance > 0f)
+            float maxRenderDistance = FreeCamera ? _freeCameraRenderDistance : _maxRenderDistance;
+            if (maxRenderDistance > 0f)
             {
                 // Desde arriba se espera ver toda la calle: la ocultación se aleja con la altura.
                 float ground = 0f;
@@ -100,7 +113,7 @@ namespace GranVia.Crowd
                     ground = environment.HeightField.Value.SampleHeight(cameraPosition.xz);
                 }
 
-                boundaries.z = _maxRenderDistance + 3f * math.max(0f, cameraPosition.y - ground - 10f);
+                boundaries.z = maxRenderDistance + 3f * math.max(0f, cameraPosition.y - ground - 10f);
             }
 
             Dependency = new SelectDetailJob

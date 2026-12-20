@@ -127,21 +127,21 @@ namespace GranVia.Gameplay
             _slotCount = 0;
             if (_arsenal.GrenadeCapacity > 0)
             {
-                Add("G", "Granada", UpgradeGlyph.Grenade, false, _arsenal.Grenades <= 0, ref x, y);
+                Add("G", Loc.T("Granada", "Grenade"), UpgradeGlyph.Grenade, false, _arsenal.Grenades <= 0, ref x, y);
             }
 
             if (_arsenal.IsUnlocked(WeaponId.Smg))
             {
-                Add("3", "Metralleta", UpgradeGlyph.Smg, _arsenal.Current == WeaponId.Smg, false, ref x, y);
+                Add("3", Loc.T("Metralleta", "Submachine gun"), UpgradeGlyph.Smg, _arsenal.Current == WeaponId.Smg, false, ref x, y);
             }
 
             if (_arsenal.IsUnlocked(WeaponId.Pistol))
             {
-                Add("2", "Pistola", UpgradeGlyph.Pistol, _arsenal.Current == WeaponId.Pistol, false, ref x, y);
+                Add("2", Loc.T("Pistola", "Pistol"), UpgradeGlyph.Pistol, _arsenal.Current == WeaponId.Pistol, false, ref x, y);
             }
 
             bool scythe = _arsenal.View.ScythePower > 0f || ScytheOwned();
-            Add("1", scythe ? "Guadaña" : "Mano", scythe ? UpgradeGlyph.Scythe : UpgradeGlyph.Hand, _arsenal.Current == WeaponId.Scythe, false, ref x, y);
+            Add("1", scythe ? Loc.T("Guadaña", "Scythe") : Loc.T("Mano", "Hand"), scythe ? UpgradeGlyph.Scythe : UpgradeGlyph.Hand, _arsenal.Current == WeaponId.Scythe, false, ref x, y);
         }
 
         private void Add(string key, string name, UpgradeGlyph glyph, bool selected, bool dim, ref float x, float y)

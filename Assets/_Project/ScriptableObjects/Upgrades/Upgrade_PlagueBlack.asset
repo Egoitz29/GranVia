@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 17
   keystone: 1
   flavor: "Como en el siglo XIV, pero en hora punta."
+  displayNameEn: "Black Death"
+  descriptionEn: "The mark reaches 50% further."
+  flavorEn: "Like the 14th century, but at rush hour."
   baseCost: 2000
   costGrowth: 1
   maxLevel: 1

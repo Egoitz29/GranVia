@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 28
   keystone: 0
   flavor: "Para los que corren más que tú."
+  displayNameEn: "Cold Iron"
+  descriptionEn: "A pistol with bone grips. It kills from afar and the body flies the way the bullet goes. Twelve shots per magazine and bullets to spare."
+  flavorEn: "For those who run faster than you."
   baseCost: 120
   costGrowth: 1
   maxLevel: 1

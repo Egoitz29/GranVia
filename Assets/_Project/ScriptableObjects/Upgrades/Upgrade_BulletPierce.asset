@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 31
   keystone: 0
   flavor: "No estaba perdida. Sabía a quién buscaba."
+  displayNameEn: "Stray Bullet"
+  descriptionEn: "Each bullet goes through one more pedestrian per level."
+  flavorEn: "It wasn't lost. It knew who it was looking for."
   baseCost: 500
   costGrowth: 1.75
   maxLevel: 5

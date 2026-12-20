@@ -494,6 +494,76 @@ namespace GranVia.Crowd
             return found.Count;
         }
 
+        /// <summary>
+        /// Para capturas: el peatón vivo que anda (a más de 0,6 m/s) a menos de <paramref name="radius"/> de
+        /// <paramref name="center"/> con <paramref name="clearance"/> metros libres delante (nadie a menos de 0,5 m de
+        /// ese tramo), saltándose los <paramref name="skip"/> primeros por cercanía. Devuelve sus pies y hacia dónde anda.
+        /// </summary>
+        public static bool TryFindOncomingAgent(float3 center, float radius, float clearance, int skip,
+            out Entity agent, out float3 feet, out float3 heading, World world = null)
+        {
+            agent = Entity.Null;
+            feet = default;
+            heading = default;
+            if (!TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return false;
+            }
+
+            using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentVelocity>()
+                .WithDisabled<AgentDeath>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<AgentVelocity> velocities = query.ToComponentDataArray<AgentVelocity>(Allocator.Temp);
+
+            var candidates = new System.Collections.Generic.List<(float distance, int index)>();
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                float distance = math.distance(transforms[i].Position.xz, center.xz);
+                if (distance > radius || math.length(velocities[i].Value) < 0.6f)
+                {
+                    continue;
+                }
+
+                float2 forward = math.normalize(velocities[i].Value);
+                float2 start = transforms[i].Position.xz;
+                bool clear = true;
+                for (int j = 0; j < transforms.Length && clear; j++)
+                {
+                    if (j == i)
+                    {
+                        continue;
+                    }
+
+                    float2 offset = transforms[j].Position.xz - start;
+                    float along = math.dot(offset, forward);
+                    if (along > 0.2f && along < clearance && math.abs(offset.x * forward.y - offset.y * forward.x) < 0.5f)
+                    {
+                        clear = false;
+                    }
+                }
+
+                if (clear)
+                {
+                    candidates.Add((distance, i));
+                }
+            }
+
+            if (candidates.Count == 0)
+            {
+                return false;
+            }
+
+            candidates.Sort((a, b) => a.distance.CompareTo(b.distance));
+            int pick = candidates[math.min(skip, candidates.Count - 1)].index;
+            agent = entities[pick];
+            feet = transforms[pick].Position;
+            float2 walk = math.normalize(velocities[pick].Value);
+            heading = new float3(walk.x, 0f, walk.y);
+            return true;
+        }
+
         /// <summary>Distancia a lo largo del rayo hasta un cilindro vertical (base en <paramref name="feet"/>), si lo toca.</summary>
         private static bool RayHitsVerticalCylinder(float3 origin, float3 direction, float3 feet, float radius, float height, out float distance)
         {

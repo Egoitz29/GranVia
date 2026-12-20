@@ -20,7 +20,7 @@ namespace GranVia.Gameplay
         /// <summary>Segundos que tarda el "+N" en desvanecerse tras la última ganancia.</summary>
         private const float GainFadeTime = 1.2f;
 
-        private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+        private static CultureInfo Culture => Loc.Culture;
 
         private SoulBank _bank;
         private SoulCollectFx _fx;
@@ -117,10 +117,10 @@ namespace GranVia.Gameplay
             value = System.Math.Floor(value);
             if (value < 1e6)
             {
-                return value.ToString("N0", Spanish);
+                return value.ToString("N0", Culture);
             }
 
-            string[] suffixes = { "M", "mil M", "B", "mil B", "T" };
+            string[] suffixes = Loc.English ? new[] { "M", "B", "T", "Qa", "Qi" } : new[] { "M", "mil M", "B", "mil B", "T" };
             double scaled = value / 1e6;
             int index = 0;
             while (scaled >= 1000 && index < suffixes.Length - 1)
@@ -130,7 +130,7 @@ namespace GranVia.Gameplay
             }
 
             string format = scaled < 10 ? "0.00" : scaled < 100 ? "0.0" : "0";
-            return scaled.ToString(format, Spanish) + " " + suffixes[index];
+            return scaled.ToString(format, Culture) + " " + suffixes[index];
         }
 
         private void OnGUI()
@@ -202,7 +202,7 @@ namespace GranVia.Gameplay
 
             HudPainter.Text(numberRect, souls, numberSize, TextAnchor.MiddleLeft, Color.Lerp(HudPainter.Bone, HudPainter.Violet, 0.8f * bump), FontStyle.Bold);
             GUI.matrix = straight;
-            HudPainter.Text(new Rect(textX + 2f * u, 82f * u, 300f * u, 24f * u), "almas", 18f, TextAnchor.MiddleLeft,
+            HudPainter.Text(new Rect(textX + 2f * u, 82f * u, 300f * u, 24f * u), Loc.T("almas", "souls"), 18f, TextAnchor.MiddleLeft,
                 HudPainter.WithAlpha(HudPainter.Bone, 0.7f), FontStyle.Italic);
 
             float sinceGain = Time.time - _lastGainTime;
@@ -215,7 +215,7 @@ namespace GranVia.Gameplay
             }
 
             HudPainter.Text(new Rect(crowdIcon.x + 24f * u, crowdIcon.y - 13f * u, 300f * u, 26f * u),
-                $"Muertos  {population.Dead.ToString("N0", Spanish)} / {population.Spawned.ToString("N0", Spanish)}",
+                $"{Loc.T("Muertos", "Dead")}  {population.Dead.ToString("N0", Culture)} / {population.Spawned.ToString("N0", Culture)}",
                 19f, TextAnchor.MiddleLeft, HudPainter.Bone);
         }
     }
