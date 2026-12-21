@@ -375,6 +375,55 @@ half CrowdSectionDry()
     return 1.0 - alive;
 }
 
+// ---------------------------------------------------------------------------- Sección de un miembro
+
+// La tapa de un miembro cortado (CrowdRagdoll.AddCaps: brazos, piernas, cuello; el disco y la granada), del mismo
+// estilo que la sección del tajo: carne en gajos planos, el hueso en el centro con su médula, una arteria, la piel por
+// el borde y rayas de tinta. p va del centro del corte (0) a su borde (longitud 1).
+half3 CrowdLimbSectionAlbedo(float2 p, out half ink)
+{
+    const half3 muscle = CrowdLinear(half3(0.54, 0.11, 0.13));     // Como la sección del tajo.
+    const half3 deepMuscle = CrowdLinear(half3(0.42, 0.07, 0.10));
+    const half3 bone = CrowdLinear(half3(0.93, 0.85, 0.66));       // InkFx.BoneWarm (#EDD9A8)
+    const half3 marrow = CrowdLinear(half3(0.62, 0.24, 0.22));     // #9E3D38
+    const half3 artery = CrowdLinear(half3(0.76, 0.09, 0.14));     // #C21824
+    const half3 skin = CrowdLinear(half3(0.86, 0.62, 0.52));       // #DB9E85, la piel y la grasa del borde
+
+    float aa = max(fwidth(p.x) + fwidth(p.y), 1e-4);
+    float lines = 1e3;
+
+    // Carne en gajos planos que salen del centro.
+    float sector = floor((atan2(p.y, p.x) + 3.14159) / 0.8976);
+    half3 color = muscle * (1.0 + (frac(sin(sector * 12.9898) * 43758.5453) - 0.5) * 0.18);
+
+    // Dos paquetes de músculo más oscuros.
+    float d = min(CrowdFacets(p, float2(0.38, 0.30), 0.21, 6.0, 0.4), CrowdFacets(p, float2(-0.34, -0.36), 0.19, 6.0, -0.2));
+    color = lerp(color, deepMuscle, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // Piel por el borde.
+    d = 0.86 - length(p);
+    color = lerp(color, skin, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // El hueso con su médula.
+    d = CrowdFacets(p, float2(0.0, 0.0), 0.30, 6.0, 0.52);
+    color = lerp(color, bone, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+    d = CrowdFacets(p, float2(0.0, 0.0), 0.12, 6.0, 0.0);
+    color = lerp(color, marrow, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // Arteria, a un lado del hueso.
+    d = CrowdFacets(p, float2(0.16, -0.50), 0.075, 6.0, 0.0);
+    color = lerp(color, artery, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+    color = lerp(color, CrowdInkColor, 1.0 - CrowdCrisp(d + 0.04, aa));
+
+    ink = (1.0 - CrowdCrisp(lines - max(0.016, aa * 0.75), aa)) * 0.9;
+    return color;
+}
+
 float _CityNight; // 0 = de día, 1 = de noche (lo pone CityAtmosphere).
 
 // Contraluz de luna en el contorno de los vivos: de noche la multitud se sigue leyendo, y quien no lo

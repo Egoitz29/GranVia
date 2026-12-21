@@ -41,6 +41,7 @@ namespace GranVia.Crowd
             Shader.PropertyToID("_SectionCloth2"), Shader.PropertyToID("_SectionCloth3"),
         };
         private const string SectionKeyword = "_CROWD_SECTION";
+        private const string CapsKeyword = "_CROWD_CAPS";
         private static readonly int CullId = Shader.PropertyToID("_Cull");
         private static readonly int DeathTintId = Shader.PropertyToID("_CrowdDeathTint");
 
@@ -1173,6 +1174,10 @@ namespace GranVia.Crowd
             _shardWholeMaterial = _body.sharedMaterial;
             _body.sharedMesh = shards;
             _body.sharedMaterial = ShardMaterial(_shardWholeMaterial);
+            Transform[] shardBones = _body.bones;
+            // Un hueso por junta, en el trozo de fuera (el que se suelta de su padre): con los dos serían demasiados.
+            ShowCutStumps(shards, _shardWholeMaterial, shardBones, cap => cap.Neighbor >= 0 && cap.Neighbor < shardBones.Length
+                && shardBones[cap.Owner] != null && shardBones[cap.Neighbor] != null && shardBones[cap.Owner].IsChildOf(shardBones[cap.Neighbor]));
             // Los trozos se alejan mucho de la cadera: caja de dibujo grande para que no desaparezcan según se mire.
             Vector3 scale = hips.lossyScale;
             float size = 60f / Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 1e-4f);
@@ -1217,6 +1222,7 @@ namespace GranVia.Crowd
         /// <summary>Vuelve a estar entero (al reutilizar el muñeco). Con el objeto desactivado y en pose T.</summary>
         private void Unshatter()
         {
+            HideCutStumps();
             foreach ((GameObject bone, WaistJoint copy) in _brokenJoints)
             {
                 if (bone != null && !bone.TryGetComponent(out CharacterJoint _))
@@ -1257,6 +1263,7 @@ namespace GranVia.Crowd
             {
                 open = new Material(whole) { name = whole.name + " (en trozos)" };
                 open.SetFloat(CullId, 0f);
+                open.EnableKeyword(CapsKeyword); // Las tapas de los cortes, pintadas como una sección.
                 ShardMaterials[whole] = open;
             }
 
@@ -1323,6 +1330,8 @@ namespace GranVia.Crowd
             var outWeights = new List<BoneWeight>();
             var remap = new Dictionary<long, int>();
             var score = new float[bones.Length];
+            var kept = new List<KeptTriangle>();
+            var caps = new List<CapInfo>();
             var subMeshes = new List<int>[source.subMeshCount];
             for (int s = 0; s < source.subMeshCount; s++)
             {
@@ -1374,10 +1383,16 @@ namespace GranVia.Crowd
 
                         outTriangles.Add(copy);
                     }
+
+                    kept.Add(new KeptTriangle(triangles[t], triangles[t + 1], triangles[t + 2], owner, s));
                 }
 
                 subMeshes[s] = outTriangles;
             }
+
+            // Cada trozo, cerrado por donde se separa de los demás (si no, se ve hueco por dentro).
+            AddCaps(vertices, normals, tangents, colors, uvs, outVertices, outNormals, outTangents, outColors, outUvs,
+                outWeights, subMeshes, kept, (v, owner) => new BoneWeight { boneIndex0 = owner, weight0 = 1f }, caps);
 
             var mesh = new Mesh { name = source.name + " (en trozos)" };
             if (outVertices.Count > 65000)
@@ -1407,7 +1422,350 @@ namespace GranVia.Crowd
 
             mesh.bounds = source.bounds;
             ShardMeshes[source] = mesh;
+            MeshCaps[mesh] = caps;
             return mesh;
+        }
+
+        // ------------------------------------------------------------ Tapas de los cortes
+
+        /// <summary>Un triángulo de la malla de origen y el trozo (grupo) al que ha ido.</summary>
+        private readonly struct KeptTriangle
+        {
+            public readonly int A, B, C, Owner, SubMesh;
+
+            public KeptTriangle(int a, int b, int c, int owner, int subMesh)
+            {
+                A = a;
+                B = b;
+                C = c;
+                Owner = owner;
+                SubMesh = subMesh;
+            }
+        }
+
+        /// <summary>Una tapa, en el espacio de la malla: de qué trozo es, con cuál lindaba y dónde sacar su hueso.</summary>
+        private struct CapInfo
+        {
+            public int Owner;
+            public int Neighbor;
+            public int Bone;        // Índice en los huesos de la malla: el que la mueve.
+            public Vector3 Center;
+            public Vector3 Right;   // Semiejes de la tapa, con su largo.
+            public Vector3 Front;
+            public Vector3 Outward; // Sale del trozo.
+        }
+
+        /// <summary>Las tapas de cada malla de miembros sueltos o en trozos (para sacar sus huesos).</summary>
+        private static readonly Dictionary<Mesh, List<CapInfo>> MeshCaps = new Dictionary<Mesh, List<CapInfo>>();
+
+        /// <summary>Cuánto más grande que el corte se pasa a <see cref="CrowdStump"/>: en un brazo, el hueso de la sección
+        /// del shader mide 0,3 del radio y el de la caña 0,19 del tamaño que se le da.</summary>
+        private const float LimbBoneScale = 1.6f;
+
+        private readonly List<CrowdStump> _cutStumps = new List<CrowdStump>();
+        private int _cutStumpsShown;
+
+        /// <summary>Saca un hueso por cada tapa de <paramref name="mesh"/> que pase <paramref name="wanted"/>.</summary>
+        private void ShowCutStumps(Mesh mesh, Material bodyMaterial, Transform[] bones, System.Func<CapInfo, bool> wanted)
+        {
+            HideCutStumps();
+            if (mesh == null || !MeshCaps.TryGetValue(mesh, out List<CapInfo> caps))
+            {
+                return;
+            }
+
+            Matrix4x4[] bindposes = mesh.bindposes;
+            var placed = new List<(int Bone, Vector3 Center, float Size)>();
+            foreach (CapInfo cap in caps)
+            {
+                if (cap.Bone < 0 || cap.Bone >= bones.Length || bones[cap.Bone] == null || !wanted(cap))
+                {
+                    continue;
+                }
+
+                // La ropa y la piel de debajo dan dos tapas casi en el mismo sitio: un solo hueso.
+                float size = Mathf.Min(cap.Right.magnitude, cap.Front.magnitude);
+                bool repeated = false;
+                foreach ((int otherBone, Vector3 otherCenter, float otherSize) in placed)
+                {
+                    repeated |= otherBone == cap.Bone && (otherCenter - cap.Center).magnitude < Mathf.Max(size, otherSize) * 0.8f;
+                }
+
+                if (repeated)
+                {
+                    continue;
+                }
+
+                placed.Add((cap.Bone, cap.Center, size));
+                Transform bone = bones[cap.Bone];
+                Matrix4x4 toWorld = bone.localToWorldMatrix * bindposes[cap.Bone];
+                if (_cutStumpsShown == _cutStumps.Count)
+                {
+                    _cutStumps.Add(new CrowdStump(transform, bodyMaterial, BodyLayer));
+                }
+
+                _cutStumps[_cutStumpsShown++].Show(bone, toWorld.MultiplyPoint3x4(cap.Center),
+                    toWorld.MultiplyVector(cap.Right) * LimbBoneScale, toWorld.MultiplyVector(cap.Front) * LimbBoneScale,
+                    toWorld.MultiplyVector(cap.Outward).normalized);
+            }
+        }
+
+        private void HideCutStumps()
+        {
+            for (int i = 0; i < _cutStumpsShown; i++)
+            {
+                _cutStumps[i].Hide();
+            }
+
+            _cutStumpsShown = 0;
+        }
+
+        /// <summary>
+        /// Cierra cada trozo por donde se ha separado de los demás. Al repartir los triángulos entre trozos, las aristas que
+        /// en la malla entera unían dos trozos quedan abiertas: el miembro y el muñón eran una funda hueca (por el agujero
+        /// se veía la cara de dentro, como una corona dentada). Esas aristas se encadenan en lazos y cada lazo se tapa con
+        /// un abanico desde su centro, con la normal hacia fuera (el giro de los triángulos sale del de la malla) y pegado a
+        /// los huesos del borde (<paramref name="weightOf"/>: el peso del vértice de origen en ese trozo), así que la tapa
+        /// va con el trozo y no se estira. Los bordes que ya estaban abiertos en la malla (bajos de la ropa) no se tocan.
+        /// </summary>
+        private static void AddCaps(Vector3[] vertices, Vector3[] normals, Vector4[] tangents, Color32[] colors,
+            List<Vector4>[] uvs, List<Vector3> outVertices, List<Vector3> outNormals, List<Vector4> outTangents,
+            List<Color32> outColors, List<Vector4>[] outUvs, List<BoneWeight> outWeights, List<int>[] subMeshes,
+            List<KeptTriangle> kept, System.Func<int, int, BoneWeight> weightOf, List<CapInfo> capsOut)
+        {
+            // Los vértices repetidos por las costuras de UV o de normales cuentan como uno (misma posición).
+            var welded = new int[vertices.Length];
+            var byPosition = new Dictionary<Vector3, int>(vertices.Length);
+            for (int v = 0; v < vertices.Length; v++)
+            {
+                if (!byPosition.TryGetValue(vertices[v], out int first))
+                {
+                    first = v;
+                    byPosition[vertices[v]] = v;
+                }
+
+                welded[v] = first;
+            }
+
+            long Edge(int from, int to) => ((long)welded[from] << 32) | (uint)welded[to];
+
+            // Cada arista con su sentido y los trozos que la usan así.
+            var owners = new Dictionary<long, List<int>>();
+            void Use(int from, int to, int owner)
+            {
+                if (welded[from] == welded[to])
+                {
+                    return;
+                }
+
+                long key = Edge(from, to);
+                if (!owners.TryGetValue(key, out List<int> list))
+                {
+                    list = new List<int>(1);
+                    owners[key] = list;
+                }
+
+                if (!list.Contains(owner))
+                {
+                    list.Add(owner);
+                }
+            }
+
+            foreach (KeptTriangle t in kept)
+            {
+                Use(t.A, t.B, t.Owner);
+                Use(t.B, t.C, t.Owner);
+                Use(t.C, t.A, t.Owner);
+            }
+
+            // Arista del corte: la de al lado (la misma al revés) existe, pero es de otro trozo.
+            var cuts = new Dictionary<int, List<(int From, int To, int SubMesh, int Other)>>();
+            void Check(int from, int to, int owner, int subMesh)
+            {
+                if (welded[from] == welded[to] || !owners.TryGetValue(Edge(to, from), out List<int> other)
+                    || other.Contains(owner))
+                {
+                    return;
+                }
+
+                if (!cuts.TryGetValue(owner, out List<(int, int, int, int)> list))
+                {
+                    list = new List<(int, int, int, int)>();
+                    cuts[owner] = list;
+                }
+
+                list.Add((from, to, subMesh, other[0]));
+            }
+
+            foreach (KeptTriangle t in kept)
+            {
+                Check(t.A, t.B, t.Owner, t.SubMesh);
+                Check(t.B, t.C, t.Owner, t.SubMesh);
+                Check(t.C, t.A, t.Owner, t.SubMesh);
+            }
+
+            var loop = new List<int>();
+            foreach (KeyValuePair<int, List<(int From, int To, int SubMesh, int Other)>> pair in cuts)
+            {
+                int owner = pair.Key;
+                List<(int From, int To, int SubMesh, int Other)> edges = pair.Value;
+                var startingAt = new Dictionary<int, List<int>>();
+                for (int e = 0; e < edges.Count; e++)
+                {
+                    int key = welded[edges[e].From];
+                    if (!startingAt.TryGetValue(key, out List<int> list))
+                    {
+                        list = new List<int>(1);
+                        startingAt[key] = list;
+                    }
+
+                    list.Add(e);
+                }
+
+                var used = new bool[edges.Count];
+                for (int first = 0; first < edges.Count; first++)
+                {
+                    if (used[first])
+                    {
+                        continue;
+                    }
+
+                    // Se sigue el borde arista a arista hasta volver al principio.
+                    loop.Clear();
+                    int current = first;
+                    bool closed = false;
+                    while (true)
+                    {
+                        used[current] = true;
+                        loop.Add(edges[current].From);
+                        int end = welded[edges[current].To];
+                        if (end == welded[edges[first].From])
+                        {
+                            closed = true;
+                            break;
+                        }
+
+                        int next = -1;
+                        if (startingAt.TryGetValue(end, out List<int> candidates))
+                        {
+                            foreach (int candidate in candidates)
+                            {
+                                if (!used[candidate])
+                                {
+                                    next = candidate;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (next < 0)
+                        {
+                            break;
+                        }
+
+                        current = next;
+                    }
+
+                    if (!closed || loop.Count < 3)
+                    {
+                        continue; // Un borde que no se cierra no se tapa: un abanico así haría caras raras.
+                    }
+
+                    // El centro del lazo y su normal (la suma de las del abanico; el abanico va al revés que el borde).
+                    Vector3 center = Vector3.zero;
+                    foreach (int v in loop)
+                    {
+                        center += vertices[v];
+                    }
+
+                    center /= loop.Count;
+                    Vector3 normal = Vector3.zero;
+                    for (int i = 0; i < loop.Count; i++)
+                    {
+                        Vector3 a = vertices[loop[i]];
+                        Vector3 b = vertices[loop[(i + 1) % loop.Count]];
+                        normal += Vector3.Cross(b - center, a - center);
+                    }
+
+                    if (normal.sqrMagnitude < 1e-16f)
+                    {
+                        continue;
+                    }
+
+                    normal.Normalize();
+
+                    // Ejes de la tapa en su plano (para pintar la sección y sacar el hueso) y lo que mide en cada uno.
+                    Vector3 axisU = Vector3.ProjectOnPlane(vertices[loop[0]] - center, normal);
+                    axisU = axisU.sqrMagnitude > 1e-12f ? axisU.normalized : Vector3.Cross(normal, Vector3.up).normalized;
+                    Vector3 axisV = Vector3.Cross(normal, axisU);
+                    float radiusU = 0f, radiusV = 0f;
+                    foreach (int v in loop)
+                    {
+                        Vector3 offset = vertices[v] - center;
+                        radiusU = Mathf.Max(radiusU, Mathf.Abs(Vector3.Dot(offset, axisU)));
+                        radiusV = Mathf.Max(radiusV, Mathf.Abs(Vector3.Dot(offset, axisV)));
+                    }
+
+                    int start = outVertices.Count;
+                    for (int i = 0; i <= loop.Count; i++)
+                    {
+                        // El último es el centro: lleva los datos (color, pesos) del primer vértice del borde.
+                        bool rim = i < loop.Count;
+                        int v = loop[rim ? i : 0];
+                        outVertices.Add(rim ? vertices[v] : center);
+                        if (normals.Length == vertices.Length) outNormals.Add(normal);
+                        if (tangents.Length == vertices.Length) outTangents.Add(tangents[v]);
+                        if (colors.Length == vertices.Length) outColors.Add(colors[v]);
+
+                        // UV0: su sitio en la sección (borde a 1 del centro), corrido 4 en x para que el shader sepa que es
+                        // una tapa (CrowdLimbSectionAlbedo, palabra clave _CROWD_CAPS).
+                        Vector2 section = Vector2.zero;
+                        if (rim)
+                        {
+                            Vector3 offset = vertices[v] - center;
+                            section = new Vector2(Vector3.Dot(offset, axisU), Vector3.Dot(offset, axisV));
+                            section = section.sqrMagnitude > 1e-12f ? section.normalized : Vector2.zero;
+                        }
+
+                        for (int c = 0; c < uvs.Length; c++)
+                        {
+                            if (uvs[c] != null)
+                            {
+                                outUvs[c].Add(c == 0 ? new Vector4(4f + section.x, section.y, 0f, 0f) : uvs[c][v]);
+                            }
+                        }
+
+                        outWeights.Add(weightOf(v, owner));
+                    }
+
+                    // El hueso que sale del corte va con el hueso que más mueve su borde.
+                    BoneWeight anchor = weightOf(loop[0], owner);
+                    int anchorBone = anchor.boneIndex0;
+                    float anchorWeight = anchor.weight0;
+                    if (anchor.weight1 > anchorWeight) { anchorBone = anchor.boneIndex1; anchorWeight = anchor.weight1; }
+                    if (anchor.weight2 > anchorWeight) { anchorBone = anchor.boneIndex2; anchorWeight = anchor.weight2; }
+                    if (anchor.weight3 > anchorWeight) { anchorBone = anchor.boneIndex3; }
+                    capsOut?.Add(new CapInfo
+                    {
+                        Owner = owner,
+                        Neighbor = edges[first].Other,
+                        Bone = anchorBone,
+                        Center = center,
+                        Right = axisU * radiusU,
+                        Front = axisV * radiusV,
+                        Outward = normal,
+                    });
+
+                    List<int> triangles = subMeshes[edges[first].SubMesh];
+                    int middle = start + loop.Count;
+                    for (int i = 0; i < loop.Count; i++)
+                    {
+                        triangles.Add(middle);
+                        triangles.Add(start + (i + 1) % loop.Count);
+                        triangles.Add(start + i);
+                    }
+                }
+            }
         }
 
         // ------------------------------------------------------------ Disco: miembros sueltos
@@ -1499,6 +1857,7 @@ namespace GranVia.Crowd
             _severedMask = mask;
             _body.sharedMesh = severed;
             _body.sharedMaterial = ShardMaterial(_severWholeMaterial);
+            ShowCutStumps(severed, _severWholeMaterial, _body.bones, cap => true); // Hueso en el miembro y en el muñón.
             Vector3 scale = hips.lossyScale;
             float size = 60f / Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 1e-4f);
             _body.localBounds = new Bounds(Vector3.zero, Vector3.one * size);
@@ -1568,9 +1927,11 @@ namespace GranVia.Crowd
                 }
 
                 root[g] = System.Array.IndexOf(bones, bodies[g].transform);
+                // El muñón tiene que quedarse en el cuerpo: si el padre es de otro miembro suelto, se sigue subiendo.
                 for (Transform t = bodies[g].transform.parent; t != null && stump[g] < 0; t = t.parent)
                 {
-                    stump[g] = System.Array.IndexOf(bones, t);
+                    int bone = System.Array.IndexOf(bones, t);
+                    stump[g] = bone >= 0 && group[bone] == main ? bone : -1;
                 }
 
                 if (root[g] < 0 || stump[g] < 0)
@@ -1613,6 +1974,8 @@ namespace GranVia.Crowd
             var outWeights = new List<BoneWeight>();
             var remap = new Dictionary<long, int>();
             var score = new float[bodies.Length + 1];
+            var kept = new List<KeptTriangle>();
+            var caps = new List<CapInfo>();
             var subMeshes = new List<int>[source.subMeshCount];
             for (int s = 0; s < source.subMeshCount; s++)
             {
@@ -1669,10 +2032,24 @@ namespace GranVia.Crowd
 
                         outTriangles.Add(copy);
                     }
+
+                    kept.Add(new KeptTriangle(triangles[t], triangles[t + 1], triangles[t + 2], owner, s));
                 }
 
                 subMeshes[s] = outTriangles;
             }
+
+            // El miembro suelto y el muñón que deja, cerrados por el corte (si no, se ven huecos por dentro).
+            AddCaps(vertices, normals, tangents, colors, uvs, outVertices, outNormals, outTangents, outColors, outUvs,
+                outWeights, subMeshes, kept, (v, owner) =>
+                {
+                    BoneWeight w = weights[v];
+                    w.boneIndex0 = Remap(w.boneIndex0, owner);
+                    w.boneIndex1 = Remap(w.boneIndex1, owner);
+                    w.boneIndex2 = Remap(w.boneIndex2, owner);
+                    w.boneIndex3 = Remap(w.boneIndex3, owner);
+                    return w;
+                }, caps);
 
             var mesh = new Mesh { name = source.name + SeveredSuffix };
             if (outVertices.Count > 65000)
@@ -1702,6 +2079,7 @@ namespace GranVia.Crowd
 
             mesh.bounds = source.bounds;
             SeveredMeshes[(source, mask)] = mesh;
+            MeshCaps[mesh] = caps;
             return mesh;
         }
 
