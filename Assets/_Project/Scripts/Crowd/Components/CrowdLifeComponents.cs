@@ -110,8 +110,14 @@ namespace GranVia.Crowd
         /// </summary>
         public bool Gibbed;
 
-        /// <summary>Tiene que caer como ragdoll roto (partido o en trozos), nunca con la animación horneada.</summary>
-        public readonly bool IsBroken => IsCut || Gibbed;
+        /// <summary>
+        /// Lo cortó el disco de tinta en <see cref="ImpactPoint"/>: pierde el miembro que pasaba por ahí (o se parte en dos
+        /// si era el tronco). Como el cortado, siempre cae como ragdoll.
+        /// </summary>
+        public bool Severed;
+
+        /// <summary>Tiene que caer como ragdoll roto (partido, en trozos o sin un miembro), nunca con la animación horneada.</summary>
+        public readonly bool IsBroken => IsCut || Gibbed || Severed;
 
         /// <summary>
         /// Lo mató una bala: muerte de una en una, apuntada, que siempre tiene que caer como ragdoll, a cualquier distancia:

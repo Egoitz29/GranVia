@@ -136,11 +136,20 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
+        /// Lo corta algo afilado que pasa por <paramref name="point"/> (el disco de tinta): cae como muñeco sin el miembro
+        /// que había a esa altura, o partido en dos si era el tronco (ver <see cref="AgentDeath.Severed"/>).
+        /// </summary>
+        public static bool KillWithSever(Entity agent, float3 point, float3 velocity, World world = null)
+        {
+            return KillNow(world, agent, false, null, point, velocity, true, true);
+        }
+
+        /// <summary>
         /// Mata a un peatón concreto en el acto y lo deja ya preparado para caer (ver
         /// <see cref="AdvanceDyingAgentsJob.Prepare"/>). Sin eso, <see cref="CrowdRagdollSystem"/>, que va el primero
         /// de la simulación, no lo veía hasta el frame siguiente y entre tanto se quedaba congelado de pie.
         /// </summary>
-        private static bool KillNow(World world, Entity agent, bool bloodless, float3? touch, float3 impactPoint, float3 impactVelocity, bool hasImpact = false)
+        private static bool KillNow(World world, Entity agent, bool bloodless, float3? touch, float3 impactPoint, float3 impactVelocity, bool hasImpact = false, bool sever = false)
         {
             world ??= World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
@@ -163,6 +172,7 @@ namespace GranVia.Crowd
                 death.ImpactPoint = impactPoint;
                 death.ImpactVelocity = impactVelocity;
                 death.Shot = true;
+                death.Severed = sever;
             }
 
             using EntityQuery settingsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<CrowdSimulationSettings>());

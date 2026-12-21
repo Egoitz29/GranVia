@@ -990,6 +990,10 @@ namespace GranVia.Crowd
                 {
                     slot.Ragdoll.Shatter(death.ImpactVelocity); // Granada de cerca: en trozos.
                 }
+                else if (death.Severed)
+                {
+                    slot.Ragdoll.SeverAt(death.ImpactPoint, death.ImpactVelocity); // El disco: sin el miembro por donde pasó.
+                }
             }
 
             slot.SimulationTime = 0f;

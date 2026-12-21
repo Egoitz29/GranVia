@@ -257,6 +257,24 @@ namespace GranVia.Gameplay
                     Log($"bandada: cazados {CityLife.HuntKills}");
                     break;
 
+                case "disco": // disco [CABECEO] : lanza el disco de tinta hacia delante (cabeceo en grados, + hacia abajo) y dice cuántos lleva cortados
+                {
+                    Transform eye = Arsenal.Instance.View.Eye;
+                    float pitch = parts.Length > 1 ? Number(parts[1]) : 0f;
+                    Vector3 direction = Quaternion.AngleAxis(pitch, eye.right) * Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
+                    Lab.InkDiscFlight.Launch(eye.position + direction * 0.6f - Vector3.up * 0.15f, direction * Lab.InkDisc.Speed, eye, Arsenal.Instance.Sounds);
+                    int broken = 0, split = 0, limbs = 0;
+                    foreach (CrowdRagdoll body in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
+                    {
+                        broken += body.isActiveAndEnabled && body.IsBroken ? 1 : 0;
+                        split += body.isActiveAndEnabled && body.IsSplit ? 1 : 0;
+                        limbs += body.isActiveAndEnabled ? body.SeveredLimbs : 0;
+                    }
+
+                    Log($"disco: cortes {Lab.InkDiscFlight.TotalCuts}, muñecos rotos {broken} (partidos {split}, miembros sueltos {limbs})");
+                    break;
+                }
+
                 case "trozos": // trozos METROS : radio de la granada en el que los cuerpos salen en trozos (Arsenal.GibRadius)
                     Arsenal.Instance.GibRadius = Number(parts[1]);
                     break;
