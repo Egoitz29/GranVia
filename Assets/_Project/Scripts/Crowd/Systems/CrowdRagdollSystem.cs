@@ -60,6 +60,14 @@ namespace GranVia.Crowd
         private const int MaxFallingForBlasted = 48;
 
         /// <summary>
+        /// Tope de cuerpos con física cayendo a la vez para las muertes en masa (granadas, siegas): pasado este número, los
+        /// demás caen ya con la animación horneada aunque estén cerca. Como los candidatos van del más cercano al más lejano,
+        /// la física la tienen los que más se ven. Los cortados y los de bala no cuentan: esos siempre son muñecos. Con una
+        /// granada al máximo (unos 150 muertos a la vez) el frame se iba a 40 ms durante segundos.
+        /// </summary>
+        private const int MaxFallingForMassDeaths = 50;
+
+        /// <summary>
         /// Ley del juego: a menos de esto (m) de la cámara se muere siempre con ragdoll; la animación horneada es solo para
         /// los de más lejos, donde no se nota la diferencia (ver también AgentDeathSystem).
         /// </summary>
@@ -99,6 +107,16 @@ namespace GranVia.Crowd
 
         /// <summary>Metros desde la cámara a partir de los que un cuerpo que cae pasa a la física barata (ver <see cref="CrowdRagdoll.SetFarPhysics"/>).</summary>
         private const float InterpolatedDistance = 20f;
+
+        /// <summary>
+        /// Con más de estos cuerpos cayendo a la vez (una granada mata a más de cien), la física buena se reserva a los que
+        /// caen a menos de <see cref="CrowdedInterpolatedDistance"/>: con todos a 12 iteraciones el frame se iba a 30-50 ms.
+        /// </summary>
+        private const int CrowdedFalling = 24;
+
+        private const float CrowdedInterpolatedDistance = 7f;
+
+        private static float NearPhysicsDistance(int falling) => falling > CrowdedFalling ? CrowdedInterpolatedDistance : InterpolatedDistance;
 
         /// <summary>Metros desde la cámara a partir de los que un cuerpo quieto pierde sus colliders (ver <see cref="CrowdRagdoll.SetDormant"/>).</summary>
         private const float DormantDistance = 45f;
@@ -436,6 +454,13 @@ namespace GranVia.Crowd
             }
 
             _nextSweep = UnityEngine.Time.time + SweepInterval;
+            int falling = 0;
+            foreach (Slot slot in _slots)
+            {
+                falling += slot.State == SlotState.Falling ? 1 : 0;
+            }
+
+            float nearPhysics = NearPhysicsDistance(falling);
             foreach (Slot slot in _slots)
             {
                 if (slot.State == SlotState.Free || slot.Ragdoll.Hips == null)
@@ -446,11 +471,11 @@ namespace GranVia.Crowd
                 float distance = Vector3.Distance(slot.Ragdoll.Hips.position, cameraPosition);
                 if (slot.State == SlotState.Falling)
                 {
-                    if (distance > InterpolatedDistance + DistanceHysteresis)
+                    if (distance > nearPhysics + DistanceHysteresis)
                     {
                         slot.Ragdoll.SetFarPhysics(true);
                     }
-                    else if (distance < InterpolatedDistance - DistanceHysteresis)
+                    else if (distance < nearPhysics - DistanceHysteresis)
                     {
                         slot.Ragdoll.SetFarPhysics(false);
                     }
@@ -672,7 +697,7 @@ namespace GranVia.Crowd
         }
 
         /// <summary>Onda expansiva sobre los cuerpos ya caídos. Devuelve cuántos ha movido.</summary>
-        public int Blast(Vector3 center, float radius, float speed)
+        public int Blast(Vector3 center, float radius, float speed, float lift = 0.75f)
         {
             int moved = 0;
             int awakened = 0;
@@ -697,7 +722,7 @@ namespace GranVia.Crowd
                 float strength = speed * (1f - 0.65f * distance / radius);
                 // El golpe entra por el lado de la explosión: así también giran.
                 Vector3 point = slot.Ragdoll.Hips.position - away * 0.5f;
-                slot.Ragdoll.ApplyImpact(point, (away + Vector3.up * 0.75f) * strength);
+                slot.Ragdoll.ApplyImpact(point, (away + Vector3.up * lift) * strength);
                 moved++;
             }
 
@@ -761,6 +786,12 @@ namespace GranVia.Crowd
                 }
 
                 bool priority = candidate.Cut || candidate.Shot;
+                if (!priority && falling >= MaxFallingForMassDeaths)
+                {
+                    FallWithAnimation(candidate.Agent);
+                    continue;
+                }
+
                 if (!priority && activations >= MaxActivationsPerFrame)
                 {
                     break; // Cortados y disparados no cuentan en el tope: son pocos por frame y tienen que ser muñecos.
@@ -781,6 +812,10 @@ namespace GranVia.Crowd
                 StartRagdoll(slot, candidate.Agent);
                 activations++;
                 falling++;
+
+                // Desde el primer paso: si caen muchos a la vez, solo los más cercanos con la física buena.
+                float nearPhysics = NearPhysicsDistance(falling);
+                slot.Ragdoll.SetFarPhysics(candidate.DistanceSq > nearPhysics * nearPhysics);
             }
         }
 

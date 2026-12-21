@@ -251,6 +251,9 @@ namespace GranVia.Gameplay
                     Log($"granada: {Arsenal.Instance.ThrowGrenade()}");
                     break;
 
+                case "elevar": // elevar FUERZA : cuánto suben los cuerpos en la explosión de la granada (Arsenal.BlastLift)
+                    Arsenal.Instance.BlastLift = Number(parts[1]);
+                    break;
                 case "explota": // explota METROS_DELANTE
                 {
                     Transform eye = Camera.main.transform;

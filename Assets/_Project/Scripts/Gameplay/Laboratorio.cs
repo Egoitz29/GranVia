@@ -232,6 +232,14 @@ namespace GranVia.Gameplay
                 BloodStains.Instance.BloodEnabled = GUILayout.Toggle(BloodStains.Instance.BloodEnabled, " Sangre");
             }
 
+            if (Arsenal.Instance != null)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label($"Granada, cuánto suben: {Arsenal.Instance.BlastLift:0.0}", GUILayout.Width(220f));
+                Arsenal.Instance.BlastLift = GUILayout.HorizontalSlider(Arsenal.Instance.BlastLift, 0.3f, 3f);
+                GUILayout.EndHorizontal();
+            }
+
             GUILayout.Space(4f);
             GUILayout.Label($"Tiempo: x{Time.timeScale:0.##}");
             GUILayout.BeginHorizontal();
