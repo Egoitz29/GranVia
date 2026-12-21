@@ -72,6 +72,69 @@ namespace GranVia.Gameplay
             _trailCount = 0;
         }
 
+        /// <summary>Dónde está ahora la punta de la hoja en el mundo (la cámara de brazos va en la misma pose que la principal).</summary>
+        public Vector3 TipPosition => Holder.TransformPoint(_motion.trailTip);
+
+        /// <summary>
+        /// Una copia de la guadaña sin las manos, en la capa normal, para lanzarla al mundo. Su espacio local es el del
+        /// soporte (el mástil a lo largo de Y), así que <paramref name="tip"/> y <paramref name="heel"/> (punta y talón
+        /// de la hoja) y <paramref name="bounds"/> vienen en ese espacio.
+        /// </summary>
+        public GameObject CloneForThrow(out Vector3 tip, out Vector3 heel, out Bounds bounds)
+        {
+            var copy = new GameObject("Guadaña lanzada");
+            bool any = false;
+            bounds = default;
+            foreach (Transform child in Holder)
+            {
+                if (child.name.EndsWith("_Giro", StringComparison.Ordinal))
+                {
+                    continue; // Las manos.
+                }
+
+                GameObject part = UnityEngine.Object.Instantiate(child.gameObject, copy.transform, false);
+                part.transform.SetLocalPositionAndRotation(child.localPosition, child.localRotation);
+                part.transform.localScale = child.localScale;
+                foreach (Transform piece in part.GetComponentsInChildren<Transform>(true))
+                {
+                    piece.gameObject.layer = 0;
+                }
+
+                foreach (MeshFilter filter in part.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (filter.sharedMesh == null)
+                    {
+                        continue;
+                    }
+
+                    Bounds local = filter.sharedMesh.bounds;
+                    for (int corner = 0; corner < 8; corner++)
+                    {
+                        Vector3 point = local.center + Vector3.Scale(local.extents, new Vector3(corner & 1, (corner >> 1) & 1, (corner >> 2) & 1) * 2f - Vector3.one);
+                        point = copy.transform.InverseTransformPoint(filter.transform.TransformPoint(point));
+                        if (!any)
+                        {
+                            bounds = new Bounds(point, Vector3.zero);
+                            any = true;
+                        }
+                        else
+                        {
+                            bounds.Encapsulate(point);
+                        }
+                    }
+                }
+
+                foreach (Renderer renderer in part.GetComponentsInChildren<Renderer>(true))
+                {
+                    renderer.shadowCastingMode = ShadowCastingMode.On;
+                }
+            }
+
+            tip = _motion.trailTip;
+            heel = _motion.trailBack;
+            return copy;
+        }
+
         public override void Cancel()
         {
             _swingTime = -1f;

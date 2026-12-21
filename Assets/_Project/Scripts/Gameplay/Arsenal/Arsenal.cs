@@ -296,7 +296,7 @@ namespace GranVia.Gameplay
             if (Current == WeaponId.Lab)
             {
                 Lab.LabWeapon lab = Lab.LabArsenal.Instance != null ? Lab.LabArsenal.Instance.Current : null;
-                return lab == null || lab.Hand ? WeaponId.None : WeaponId.Pistol;
+                return lab == null ? WeaponId.None : lab.Shows;
             }
 
             return Current == WeaponId.Scythe && !ScytheOwned ? WeaponId.None : Current;

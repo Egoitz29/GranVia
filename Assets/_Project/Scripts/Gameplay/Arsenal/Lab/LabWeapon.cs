@@ -34,6 +34,9 @@ namespace GranVia.Gameplay.Lab
         /// <summary>true = se ve la mano desnuda; false = la pistola.</summary>
         public virtual bool Hand => false;
 
+        /// <summary>Lo que se ve en la mano ahora mismo (por defecto, según <see cref="Hand"/>: la mano desnuda o la pistola).</summary>
+        public virtual WeaponId Shows => Hand ? WeaponId.None : WeaponId.Pistol;
+
         /// <summary>Una línea que explica qué hace (en el panel F1).</summary>
         public virtual string Description => string.Empty;
 

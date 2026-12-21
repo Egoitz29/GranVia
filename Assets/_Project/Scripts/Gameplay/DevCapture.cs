@@ -257,12 +257,14 @@ namespace GranVia.Gameplay
                     Log($"bandada: cazados {CityLife.HuntKills}");
                     break;
 
-                case "disco": // disco [CABECEO] : lanza el disco de tinta hacia delante (cabeceo en grados, + hacia abajo) y dice cuántos lleva cortados
+                case "bumeran": // bumeran [CABECEO] : lanza la guadaña búmeran hacia delante (cabeceo en grados, + hacia abajo) y dice cuántos lleva cortados
                 {
                     Transform eye = Arsenal.Instance.View.Eye;
                     float pitch = parts.Length > 1 ? Number(parts[1]) : 0f;
                     Vector3 direction = Quaternion.AngleAxis(pitch, eye.right) * Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
-                    Lab.InkDiscFlight.Launch(eye.position + direction * 0.6f - Vector3.up * 0.15f, direction * Lab.InkDisc.Speed, eye, Arsenal.Instance.Sounds);
+                    GameObject model = Arsenal.Instance.View.CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds);
+                    Lab.ScytheBoomerangFlight.Launch(model, tip, heel, bounds, eye.position + direction * 0.8f - Vector3.up * 0.15f,
+                        direction * Lab.ScytheBoomerang.Speed, eye, Arsenal.Instance.Sounds, 1f, Lab.ScytheBoomerang.Range, null);
                     int broken = 0, split = 0, limbs = 0;
                     foreach (CrowdRagdoll body in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
                     {
@@ -271,7 +273,7 @@ namespace GranVia.Gameplay
                         limbs += body.isActiveAndEnabled ? body.SeveredLimbs : 0;
                     }
 
-                    Log($"disco: cortes {Lab.InkDiscFlight.TotalCuts}, muñecos rotos {broken} (partidos {split}, miembros sueltos {limbs})");
+                    Log($"bumeran: cortes {Lab.ScytheBoomerangFlight.TotalCuts}, muñecos rotos {broken} (partidos {split}, miembros sueltos {limbs})");
                     break;
                 }
 
