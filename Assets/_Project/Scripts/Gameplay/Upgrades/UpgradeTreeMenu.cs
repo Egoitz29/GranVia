@@ -226,6 +226,8 @@ namespace GranVia.Gameplay.Upgrades
         private bool _languageHover;
         private float _languageHoverAmount;
         private Vector2 _pressPosition;
+        private Node _rightPress;
+        private Vector2 _rightPressPosition;
         private Vector2 _lastDrag;
         private bool _dragging;
         private int _repeats;
@@ -739,6 +741,14 @@ namespace GranVia.Gameplay.Upgrades
                 _panTarget = null;
             }
 
+            if (mouse.rightButton.wasPressedThisFrame && Laboratorio.Active)
+            {
+                // Laboratorio: clic derecho sobre un nodo (sin arrastrar) le baja un nivel. Al soltar se vuelve a mirar qué nodo hay
+                // debajo: mientras se arrastra, hover es null.
+                _rightPress = hover;
+                _rightPressPosition = _pointer;
+            }
+
             if (mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame)
             {
                 _dragging = true;
@@ -799,6 +809,14 @@ namespace GranVia.Gameplay.Upgrades
                     }
                 }
 
+                if (mouse.rightButton.wasReleasedThisFrame && _rightPress != null && PickNode(_pointer, now) == _rightPress
+                    && (_pointer - _rightPressPosition).magnitude <= DragThreshold * _ui)
+                {
+                    Keyboard keyboard = Keyboard.current;
+                    Downgrade(_rightPress, keyboard != null && keyboard.shiftKey.isPressed);
+                }
+
+                _rightPress = null;
                 _press = null;
                 _pressClose = false;
                 _pressLanguage = false;
@@ -996,6 +1014,31 @@ namespace GranVia.Gameplay.Upgrades
             UpdateStates(now, node);
             Celebrate(node, cost, repeat, now);
             return true;
+        }
+
+        /// <summary>Laboratorio: baja un nivel (o lo quita entero) sin devolver almas, para probar sin esa mejora.</summary>
+        private void Downgrade(Node node, bool toZero)
+        {
+            if (node.IsRoot || node.Level <= 0)
+            {
+                Deny(node);
+                return;
+            }
+
+            float now = Time.unscaledTime;
+            _upgrades.SetLevel(node.Upgrade, toZero ? 0 : node.Level - 1);
+            UpdateStates(now, null);
+            node.ShakeTime = now;
+            _audio?.Hover();
+            float radius = node.Size / UnitPixels;
+            AddWave(node.Position, 2.2f * radius, 0.6f * radius, 0.35f, new Color(0.68f, 0.54f, 1f, 0.6f), 1f, TreeSprite.Ring);
+            _floaters.Add(new Floater
+            {
+                Position = node.Position + new Vector2(0f, 0.9f * radius),
+                Text = toZero ? Loc.T("Quitada", "Removed") : Loc.T("−1 nivel", "−1 level"),
+                Born = now,
+                Color = new Color(0.68f, 0.54f, 1f),
+            });
         }
 
         private void Deny(Node node)
@@ -1840,6 +1883,14 @@ namespace GranVia.Gameplay.Upgrades
             Label(new Rect(24f * _ui, Screen.height - 40f * _ui, 600f * _ui, 24f * _ui),
                 Loc.T($"Mejoras {owned} / {total}    ·    Piedras angulares {keystonesOwned} / {keystones}", $"Upgrades {owned} / {total}    ·    Keystones {keystonesOwned} / {keystones}"), _footerStyle, dim, 1f);
             _footerStyle.alignment = TextAnchor.LowerRight;
+            if (Laboratorio.Active)
+            {
+                Label(new Rect(Screen.width - 1024f * _ui, Screen.height - 62f * _ui, 1000f * _ui, 24f * _ui),
+                    Loc.T("Laboratorio   ·   Clic derecho: bajar un nivel   ·   Mayús + clic derecho: quitarla",
+                          "Lab   ·   Right click: one level down   ·   Shift + right click: remove"),
+                    _footerStyle, new Color(0.68f, 0.54f, 1f, 0.8f * alpha), 1f);
+            }
+
             Label(new Rect(Screen.width - 1024f * _ui, Screen.height - 40f * _ui, 1000f * _ui, 24f * _ui),
                 Loc.T("Clic: mejorar   ·   Mantén pulsado: varias   ·   Arrastra: moverte   ·   Rueda: acercar   ·   C: centrar   ·   L: English   ·   Tab: cerrar",
                       "Click: upgrade   ·   Hold: several   ·   Drag: move   ·   Wheel: zoom   ·   C: centre   ·   L: Español   ·   Tab: close"),

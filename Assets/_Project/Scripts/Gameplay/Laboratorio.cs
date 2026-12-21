@@ -135,10 +135,7 @@ namespace GranVia.Gameplay
 
         private static void SetLevel(UpgradeDefinition upgrade, int level)
         {
-            UpgradeSystem upgrades = UpgradeSystem.Instance;
-            level = Mathf.Max(0, upgrade.HasMaxLevel ? Mathf.Min(level, upgrade.MaxLevel) : level);
-            upgrades.Progress.SetLevel(upgrade.Id, level);
-            upgrades.LoadProgress(upgrades.Progress);
+            UpgradeSystem.Instance.SetLevel(upgrade, level);
         }
 
         private static void Repopulate()
