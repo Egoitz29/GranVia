@@ -237,7 +237,7 @@ namespace GranVia.Gameplay
             }
 
             WeaponView view = Arsenal.Instance != null ? Arsenal.Instance.View : null;
-            if (firstPerson && HasScythe && view != null)
+            if (firstPerson && view != null && Arsenal.Instance.WieldsScythe)
             {
                 if (view.CanAct)
                 {

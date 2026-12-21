@@ -140,8 +140,10 @@ namespace GranVia.Gameplay
                 Add("2", Loc.T("Pistola", "Pistol"), UpgradeGlyph.Pistol, _arsenal.Current == WeaponId.Pistol, false, ref x, y);
             }
 
-            bool scythe = _arsenal.View.ScythePower > 0f || ScytheOwned();
-            Add("1", scythe ? Loc.T("Guadaña", "Scythe") : Loc.T("Mano", "Hand"), scythe ? UpgradeGlyph.Scythe : UpgradeGlyph.Hand, _arsenal.Current == WeaponId.Scythe, false, ref x, y);
+            // El 1 es la guadaña o, si se ha sacado la mano (o aún no hay guadaña), la mano.
+            bool scythe = (_arsenal.View.ScythePower > 0f || ScytheOwned()) && _arsenal.Current != WeaponId.None;
+            bool selected = _arsenal.Current == WeaponId.Scythe || _arsenal.Current == WeaponId.None;
+            Add("1", scythe ? Loc.T("Guadaña", "Scythe") : Loc.T("Mano", "Hand"), scythe ? UpgradeGlyph.Scythe : UpgradeGlyph.Hand, selected, false, ref x, y);
         }
 
         private void Add(string key, string name, UpgradeGlyph glyph, bool selected, bool dim, ref float x, float y)

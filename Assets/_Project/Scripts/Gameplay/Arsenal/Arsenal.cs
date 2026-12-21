@@ -90,6 +90,11 @@ namespace GranVia.Gameplay
 
         public bool UsingGun => Current == WeaponId.Pistol || Current == WeaponId.Smg;
 
+        /// <summary>La guadaña está en la mano (no la mano desnuda, que se saca con 1 aunque ya se tenga la guadaña).</summary>
+        public bool WieldsScythe => Current == WeaponId.Scythe && ScytheOwned;
+
+        private bool ScytheOwned => _scythe != null && _scythe.HasScythe;
+
         /// <summary>La mano o la guadaña están en uso: manda <see cref="ScytheAttack"/>.</summary>
         public bool HandFree => !UsingGun && (_view == null || !_view.IsThrowing);
 
@@ -268,7 +273,7 @@ namespace GranVia.Gameplay
 
         private WeaponId VisibleWeapon()
         {
-            return Current == WeaponId.Scythe && (_scythe == null || !_scythe.HasScythe) ? WeaponId.None : Current;
+            return Current == WeaponId.Scythe && !ScytheOwned ? WeaponId.None : Current;
         }
 
         private bool TryBuild()
@@ -317,7 +322,8 @@ namespace GranVia.Gameplay
 
             if (keyboard.digit1Key.wasPressedThisFrame)
             {
-                Select(WeaponId.Scythe);
+                // Con la guadaña ya en la mano, el 1 la guarda y saca la mano; otra vez, la guadaña.
+                Select(WieldsScythe ? WeaponId.None : WeaponId.Scythe);
             }
             else if (keyboard.digit2Key.wasPressedThisFrame)
             {
@@ -335,14 +341,18 @@ namespace GranVia.Gameplay
             float scroll = Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
             if (Mathf.Abs(scroll) > 0.01f)
             {
+                // La rueda pasa por la mano (si ya hay guadaña), la guadaña o la mano, la pistola y la metralleta.
+                int first = ScytheOwned ? 0 : 1;
+                int count = 4 - first;
                 int step = scroll > 0f ? -1 : 1;
-                int index = (int)Current;
-                for (int i = 0; i < 3; i++)
+                int index = Mathf.Max((int)Current, first) - first;
+                for (int i = 0; i < count; i++)
                 {
-                    index = (index - 1 + step + 3) % 3 + 1;
-                    if (IsUnlocked((WeaponId)index))
+                    index = (index + step + count) % count;
+                    var weapon = (WeaponId)(index + first);
+                    if (IsUnlocked(weapon))
                     {
-                        Select((WeaponId)index);
+                        Select(weapon);
                         break;
                     }
                 }
