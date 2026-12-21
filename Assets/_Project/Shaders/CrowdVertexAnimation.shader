@@ -80,6 +80,9 @@ Shader "GranVia/Crowd Vertex Animation"
             // Partido por la guadaña: material creado en tiempo de ejecución (CrowdRagdoll.InsideMaterial), por eso no es
             // shader_feature (se quitaría del build). Escribe la profundidad, así que solo la llevan las dos mitades.
             #pragma multi_compile_local_fragment _ _CROWD_SECTION
+            // Miembros sueltos o en trozos: sus tapas (UV0.x > 2,5, ver CrowdRagdoll.AddCaps) se pintan como una sección.
+            // También es de tiempo de ejecución (CrowdRagdoll.ShardMaterial).
+            #pragma multi_compile_local_fragment _ _CROWD_CAPS
             #ifdef _CROWD_DETAIL
                 #define _SPECULAR_COLOR 1
             #endif
@@ -178,6 +181,7 @@ Shader "GranVia/Crowd Vertex Animation"
             {
                 Varyings base;
                 float3 inkPositionWS : TEXCOORD10;
+                float3 capCoord : TEXCOORD11; // Tapa de un corte: xy en la sección (±1 en el borde), z = 1; si no, 0.
             };
 
             CrowdVaryings CrowdVatForwardVertex(Attributes input)
@@ -190,6 +194,8 @@ Shader "GranVia/Crowd Vertex Animation"
             #ifndef _SKINNED
                 input.texcoord = input.staticLightmapUV; // La UV1: coordenadas del atlas.
             #endif
+                // Las tapas de los cortes llevan en la UV su sitio en la sección, corrido 4 en x (el atlas va de 0 a 1).
+                output.capCoord = input.texcoord.x > 2.5 ? float3(input.texcoord.x - 4.0, input.texcoord.y, 1.0) : 0.0;
                 input.texcoord = CrowdLookUv(input.texcoord);
                 output.base = LitPassVertexSimple(input);
                 return output;
@@ -265,6 +271,30 @@ Shader "GranVia/Crowd Vertex Animation"
             }
         #endif
 
+        #ifdef _CROWD_CAPS
+            // La tapa de un miembro cortado (ver CrowdLimbSectionAlbedo): una cara de verdad, con su normal, así que no
+            // hace falta seguir el rayo como en la sección del tajo. Se seca al gris igual que ella.
+            half4 CrowdCapShade(float2 p, float3 positionWS, float3 normalWS)
+            {
+                half ink;
+                half3 albedo = CrowdLimbSectionAlbedo(p, ink);
+                half dry = CrowdSectionDry();
+                half3 deathTint = _CrowdDeathTint.a > 0 ? _CrowdDeathTint.rgb : half3(0.27, 0.27, 0.31);
+                half luminance = dot(albedo, half3(0.2126, 0.7152, 0.0722));
+                albedo = lerp(albedo, deathTint * (0.75 + luminance * 1.6), dry);
+                albedo = lerp(albedo, CrowdInkColor, ink);
+
+                float3 tint = _CityShadowTint.a > 0 ? _CityShadowTint.rgb : float3(0.71, 0.64, 0.93);
+                float softness = _CityRampSoftness > 0 ? _CityRampSoftness : 0.12;
+                Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS));
+                float shadow = smoothstep(0.3, 0.7, sun.shadowAttenuation) * sun.distanceAttenuation;
+                float lit = smoothstep(-softness * 3.0, softness * 3.0, dot(normalWS, sun.direction) - 0.04) * shadow;
+                float3 color = albedo * (sun.color * lit + SampleSH(normalWS) * lerp(tint, 1.0, lit));
+                color = MixFog(color, ComputeFogFactor(TransformWorldToHClip(positionWS).z));
+                return half4(color, 1.0);
+            }
+        #endif
+
             void CrowdVatForwardFragment(
                 CrowdVaryings crowdInput
                 , FRONT_FACE_TYPE isFrontFace : FRONT_FACE_SEMANTIC
@@ -290,6 +320,14 @@ Shader "GranVia/Crowd Vertex Animation"
                 if (!IS_FRONT_VFACE(isFrontFace, true, false))
                 {
                     outColor = CrowdSectionShade(input.positionWS, outDepth);
+                    return;
+                }
+            #endif
+            #ifdef _CROWD_CAPS
+                if (crowdInput.capCoord.z > 0.5)
+                {
+                    float3 capNormal = normalize(input.normalWS);
+                    outColor = CrowdCapShade(crowdInput.capCoord.xy, input.positionWS, IS_FRONT_VFACE(isFrontFace, true, false) ? capNormal : -capNormal);
                     return;
                 }
             #endif

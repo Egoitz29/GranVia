@@ -87,6 +87,7 @@ namespace GranVia.Crowd
                 material.SetFloat(CullId, 2f);
                 material.DisableKeyword("_CROWD_DETAIL");
                 material.DisableKeyword("_CROWD_SECTION");
+                material.DisableKeyword("_CROWD_CAPS");
                 Materials[body] = material;
             }
 
