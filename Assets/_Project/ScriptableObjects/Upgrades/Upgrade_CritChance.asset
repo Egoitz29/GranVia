@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 4
   keystone: 0
   flavor: "Un tajo limpio. Ni lo ven venir."
+  displayNameEn: "True Strike"
+  descriptionEn: "5% chance per level of a critical hit: that reap covers twice the radius (2 m at least, even if you only aim at one)."
+  flavorEn: "A clean cut. They never see it coming."
   baseCost: 50
   costGrowth: 1.7
   maxLevel: 10

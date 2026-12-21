@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 24
   keystone: 0
   flavor: "Ya no elige: se los lleva a todos."
+  displayNameEn: "Ravenous Aura"
+  descriptionEn: "The aura takes one more victim with each pulse."
+  flavorEn: "It no longer chooses: it takes them all."
   baseCost: 300
   costGrowth: 2.2
   maxLevel: 3

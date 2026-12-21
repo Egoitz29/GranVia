@@ -20,6 +20,8 @@ namespace GranVia.Gameplay
         private readonly AudioClip _magIn;
         private readonly AudioClip _pin;
         private readonly AudioClip _bounce;
+        private readonly AudioClip _boltBack;
+        private readonly AudioClip _boltHome;
 
         public WeaponSounds(GameObject host)
         {
@@ -38,6 +40,8 @@ namespace GranVia.Gameplay
             _magIn = Clicks("Cargador dentro", 0.34f, (0f, 1100f, 0.9f), (0.16f, 2100f, 0.7f), (0.21f, 1600f, 0.8f));
             _pin = Clicks("Anilla", 0.5f, (0f, 4100f, 0.4f), (0.02f, 5300f, 0.5f));
             _bounce = Clicks("Rebote", 0.16f, (0f, 620f, 0.9f), (0.004f, 1480f, 0.4f));
+            _boltBack = Clicks("Palanca atrás", 0.2f, (0f, 1250f, 0.5f), (0.07f, 760f, 0.6f));
+            _boltHome = Clicks("Palanca suelta", 0.3f, (0f, 1750f, 1f), (0.006f, 880f, 0.9f), (0.05f, 2300f, 0.35f));
         }
 
         public void Shoot(bool automatic) => Play(automatic ? _smg : _pistol, automatic ? 0.34f : 0.5f, 0.06f);
@@ -53,6 +57,10 @@ namespace GranVia.Gameplay
         public void MagazineOut() => Play(_magOut, 0.35f, 0.04f);
 
         public void MagazineIn() => Play(_magIn, 0.4f, 0.04f);
+
+        public void BoltBack() => Play(_boltBack, 0.35f, 0.04f);
+
+        public void BoltHome() => Play(_boltHome, 0.45f, 0.04f);
 
         public void Pin() => Play(_pin, 0.25f, 0.03f);
 

@@ -42,6 +42,7 @@ namespace GranVia.Crowd
         };
         private const string SectionKeyword = "_CROWD_SECTION";
         private static readonly int CullId = Shader.PropertyToID("_Cull");
+        private static readonly int DeathTintId = Shader.PropertyToID("_CrowdDeathTint");
 
         [Tooltip("Animator del personaje. Solo se usa para poner la pose inicial; después lo mueve la física.")]
         [SerializeField] private Animator animator;
@@ -85,6 +86,78 @@ namespace GranVia.Crowd
         private bool _wearsHat;
         private bool _hasHat = true;
         private float _hatTime;
+
+        /// <summary>Segundos que tarda una pieza suelta (sombrero, gafas) en pasar de su color al gris de los muertos.</summary>
+        private const float LooseGreyTime = 0.9f;
+
+        // Lo último que pidió SetTint para el cuerpo: las piezas sueltas salen volando con eso.
+        private Color _lastTint;
+        private Vector4 _lastGrey;
+        private Vector4 _lastCut;
+
+        private readonly LooseGrey _hatGrey = new LooseGrey();
+        private readonly LooseGrey _glassesGrey = new LooseGrey();
+
+        /// <summary>
+        /// Pieza tocada por la Muerte que sale volando: si no, se quedaría fuera de la mancha con su color hasta que el
+        /// cuerpo acabase y luego cambiaría de golpe. Se lleva la mancha pegada y pasa ella sola al gris poco a poco.
+        /// </summary>
+        private sealed class LooseGrey
+        {
+            public Renderer Renderer;
+            public bool Active;
+            private Transform _piece;
+            private float _start;
+            private Color _startTint;
+            private Vector3 _inkLocal;
+            private Vector3 _cutLocal;
+            private float _radius;
+
+            public void Begin(Transform piece, Color tint, Vector4 grey, Vector4 cut)
+            {
+                Active = grey.w > 0f; // Sin toque el cuerpo ya pasa al gris poco a poco: nada que hacer.
+                if (!Active)
+                {
+                    return;
+                }
+
+                _piece = piece;
+                _start = Time.time;
+                _startTint = tint;
+                _inkLocal = piece.InverseTransformPoint(grey);
+                _radius = grey.w;
+                _touched = cut.w > AgentCut.TouchMode - 0.5f;
+                _cutLocal = cut.w > 0f && !_touched ? piece.InverseTransformDirection(cut) : Vector3.zero;
+            }
+
+            /// <summary>Lo tocó el dedo: la pieza también pasa entera al gris, sin mancha (ver <see cref="AgentCut.TouchMode"/>).</summary>
+            private bool _touched;
+
+            public void Tint(Color bodyTint, Vector4 bodyGrey, out Color tint, out Vector4 grey, out Vector4 cut)
+            {
+                float t = Mathf.Clamp01((Time.time - _start) / LooseGreyTime);
+                Color deathTint = Shader.GetGlobalVector(DeathTintId);
+                tint = Color.LerpUnclamped(_startTint, deathTint, t * t * (3f - 2f * t));
+                if (bodyGrey.w > 0f)
+                {
+                    _radius = bodyGrey.w; // Sigue abriéndose al ritmo del cuerpo.
+                }
+
+                Vector3 point = _piece.TransformPoint(_inkLocal);
+                grey = new Vector4(point.x, point.y, point.z, _radius);
+                Vector3 normal = _piece.TransformDirection(_cutLocal);
+                cut = _touched ? new Vector4(0f, 0f, 0f, AgentCut.TouchMode)
+                    : _cutLocal != Vector3.zero ? new Vector4(normal.x, normal.y, normal.z, 1f) : Vector4.zero;
+                if (t >= 1f && bodyGrey.w <= 0f)
+                {
+                    // Ya gris entero y el cuerpo también: vuelve a lo normal.
+                    Active = false;
+                    tint = bodyTint;
+                    grey = Vector4.zero;
+                    cut = Vector4.zero;
+                }
+            }
+        }
 
         // Las gafas: como el sombrero, pero se crean la primera vez que hacen falta.
         private const float GlassesFallTilt = 0.72f;
@@ -143,6 +216,7 @@ namespace GranVia.Crowd
             _initialized = true;
             _properties = new MaterialPropertyBlock();
 
+
             // Pose de reposo (pose T del prefab) de todos los huesos, para restaurarla antes de cada uso.
             // Sin la raíz: su posición es la del peatón, no forma parte de la pose.
             Transform[] parts = GetComponentsInChildren<Transform>(true);
@@ -183,6 +257,11 @@ namespace GranVia.Crowd
                 _hatOffset = head.InverseTransformPoint(hat.transform.position);
                 _hatTurn = Quaternion.Inverse(head.rotation) * hat.transform.rotation;
                 _headUp = head.InverseTransformDirection(transform.up);
+            }
+
+            if (hat != null)
+            {
+                _hatGrey.Renderer = hat.GetComponent<Renderer>();
             }
         }
 
@@ -257,6 +336,7 @@ namespace GranVia.Crowd
                 _glasses.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
                 System.Array.Resize(ref renderers, renderers.Length + 1);
                 renderers[renderers.Length - 1] = meshRenderer;
+                _glassesGrey.Renderer = meshRenderer;
             }
 
             _glassesBone = System.Array.Find(renderers, part => part is SkinnedMeshRenderer) is SkinnedMeshRenderer skinned
@@ -286,7 +366,11 @@ namespace GranVia.Crowd
             Vector3 velocity, Vector3 push, Color linearTint)
         {
             Initialize();
+            SetDormant(false);
+            HideShadowsFar(false);
             ShowStill(false);
+            enabled = true;
+            SetFarPhysics(false); // Freeze le quita la interpolación; el sistema se la vuelve a quitar si cae lejos.
 
             // Las articulaciones guardan sus anclajes y su pose de referencia al activarse el objeto.
             // Por eso se activa ya con la escala definitiva y en pose T: si se escalara después,
@@ -297,6 +381,7 @@ namespace GranVia.Crowd
             root.localScale = Vector3.one * (heightScale * Mathf.Max(agentScale, 0.01f));
             RestoreBindPose();
             Unsplit(); // En pose T y desactivado: la cintura vuelve a unirse con sus anclajes de siempre.
+            Unshatter(); // Igual con las demás articulaciones, si salió en trozos.
             SetKinematic(true);
             gameObject.SetActive(true);
             FitBounds();
@@ -345,8 +430,11 @@ namespace GranVia.Crowd
                 chest.AddForce(push, ForceMode.VelocityChange);
             }
 
+            _hatGrey.Active = false;
+            _glassesGrey.Active = false;
             SetTint(linearTint);
             IsSimulating = true;
+            _driftSampled = false;
             _wearsHat = hat != null && _hasHat && head != null;
             _hatTime = 0f;
             if (_wearsHat)
@@ -395,6 +483,121 @@ namespace GranVia.Crowd
         /// Sombra del cuerpo mientras cae (cuesta mucho con huesos: la deja solo a los más cercanos
         /// <see cref="CrowdRagdollSystem"/>). Quieto en el suelo siempre la tiene.
         /// </summary>
+        private bool _farShadowless;
+        private readonly List<Renderer> _shadowless = new List<Renderer>();
+        private readonly List<UnityEngine.Rendering.ShadowCastingMode> _shadowlessModes = new List<UnityEngine.Rendering.ShadowCastingMode>();
+
+        /// <summary>
+        /// Cuerpo quieto y lejos: sin sombra. Tumbado, su sombra queda casi debajo de él y de lejos no se distingue, pero
+        /// cada uno contaba en el dibujado de las sombras. Solo se llama con el cuerpo congelado (ver <see cref="Freeze"/>);
+        /// al soltarlo o reutilizarlo vuelve a tener la suya.
+        /// </summary>
+        public void HideShadowsFar(bool hide)
+        {
+            if (hide == _farShadowless)
+            {
+                return;
+            }
+
+            _farShadowless = hide;
+            if (hide)
+            {
+                foreach (Renderer piece in GetComponentsInChildren<Renderer>())
+                {
+                    if (piece.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
+                    {
+                        _shadowless.Add(piece);
+                        _shadowlessModes.Add(piece.shadowCastingMode);
+                        piece.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+                }
+
+                return;
+            }
+
+            for (int i = 0; i < _shadowless.Count; i++)
+            {
+                if (_shadowless[i] != null)
+                {
+                    _shadowless[i].shadowCastingMode = _shadowlessModes[i];
+                }
+            }
+
+            _shadowless.Clear();
+            _shadowlessModes.Clear();
+        }
+
+        /// <summary>Iteraciones del solver de cada hueso cerca de la cámara (las del prefab, ver CrowdRagdollBuilder) y lejos.</summary>
+        private const int NearSolverIterations = 12;
+        private const int NearSolverVelocityIterations = 4;
+        private const int FarSolverIterations = 6;
+        private const int FarSolverVelocityIterations = 2;
+
+        /// <summary>
+        /// Física más barata mientras cae lejos de la cámara: sin interpolación (el salto entre pasos de física no se ve a
+        /// esa distancia, y Unity guarda e interpola la pose de cada hueso en cada frame) y con la mitad de iteraciones del
+        /// solver (las articulaciones ceden un poco más con los golpes fuertes, pero de lejos no se distingue). Con decenas de
+        /// cuerpos cayendo a la vez, al disparar balas malditas, es lo que más pesa.
+        /// </summary>
+        public void SetFarPhysics(bool far)
+        {
+            // Freeze quita la interpolación por su cuenta: se mira el hueso, no lo último que se pidió aquí.
+            RigidbodyInterpolation mode = far ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
+            int iterations = far ? FarSolverIterations : NearSolverIterations;
+            if (bodies.Length == 0 || (bodies[0].interpolation == mode && bodies[0].solverIterations == iterations))
+            {
+                return;
+            }
+
+            foreach (Rigidbody body in bodies)
+            {
+                body.interpolation = mode;
+                body.solverIterations = far ? FarSolverIterations : NearSolverIterations;
+                body.solverVelocityIterations = far ? FarSolverVelocityIterations : NearSolverVelocityIterations;
+            }
+        }
+
+        private bool _dormant;
+        private readonly List<Collider> _dormantColliders = new List<Collider>();
+
+        /// <summary>
+        /// Cuerpo quieto y muy lejos: sin colliders, así PhysX no lo tiene en cuenta. Solo se apagan los de piezas
+        /// cinemáticas (los huesos congelados, lo que lleva puesto): un sombrero caído sigue siendo físico y, sin collider,
+        /// atravesaría el suelo. Las explosiones lo encuentran por su posición y lo despiertan (<see cref="Unfreeze"/>).
+        /// </summary>
+        public void SetDormant(bool dormant)
+        {
+            if (dormant == _dormant)
+            {
+                return;
+            }
+
+            _dormant = dormant;
+            if (dormant)
+            {
+                foreach (Collider piece in GetComponentsInChildren<Collider>())
+                {
+                    if (piece.enabled && (piece.attachedRigidbody == null || piece.attachedRigidbody.isKinematic))
+                    {
+                        _dormantColliders.Add(piece);
+                        piece.enabled = false;
+                    }
+                }
+
+                return;
+            }
+
+            foreach (Collider piece in _dormantColliders)
+            {
+                if (piece != null)
+                {
+                    piece.enabled = true;
+                }
+            }
+
+            _dormantColliders.Clear();
+        }
+
         public void CastShadows(bool cast)
         {
             for (int i = 0; i < renderers.Length; i++)
@@ -418,16 +621,19 @@ namespace GranVia.Crowd
                 }
             }
 
-            if (!_wearsHat)
+            if (_wearsHat)
             {
-                return;
+                WearHat();
+                _hatTime += Time.deltaTime;
+                if (head.TransformDirection(_headUp).y < HatFallTilt || _hatTime > HatMaxWearTime)
+                {
+                    DropHat();
+                }
             }
 
-            WearHat();
-            _hatTime += Time.deltaTime;
-            if (head.TransformDirection(_headUp).y < HatFallTilt || _hatTime > HatMaxWearTime)
+            if (_still && !_wearsHat && !_wearsGlasses)
             {
-                DropHat();
+                enabled = false; // Congelado y sin nada puesto: hasta que lo despierten (Unfreeze) o se reutilice (Activate).
             }
         }
 
@@ -464,6 +670,7 @@ namespace GranVia.Crowd
             _glasses.linearVelocity = carried * 1.15f + ahead * Random.Range(0.9f, 1.6f) + Vector3.up * Random.Range(0.6f, 1.4f)
                 + Random.insideUnitSphere * 0.4f;
             _glasses.angularVelocity = Random.insideUnitSphere * 8f;
+            _glassesGrey.Begin(_glasses.transform, _lastTint, _lastGrey, _lastCut);
         }
 
         /// <summary>El sombrero salta de la cabeza con lo que llevaba el cuerpo y un poco de giro.</summary>
@@ -477,6 +684,7 @@ namespace GranVia.Crowd
             Vector3 carried = chest != null ? chest.linearVelocity : Vector3.zero;
             hat.linearVelocity = carried * 1.3f + Vector3.up * Random.Range(1.2f, 2.4f) + Random.insideUnitSphere * 0.6f;
             hat.angularVelocity = Random.insideUnitSphere * 7f;
+            _hatGrey.Begin(hat.transform, _lastTint, _lastGrey, _lastCut);
         }
 
         /// <summary>Velocidad lineal máxima (m/s) entre todos los huesos: indica si sigue moviéndose.</summary>
@@ -489,6 +697,36 @@ namespace GranVia.Crowd
             }
 
             return Mathf.Sqrt(maxSqr);
+        }
+
+        // Dónde estaba cada pieza en la última muestra de DriftSinceSample.
+        private Vector3[] _driftSample;
+        private bool _driftSampled;
+
+        /// <summary>
+        /// Distancia (m) máxima que ha recorrido una pieza desde la muestra anterior, y toma una nueva. Una pieza que
+        /// tiembla (la cabeza contra el tope del cuello) tiene velocidad pero no se mueve del sitio: esto sí la da por quieta.
+        /// Infinito en la primera muestra tras soltarse.
+        /// </summary>
+        public float DriftSinceSample()
+        {
+            if (_driftSample == null || _driftSample.Length != bodies.Length)
+            {
+                _driftSample = new Vector3[bodies.Length];
+                _driftSampled = false;
+            }
+
+            float maxSqr = 0f;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                Vector3 position = bodies[i].position;
+                maxSqr = Mathf.Max(maxSqr, (position - _driftSample[i]).sqrMagnitude);
+                _driftSample[i] = position;
+            }
+
+            bool first = !_driftSampled;
+            _driftSampled = true;
+            return first ? float.PositiveInfinity : Mathf.Sqrt(maxSqr);
         }
 
         /// <summary>Centro del cuerpo (media de las piezas) y velocidad (m/s) a la que se mueve.</summary>
@@ -564,14 +802,27 @@ namespace GranVia.Crowd
         public void Freeze()
         {
             SetKinematic(true);
+
+            // Quieto no hace falta interpolar: si no, Unity guarda e interpola la pose de cada hueso en cada frame, y con
+            // cientos de cuerpos en el suelo eso se llevaba varios ms del hilo principal.
+            foreach (Rigidbody body in bodies)
+            {
+                body.interpolation = RigidbodyInterpolation.None;
+            }
+
             IsSimulating = false;
             ShowStill(true);
+            enabled = _wearsHat || _wearsGlasses; // Sin nada que llevar puesto, LateUpdate no tiene nada que hacer.
         }
 
         /// <summary>Vuelve a soltar a la física un cuerpo que estaba quieto (le han dado otro golpe).</summary>
         public void Unfreeze()
         {
+            SetDormant(false);
+            HideShadowsFar(false);
+            enabled = true;
             ShowStill(false);
+            SetFarPhysics(false); // Freeze le quitó la interpolación; si está lejos, el sistema se la vuelve a quitar.
             SetKinematic(false);
             foreach (Rigidbody body in bodies)
             {
@@ -579,6 +830,7 @@ namespace GranVia.Crowd
             }
 
             IsSimulating = true;
+            _driftSampled = false;
         }
 
         /// <summary>Alcance (m) del golpe alrededor del punto: más lejos, el cuerpo solo se deja arrastrar.</summary>
@@ -615,6 +867,8 @@ namespace GranVia.Crowd
             IsSimulating = false;
             ShowStill(false);
             _wearsHat = false;
+            _hatGrey.Active = false;
+            _glassesGrey.Active = false;
             if (hat != null && !hat.isKinematic)
             {
                 hat.linearVelocity = Vector3.zero;
@@ -647,6 +901,96 @@ namespace GranVia.Crowd
         }
 
         /// <summary>Cambia la malla con huesos por una copia fija de su pose actual, o al revés.</summary>
+        /// <summary>
+        /// Materiales propios de la copia quieta de la malla <paramref name="index"/>: copias de los del cuerpo, que se rehacen
+        /// solo si estos cambian (al partirse lleva el de la tinta por dentro). Quieto, el color y el corte de cada cuerpo van en
+        /// su material y no en un MaterialPropertyBlock: así entran en el SRP Batcher. Con cientos de cuerpos partidos en el
+        /// suelo, dibujados uno a uno por la vía lenta (y otra vez en cada cascada de sombra), mirarlos hundía los fotogramas.
+        /// </summary>
+        private Material[] StillMaterials(int index, Material[] source)
+        {
+            _stillMaterials ??= new Material[renderers.Length][];
+            _stillSources ??= new Material[renderers.Length][];
+            Material[] own = _stillMaterials[index];
+            Material[] from = _stillSources[index];
+            if (own == null || own.Length != source.Length)
+            {
+                if (own != null)
+                {
+                    foreach (Material material in own)
+                    {
+                        Destroy(material);
+                    }
+                }
+
+                own = _stillMaterials[index] = new Material[source.Length];
+                from = _stillSources[index] = new Material[source.Length];
+            }
+
+            for (int k = 0; k < source.Length; k++)
+            {
+                if (own[k] == null || from[k] != source[k])
+                {
+                    if (own[k] != null)
+                    {
+                        Destroy(own[k]);
+                    }
+
+                    own[k] = source[k] != null ? new Material(source[k]) { name = source[k].name + " (quieto)" } : null;
+                    from[k] = source[k];
+                }
+            }
+
+            return own;
+        }
+
+        /// <summary>Pasa a los materiales de la copia quieta lo que el cuerpo lleva en su MaterialPropertyBlock.</summary>
+        private void CopyToStill(int index, MaterialPropertyBlock block)
+        {
+            Material[] own = _stillMaterials?[index];
+            if (own == null)
+            {
+                return;
+            }
+
+            foreach (Material material in own)
+            {
+                if (material == null)
+                {
+                    continue;
+                }
+
+                if (block.HasFloat(LookId))
+                {
+                    material.SetFloat(LookId, block.GetFloat(LookId));
+                }
+
+                CopyVector(block, material, BaseColorId);
+                CopyVector(block, material, GreyId);
+                CopyVector(block, material, CutId);
+                CopyVector(block, material, SectionId);
+                CopyVector(block, material, SectionRightId);
+                CopyVector(block, material, SectionFrontId);
+                for (int r = 0; r < SectionRimIds.Length; r++)
+                {
+                    CopyVector(block, material, SectionRimIds[r]);
+                    CopyVector(block, material, SectionSkinIds[r]);
+                    CopyVector(block, material, SectionClothIds[r]);
+                }
+            }
+        }
+
+        private static void CopyVector(MaterialPropertyBlock block, Material material, int id)
+        {
+            if (block.HasVector(id))
+            {
+                material.SetVector(id, block.GetVector(id));
+            }
+        }
+
+        private Material[][] _stillMaterials;
+        private Material[][] _stillSources;
+
         private void ShowStill(bool still)
         {
             if (_still == still)
@@ -687,9 +1031,9 @@ namespace GranVia.Crowd
 
                     skinned.BakeMesh(_stillMeshes[i], true);
                     _stillMeshes[i].RecalculateBounds();
-                    _stillRenderers[i].sharedMaterials = skinned.sharedMaterials; // Partido, lleva el material de tinta por dentro.
                     skinned.GetPropertyBlock(_properties);
-                    _stillRenderers[i].SetPropertyBlock(_properties);
+                    _stillRenderers[i].sharedMaterials = StillMaterials(i, skinned.sharedMaterials); // Partido, lleva el material de tinta por dentro.
+                    CopyToStill(i, _properties);
                 }
 
                 if (_stillRenderers[i] != null)
@@ -714,12 +1058,28 @@ namespace GranVia.Crowd
         public void SetTint(Color linearTint, Vector4 grey, Vector4 cut)
         {
             _properties ??= new MaterialPropertyBlock();
+            Color bodyTint = linearTint;
+            Vector4 bodyGrey = grey;
+            Vector4 bodyCut = cut;
+            _lastTint = linearTint;
+            _lastGrey = grey;
+            _lastCut = cut;
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer meshRenderer = renderers[i];
                 if (meshRenderer == null)
                 {
                     continue;
+                }
+
+                linearTint = bodyTint;
+                grey = bodyGrey;
+                cut = bodyCut;
+                LooseGrey loose = meshRenderer == _hatGrey.Renderer ? _hatGrey
+                    : meshRenderer == _glassesGrey.Renderer ? _glassesGrey : null;
+                if (loose != null && loose.Active)
+                {
+                    loose.Tint(bodyTint, bodyGrey, out linearTint, out grey, out cut);
                 }
 
                 // Partido en dos: cada mitad lleva su sección del corte (que va con sus huesos) y abre su tinta desde ahí.
@@ -761,9 +1121,588 @@ namespace GranVia.Crowd
                 meshRenderer.SetPropertyBlock(_properties);
                 if (_still && _stillRenderers != null && i < _stillRenderers.Length && _stillRenderers[i] != null)
                 {
-                    _stillRenderers[i].SetPropertyBlock(_properties);
+                    CopyToStill(i, _properties);
                 }
             }
+        }
+
+        // ------------------------------------------------------------ Granada: en trozos
+
+        /// <summary>Cada malla de cuerpo repartida en trozos rígidos (uno por hueso con física). Se hace la primera vez.</summary>
+        private static readonly Dictionary<Mesh, Mesh> ShardMeshes = new Dictionary<Mesh, Mesh>();
+
+        /// <summary>Copia de cada material sin descartar las caras de atrás: por las juntas abiertas se ve el interior.</summary>
+        private static readonly Dictionary<Material, Material> ShardMaterials = new Dictionary<Material, Material>();
+
+        /// <summary>Lo que dispersa los trozos (m/s) además del golpe, y cuánto giran (rad/s).</summary>
+        private const float ShatterScatter = 3.5f;
+        private const float ShatterSpin = 14f;
+
+        private readonly List<(GameObject Bone, WaistJoint Copy)> _brokenJoints = new List<(GameObject, WaistJoint)>();
+        private Mesh _shardSource;
+        private Material _shardWholeMaterial;
+        private bool _shattered;
+
+        /// <summary>Partido por la guadaña o reventado en trozos: no puede volver a ser un peatón entero.</summary>
+        public bool IsBroken => _split || _shattered || _severedMask != 0;
+
+        /// <summary>
+        /// Granada de cerca: se sueltan todas las articulaciones y cada hueso con física (cabeza, torso, brazos, antebrazos,
+        /// muslos, piernas…) sale por su lado. La malla pasa a una copia en la que cada triángulo va entero con un solo hueso,
+        /// así que al separarse los trozos no se estira nada (se abren las juntas). Llamar justo después de
+        /// <see cref="Activate"/> y <see cref="ApplyImpact"/>.
+        /// </summary>
+        /// <summary>Un cuerpo acaba de reventar en trozos (<see cref="Shatter"/>): para la sangre del juego.</summary>
+        public static event System.Action<CrowdRagdoll> Shattered;
+
+        public bool Shatter(Vector3 velocity)
+        {
+            if (_split || _shattered || _severedMask != 0 || _body == null || _body.sharedMesh == null)
+            {
+                return false;
+            }
+
+            Mesh shards = Shards(_body.sharedMesh, _body.bones, bodies);
+            if (shards == null)
+            {
+                return false;
+            }
+
+            _shattered = true;
+            _shardSource = _body.sharedMesh;
+            _shardWholeMaterial = _body.sharedMaterial;
+            _body.sharedMesh = shards;
+            _body.sharedMaterial = ShardMaterial(_shardWholeMaterial);
+            // Los trozos se alejan mucho de la cadera: caja de dibujo grande para que no desaparezcan según se mire.
+            Vector3 scale = hips.lossyScale;
+            float size = 60f / Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 1e-4f);
+            _body.localBounds = new Bounds(Vector3.zero, Vector3.one * size);
+
+            foreach (Rigidbody body in bodies)
+            {
+                if (body == null || !body.TryGetComponent(out CharacterJoint joint))
+                {
+                    continue;
+                }
+
+                if (joint == _waist)
+                {
+                    _waist = null; // Unsplit la vuelve a poner con su copia.
+                }
+                else
+                {
+                    _brokenJoints.Add((body.gameObject, new WaistJoint(joint)));
+                }
+
+                Destroy(joint);
+            }
+
+            float speed = velocity.magnitude;
+            foreach (Rigidbody body in bodies)
+            {
+                if (body == null || body.isKinematic)
+                {
+                    continue;
+                }
+
+                Vector3 scatter = Random.insideUnitSphere * (ShatterScatter + 0.2f * speed) + Vector3.up * Random.Range(1f, 4f);
+                body.AddForce(scatter, ForceMode.VelocityChange);
+                body.AddTorque(Random.insideUnitSphere * ShatterSpin, ForceMode.VelocityChange);
+            }
+
+            Shattered?.Invoke(this);
+            return true;
+        }
+
+        /// <summary>Vuelve a estar entero (al reutilizar el muñeco). Con el objeto desactivado y en pose T.</summary>
+        private void Unshatter()
+        {
+            foreach ((GameObject bone, WaistJoint copy) in _brokenJoints)
+            {
+                if (bone != null && !bone.TryGetComponent(out CharacterJoint _))
+                {
+                    copy.AddTo(bone);
+                }
+            }
+
+            _brokenJoints.Clear();
+            if (_severedMask != 0)
+            {
+                _severedMask = 0;
+                _body.sharedMaterial = _severWholeMaterial;
+                if (_severSource != null && _body.sharedMesh != null && _body.sharedMesh.name.EndsWith(SeveredSuffix))
+                {
+                    _body.sharedMesh = _severSource; // Si nadie la ha vestido con otra (Dress), la de siempre.
+                }
+
+                _severSource = null;
+            }
+
+            if (!_shattered)
+            {
+                return;
+            }
+
+            _shattered = false;
+            _body.sharedMaterial = _shardWholeMaterial;
+            if (_shardSource != null && ShardMeshes.TryGetValue(_shardSource, out Mesh shards) && _body.sharedMesh == shards)
+            {
+                _body.sharedMesh = _shardSource; // Si nadie la ha vestido con otra (Dress), la de siempre.
+            }
+        }
+
+        private static Material ShardMaterial(Material whole)
+        {
+            if (!ShardMaterials.TryGetValue(whole, out Material open) || open == null)
+            {
+                open = new Material(whole) { name = whole.name + " (en trozos)" };
+                open.SetFloat(CullId, 0f);
+                ShardMaterials[whole] = open;
+            }
+
+            return open;
+        }
+
+        /// <summary>
+        /// La malla en trozos: cada triángulo, entero con el hueso con física que más lo mueve (cada hueso cuenta como el
+        /// antepasado más cercano que tiene Rigidbody), con sus vértices copiados y pegados solo a ese hueso. Null si la
+        /// malla no se puede leer.
+        /// </summary>
+        private static Mesh Shards(Mesh source, Transform[] bones, Rigidbody[] bodies)
+        {
+            if (ShardMeshes.TryGetValue(source, out Mesh cached) && cached != null)
+            {
+                return cached;
+            }
+
+            BoneWeight[] weights = source.isReadable ? source.boneWeights : null;
+            if (weights == null || weights.Length != source.vertexCount || source.bindposes.Length != bones.Length)
+            {
+                return null;
+            }
+
+            var piece = new int[bones.Length];
+            for (int b = 0; b < bones.Length; b++)
+            {
+                piece[b] = b;
+                for (Transform t = bones[b]; t != null; t = t.parent)
+                {
+                    int index = t.TryGetComponent(out Rigidbody rigid) && System.Array.IndexOf(bodies, rigid) >= 0 ? System.Array.IndexOf(bones, t) : -1;
+                    if (index >= 0)
+                    {
+                        piece[b] = index;
+                        break;
+                    }
+                }
+            }
+
+            Vector3[] vertices = source.vertices;
+            Vector3[] normals = source.normals;
+            Vector4[] tangents = source.tangents;
+            Color32[] colors = source.colors32;
+            var uvs = new List<Vector4>[8];
+            for (int c = 0; c < uvs.Length; c++)
+            {
+                if (source.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0 + c))
+                {
+                    uvs[c] = new List<Vector4>();
+                    source.GetUVs(c, uvs[c]);
+                }
+            }
+
+            var outVertices = new List<Vector3>();
+            var outNormals = new List<Vector3>();
+            var outTangents = new List<Vector4>();
+            var outColors = new List<Color32>();
+            var outUvs = new List<Vector4>[8];
+            for (int c = 0; c < uvs.Length; c++)
+            {
+                outUvs[c] = uvs[c] != null ? new List<Vector4>() : null;
+            }
+
+            var outWeights = new List<BoneWeight>();
+            var remap = new Dictionary<long, int>();
+            var score = new float[bones.Length];
+            var subMeshes = new List<int>[source.subMeshCount];
+            for (int s = 0; s < source.subMeshCount; s++)
+            {
+                int[] triangles = source.GetTriangles(s);
+                var outTriangles = new List<int>(triangles.Length);
+                for (int t = 0; t + 2 < triangles.Length; t += 3)
+                {
+                    System.Array.Clear(score, 0, score.Length);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        BoneWeight w = weights[triangles[t + k]];
+                        score[piece[w.boneIndex0]] += w.weight0;
+                        score[piece[w.boneIndex1]] += w.weight1;
+                        score[piece[w.boneIndex2]] += w.weight2;
+                        score[piece[w.boneIndex3]] += w.weight3;
+                    }
+
+                    int owner = 0;
+                    for (int b = 1; b < score.Length; b++)
+                    {
+                        if (score[b] > score[owner])
+                        {
+                            owner = b;
+                        }
+                    }
+
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int v = triangles[t + k];
+                        long key = ((long)v << 16) | (uint)owner;
+                        if (!remap.TryGetValue(key, out int copy))
+                        {
+                            copy = outVertices.Count;
+                            remap[key] = copy;
+                            outVertices.Add(vertices[v]);
+                            if (normals.Length == vertices.Length) outNormals.Add(normals[v]);
+                            if (tangents.Length == vertices.Length) outTangents.Add(tangents[v]);
+                            if (colors.Length == vertices.Length) outColors.Add(colors[v]);
+                            for (int c = 0; c < uvs.Length; c++)
+                            {
+                                if (uvs[c] != null)
+                                {
+                                    outUvs[c].Add(uvs[c][v]);
+                                }
+                            }
+
+                            outWeights.Add(new BoneWeight { boneIndex0 = owner, weight0 = 1f });
+                        }
+
+                        outTriangles.Add(copy);
+                    }
+                }
+
+                subMeshes[s] = outTriangles;
+            }
+
+            var mesh = new Mesh { name = source.name + " (en trozos)" };
+            if (outVertices.Count > 65000)
+            {
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            }
+
+            mesh.SetVertices(outVertices);
+            if (outNormals.Count == outVertices.Count) mesh.SetNormals(outNormals);
+            if (outTangents.Count == outVertices.Count) mesh.SetTangents(outTangents);
+            if (outColors.Count == outVertices.Count) mesh.SetColors(outColors);
+            for (int c = 0; c < outUvs.Length; c++)
+            {
+                if (outUvs[c] != null)
+                {
+                    mesh.SetUVs(c, outUvs[c]);
+                }
+            }
+
+            mesh.bindposes = source.bindposes;
+            mesh.boneWeights = outWeights.ToArray();
+            mesh.subMeshCount = subMeshes.Length;
+            for (int s = 0; s < subMeshes.Length; s++)
+            {
+                mesh.SetTriangles(subMeshes[s], s, false);
+            }
+
+            mesh.bounds = source.bounds;
+            ShardMeshes[source] = mesh;
+            return mesh;
+        }
+
+        // ------------------------------------------------------------ Disco: miembros sueltos
+
+        /// <summary>Mallas con unos miembros sueltos (bit i = bodies[i] y lo que cuelga de él), por malla de cuerpo.</summary>
+        private static readonly Dictionary<(Mesh, int), Mesh> SeveredMeshes = new Dictionary<(Mesh, int), Mesh>();
+
+        private const string SeveredSuffix = " (miembros sueltos)";
+
+        private int _severedMask;
+
+        /// <summary>Miembros que le ha quitado el disco (para pruebas).</summary>
+        public int SeveredLimbs => Unity.Mathematics.math.countbits(_severedMask);
+        private Mesh _severSource;
+        private Material _severWholeMaterial;
+
+        /// <summary>
+        /// Un golpe que corta en <paramref name="point"/> (el disco de tinta): suelta el miembro más cercano a ese punto
+        /// (cabeza, brazo, antebrazo, muslo, pierna) con lo que cuelga de él; si lo más cercano es el tronco, lo parte en
+        /// dos como la guadaña. Llamar justo después de <see cref="Activate"/>, o con el muñeco ya cayendo.
+        /// </summary>
+        public bool SeverAt(Vector3 point, Vector3 velocity)
+        {
+            if (_split || _shattered || _body == null)
+            {
+                return false;
+            }
+
+            Rigidbody nearest = null;
+            float best = float.MaxValue;
+            foreach (Rigidbody body in bodies)
+            {
+                if (body == null || body == hat || !body.TryGetComponent(out Collider shape) || !shape.enabled)
+                {
+                    continue;
+                }
+
+                float distance = (shape.ClosestPoint(point) - point).sqrMagnitude;
+                if (distance < best)
+                {
+                    best = distance;
+                    nearest = body;
+                }
+            }
+
+            if (nearest == null)
+            {
+                return false;
+            }
+
+            bool torso = nearest == chest || nearest.transform == hips || !nearest.TryGetComponent(out CharacterJoint _);
+            if (torso)
+            {
+                return _severedMask == 0 && Split(velocity);
+            }
+
+            return Sever(nearest, velocity);
+        }
+
+        /// <summary>Suelta <paramref name="limb"/> (y lo que cuelga de él) del resto del cuerpo y lo lanza a <paramref name="velocity"/>.</summary>
+        public bool Sever(Rigidbody limb, Vector3 velocity)
+        {
+            int index = System.Array.IndexOf(bodies, limb);
+            if (_split || _shattered || _body == null || index < 0 || index > 30 || (_severedMask & (1 << index)) != 0
+                || !limb.TryGetComponent(out CharacterJoint joint))
+            {
+                return false;
+            }
+
+            Mesh source = _severedMask != 0 && _severSource != null ? _severSource : _body.sharedMesh;
+            if (source == null)
+            {
+                return false;
+            }
+
+            int mask = _severedMask | (1 << index);
+            Mesh severed = Severed(source, _body.bones, bodies, mask);
+            if (severed == null)
+            {
+                return false;
+            }
+
+            if (_severedMask == 0)
+            {
+                _severSource = source;
+                _severWholeMaterial = _body.sharedMaterial;
+            }
+
+            _severedMask = mask;
+            _body.sharedMesh = severed;
+            _body.sharedMaterial = ShardMaterial(_severWholeMaterial);
+            Vector3 scale = hips.lossyScale;
+            float size = 60f / Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 1e-4f);
+            _body.localBounds = new Bounds(Vector3.zero, Vector3.one * size);
+
+            if (joint == _waist)
+            {
+                _waist = null;
+            }
+            else
+            {
+                _brokenJoints.Add((limb.gameObject, new WaistJoint(joint)));
+            }
+
+            Destroy(joint);
+            if (!limb.isKinematic)
+            {
+                limb.AddForce(velocity * 0.6f + Vector3.up * 2f + Random.insideUnitSphere * 1.5f, ForceMode.VelocityChange);
+                limb.AddTorque(Random.insideUnitSphere * 10f, ForceMode.VelocityChange);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// La malla con los miembros de <paramref name="mask"/> sueltos: cada triángulo va con su grupo (el cuerpo o un
+        /// miembro suelto) y sus vértices solo con huesos de ese grupo (los de fuera pasan al hueso del corte), así que al
+        /// separarse no se estira nada. El resto del cuerpo sigue deformándose como siempre.
+        /// </summary>
+        private static Mesh Severed(Mesh source, Transform[] bones, Rigidbody[] bodies, int mask)
+        {
+            if (SeveredMeshes.TryGetValue((source, mask), out Mesh cached) && cached != null)
+            {
+                return cached;
+            }
+
+            BoneWeight[] weights = source.isReadable ? source.boneWeights : null;
+            if (weights == null || weights.Length != source.vertexCount || source.bindposes.Length != bones.Length)
+            {
+                return null;
+            }
+
+            int main = bodies.Length; // El grupo del cuerpo.
+            var group = new int[bones.Length];
+            for (int b = 0; b < bones.Length; b++)
+            {
+                group[b] = main;
+                for (Transform t = bones[b]; t != null; t = t.parent)
+                {
+                    int index = t.TryGetComponent(out Rigidbody rigid) ? System.Array.IndexOf(bodies, rigid) : -1;
+                    if (index >= 0 && index < 31 && (mask & (1 << index)) != 0)
+                    {
+                        group[b] = index;
+                        break;
+                    }
+                }
+            }
+
+            // Hueso de cada miembro suelto y el del muñón que deja (su padre, dentro de la malla).
+            var root = new int[bodies.Length];
+            var stump = new int[bodies.Length];
+            for (int g = 0; g < bodies.Length; g++)
+            {
+                root[g] = stump[g] = -1;
+                if (bodies[g] == null || g >= 31 || (mask & (1 << g)) == 0)
+                {
+                    continue;
+                }
+
+                root[g] = System.Array.IndexOf(bones, bodies[g].transform);
+                for (Transform t = bodies[g].transform.parent; t != null && stump[g] < 0; t = t.parent)
+                {
+                    stump[g] = System.Array.IndexOf(bones, t);
+                }
+
+                if (root[g] < 0 || stump[g] < 0)
+                {
+                    return null;
+                }
+            }
+
+            int Remap(int bone, int owner)
+            {
+                int from = group[bone];
+                if (from == owner)
+                {
+                    return bone;
+                }
+
+                return owner == main ? stump[from] : root[owner];
+            }
+
+            Vector3[] vertices = source.vertices;
+            Vector3[] normals = source.normals;
+            Vector4[] tangents = source.tangents;
+            Color32[] colors = source.colors32;
+            var uvs = new List<Vector4>[8];
+            var outUvs = new List<Vector4>[8];
+            for (int c = 0; c < uvs.Length; c++)
+            {
+                if (source.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0 + c))
+                {
+                    uvs[c] = new List<Vector4>();
+                    source.GetUVs(c, uvs[c]);
+                    outUvs[c] = new List<Vector4>();
+                }
+            }
+
+            var outVertices = new List<Vector3>();
+            var outNormals = new List<Vector3>();
+            var outTangents = new List<Vector4>();
+            var outColors = new List<Color32>();
+            var outWeights = new List<BoneWeight>();
+            var remap = new Dictionary<long, int>();
+            var score = new float[bodies.Length + 1];
+            var subMeshes = new List<int>[source.subMeshCount];
+            for (int s = 0; s < source.subMeshCount; s++)
+            {
+                int[] triangles = source.GetTriangles(s);
+                var outTriangles = new List<int>(triangles.Length);
+                for (int t = 0; t + 2 < triangles.Length; t += 3)
+                {
+                    System.Array.Clear(score, 0, score.Length);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        BoneWeight w = weights[triangles[t + k]];
+                        score[group[w.boneIndex0]] += w.weight0;
+                        score[group[w.boneIndex1]] += w.weight1;
+                        score[group[w.boneIndex2]] += w.weight2;
+                        score[group[w.boneIndex3]] += w.weight3;
+                    }
+
+                    int owner = main;
+                    for (int g = 0; g < score.Length; g++)
+                    {
+                        if (score[g] > score[owner])
+                        {
+                            owner = g;
+                        }
+                    }
+
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int v = triangles[t + k];
+                        long key = ((long)v << 8) | (uint)owner;
+                        if (!remap.TryGetValue(key, out int copy))
+                        {
+                            copy = outVertices.Count;
+                            remap[key] = copy;
+                            outVertices.Add(vertices[v]);
+                            if (normals.Length == vertices.Length) outNormals.Add(normals[v]);
+                            if (tangents.Length == vertices.Length) outTangents.Add(tangents[v]);
+                            if (colors.Length == vertices.Length) outColors.Add(colors[v]);
+                            for (int c = 0; c < uvs.Length; c++)
+                            {
+                                if (uvs[c] != null)
+                                {
+                                    outUvs[c].Add(uvs[c][v]);
+                                }
+                            }
+
+                            BoneWeight w = weights[v];
+                            w.boneIndex0 = Remap(w.boneIndex0, owner);
+                            w.boneIndex1 = Remap(w.boneIndex1, owner);
+                            w.boneIndex2 = Remap(w.boneIndex2, owner);
+                            w.boneIndex3 = Remap(w.boneIndex3, owner);
+                            outWeights.Add(w);
+                        }
+
+                        outTriangles.Add(copy);
+                    }
+                }
+
+                subMeshes[s] = outTriangles;
+            }
+
+            var mesh = new Mesh { name = source.name + SeveredSuffix };
+            if (outVertices.Count > 65000)
+            {
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            }
+
+            mesh.SetVertices(outVertices);
+            if (outNormals.Count == outVertices.Count) mesh.SetNormals(outNormals);
+            if (outTangents.Count == outVertices.Count) mesh.SetTangents(outTangents);
+            if (outColors.Count == outVertices.Count) mesh.SetColors(outColors);
+            for (int c = 0; c < outUvs.Length; c++)
+            {
+                if (outUvs[c] != null)
+                {
+                    mesh.SetUVs(c, outUvs[c]);
+                }
+            }
+
+            mesh.bindposes = source.bindposes;
+            mesh.boneWeights = outWeights.ToArray();
+            mesh.subMeshCount = subMeshes.Length;
+            for (int s = 0; s < subMeshes.Length; s++)
+            {
+                mesh.SetTriangles(subMeshes[s], s, false);
+            }
+
+            mesh.bounds = source.bounds;
+            SeveredMeshes[(source, mask)] = mesh;
+            return mesh;
         }
 
         // ------------------------------------------------------------ Tajo: partido en dos

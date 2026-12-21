@@ -117,8 +117,9 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
-        /// El toque de la Muerte: muere sin sangre y el gris le crece desde <paramref name="point"/>
-        /// (donde llegó el dedo) hasta cubrirle entero (ver <see cref="AgentGrey"/>).
+        /// El toque de la Muerte: muere sin sangre y el gris le crece desde <paramref name="point"/> (donde llegó el
+        /// dedo) hasta cubrirle entero; con <see cref="AgentCut.TouchFade"/>, todo él pasa a la vez al gris y acaba con
+        /// un pulso violeta (ver <see cref="AgentCut.TouchMode"/>).
         /// </summary>
         public static bool KillWithTouch(Entity agent, float3 point, World world = null)
         {
@@ -135,11 +136,20 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
+        /// Lo corta algo afilado que pasa por <paramref name="point"/> (el disco de tinta): cae como muñeco sin el miembro
+        /// que había a esa altura, o partido en dos si era el tronco (ver <see cref="AgentDeath.Severed"/>).
+        /// </summary>
+        public static bool KillWithSever(Entity agent, float3 point, float3 velocity, World world = null)
+        {
+            return KillNow(world, agent, false, null, point, velocity, true, true);
+        }
+
+        /// <summary>
         /// Mata a un peatón concreto en el acto y lo deja ya preparado para caer (ver
         /// <see cref="AdvanceDyingAgentsJob.Prepare"/>). Sin eso, <see cref="CrowdRagdollSystem"/>, que va el primero
         /// de la simulación, no lo veía hasta el frame siguiente y entre tanto se quedaba congelado de pie.
         /// </summary>
-        private static bool KillNow(World world, Entity agent, bool bloodless, float3? touch, float3 impactPoint, float3 impactVelocity, bool hasImpact = false)
+        private static bool KillNow(World world, Entity agent, bool bloodless, float3? touch, float3 impactPoint, float3 impactVelocity, bool hasImpact = false, bool sever = false)
         {
             world ??= World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
@@ -161,6 +171,8 @@ namespace GranVia.Crowd
                 death.HasImpact = true;
                 death.ImpactPoint = impactPoint;
                 death.ImpactVelocity = impactVelocity;
+                death.Shot = true;
+                death.Severed = sever;
             }
 
             using EntityQuery settingsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<CrowdSimulationSettings>());
@@ -181,6 +193,10 @@ namespace GranVia.Crowd
                 if (touch.HasValue)
                 {
                     grey = new float4(touch.Value, 0.01f);
+                    if (AgentCut.TouchFade)
+                    {
+                        cut = AgentCut.Touch; // Sin mancha: todo el cuerpo a la vez, con pulso violeta.
+                    }
                 }
                 else
                 {
@@ -189,7 +205,7 @@ namespace GranVia.Crowd
                 }
 
                 entityManager.SetComponentData(agent, new AgentGrey { Value = grey });
-                if (cut.w > 0f)
+                if (cut.w > 0f && entityManager.HasComponent<AgentCut>(agent))
                 {
                     entityManager.SetComponentData(agent, new AgentCut { Value = cut });
                 }
@@ -207,17 +223,27 @@ namespace GranVia.Crowd
             return true;
         }
 
-        /// <summary>Explosión: mata en círculo y los cuerpos salen despedidos desde el centro a <paramref name="speed"/> m/s.</summary>
-        public static bool KillInBlast(float3 center, float radius, float speed, float lift, World world = null)
+        /// <summary>
+        /// Explosión: mata en círculo y los cuerpos salen despedidos desde el centro a <paramref name="speed"/> m/s.
+        /// Con <paramref name="shot"/> (la onda de una bala) los muertos cuentan como de bala (<see cref="AgentDeath.Shot"/>):
+        /// caen como ragdoll mientras no haya demasiados cayendo (ver <see cref="AgentDeath.Blasted"/>).
+        /// </summary>
+        public static bool KillInBlast(float3 center, float radius, float speed, float lift, bool shot = false, World world = null)
+            => KillInBlast(center, radius, speed, lift, 0f, shot, world);
+
+        /// <summary>Como la otra, y los que están a menos de <paramref name="gibRadius"/> del centro salen en trozos.</summary>
+        public static bool KillInBlast(float3 center, float radius, float speed, float lift, float gibRadius, bool shot = false, World world = null)
         {
             return radius > 0f && Enqueue(world, new CrowdKillCommand
             {
+                GibRadius = gibRadius,
                 Mode = CrowdKillMode.Area,
                 Center = center.xz,
                 Radius = radius,
                 Impulse = speed,
                 Lift = lift,
                 Height = center.y + 0.4f,
+                Shot = shot,
             });
         }
 
@@ -256,6 +282,32 @@ namespace GranVia.Crowd
                 ? entityManager.GetBuffer<CrowdScare>(stateEntity)
                 : entityManager.AddBuffer<CrowdScare>(stateEntity); // Solo la primera vez.
             buffer.Add(new CrowdScare { Center = center.xz, Radius = radius });
+            return true;
+        }
+
+        /// <summary>Los vivos a menos de <paramref name="radius"/> corren hacia <paramref name="center"/>, girando. Hay que pedirlo cada frame.</summary>
+        public static bool Pull(float3 center, float radius, World world = null)
+        {
+            return AddScare(world, new CrowdScare { Center = center.xz, Radius = radius, Kind = CrowdScareKind.Pull });
+        }
+
+        /// <summary>Los vivos a menos de <paramref name="radius"/> se paran a bailar <paramref name="seconds"/> segundos.</summary>
+        public static bool Dance(float3 center, float radius, float seconds, World world = null)
+        {
+            return AddScare(world, new CrowdScare { Center = center.xz, Radius = radius, Kind = CrowdScareKind.Dance, Duration = seconds });
+        }
+
+        private static bool AddScare(World world, CrowdScare scare)
+        {
+            if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity))
+            {
+                return false;
+            }
+
+            DynamicBuffer<CrowdScare> buffer = entityManager.HasBuffer<CrowdScare>(stateEntity)
+                ? entityManager.GetBuffer<CrowdScare>(stateEntity)
+                : entityManager.AddBuffer<CrowdScare>(stateEntity);
+            buffer.Add(scare);
             return true;
         }
 
@@ -333,11 +385,11 @@ namespace GranVia.Crowd
         }
 
         /// <summary>Empuja los cuerpos caídos (muñecos) que haya cerca de una explosión. Devuelve cuántos.</summary>
-        public static int BlastBodies(Vector3 center, float radius, float speed, World world = null)
+        public static int BlastBodies(Vector3 center, float radius, float speed, float lift = 0.75f, World world = null)
         {
             world ??= World.DefaultGameObjectInjectionWorld;
             CrowdRagdollSystem system = world != null && world.IsCreated ? world.GetExistingSystemManaged<CrowdRagdollSystem>() : null;
-            return system != null ? system.Blast(center, radius, speed) : 0;
+            return system != null ? system.Blast(center, radius, speed, lift) : 0;
         }
 
         /// <summary>Golpea un cuerpo caído: despierta su física si estaba quieto y lo empuja en ese punto.</summary>
@@ -346,6 +398,37 @@ namespace GranVia.Crowd
             world ??= World.DefaultGameObjectInjectionWorld;
             CrowdRagdollSystem system = world != null && world.IsCreated ? world.GetExistingSystemManaged<CrowdRagdollSystem>() : null;
             return system != null && system.Hit(body, point, velocity);
+        }
+
+        /// <summary>
+        /// Pruebas: muertos que cayeron con la animación horneada a menos de <see cref="CrowdRagdollSystem.RagdollDistance"/>
+        /// de <paramref name="camera"/>. Por la ley del juego (de cerca, siempre ragdoll) debería ser cero.
+        /// </summary>
+        public static int CountNearBakedDeaths(Vector3 camera, World world = null)
+        {
+            world ??= World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return 0;
+            }
+
+            EntityManager entityManager = world.EntityManager;
+            using EntityQuery query = entityManager.CreateEntityQuery(ComponentType.ReadOnly<CrowdAgent>(), ComponentType.ReadOnly<AgentDeath>(),
+                ComponentType.ReadOnly<LocalTransform>(), ComponentType.Exclude<AgentRagdolled>());
+            using NativeArray<AgentDeath> deaths = query.ToComponentDataArray<AgentDeath>(Allocator.Temp);
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            float limitSq = CrowdRagdollSystem.RagdollDistance * CrowdRagdollSystem.RagdollDistance;
+            int count = 0;
+            for (int i = 0; i < deaths.Length; i++)
+            {
+                // Rígido y no cedido (Elapsed 1000 = tuvo ragdoll y lo cedió ya en el suelo): cayó con la animación.
+                if (deaths[i].Rigid && deaths[i].Elapsed < 999f && math.distancesq(transforms[i].Position, (float3)camera) < limitSq)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         /// <summary>Posición (pies) de un peatón si existe y sigue vivo.</summary>
@@ -492,6 +575,76 @@ namespace GranVia.Crowd
             }
 
             return found.Count;
+        }
+
+        /// <summary>
+        /// Para capturas: el peatón vivo que anda (a más de 0,6 m/s) a menos de <paramref name="radius"/> de
+        /// <paramref name="center"/> con <paramref name="clearance"/> metros libres delante (nadie a menos de 0,5 m de
+        /// ese tramo), saltándose los <paramref name="skip"/> primeros por cercanía. Devuelve sus pies y hacia dónde anda.
+        /// </summary>
+        public static bool TryFindOncomingAgent(float3 center, float radius, float clearance, int skip,
+            out Entity agent, out float3 feet, out float3 heading, World world = null)
+        {
+            agent = Entity.Null;
+            feet = default;
+            heading = default;
+            if (!TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return false;
+            }
+
+            using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentVelocity>()
+                .WithDisabled<AgentDeath>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<AgentVelocity> velocities = query.ToComponentDataArray<AgentVelocity>(Allocator.Temp);
+
+            var candidates = new System.Collections.Generic.List<(float distance, int index)>();
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                float distance = math.distance(transforms[i].Position.xz, center.xz);
+                if (distance > radius || math.length(velocities[i].Value) < 0.6f)
+                {
+                    continue;
+                }
+
+                float2 forward = math.normalize(velocities[i].Value);
+                float2 start = transforms[i].Position.xz;
+                bool clear = true;
+                for (int j = 0; j < transforms.Length && clear; j++)
+                {
+                    if (j == i)
+                    {
+                        continue;
+                    }
+
+                    float2 offset = transforms[j].Position.xz - start;
+                    float along = math.dot(offset, forward);
+                    if (along > 0.2f && along < clearance && math.abs(offset.x * forward.y - offset.y * forward.x) < 0.5f)
+                    {
+                        clear = false;
+                    }
+                }
+
+                if (clear)
+                {
+                    candidates.Add((distance, i));
+                }
+            }
+
+            if (candidates.Count == 0)
+            {
+                return false;
+            }
+
+            candidates.Sort((a, b) => a.distance.CompareTo(b.distance));
+            int pick = candidates[math.min(skip, candidates.Count - 1)].index;
+            agent = entities[pick];
+            feet = transforms[pick].Position;
+            float2 walk = math.normalize(velocities[pick].Value);
+            heading = new float3(walk.x, 0f, walk.y);
+            return true;
         }
 
         /// <summary>Distancia a lo largo del rayo hasta un cilindro vertical (base en <paramref name="feet"/>), si lo toca.</summary>

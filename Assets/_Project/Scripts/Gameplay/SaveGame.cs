@@ -22,7 +22,7 @@ namespace GranVia.Gameplay
     public sealed class SaveGame : MonoBehaviour
     {
         private const int CurrentVersion = 1;
-        private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+        private static CultureInfo Culture => Loc.Culture;
 
         [Serializable]
         private sealed class SaveData
@@ -36,7 +36,6 @@ namespace GranVia.Gameplay
             public int dead;
             public int maxStreak;
             public bool bloodEnabled = true;
-            public int seals;
             public int errands;
             public GameEnding.RunStats stats;
         }
@@ -86,6 +85,7 @@ namespace GranVia.Gameplay
             load &= UnityEditor.EditorPrefs.GetBool(EditorLoadKey, true);
 #endif
             load &= !DevCapture.Active; // Capturas automáticas: la partida guardada no se toca.
+            load &= !Laboratorio.Active; // En el laboratorio tampoco.
             if (load && HasSave)
             {
                 _pending = ReadSave();
@@ -143,7 +143,6 @@ namespace GranVia.Gameplay
                     {
                         CityAtmosphere.Instance?.SnapToCurrent();
                         _state = LoadState.Done;
-                        ShowToast("Partida cargada");
                     }
 
                     break;
@@ -171,7 +170,7 @@ namespace GranVia.Gameplay
             {
                 DeleteSave();
                 _savingPaused = true;
-                ShowToast("Partida borrada: al volver a dar a Play empiezas de cero");
+                ShowToast(Loc.T("Partida borrada: al volver a dar a Play empiezas de cero", "Save deleted: next time you press Play you start from scratch"));
             }
         }
 
@@ -215,7 +214,7 @@ namespace GranVia.Gameplay
                 SoulCollectFx.Instance.SetMaxStreak(data.maxStreak);
             }
 
-            DeathList.Instance?.LoadState(data.seals, data.errands);
+            DeathList.Instance?.LoadState(data.errands);
             GameEnding.Instance?.RestoreStats(data.stats);
             _restoreTime = Time.time;
             _state = LoadState.Restoring;
@@ -246,7 +245,7 @@ namespace GranVia.Gameplay
         /// <summary>Guarda ahora. Con <paramref name="announce"/> lo dice en pantalla.</summary>
         public void Save(bool announce)
         {
-            if (DevCapture.Active)
+            if (DevCapture.Active || Laboratorio.Active)
             {
                 return; // Capturas automáticas: no se pisa la partida guardada.
             }
@@ -274,7 +273,6 @@ namespace GranVia.Gameplay
                 dead = population.Dead,
                 maxStreak = SoulCollectFx.Instance != null ? SoulCollectFx.Instance.MaxStreak : 0,
                 bloodEnabled = BloodStains.Instance == null || BloodStains.Instance.BloodEnabled,
-                seals = DeathList.Instance != null ? DeathList.Instance.Seals : 0,
                 errands = DeathList.Instance != null ? DeathList.Instance.Completed : 0,
                 stats = GameEnding.Instance != null ? GameEnding.Instance.CaptureStats() : null,
             };
@@ -292,7 +290,7 @@ namespace GranVia.Gameplay
                 File.Move(temporary, SavePath);
                 if (announce)
                 {
-                    ShowToast($"Partida guardada ({DateTime.Now.ToString("HH:mm", Spanish)})");
+                    ShowToast($"{Loc.T("Partida guardada", "Game saved")} ({DateTime.Now.ToString("HH:mm", Culture)})");
                 }
             }
             catch (Exception exception)
@@ -300,7 +298,7 @@ namespace GranVia.Gameplay
                 Debug.LogWarning($"SaveGame: no se pudo guardar en {SavePath}: {exception.Message}");
                 if (announce)
                 {
-                    ShowToast("No se pudo guardar");
+                    ShowToast(Loc.T("No se pudo guardar", "Could not save"));
                 }
             }
         }
@@ -308,7 +306,7 @@ namespace GranVia.Gameplay
         /// <summary>Borra la partida guardada (al empezar otra desde el final, o con Shift+F9).</summary>
         public void DeleteSave()
         {
-            if (DevCapture.Active)
+            if (DevCapture.Active || Laboratorio.Active)
             {
                 return;
             }
@@ -340,7 +338,7 @@ namespace GranVia.Gameplay
         private void OnGUI()
         {
             float age = Time.time - _toastTime;
-            if (string.IsNullOrEmpty(_toast) || age > 2.5f || Event.current.type != EventType.Repaint)
+            if (string.IsNullOrEmpty(_toast) || age > 2.5f || Event.current.type != EventType.Repaint || FirstPersonPlayer.FreeCameraActive)
             {
                 return;
             }

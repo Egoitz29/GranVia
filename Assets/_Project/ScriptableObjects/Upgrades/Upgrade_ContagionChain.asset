@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 16
   keystone: 0
   flavor: "Uno, luego diez, luego la calle entera."
+  displayNameEn: "Plague"
+  descriptionEn: "Those who fall to the mark pass it on one more link per level. With enough links, death spreads down the street on its own."
+  flavorEn: "One, then ten, then the whole street."
   baseCost: 150
   costGrowth: 2.4
   maxLevel: 8

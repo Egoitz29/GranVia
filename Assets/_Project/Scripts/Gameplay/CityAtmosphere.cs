@@ -48,15 +48,6 @@ namespace GranVia.Gameplay
             public float Intensity;
         }
 
-        /// <summary>Hitos: a partir de qué % se ve cada rótulo.</summary>
-        private static readonly (float at, string text)[] Milestones =
-        {
-            (0.25f, "Cae la tarde sobre la Gran Vía"),
-            (0.50f, "Se pone el sol. Nadie levanta la vista"),
-            (0.75f, "Cada ventana que se apaga es tuya"),
-            (1.00f, "Medianoche. Ya no queda nadie"),
-        };
-
         private static Color C(float r, float g, float b) => new Color(r, g, b);
 
         private static readonly Look[] Stages =
@@ -154,9 +145,6 @@ namespace GranVia.Gameplay
         [Tooltip("Para probar en el Inspector: fuerza la oscuridad (0..1). -1 = la de la partida.")]
         [SerializeField, Range(-1f, 1f)] private float previewDarkness = -1f;
 
-        [Tooltip("Segundos que se ve el rótulo de cada hito.")]
-        [SerializeField, Min(0.5f)] private float milestoneDuration = 4.5f;
-
         private Light _sun;
         private Material _sky;
         private Material _originalSky;
@@ -166,9 +154,6 @@ namespace GranVia.Gameplay
         private Bloom _bloom;
         private float _darkness = -1f;
         private float _applied = -1f;
-        private int _milestonesShown;
-        private string _milestoneText;
-        private float _milestoneTime = -100f;
 
         /// <summary>Oscuridad actual (0 = día, 1 = noche cerrada).</summary>
         public float Darkness => Mathf.Max(_darkness, 0f);
@@ -286,9 +271,6 @@ namespace GranVia.Gameplay
                 ? target // Primer frame: sin transición desde el día.
                 : Mathf.MoveTowards(_darkness, target, Mathf.Max(Mathf.Abs(target - _darkness) * followRate, 0.01f) * Time.deltaTime);
 
-            // Al reiniciar, la luz tarda en volver al día: cuenta lo que de verdad lleva apagado la ciudad.
-            CheckMilestones(Mathf.Min(_darkness, target));
-
             if (Mathf.Abs(_darkness - _applied) < 0.0002f)
             {
                 return;
@@ -300,44 +282,11 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// Al cargar una partida: la calle pasa de golpe a la oscuridad que le toca, sin transición y
-        /// sin repetir los rótulos de los hitos ya pasados.
+        /// Al cargar una partida: la calle pasa de golpe a la oscuridad que le toca, sin transición.
         /// </summary>
         public void SnapToCurrent()
         {
             _darkness = -1f;
-            _milestonesShown = 0;
-            _milestoneText = null;
-            _milestoneTime = -100f;
-        }
-
-        /// <summary>Otra partida: los rótulos de los hitos vuelven a salir.</summary>
-        public void ResetMilestones()
-        {
-            _milestonesShown = 0;
-            _milestoneText = null;
-        }
-
-        private void CheckMilestones(float reached)
-        {
-            // Un hito ya pasado al empezar (p. ej. al cargar) no saca rótulo.
-            if (_milestoneTime < -50f && _milestonesShown == 0)
-            {
-                while (_milestonesShown < Milestones.Length && reached >= Milestones[_milestonesShown].at)
-                {
-                    _milestonesShown++;
-                }
-
-                _milestoneTime = -50f;
-                return;
-            }
-
-            if (_milestonesShown < Milestones.Length && reached >= Milestones[_milestonesShown].at - 0.0005f)
-            {
-                _milestoneText = Milestones[_milestonesShown].text;
-                _milestoneTime = Time.time;
-                _milestonesShown++;
-            }
         }
 
         private void Apply(float darkness)
@@ -439,31 +388,6 @@ namespace GranVia.Gameplay
                 Color = Color.Lerp(a.Color, b.Color, k),
                 Intensity = Mathf.Lerp(a.Intensity, b.Intensity, k),
             };
-        }
-
-        private void OnGUI()
-        {
-            float age = Time.time - _milestoneTime;
-            if (string.IsNullOrEmpty(_milestoneText) || age > milestoneDuration || Event.current.type != EventType.Repaint)
-            {
-                return;
-            }
-
-            // Aparece y se va despacio, en letra de hueso sobre una sombra de tinta (HudPainter).
-            float u = HudPainter.Unit;
-            float alpha = Mathf.Min(Mathf.Clamp01(age / 0.8f), Mathf.Clamp01((milestoneDuration - age) / 1.2f));
-            float y = Screen.height * 0.30f;
-            float width = HudPainter.Measure(_milestoneText, 36f, FontStyle.Italic).x;
-            if (HudPainter.Begin())
-            {
-                var center = new Vector2(0.5f * Screen.width, y + 30f * u);
-                HudPainter.Glow(center, new Vector2(width * 1.5f + 200f * u, 200f * u), HudPainter.WithAlpha(HudPainter.Ink, 0.5f * alpha));
-                HudPainter.Ornament(new Vector2(center.x, y + 66f * u), Mathf.Max(120f * u, 0.35f * width), HudPainter.WithAlpha(HudPainter.Bone, 0.45f * alpha));
-                HudPainter.End();
-            }
-
-            HudPainter.Text(new Rect(0f, y, Screen.width, 54f * u), _milestoneText, 36f, TextAnchor.MiddleCenter,
-                HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Italic);
         }
     }
 }

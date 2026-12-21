@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 29
   keystone: 0
   flavor: "Cincuenta cuentas, cincuenta rezos."
+  displayNameEn: "Leaden Rosary"
+  descriptionEn: "A drum-fed submachine gun: fifty bullets in a row without letting go of the trigger. The more you shoot, the less it aims."
+  flavorEn: "Fifty beads, fifty prayers."
   baseCost: 900
   costGrowth: 1
   maxLevel: 1

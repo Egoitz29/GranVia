@@ -29,9 +29,8 @@ namespace GranVia.Gameplay.Upgrades.Tree
     }
 
     /// <summary>
-    /// Pinta el atlas del árbol de mejoras en estilo low poly, como el resto del juego: fichas, rombos y
-    /// medallón como gemas facetadas, anillo de runas poligonal, pergamino de esquinas cortadas, brillos
-    /// en escalones, humo en triángulos, esquirlas y los iconos de <see cref="TreeGlyphs"/>.
+    /// Pinta el atlas del árbol de mejoras: fichas de hueso con relieve y grano, rombos, medallón,
+    /// anillo de runas, pergamino, brillos, humo, gotas y los iconos de <see cref="TreeGlyphs"/>.
     /// Todo en escala de grises (se tiñe al dibujar) y con alfa premultiplicado, en celdas de
     /// <see cref="Cell"/> píxeles; la fila 0 es la de arriba. C# puro, sin Unity.
     /// </summary>
@@ -54,19 +53,17 @@ namespace GranVia.Gameplay.Upgrades.Tree
             var atlas = new float[Size * Size * 4];
 
             Fill(atlas, TreeSprite.White, (x, y) => (1f, 1f));
-            // Brillo en escalones octogonales: luz facetada, no un degradado liso.
             Fill(atlas, TreeSprite.Glow, (x, y) =>
             {
-                float r = Math.Min(1f, PolygonRadius(x, y, 8));
+                float r2 = Math.Min(1f, x * x + y * y);
                 const float k = 4.2f;
-                float value = ((float)Math.Exp(-k * r * r) - (float)Math.Exp(-k)) / (1f - (float)Math.Exp(-k));
-                return (1f, Steps(value, 6f));
+                return (1f, ((float)Math.Exp(-k * r2) - (float)Math.Exp(-k)) / (1f - (float)Math.Exp(-k)));
             });
             Fill(atlas, TreeSprite.Dot, (x, y) =>
             {
-                float r = PolygonRadius(x, y, 6);
-                float core = Clamp01(0.5f - (r - 0.24f) * PixelsPerUnit);
-                float halo = 0.16f * Clamp01(0.5f - (r - 0.5f) * PixelsPerUnit) + 0.05f * Clamp01(0.5f - (r - 0.8f) * PixelsPerUnit);
+                float r = (float)Math.Sqrt(x * x + y * y);
+                float core = Clamp01(0.5f - (r - 0.2f) * PixelsPerUnit);
+                float halo = (float)Math.Exp(-9f * r * r) * (1f - Smooth(0.85f, 1f, r));
                 return (1f, Math.Max(core, halo));
             });
 
@@ -74,52 +71,54 @@ namespace GranVia.Gameplay.Upgrades.Tree
             Fill(atlas, TreeSprite.Ring, (x, y) => (1f, Coverage(ring, x, y)));
 
             var select = new GlyphCanvas(Cell);
-            select.Paint(new OutlineShape(G.Ngon(0f, 0f, 0.86f, 8, -90f), 0.025f));
+            select.Paint(G.Ring(0f, 0f, 0.86f, 0.05f));
             for (int i = 0; i < 4; i++)
             {
                 float angle = i * (float)Math.PI / 2f;
                 float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
                 select.Paint(G.Poly(
-                    0.64f * cos, 0.64f * sin,
-                    0.86f * cos - 0.11f * sin, 0.86f * sin + 0.11f * cos,
-                    0.86f * cos + 0.11f * sin, 0.86f * sin - 0.11f * cos));
+                    0.66f * cos, 0.66f * sin,
+                    0.84f * cos - 0.09f * sin, 0.84f * sin + 0.09f * cos,
+                    0.84f * cos + 0.09f * sin, 0.84f * sin - 0.09f * cos));
                 float diagonal = angle + (float)Math.PI / 4f;
-                select.Paint(G.Box(0.84f * (float)Math.Cos(diagonal), 0.84f * (float)Math.Sin(diagonal), 0.045f, 0.045f, 0f, 45f));
+                select.Paint(G.Circle(0.86f * (float)Math.Cos(diagonal), 0.86f * (float)Math.Sin(diagonal), 0.04f));
             }
 
             Copy(atlas, CellOf(TreeSprite.SelectRing), select);
 
-            // Perfil de línea: se muestrea solo la columna central; núcleo sólido y borde nítido.
-            Fill(atlas, TreeSprite.Line, (x, y) => (1f, Clamp01(2.6f * (1f - Math.Abs(y)))));
+            // Perfil de línea: se muestrea solo la columna central; núcleo sólido y bordes suaves.
+            Fill(atlas, TreeSprite.Line, (x, y) => (1f, Clamp01(1.6f * (1f - Math.Abs(y)))));
 
-            // Fichas, rombos y medallones: gemas facetadas, cada cara de un tono según la luz.
-            float[] tile = Chamfered(0.82f, 0.82f, 0.27f);
-            Gem(atlas, TreeSprite.TileFace, tile, 0.15f);
-            Outline(atlas, TreeSprite.TileBorder, new PolygonShape(tile), 0.075f);
+            Shape tile = G.Box(0f, 0f, 0.82f, 0.82f, 0.24f);
+            Face(atlas, TreeSprite.TileFace, tile, 11);
+            Outline(atlas, TreeSprite.TileBorder, tile, 0.075f);
 
-            float[] diamond = { 0.88f, 0f, 0f, 0.88f, -0.88f, 0f, 0f, -0.88f };
-            Gem(atlas, TreeSprite.DiamondFace, diamond, 0.17f);
-            Outline(atlas, TreeSprite.DiamondBorder, new PolygonShape(diamond), 0.07f);
+            Shape diamond = G.Box(0f, 0f, 0.6f, 0.6f, 0.13f, 45f);
+            Face(atlas, TreeSprite.DiamondFace, diamond, 23);
+            Outline(atlas, TreeSprite.DiamondBorder, diamond, 0.07f);
 
-            float[] medallion = G.Regular(0f, 0f, 0.86f, 12, 90f + 15f);
-            Gem(atlas, TreeSprite.Medallion, medallion, 0.13f);
-            Outline(atlas, TreeSprite.MedallionBorder, new PolygonShape(medallion), 0.07f);
+            Shape medallion = G.Circle(0f, 0f, 0.84f);
+            Face(atlas, TreeSprite.Medallion, medallion, 37);
+            Outline(atlas, TreeSprite.MedallionBorder, medallion, 0.07f);
 
             Runes(atlas);
             Parchment(atlas);
 
-            Fill(atlas, TreeSprite.Smoke, (x, y) => (1f, Shards(x, y, 5)));
-            Fill(atlas, TreeSprite.Smoke2, (x, y) => (1f, Shards(x, y, 19)));
+            Fill(atlas, TreeSprite.Smoke, (x, y) => (1f, SmokeAlpha(x, y, 5)));
+            Fill(atlas, TreeSprite.Smoke2, (x, y) => (1f, SmokeAlpha(x, y, 19)));
             Fill(atlas, TreeSprite.InkBlot, InkBlotPixel);
 
-            Shape droplet = G.Poly(0.9f, 0f, -0.06f, 0.24f, -0.8f, 0f, -0.06f, -0.24f);
+            Shape droplet = G.Taper(-0.42f, 0f, 0.86f, 0f, 0.84f, 0.02f);
             Fill(atlas, TreeSprite.Droplet, (x, y) => (1f, Coverage(droplet, x, y)));
 
             Shape spark = G.Star(0f, 0f, 4, 0.96f, 0.13f);
-            Shape sparkCore = G.Poly(0.3f, 0f, 0f, 0.3f, -0.3f, 0f, 0f, -0.3f);
-            Fill(atlas, TreeSprite.Spark, (x, y) => (1f, Math.Max(Coverage(spark, x, y), 0.55f * Coverage(sparkCore, x, y))));
+            Fill(atlas, TreeSprite.Spark, (x, y) =>
+            {
+                float r2 = x * x + y * y;
+                return (1f, Math.Max(Coverage(spark, x, y), 0.8f * (float)Math.Exp(-14f * r2)));
+            });
 
-            Shape badge = new PolygonShape(Chamfered(0.92f, 0.92f, 0.46f));
+            Shape badge = G.Box(0f, 0f, 0.92f, 0.92f, 0.5f);
             Fill(atlas, TreeSprite.Badge, (x, y) => (1f, Coverage(badge, x, y)));
 
             Fill(atlas, TreeSprite.Vignette, (x, y) =>
@@ -141,55 +140,33 @@ namespace GranVia.Gameplay.Upgrades.Tree
 
         // ------------------------------------------------------------ Piezas
 
-        /// <summary>Luz de las facetas: de arriba a la izquierda.</summary>
-        private const float LightX = -0.55f, LightY = 0.835f;
-
-        /// <summary>
-        /// Gema low poly de un polígono convexo (vértices en sentido antihorario): un bisel inclinado
-        /// por lado y una cara de arriba en pirámide baja. Cada faceta es de un solo tono, según mire
-        /// a la luz; sin grano ni manchas.
-        /// </summary>
-        private static void Gem(float[] atlas, TreeSprite sprite, float[] polygon, float bevel)
+        /// <summary>Cara con relieve: más clara arriba, bisel con luz arriba a la izquierda, grano y manchas.</summary>
+        private static void Face(float[] atlas, TreeSprite sprite, Shape shape, int seed)
         {
-            var shape = new PolygonShape(polygon);
-            int count = polygon.Length / 2;
-            var normalX = new float[count];
-            var normalY = new float[count];
-            var offset = new float[count];
-            for (int i = 0; i < count; i++)
-            {
-                int j = (i + 1) % count;
-                float ex = polygon[2 * j] - polygon[2 * i], ey = polygon[2 * j + 1] - polygon[2 * i + 1];
-                float length = (float)Math.Sqrt(ex * ex + ey * ey);
-                normalX[i] = ey / length;
-                normalY[i] = -ex / length;
-                offset[i] = normalX[i] * polygon[2 * i] + normalY[i] * polygon[2 * i + 1];
-            }
-
             Fill(atlas, sprite, (x, y) =>
             {
-                float alpha = Clamp01(0.5f - shape.Distance(x, y) * PixelsPerUnit);
+                float distance = shape.Distance(x, y);
+                float alpha = Clamp01(0.5f - distance * PixelsPerUnit);
                 if (alpha <= 0f)
                 {
                     return (0f, 0f);
                 }
 
-                // La faceta es la del lado más cercano (en un polígono convexo, su eje medio la reparte).
-                int facet = 0;
-                float inside = float.MaxValue;
-                for (int i = 0; i < count; i++)
-                {
-                    float distance = offset[i] - (normalX[i] * x + normalY[i] * y);
-                    if (distance < inside)
-                    {
-                        inside = distance;
-                        facet = i;
-                    }
-                }
+                float inside = -distance;
+                const float step = 0.004f;
+                float gx = shape.Distance(x + step, y) - shape.Distance(x - step, y);
+                float gy = shape.Distance(x, y + step) - shape.Distance(x, y - step);
+                float length = (float)Math.Sqrt(gx * gx + gy * gy) + 1e-6f;
+                float light = (gx * -0.6f + gy * 0.8f) / length;
+                float bevel = Clamp01(1f - inside / 0.11f);
+                bevel *= bevel;
 
-                float light = normalX[facet] * LightX + normalY[facet] * LightY;
-                float lum = inside < bevel ? 0.72f + 0.25f * light : 0.93f + 0.05f * light;
-                lum *= 1f - 0.35f * Clamp01(1f - inside * PixelsPerUnit / 1.6f);
+                float lum = 0.9f + 0.07f * y;
+                lum += 0.22f * light * bevel;
+                lum -= 0.05f * bevel;
+                lum *= 1f - 0.4f * Clamp01(1f - inside / 0.035f);
+                lum *= 1f + 0.07f * (Fbm(x * 7f, y * 7f, seed) * 2f - 1f);
+                lum *= 1f - 0.08f * Smooth(0.55f, 0.8f, Fbm(x * 2.4f + 10f, y * 2.4f, seed + 7));
                 return (Clamp01(lum), alpha);
             });
         }
@@ -200,12 +177,11 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 (1f, Clamp01(0.5f - (Math.Abs(shape.Distance(x, y)) - 0.5f * width) * PixelsPerUnit)));
         }
 
-        /// <summary>Anillo ritual facetado: dos polígonos de 16 lados con dientes triangulares.</summary>
         private static void Runes(float[] atlas)
         {
             var canvas = new GlyphCanvas(Cell);
-            canvas.Paint(new OutlineShape(G.Ngon(0f, 0f, 0.94f, 16), 0.013f));
-            canvas.Paint(new OutlineShape(G.Ngon(0f, 0f, 0.74f, 16), 0.01f));
+            canvas.Paint(G.Ring(0f, 0f, 0.94f, 0.022f));
+            canvas.Paint(G.Ring(0f, 0f, 0.74f, 0.018f));
             uint state = 12345u;
             for (int i = 0; i < 48; i++)
             {
@@ -213,34 +189,29 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
                 if (i % 12 == 0)
                 {
-                    canvas.Paint(G.Box(0.84f * cos, 0.84f * sin, 0.06f, 0.06f, 0f, angle * 180f / (float)Math.PI + 45f));
+                    canvas.Paint(G.Box(0.84f * cos, 0.84f * sin, 0.05f, 0.05f, 0f, angle * 180f / (float)Math.PI + 45f));
                     continue;
                 }
 
-                if (i % 2 == 1)
-                {
-                    canvas.Paint(G.Box(0.86f * cos, 0.86f * sin, 0.018f, 0.018f, 0f, angle * 180f / (float)Math.PI + 45f));
-                    continue;
-                }
-
-                // Dientes de distinta altura, como una escritura que no se entiende.
+                // Marcas de distinta longitud, como una escritura que no se entiende.
                 state = state * 1664525u + 1013904223u;
-                float tip = i % 4 == 0 ? 0.77f : 0.8f + 0.05f * ((state >> 8) % 100) / 100f;
-                const float half = 0.045f;
-                canvas.Paint(G.Poly(
-                    0.91f * cos - half * sin, 0.91f * sin + half * cos,
-                    tip * cos, tip * sin,
-                    0.91f * cos + half * sin, 0.91f * sin - half * cos));
+                float inner = i % 4 == 0 ? 0.77f : 0.8f + 0.06f * ((state >> 8) % 100) / 100f;
+                canvas.Paint(G.Line(inner * cos, inner * sin, 0.91f * cos, 0.91f * sin, i % 4 == 0 ? 0.03f : 0.02f));
+                if (i % 3 == 1)
+                {
+                    float mid = 0.5f * (inner + 0.91f);
+                    float tangentX = -sin * 0.035f, tangentY = cos * 0.035f;
+                    canvas.Paint(G.Line(mid * cos - tangentX, mid * sin - tangentY, mid * cos + tangentX, mid * sin + tangentY, 0.018f));
+                }
             }
 
             Copy(atlas, CellOf(TreeSprite.RuneRing), canvas);
         }
 
-        /// <summary>Pergamino para la ficha (se dibuja en 9 trozos): esquinas cortadas, bisel facetado y filete.</summary>
+        /// <summary>Pergamino para la ficha (se dibuja en 9 trozos): bordes quemados, grano y doble filete.</summary>
         private static void Parchment(float[] atlas)
         {
-            float[] polygon = Chamfered(0.97f, 0.97f, 0.2f);
-            var panel = new PolygonShape(polygon);
+            Shape panel = G.Box(0f, 0f, 0.97f, 0.97f, 0.14f);
             Fill(atlas, TreeSprite.Parchment, (x, y) =>
             {
                 float distance = panel.Distance(x, y);
@@ -252,16 +223,11 @@ namespace GranVia.Gameplay.Upgrades.Tree
 
                 float inside = -distance;
                 float lum = 1f;
-                if (inside < 0.1f)
-                {
-                    // El bisel: cada lado y cada chaflán con su tono.
-                    (float nx, float ny) = NearestNormal(polygon, x, y);
-                    lum = 0.8f + 0.14f * (nx * LightX + ny * LightY);
-                }
-
-                float rule = Clamp01(1f - Math.Abs(inside - 0.17f) * PixelsPerUnit / 0.9f);
-                lum *= 1f - 0.55f * rule;
-                lum *= 1f - 0.5f * Clamp01(1f - inside * PixelsPerUnit / 1.4f);
+                lum *= 1f - 0.26f * Smooth(0.24f, 0f, inside);
+                lum *= 1f + 0.05f * (Fbm(x * 6f, y * 6f, 3) * 2f - 1f);
+                float rule = Clamp01(1f - Math.Abs(inside - 0.1f) * PixelsPerUnit / 0.9f);
+                lum *= 1f - 0.62f * rule;
+                lum *= 1f - 0.55f * Clamp01(1f - inside * PixelsPerUnit / 1.4f);
                 return (Clamp01(lum), alpha);
             });
         }
@@ -289,93 +255,12 @@ namespace GranVia.Gameplay.Upgrades.Tree
             return (0.9f + 0.1f * Fbm(x * 5f, y * 5f, 59), alpha);
         }
 
-        /// <summary>
-        /// Humo low poly: un mosaico de triángulos, cada uno de un solo valor (el de su centro), que
-        /// se apaga hacia el borde.
-        /// </summary>
-        private static float Shards(float x, float y, int seed)
+        private static float SmokeAlpha(float x, float y, int seed)
         {
-            const float size = 0.19f;
-            float shift = seed * 0.37f;
-            float gx = x / size + shift, gy = y / size;
-            int ix = (int)Math.Floor(gx), iy = (int)Math.Floor(gy);
-            float fx = gx - ix, fy = gy - iy;
-            bool flip = ((ix + iy) & 1) == 0;
-            int triangle;
-            float cx, cy;
-            if (flip)
-            {
-                triangle = fx > fy ? 0 : 1;
-                cx = triangle == 0 ? 2f / 3f : 1f / 3f;
-                cy = triangle == 0 ? 1f / 3f : 2f / 3f;
-            }
-            else
-            {
-                triangle = fx + fy < 1f ? 0 : 1;
-                cx = cy = triangle == 0 ? 1f / 3f : 2f / 3f;
-            }
-
-            float centerX = (ix + cx - shift) * size, centerY = (iy + cy) * size;
-            float r = (float)Math.Sqrt(centerX * centerX + centerY * centerY);
+            float r = (float)Math.Sqrt(x * x + y * y);
             float radial = Smooth(1f, 0.15f, r);
-            float noise = Fbm(centerX * 1.8f + seed, centerY * 1.8f - seed, seed);
-            float value = Clamp01((noise * 1.3f - 0.15f) * radial * radial * 1.2f);
-            return value * (0.75f + 0.5f * Hash(ix, iy * 2 + triangle, seed));
-        }
-
-        // ------------------------------------------------------------ Polígonos
-
-        /// <summary>Rectángulo con las esquinas cortadas a 45° (octógono), en sentido antihorario.</summary>
-        private static float[] Chamfered(float halfX, float halfY, float chamfer) => new[]
-        {
-            halfX, -halfY + chamfer, halfX, halfY - chamfer,
-            halfX - chamfer, halfY, -halfX + chamfer, halfY,
-            -halfX, halfY - chamfer, -halfX, -halfY + chamfer,
-            -halfX + chamfer, -halfY, halfX - chamfer, -halfY,
-        };
-
-        /// <summary>Normal hacia fuera del lado más cercano de un polígono convexo antihorario.</summary>
-        private static (float x, float y) NearestNormal(float[] polygon, float x, float y)
-        {
-            int count = polygon.Length / 2;
-            float best = float.MaxValue, bestX = 0f, bestY = 1f;
-            for (int i = 0; i < count; i++)
-            {
-                int j = (i + 1) % count;
-                float ex = polygon[2 * j] - polygon[2 * i], ey = polygon[2 * j + 1] - polygon[2 * i + 1];
-                float length = (float)Math.Sqrt(ex * ex + ey * ey);
-                float nx = ey / length, ny = -ex / length;
-                float distance = nx * (polygon[2 * i] - x) + ny * (polygon[2 * i + 1] - y);
-                if (distance < best)
-                {
-                    best = distance;
-                    bestX = nx;
-                    bestY = ny;
-                }
-            }
-
-            return (bestX, bestY);
-        }
-
-        /// <summary>«Radio» poligonal: 1 en el borde de un polígono regular de <paramref name="sides"/> lados y apotema 1.</summary>
-        private static float PolygonRadius(float x, float y, int sides)
-        {
-            float best = 0f;
-            for (int i = 0; i < sides; i++)
-            {
-                float angle = (i + 0.5f) * 2f * (float)Math.PI / sides;
-                best = Math.Max(best, x * (float)Math.Cos(angle) + y * (float)Math.Sin(angle));
-            }
-
-            return best;
-        }
-
-        /// <summary>Valor en <paramref name="count"/> escalones, con un paso corto entre ellos.</summary>
-        private static float Steps(float value, float count)
-        {
-            float scaled = value * count;
-            float floor = (float)Math.Floor(scaled);
-            return Clamp01((floor + Smooth(0.42f, 0.58f, scaled - floor)) / count);
+            float noise = Fbm(x * 1.8f + seed, y * 1.8f - seed, seed);
+            return Clamp01((noise * 1.3f - 0.15f) * radial * radial * 1.2f);
         }
 
         // ------------------------------------------------------------ Celdas

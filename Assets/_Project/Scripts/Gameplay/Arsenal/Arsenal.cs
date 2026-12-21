@@ -13,8 +13,12 @@ namespace GranVia.Gameplay
         Scythe = 1,
         Pistol = 2,
         Smg = 3,
+
+        /// <summary>Arma experimental (tecla 4): solo en el laboratorio (ver <see cref="Lab.LabArsenal"/>).</summary>
+        Lab = 4,
+
         /// <summary>De prueba: se lleva siempre (ver <see cref="Arsenal.ChainsawEnabled"/>).</summary>
-        Chainsaw = 4,
+        Chainsaw = 5,
     }
 
     /// <summary>
@@ -99,8 +103,13 @@ namespace GranVia.Gameplay
 
         public bool UsingChainsaw => Current == WeaponId.Chainsaw;
 
+        /// <summary>La guadaña está en la mano (no la mano desnuda, que se saca con 1 aunque ya se tenga la guadaña).</summary>
+        public bool WieldsScythe => Current == WeaponId.Scythe && ScytheOwned;
+
+        private bool ScytheOwned => _scythe != null && _scythe.HasScythe;
+
         /// <summary>La mano o la guadaña están en uso: manda <see cref="ScytheAttack"/>.</summary>
-        public bool HandFree => !UsingGun && !UsingChainsaw && (_view == null || !_view.IsThrowing);
+        public bool HandFree => !UsingGun && !UsingChainsaw && Current != WeaponId.Lab && (_view == null || !_view.IsThrowing);
 
         public bool HasAnyWeapon => _pistol.Unlocked || _smg.Unlocked || _grenadeCapacity > 0;
         public int Grenades { get; private set; }
@@ -113,10 +122,20 @@ namespace GranVia.Gameplay
         public float ReloadScale { get; set; } = 1f;
         public float BlastRadius { get; set; } = 4f;
 
+        /// <summary>Cuánto suben los cuerpos en la explosión de la granada (fuerza hacia arriba por cada m/s de empuje).</summary>
+        public float BlastLift { get; set; } = 1.4f;
+
+        /// <summary>Metros desde el centro de la granada en los que los cuerpos salen en trozos (0 = ninguno).</summary>
+        public float GibRadius { get; set; } = 2.5f;
+
         /// <summary>Plomo maldito: cada bala que acierta estalla.</summary>
         public bool CursedRounds { get; set; }
 
+        /// <summary>Balas y granadas sin fin (el laboratorio).</summary>
+        public bool InfiniteAmmo { get; set; }
+
         internal WeaponView View => _view;
+        internal FirstPersonPlayer Player => _player;
         internal WeaponEffects Effects => _effects;
         internal WeaponSounds Sounds => _sounds;
         internal float Spread => _spread;
@@ -126,13 +145,14 @@ namespace GranVia.Gameplay
         {
             WeaponId.Pistol => _pistol.Unlocked,
             WeaponId.Smg => _smg.Unlocked,
+            WeaponId.Lab => Lab.LabArsenal.Available,
             WeaponId.Chainsaw => ChainsawEnabled,
             _ => true,
         };
 
         internal (string name, int ammo, int magazine) GunInfo => Current == WeaponId.Smg
-            ? (_smg.Name, _smg.Ammo, _smg.Magazine)
-            : (_pistol.Name, _pistol.Ammo, _pistol.Magazine);
+            ? (Loc.T(_smg.Name, "Submachine gun"), _smg.Ammo, _smg.Magazine)
+            : (Loc.T(_pistol.Name, "Pistol"), _pistol.Ammo, _pistol.Magazine);
 
         private Gun CurrentGun => Current == WeaponId.Smg ? _smg : Current == WeaponId.Pistol ? _pistol : null;
 
@@ -231,6 +251,12 @@ namespace GranVia.Gameplay
                 return; // Con el ratón suelto, el clic es para capturarlo.
             }
 
+            if (Current == WeaponId.Lab)
+            {
+                Lab.LabArsenal.Instance?.Drive(_view.CanAct);
+                return;
+            }
+
             gun = CurrentGun;
             Mouse mouse = Mouse.current;
             if (gun == null || mouse == null)
@@ -287,7 +313,13 @@ namespace GranVia.Gameplay
 
         private WeaponId VisibleWeapon()
         {
-            return Current == WeaponId.Scythe && (_scythe == null || !_scythe.HasScythe) ? WeaponId.None : Current;
+            if (Current == WeaponId.Lab)
+            {
+                Lab.LabWeapon lab = Lab.LabArsenal.Instance != null ? Lab.LabArsenal.Instance.Current : null;
+                return lab == null ? WeaponId.None : lab.Shows;
+            }
+
+            return Current == WeaponId.Scythe && !ScytheOwned ? WeaponId.None : Current;
         }
 
         private bool TryBuild()
@@ -308,17 +340,22 @@ namespace GranVia.Gameplay
             _effects.transform.SetParent(transform, false);
             var view = new GameObject("Armas en la mano").AddComponent<WeaponView>();
             view.transform.SetParent(transform, false);
-            if (!_effects.Build(LayerMask.NameToLayer(DeathArmView.ArmsLayerName)) || !view.Build(DeathArmView.Instance, _effects.GlowMaterial))
+            if (!_effects.Build(LayerMask.NameToLayer(DeathArmView.ArmsLayerName)) || !view.Build(DeathArmView.Instance, _effects.ScytheTrailMaterial))
             {
                 _buildFailed = true;
                 return false;
             }
 
             _sounds = new WeaponSounds(gameObject);
+
+            // La tinta (explosiones, tajos) se prepara ya, con la carga: creada al primer disparo daba un tirón de 200 ms.
+            _ = InkFx.Instance;
             _view = view;
             _chainsaw = new Chainsaw(this, _player);
             _view.MagazineOut += _sounds.MagazineOut;
             _view.MagazineIn += OnMagazineIn;
+            _view.BoltBack += _sounds.BoltBack;
+            _view.BoltHome += _sounds.BoltHome;
             return true;
         }
 
@@ -332,7 +369,8 @@ namespace GranVia.Gameplay
 
             if (keyboard.digit1Key.wasPressedThisFrame)
             {
-                Select(WeaponId.Scythe);
+                // Con la guadaña ya en la mano, el 1 la guarda y saca la mano; otra vez, la guadaña.
+                Select(WieldsScythe ? WeaponId.None : WeaponId.Scythe);
             }
             else if (keyboard.digit2Key.wasPressedThisFrame)
             {
@@ -341,6 +379,18 @@ namespace GranVia.Gameplay
             else if (keyboard.digit3Key.wasPressedThisFrame)
             {
                 Select(WeaponId.Smg);
+            }
+            else if (keyboard.digit4Key.wasPressedThisFrame && Lab.LabArsenal.Available)
+            {
+                // Laboratorio: el 4 saca las armas experimentales y, con una ya en la mano, pasa a la siguiente.
+                if (Current == WeaponId.Lab)
+                {
+                    Lab.LabArsenal.Instance.Next();
+                }
+                else
+                {
+                    Select(WeaponId.Lab);
+                }
             }
             else if (keyboard.digit5Key.wasPressedThisFrame)
             {
@@ -354,14 +404,18 @@ namespace GranVia.Gameplay
             float scroll = Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
             if (Mathf.Abs(scroll) > 0.01f)
             {
+                // La rueda pasa por la mano (si ya hay guadaña), la guadaña o la mano, la pistola y la metralleta.
+                int first = ScytheOwned ? 0 : 1;
+                int count = 6 - first; // Hasta la motosierra, pasando por la experimental del laboratorio (las que no se tengan se saltan).
                 int step = scroll > 0f ? -1 : 1;
-                int index = (int)Current;
-                for (int i = 0; i < 4; i++)
+                int index = Mathf.Max((int)Current, first) - first;
+                for (int i = 0; i < count; i++)
                 {
-                    index = (index - 1 + step + 4) % 4 + 1;
-                    if (IsUnlocked((WeaponId)index))
+                    index = (index + step + count) % count;
+                    var weapon = (WeaponId)(index + first);
+                    if (IsUnlocked(weapon))
                     {
-                        Select((WeaponId)index);
+                        Select(weapon);
                         break;
                     }
                 }
@@ -403,7 +457,11 @@ namespace GranVia.Gameplay
 
         private void Fire(Gun gun, bool withEffects)
         {
-            gun.Ammo--;
+            if (!InfiniteAmmo)
+            {
+                gun.Ammo--;
+            }
+
             Transform eye = _view.Eye;
             Vector2 offset = Random.insideUnitCircle * _spread;
             Vector3 direction = eye.rotation * Quaternion.Euler(offset.y, offset.x, 0f) * Vector3.forward;
@@ -438,8 +496,11 @@ namespace GranVia.Gameplay
 
             if (CursedRounds && (victims > 0 || solid))
             {
-                Vector3 center = victims > 0 ? ray.GetPoint(_hits[0].Distance) : hit.point;
-                Blast(center, CursedRadius, CursedImpulse);
+                // En el suelo, la explosión de siempre (con su onda de polvo); en un cuerpo o una pared, el fuego
+                // sale donde pega la bala (separado un poco de la pared para que no se meta dentro).
+                bool grounded = victims == 0 && hit.normal.y > 0.7f;
+                Vector3 center = victims > 0 ? ray.GetPoint(_hits[0].Distance) : grounded ? hit.point : hit.point + hit.normal * 0.25f;
+                Blast(center, CursedRadius, CursedImpulse, grounded, shot: true);
             }
 
             CrowdCommands.Scare(eye.position, gun.ScareRadius);
@@ -450,7 +511,7 @@ namespace GranVia.Gameplay
             _player.AddRecoil(gun.CameraKick, Random.Range(-0.45f, 0.45f) * gun.CameraKick);
             if (withEffects)
             {
-                _effects.Muzzle(muzzle, eye.forward, gun.Automatic ? 0.16f : 0.2f);
+                _effects.Muzzle(muzzle, eye.forward, gun.Automatic ? 0.16f : 0.2f, eye);
                 _sounds.Shoot(gun.Automatic);
             }
         }
@@ -478,6 +539,11 @@ namespace GranVia.Gameplay
 
         private void RechargeGrenades()
         {
+            if (InfiniteAmmo)
+            {
+                Grenades = _grenadeCapacity;
+            }
+
             if (Grenades >= _grenadeCapacity)
             {
                 _grenadeTimer = 0f;
@@ -520,8 +586,13 @@ namespace GranVia.Gameplay
             grenade.AddComponent<GrenadeProjectile>().Launch(velocity, GrenadeFuse, _effects, center => Blast(center, BlastRadius, GrenadeImpulse), _sounds.Bounce);
         }
 
-        /// <summary>Explosión: mata en círculo, lanza los cuerpos (los nuevos y los que ya estaban) y asusta a media calle.</summary>
-        public void Blast(Vector3 center, float radius, float impulse)
+        /// <summary>
+        /// Explosión: mata en círculo, lanza los cuerpos (los nuevos y los que ya estaban) y asusta a media calle.
+        /// Con <paramref name="grounded"/> a false (una bala en un cuerpo o una pared) el fuego sale en
+        /// <paramref name="center"/> y no hay onda de polvo en el suelo. Con <paramref name="shot"/> (la onda de una bala)
+        /// los muertos caen siempre como ragdoll, igual que el que recibe el disparo.
+        /// </summary>
+        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false)
         {
             Vector3 ground = center;
             foreach (RaycastHit hit in Physics.RaycastAll(center + Vector3.up * 0.3f, Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -533,10 +604,24 @@ namespace GranVia.Gameplay
             }
 
             bool big = radius > 2.5f;
-            CrowdCommands.KillInBlast(ground, radius, impulse, big ? 0.85f : 0.5f);
-            CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f);
+            // Se mira antes de matar (las muertes se aplican después, en la simulación): ¿había alguien vivo dentro?
+            bool victims = CrowdCommands.TryFindRandomAgentInRadius(ground, radius, (uint)Random.Range(1, int.MaxValue), out _, out _);
+
+            // La granada lanza los cuerpos por los aires; la onda de una bala maldita, apenas.
+            float gibs = big ? Mathf.Min(GibRadius, radius * 0.6f) : 0f;
+            CrowdCommands.KillInBlast(ground, radius, impulse, big ? BlastLift : 0.5f, gibs, shot);
+            if (gibs > 0f && InkFx.Instance != null)
+            {
+                // Lo que salta de los reventados: tinta a lo alto y a los lados.
+                InkFx.Instance.Splash(ground + Vector3.up * 1f, Vector3.up, 36, new Vector2(3f, 8f), new Vector2(0.04f, 0.1f), InkFx.Ink, 1f);
+            }
+            int bodies = CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f, big ? BlastLift : 0.75f);
+            if (victims || bodies > 0)
+            {
+                BlastBlood(ground, radius, big, victims);
+            }
             CrowdCommands.Scare(ground, big ? radius * 4f + 12f : 14f);
-            _effects.Explosion(ground, radius);
+            _effects.Explosion(grounded ? ground : center, radius, grounded);
             float distance = Vector3.Distance(_view.Eye.position, ground);
             if (big)
             {
@@ -544,6 +629,28 @@ namespace GranVia.Gameplay
             }
 
             _player.AddShake((big ? 1f : 0.12f) * Mathf.Clamp01(1.2f - distance / 35f));
+        }
+
+        /// <summary>
+        /// La sangre de una explosión con gente: el surtidor de gotas y los charcos (<see cref="BloodStains.Burst"/>) y,
+        /// en el aire, una nube de salpicones rojos. Con solo cuerpos ya caídos, bastante menos.
+        /// </summary>
+        private static void BlastBlood(Vector3 ground, float radius, bool big, bool victims)
+        {
+            float amount = (big ? 1f : 0.3f) * (victims ? 1f : 0.35f);
+            if (BloodStains.Instance == null || !BloodStains.Instance.BloodEnabled)
+            {
+                return;
+            }
+
+            BloodStains.Instance.Burst(ground, radius, amount);
+            if (InkFx.Instance != null)
+            {
+                Vector3 chest = ground + Vector3.up * 1.1f;
+                int count = Mathf.RoundToInt(40f * amount);
+                InkFx.Instance.Splash(chest, Vector3.up, count, new Vector2(3f, 9f), new Vector2(0.04f, 0.11f), InkFx.Blood, 1f);
+                InkFx.Instance.Splash(chest, Vector3.up, count / 2, new Vector2(2f, 6f), new Vector2(0.05f, 0.13f), InkFx.BloodDeep, 1f);
+            }
         }
 
         /// <summary>Aprieta el gatillo unos segundos (capturas y pruebas).</summary>

@@ -44,6 +44,20 @@ namespace GranVia.Gameplay
         private float _settleClock = 10f;
         private Vector3 _slideBack; // Hacia atrás en el espacio del padre de la corredera.
 
+        // Sin animación: sacudidas con muelle (al sacar y meter el cargador, al soltar la palanca).
+        private Jolt _joltPosition;
+        private Jolt _joltRotation;
+        private Jolt _joltHand;
+        private bool _reloadEndSent;
+
+        // Sin animación, con GunMotion.codeDraw: sacarla tirando de la palanca de carga.
+        private float _chargeClock; // Desde que llegó a la mano.
+        private float _chargeWeight = 1f; // 1 entera; baja a 0 si se dispara, se recarga o se guarda a medias.
+        private bool _chargeCut;
+        private bool _chargeGrabSent;
+        private bool _chargePullSent;
+        private bool _chargeReleaseSent;
+
         public GunRig(WeaponView view, string name, Transform holder, Dictionary<string, WeaponPart> parts, AnimationClip clip = null)
             : base(view, name, holder, parts)
         {
@@ -93,11 +107,14 @@ namespace GranVia.Gameplay
 
         public override bool Busy => IsReloading;
 
-        public override bool AnimatesRaise => _animated;
+        public override bool AnimatesRaise => _animated || CodeDraw;
 
-        public override float RaiseTime => _animated ? _motion.drawTime : base.RaiseTime;
+        public override float RaiseTime => _animated ? _motion.drawTime : CodeDraw ? _motion.codeDrawTime : base.RaiseTime;
 
-        public override float LowerTime => _animated ? _motion.holsterTime : base.LowerTime;
+        public override float LowerTime => _animated ? _motion.holsterTime : CodeDraw ? _motion.codeHolsterTime : base.LowerTime;
+
+        /// <summary>Se saca por código tirando de la palanca (solo sin la toma del FBX).</summary>
+        private bool CodeDraw => !_animated && _motion.codeDraw;
 
         public bool IsReloading => _reloadTime >= 0f;
 
@@ -112,6 +129,7 @@ namespace GranVia.Gameplay
             _slide = 1f;
             _shotTime = 0f;
             _settleClock = 10f; // Disparar corta el final de sacarla.
+            _chargeCut = true;
             // En ráfaga el dedo no suelta: si sigue apretado, vuelve a "apretado" sin empezar desde cero.
             Vector3 times = _motion.triggerTimes;
             _triggerTime = _triggerTime < times.x + times.y + times.z * 0.5f ? Mathf.Min(_triggerTime, times.x) : 0f;
@@ -136,7 +154,9 @@ namespace GranVia.Gameplay
             _reloadDuration = Mathf.Max(duration, 0.2f);
             _magazineOutSent = false;
             _magazineInSent = false;
+            _reloadEndSent = false;
             _settleClock = 10f;
+            _chargeCut = true;
         }
 
         public override void Cancel() => _reloadTime = -1f;
@@ -181,6 +201,13 @@ namespace GranVia.Gameplay
                 {
                     _magazineOutSent = true;
                     View.NotifyMagazineOut();
+                    if (!_animated)
+                    {
+                        // Sin el peso del cargador el arma salta, y la mano se va hacia abajo con él.
+                        _joltPosition.Hit(m.magazineOutJoltPosition);
+                        _joltRotation.Hit(m.magazineOutJoltRotation);
+                        _joltHand.Hit(new Vector3(0f, -0.5f, 0f));
+                    }
                 }
 
                 if (!_magazineInSent && t > inAt)
@@ -188,6 +215,18 @@ namespace GranVia.Gameplay
                     _magazineInSent = true;
                     View.Nudge(m.magazineInKick);
                     View.NotifyMagazineIn();
+                    if (!_animated)
+                    {
+                        _joltPosition.Hit(m.magazineInJoltPosition);
+                        _joltRotation.Hit(m.magazineInJoltRotation);
+                        _joltHand.Hit(m.handMagazineInJolt);
+                    }
+                }
+
+                if (!_animated && !_reloadEndSent && t > m.tiltOutStart)
+                {
+                    _reloadEndSent = true;
+                    _joltRotation.Hit(m.reloadEndJoltRotation); // Se echa a su sitio con un vaivén.
                 }
 
                 if (t >= 1f)
@@ -197,8 +236,36 @@ namespace GranVia.Gameplay
             }
 
             Vector3 position = m.holdPosition + m.reloadOffset * tilt;
-            Quaternion rotation = Quaternion.Euler(m.reloadTilt * tilt) * Quaternion.Euler(m.holdRotation);
-            View.Place(Holder, position, rotation, _animated);
+            Vector3 euler = m.reloadTilt * tilt;
+            if (!_animated)
+            {
+                if (reload >= 0f)
+                {
+                    // La mano tira del cargador (el arma baja con él) y, al traer el nuevo, el arma baja a buscarlo.
+                    float t = reload;
+                    float yank = Hump((t - (m.magazineOutStart - m.magazineYankLead)) / Mathf.Max(m.magazineYankLead * 1.4f, 0.01f));
+                    float meet = Hump((t - m.magazineBackStart) / Mathf.Max(m.magazineInAt - m.magazineBackStart + 0.02f, 0.01f));
+                    position += m.magazineYankPosition * yank + m.magazineMeetPosition * meet;
+                    euler += m.magazineYankRotation * yank + m.magazineMeetRotation * meet;
+                    // Mientras está ladeada no se queda clavada: se mece un poco.
+                    float time = _reloadTime;
+                    euler += new Vector3(Mathf.Sin(time * 5.1f) * 1.2f, Mathf.Sin(time * 3.7f + 1f) * 1.5f, Mathf.Sin(time * 4.3f + 2f) * 2f) * tilt;
+                }
+
+                if (CodeDraw)
+                {
+                    AnimateDraw(deltaTime, ref position, ref euler);
+                }
+
+                _joltPosition.Step(m.joltStiffness, m.joltDamping, deltaTime);
+                _joltRotation.Step(m.joltStiffness * 0.85f, m.joltDamping, deltaTime);
+                _joltHand.Step(m.joltStiffness * 1.2f, m.joltDamping, deltaTime);
+                position += _joltPosition.Value;
+                euler += _joltRotation.Value;
+            }
+
+            Quaternion rotation = _drawTurn * Quaternion.Euler(euler) * Quaternion.Euler(m.holdRotation);
+            View.Place(Holder, position, rotation, _animated || CodeDraw);
 
             if (_animated)
             {
@@ -220,12 +287,237 @@ namespace GranVia.Gameplay
                 clip.Transform.gameObject.SetActive(magazine < 0.98f);
             }
 
-            Part(m.slidePart)?.Move(new Vector3(0f, 0f, -m.slideTravel * _slide));
+            Part(m.slidePart)?.Move(new Vector3(0f, 0f, -m.slideTravel * _slide) + _chargeBolt);
             AnimateTrigger(m);
-            if (!string.IsNullOrEmpty(m.supportHand))
+            WeaponPart hand = string.IsNullOrEmpty(m.supportHand) ? null : Part(m.supportHand);
+            if (hand != null)
             {
-                // La otra mano deja el arma y acompaña al cargador.
-                Part(m.supportHand)?.Move((m.supportHandReload + m.supportHandFollow * magazine) * tilt);
+                // La otra mano deja el arma y acompaña al cargador; al sacarla, va a la palanca.
+                Vector3 follow = (m.supportHandReload + m.supportHandFollow * magazine) * tilt + _joltHand.Value;
+                hand.Transform.SetLocalPositionAndRotation(_chargeHandTurn * hand.Position + _chargeHand + follow, _chargeHandTurn * hand.Rotation);
+            }
+        }
+
+        // Lo que AnimateDraw deja: el giro de más del arma entera (en el espacio de la cámara), la palanca
+        // y la mano de apoyo (en el espacio del arma).
+        private Quaternion _drawTurn = Quaternion.identity;
+        private Vector3 _chargeBolt;
+        private Vector3 _chargeHand;
+        private Quaternion _chargeHandTurn = Quaternion.identity;
+
+        /// <summary>
+        /// Sacarla como la UMP: entra girando desde abajo a la derecha enseñando el costado, la mano de apoyo
+        /// va a la palanca, tira de ella, la suelta de golpe (el arma da un respingo) y vuelve a su sitio.
+        /// Disparar o recargar lo corta (se funde enseguida con la postura normal).
+        /// </summary>
+        private void AnimateDraw(float deltaTime, ref Vector3 position, ref Vector3 euler)
+        {
+            GunMotion m = _motion;
+            float raise = View.Raise;
+            bool lowering = View.Lowering;
+            if (!lowering && raise <= 0.3f)
+            {
+                // Recién empezando a sacarla (aún no se puede disparar): empieza todo de nuevo.
+                _chargeCut = false;
+                _chargeWeight = 1f;
+                _chargeGrabSent = _chargePullSent = _chargeReleaseSent = false;
+            }
+
+            if (lowering)
+            {
+                _chargeCut = true;
+            }
+
+            _chargeClock = raise < 1f || lowering ? 0f : _chargeClock + deltaTime;
+            _chargeWeight = Mathf.MoveTowards(_chargeWeight, _chargeCut ? 0f : 1f, deltaTime / 0.12f);
+            float w = _chargeWeight;
+            float clock = raise < 1f ? raise * m.codeDrawTime : m.codeDrawTime + _chargeClock;
+
+            Vector4 times = m.chargeTimes; // Sale hacia la palanca, la coge, ha tirado, la suelta.
+            float letGo = times.w;
+
+            if (m.HasDrawTake)
+            {
+                PlayDrawTake(clock, w, raise, lowering, ref position);
+                DrawEvents(clock, times, false);
+                return;
+            }
+
+            _drawTurn = Quaternion.identity;
+            _chargeHandTurn = Quaternion.identity;
+
+            // El arma: la postura de tirar de la palanca hasta soltarla; luego vuelve a la normal.
+            float pose = 1f - Mathf.SmoothStep(0f, 1f, (clock - letGo - 0.05f) / Mathf.Max(m.chargeEnd - letGo - 0.05f, 0.01f));
+            Vector3 chargeAt = m.chargePosition * (pose * w);
+            Vector3 chargeTurn = m.chargeRotation * (pose * w);
+
+            // La palanca: atrás mientras tira, y adelante de golpe (acelerando) al soltarla.
+            float bolt;
+            if (clock < letGo)
+            {
+                bolt = Mathf.SmoothStep(0f, 1f, (clock - times.y) / Mathf.Max(times.z - times.y, 0.01f));
+            }
+            else
+            {
+                float snap = Mathf.Clamp01((clock - letGo) / m.chargeSnapTime);
+                bolt = 1f - snap * snap;
+            }
+
+            // La mano: va a la palanca, tira con ella, se queda un momento atrás al soltarla y vuelve.
+            float reach = clock < letGo
+                ? Mathf.SmoothStep(0f, 1f, (clock - times.x) / Mathf.Max(times.y - times.x, 0.01f))
+                : 1f - Mathf.SmoothStep(0f, 1f, (clock - letGo - 0.06f) / Mathf.Max(m.chargeEnd - letGo - 0.1f, 0.01f));
+            float pulled = clock < letGo ? bolt : 1f;
+            _chargeBolt = Vector3.back * (m.chargeTravel * bolt * w);
+            // Sin atravesar el arma: suelta el cargador bajando un poco, sale hacia fuera y después sube a la palanca
+            // (y al volver, al revés). Agarrada, va atrás con la palanca.
+            float lead = Mathf.Clamp(m.chargeHandLead, 0f, 0.9f);
+            float side = Mathf.SmoothStep(0f, 1f, reach / (1f - lead));
+            float up = Mathf.SmoothStep(0f, 1f, (reach - lead) / (1f - lead));
+            float dip = Mathf.Sin(Mathf.PI * Mathf.Min(reach / 0.6f, 1f)) * m.chargeHandDip;
+            Vector3 grab = m.chargeHandGrab;
+            _chargeHand = (new Vector3(grab.x * side, grab.y * up - dip, grab.z * up) + Vector3.back * (m.chargeTravel * pulled * up)) * w;
+
+            // Al tirar, el arma se va un poco con la mano.
+            float pull = clock < letGo ? bolt : 1f - Mathf.SmoothStep(0f, 1f, (clock - letGo) / 0.12f);
+            chargeAt += m.chargePullPosition * (pull * w);
+            chargeTurn += m.chargePullRotation * (pull * w);
+
+            if (lowering)
+            {
+                // Guardarla: se va hacia abajo a la derecha, por donde salió.
+                float k = Mathf.SmoothStep(0f, 1f, raise);
+                position += Vector3.LerpUnclamped(m.drawFromPosition, chargeAt, k);
+                euler += Vector3.LerpUnclamped(m.drawFromRotation, chargeTurn, k);
+            }
+            else
+            {
+                // Sacarla: entra girando y se pasa un poco antes de quedarse.
+                float k = BackOut(raise);
+                position += Vector3.LerpUnclamped(m.drawFromPosition, chargeAt, k);
+                euler += Vector3.LerpUnclamped(m.drawFromRotation, chargeTurn, k);
+            }
+
+            if (!lowering)
+            {
+                DrawEvents(clock, times, true);
+            }
+        }
+
+        /// <summary>
+        /// Los momentos de sacarla: coge la palanca, ha tirado (suena) y vuelve de golpe (suena y la vista da un respingo).
+        /// Con la toma de Blender las sacudidas ya van en ella (<paramref name="jolts"/> false).
+        /// </summary>
+        private void DrawEvents(float clock, Vector4 times, bool jolts)
+        {
+            GunMotion m = _motion;
+            if (_chargeCut || View.Lowering)
+            {
+                return;
+            }
+
+            if (!_chargeGrabSent && clock >= times.y)
+            {
+                _chargeGrabSent = true;
+                if (jolts)
+                {
+                    _joltRotation.Hit(new Vector3(18f, 0f, -20f)); // La mano agarra la palanca.
+                }
+            }
+
+            if (!_chargePullSent && clock >= times.z)
+            {
+                _chargePullSent = true;
+                View.NotifyBoltBack();
+            }
+
+            if (!_chargeReleaseSent && clock >= times.w + m.chargeSnapTime)
+            {
+                _chargeReleaseSent = true;
+                View.Nudge(m.chargeKick);
+                if (jolts)
+                {
+                    _joltPosition.Hit(m.chargeJoltPosition);
+                    _joltRotation.Hit(m.chargeJoltRotation);
+                }
+
+                View.NotifyBoltHome();
+            }
+        }
+
+        /// <summary>
+        /// La toma de Blender (<see cref="GunMotion.HasDrawTake"/>): el arma entera, la palanca y la mano de apoyo, fotograma a
+        /// fotograma; con <paramref name="weight"/> &lt; 1 se funde con la postura normal (al disparar a medias). Al guardarla
+        /// se va por donde se va sin toma.
+        /// </summary>
+        private void PlayDrawTake(float clock, float weight, float raise, bool lowering, ref Vector3 position)
+        {
+            GunMotion m = _motion;
+            int count = m.drawGunPosition.Length;
+            float at = clock * Mathf.Max(m.drawSampleRate, 1f);
+            Vector3 gunAt = Vector3.zero, boltAt = Vector3.zero, handAt = Vector3.zero;
+            Quaternion gunTurn = Quaternion.identity, handTurn = Quaternion.identity;
+            if (at < count - 1)
+            {
+                int i = Mathf.Max((int)at, 0);
+                float t = Mathf.Clamp01(at - i);
+                gunAt = Vector3.Lerp(m.drawGunPosition[i], m.drawGunPosition[i + 1], t) * weight;
+                gunTurn = Quaternion.Slerp(Quaternion.identity, Quaternion.Slerp(m.drawGunRotation[i], m.drawGunRotation[i + 1], t), weight);
+                boltAt = Vector3.Lerp(m.drawBoltPosition[i], m.drawBoltPosition[i + 1], t) * weight;
+                handAt = Vector3.Lerp(m.drawHandPosition[i], m.drawHandPosition[i + 1], t) * weight;
+                handTurn = Quaternion.Slerp(Quaternion.identity, Quaternion.Slerp(m.drawHandRotation[i], m.drawHandRotation[i + 1], t), weight);
+            }
+
+            // La toma está en el espacio del arma en reposo; se pasa al de la cámara, donde se coloca.
+            Quaternion hold = Quaternion.Euler(m.holdRotation);
+            Vector3 offset = hold * gunAt;
+            Quaternion turn = hold * gunTurn * Quaternion.Inverse(hold);
+            if (lowering)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, raise);
+                position += Vector3.LerpUnclamped(m.drawFromPosition, offset, k);
+                _drawTurn = Quaternion.Slerp(Quaternion.Euler(m.drawFromRotation), turn, k);
+            }
+            else
+            {
+                position += offset;
+                _drawTurn = turn;
+            }
+
+            _chargeBolt = boltAt;
+            _chargeHand = handAt;
+            _chargeHandTurn = handTurn;
+        }
+
+        /// <summary>0 → 1 pasándose un poco al final.</summary>
+        private static float BackOut(float x)
+        {
+            x = Mathf.Clamp01(x) - 1f;
+            const float overshoot = 1.4f;
+            return 1f + x * x * ((overshoot + 1f) * x + overshoot);
+        }
+
+        /// <summary>Sube y baja (0 → 1 → 0) mientras x va de 0 a 1.</summary>
+        private static float Hump(float x) => x <= 0f || x >= 1f ? 0f : Mathf.Sin(x * Mathf.PI);
+
+        /// <summary>Un muelle con freno que vuelve a cero: un golpe le da velocidad, se pasa un poco y se asienta.</summary>
+        private struct Jolt
+        {
+            public Vector3 Value;
+            public Vector3 Speed;
+
+            public void Hit(Vector3 speed) => Speed += speed;
+
+            public void Step(float stiffness, float damping, float deltaTime)
+            {
+                float frequency = Mathf.Sqrt(Mathf.Max(stiffness, 0.01f));
+                int steps = Mathf.CeilToInt(deltaTime * frequency / 0.4f);
+                float step = deltaTime / Mathf.Max(steps, 1);
+                for (int i = 0; i < steps; i++)
+                {
+                    Speed += (-stiffness * Value - 2f * damping * frequency * Speed) * step;
+                    Value += Speed * step;
+                }
             }
         }
 

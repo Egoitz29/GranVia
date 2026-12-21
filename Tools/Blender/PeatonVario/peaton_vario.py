@@ -943,13 +943,46 @@ def zapatos_bota(b, q):
 
 # ------------------------------------------------------------------ Complementos
 
+# Dos vueltas al cuello (dos rollos con una hendidura) que bajan por delante: (z, medio ancho, medio fondo).
+SCARF_WRAP = [(1.488, 0.128, 0.114), (1.510, 0.160, 0.140), (1.538, 0.140, 0.126), (1.566, 0.146, 0.132), (1.598, 0.112, 0.104)]
+SCARF_TILT = 0.024      # Cuánto más baja por delante que por detrás.
+SCARF_W = {'Spine2': 0.6, 'Neck': 0.4}
+# Las puntas se apoyan sobre la prenda más gruesa (el abrigo) para no hundirse en ninguna.
+SCARF_CHEST = grow(JACKET[1:], 0.012, 0.012)
+
+
+def scarf_end(b, q, x0, x1, top, bottom, gap, fringe):
+    """Una punta: cinta gruesa pegada al pecho, con dos rayas al final y, de cerca, flecos."""
+    stripe = 0.018
+    zs = [top, top - 0.07, bottom + 5 * stripe] + [bottom + k * stripe for k in (4, 3, 2, 1)] + [bottom] if q else [top, bottom]
+    colors = ['bufanda', 'bufanda', 'bufanda', 'acento', 'bufanda', 'acento', 'bufanda'] if q else ['bufanda']
+    rows = []
+    for z in zs:
+        t = (top - z) / (top - bottom)
+        x = x0 + (x1 - x0) * t
+        p = chest(SCARF_CHEST, q, x, z, gap)
+        w = {'Spine2': 0.8, 'Neck': 0.2} if z > 1.44 else ring_w(SCARF_CHEST, z)
+        rows.append((p, (1, 0, 0.08 * (x1 - x0) / 0.02), (0, -1, 0), 0.074, 0.024 if q else 0.030, w))
+    k = math.sqrt(0.5)
+    b.tube([(p, Vector(side).normalized() * wide * k, Vector(out).normalized() * thick * k, w) for p, side, out, wide, thick, w in rows],
+           lambda r, i: colors[r], 4)
+    if fringe:
+        for dx in (-0.024, -0.008, 0.008, 0.024):
+            p = chest(SCARF_CHEST, q, x1 + dx, bottom - 0.016, gap)
+            b.box(p, (0.010, 0.010, 0.032), 'bufanda', ring_w(SCARF_CHEST, bottom))
+
+
 def extra_bufanda(b, q):
-    rolls = [(1.508, 0.118, 0.112, -0.018), (1.535, 0.138, 0.134, -0.020), (1.575, 0.130, 0.126, -0.022), (1.596, 0.100, 0.098, -0.024)]
-    band(b, q, rolls if q else rolls[1:3], 'bufanda', {'Spine2': 0.6, 'Neck': 0.4}, True)
-    hang = rot(-0.10, 'Y') @ rot(-0.10, 'X')
-    b.box((0.060, -0.186, 1.385), (0.076, 0.034, 0.280), 'bufanda', {'Spine2': 1.0}, hang)
-    if q:
-        b.box((0.071, -0.200, 1.262), (0.080, 0.036, 0.034), 'acento', {'Spine2': 1.0}, hang)
+    """Bufanda de lana: dos vueltas al cuello, nudo a un lado y dos puntas de distinto largo con rayas."""
+    wrap = SCARF_WRAP if q else [SCARF_WRAP[i] for i in (0, 1, 3, 4)]
+    b.tube([((0, -0.020, z), X * rx, Y * ry + Z * SCARF_TILT, SCARF_W) for z, rx, ry in wrap], 'bufanda', (6, 10, 12)[q],
+           jitter=0.03 if q == 2 else 0, half=False)
+    if q:   # El nudo, de donde salen las dos puntas.
+        b.box((0.058, -0.166, 1.474), (0.074, 0.046, 0.058), 'bufanda', {'Spine2': 0.8, 'Neck': 0.2}, rot(0.25, 'Y') @ rot(-0.35, 'X'))
+        scarf_end(b, q, 0.066, 0.086, 1.462, 1.170, 0.018, q == 2)
+        scarf_end(b, q, 0.030, 0.008, 1.452, 1.268, 0.034, q == 2)
+    else:
+        scarf_end(b, q, 0.055, 0.065, 1.470, 1.210, 0.022, False)
 
 
 BAG_BACK = 0.136        # Donde la mochila se apoya en la espalda (Y).

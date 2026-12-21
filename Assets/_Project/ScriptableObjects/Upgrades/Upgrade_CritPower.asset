@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 6
   keystone: 0
   flavor: "Un solo golpe, una plaza vacía."
+  displayNameEn: "Devastating Slash"
+  descriptionEn: "Criticals cover half a radius more per level: from double up to five times the reap radius."
+  flavorEn: "One blow, one empty square."
   baseCost: 180
   costGrowth: 1.7
   maxLevel: 6

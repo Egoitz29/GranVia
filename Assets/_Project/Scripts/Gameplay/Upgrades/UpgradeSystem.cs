@@ -174,6 +174,20 @@ namespace GranVia.Gameplay.Upgrades
             return true;
         }
 
+        /// <summary>Pone una mejora a un nivel sin gastar ni devolver almas (el laboratorio, para probar).</summary>
+        public void SetLevel(UpgradeDefinition upgrade, int level)
+        {
+            if (upgrade == null)
+            {
+                return;
+            }
+
+            level = Mathf.Max(0, upgrade.HasMaxLevel ? Mathf.Min(level, upgrade.MaxLevel) : level);
+            Progress.SetLevel(upgrade.Id, level);
+            ApplyStats();
+            Changed?.Invoke();
+        }
+
         /// <summary>Sustituye el progreso (p. ej. al cargar una partida) y aplica sus valores.</summary>
         public void LoadProgress(UpgradeProgress progress)
         {

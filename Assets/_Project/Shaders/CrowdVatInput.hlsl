@@ -171,6 +171,17 @@ half CrowdGreyTouch(float3 positionWS)
     }
 
     float radius = _Grey.w;
+    if (_Cut.w > 1.5) // AgentCut.TouchMode: el dedo de la Muerte.
+    {
+        // Sin mancha: todo el cuerpo pasa a la vez al gris (el radio solo marca el tiempo: hasta 0,8 m, ~1,2 s) y,
+        // al acabar, un pulso violeta lo recorre entero: sube rápido y se apaga despacio.
+        CrowdGreyAmount = smoothstep(0.0, 1.0, saturate(radius / 0.8));
+        float pulse = saturate((radius - 0.62) / 0.6);
+        half glow = smoothstep(0.0, 0.2, pulse) * (1.0 - smoothstep(0.2, 1.0, pulse));
+        // Un poco de grano de tinta para que el brillo no sea plano.
+        return glow * (0.42 + 0.08 * CrowdInkBlotch(positionWS * 7.0));
+    }
+
     bool cut = _Cut.w > 0.5;
     float distanceToTouch = cut ? abs(dot(positionWS - _Grey.xyz, _Cut.xyz)) : distance(positionWS, _Grey.xyz);
     // El borde ondula como el de un charco, más cuanto más se ha abierto (al salir del dedo es una gota). El tajo
@@ -525,6 +536,25 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
     float lengthSquared = dot(normal, normal);
     normalOS = lengthSquared > 1e-8 ? normal * rsqrt(lengthSquared) : float3(0.0, 1.0, 0.0);
 #endif
+}
+
+// Dónde mide la tinta de la Muerte (CrowdGreyTouch) este vértice, en espacio de objeto. La mancha se abre desde un
+// punto fijo del mundo durante varios segundos; si cae con una animación de muerte (sin ragdoll, de 2 a 4 s), el
+// cuerpo salía de la mancha: lo ya gris recuperaba el color y la tinta lo volvía a alcanzar (se veía dos veces).
+// Mientras cae se mide sobre la pose del primer fotograma de la caída, así que la mancha va pegada al cuerpo.
+float3 CrowdInkPositionOS(float2 vatCoordinates, float3 positionOS)
+{
+#ifndef _SKINNED
+    if (_Grey.w > 0 && _AnimPhase >= 1.0 && _VatDeathClipCount >= 1.0)
+    {
+        uint vertexIndex = (uint)(vatCoordinates.x + 0.5);
+        uint deathClipIndex = (uint)min(floor((_AnimPhase - 1.0) * 0.5), _VatDeathClipCount - 1.0);
+        float4 selector = float4(deathClipIndex == 0, deathClipIndex == 1, deathClipIndex == 2, deathClipIndex == 3);
+        uint deathStart = (uint)dot(_VatDeathStartFrames, selector);
+        return LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, deathStart), 0).xyz;
+    }
+#endif
+    return positionOS;
 }
 
 // Fundido de aparición/desaparición por tramado (dither): sigue siendo geometría opaca,

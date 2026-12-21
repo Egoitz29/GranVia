@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 20
   keystone: 1
   flavor: "La ciudad entera paga su parte."
+  displayNameEn: "Tithe"
+  descriptionEn: "Each death gives you double the souls."
+  flavorEn: "The whole city pays its share."
   baseCost: 5000
   costGrowth: 1
   maxLevel: 1

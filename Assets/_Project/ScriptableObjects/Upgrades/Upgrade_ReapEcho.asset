@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 7
   keystone: 1
   flavor: "La muerte siempre llama dos veces."
+  displayNameEn: "Echo of the Scythe"
+  descriptionEn: "Every reap strikes the same spot again a moment later: whoever steps into the gap falls too."
+  flavorEn: "Death always knocks twice."
   baseCost: 2500
   costGrowth: 1
   maxLevel: 1

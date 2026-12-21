@@ -114,14 +114,20 @@ namespace GranVia.Gameplay
                     HudPainter.WithAlpha(HudPainter.Bone, 0.6f));
                 HudPainter.Text(new Rect(right - totalWidth - 300f * u, numberTop, 300f * u, 60f * u), ammo.ToString(), 52f, TextAnchor.MiddleRight,
                     low ? HudPainter.Ember : HudPainter.Bone, FontStyle.Bold);
-                HudPainter.Text(new Rect(right - 400f * u, numberTop - 16f * u, 400f * u, 22f * u), GameFonts.Spaced(gunName.ToUpperInvariant()), 14f,
-                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Gold, 0.95f), FontStyle.Bold);
+                HudPainter.Text(new Rect(right - 400f * u, numberTop - 22f * u, 400f * u, 26f * u), GameFonts.Title(gunName), 20f,
+                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, 0.95f), FontStyle.Bold);
             }
             else
             {
-                string label = !chainsaw ? _slots[_slotCount - 1].Name : _arsenal.Chainsaw.Stalled ? "Calada" : "Motosierra";
-                HudPainter.Text(new Rect(right - 400f * u, infoBottom - (chainsaw ? 46f : 30f) * u, 400f * u, 24f * u), GameFonts.Spaced(label.ToUpperInvariant()), 15f,
-                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Gold, 0.9f), FontStyle.Bold);
+                Slot selected = _slots[_slotCount - 1];
+                if (_arsenal.Current == WeaponId.Lab)
+                {
+                    selected = _slots[0]; // La experimental va la primera (a la derecha del todo).
+                }
+
+                string label = !chainsaw ? selected.Name : _arsenal.Chainsaw.Stalled ? "Calada" : "Motosierra";
+                HudPainter.Text(new Rect(right - 400f * u, infoBottom - (chainsaw ? 46f : 34f) * u, 400f * u, 28f * u), GameFonts.Title(label), 20f,
+                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, 0.9f), FontStyle.Bold);
             }
         }
 
@@ -131,9 +137,15 @@ namespace GranVia.Gameplay
             float u = HudPainter.Unit;
             float x = right - 0.5f * TileSize * u;
             _slotCount = 0;
+            Lab.LabWeapon lab = Lab.LabArsenal.Available ? Lab.LabArsenal.Instance.Current : null;
+            if (lab != null)
+            {
+                Add("4", lab.Name, lab.Glyph, _arsenal.Current == WeaponId.Lab, false, ref x, y);
+            }
+
             if (_arsenal.GrenadeCapacity > 0)
             {
-                Add("G", "Granada", UpgradeGlyph.Grenade, false, _arsenal.Grenades <= 0, ref x, y);
+                Add("G", Loc.T("Granada", "Grenade"), UpgradeGlyph.Grenade, false, _arsenal.Grenades <= 0, ref x, y);
             }
 
             if (_arsenal.IsUnlocked(WeaponId.Chainsaw))
@@ -143,16 +155,18 @@ namespace GranVia.Gameplay
 
             if (_arsenal.IsUnlocked(WeaponId.Smg))
             {
-                Add("3", "Metralleta", UpgradeGlyph.Smg, _arsenal.Current == WeaponId.Smg, false, ref x, y);
+                Add("3", Loc.T("Metralleta", "Submachine gun"), UpgradeGlyph.Smg, _arsenal.Current == WeaponId.Smg, false, ref x, y);
             }
 
             if (_arsenal.IsUnlocked(WeaponId.Pistol))
             {
-                Add("2", "Pistola", UpgradeGlyph.Pistol, _arsenal.Current == WeaponId.Pistol, false, ref x, y);
+                Add("2", Loc.T("Pistola", "Pistol"), UpgradeGlyph.Pistol, _arsenal.Current == WeaponId.Pistol, false, ref x, y);
             }
 
-            bool scythe = _arsenal.View.ScythePower > 0f || ScytheOwned();
-            Add("1", scythe ? "Guadaña" : "Mano", scythe ? UpgradeGlyph.Scythe : UpgradeGlyph.Hand, _arsenal.Current == WeaponId.Scythe, false, ref x, y);
+            // El 1 es la guadaña o, si se ha sacado la mano (o aún no hay guadaña), la mano.
+            bool scythe = (_arsenal.View.ScythePower > 0f || ScytheOwned()) && _arsenal.Current != WeaponId.None;
+            bool selected = _arsenal.Current == WeaponId.Scythe || _arsenal.Current == WeaponId.None;
+            Add("1", scythe ? Loc.T("Guadaña", "Scythe") : Loc.T("Mano", "Hand"), scythe ? UpgradeGlyph.Scythe : UpgradeGlyph.Hand, selected, false, ref x, y);
         }
 
         private void Add(string key, string name, UpgradeGlyph glyph, bool selected, bool dim, ref float x, float y)
@@ -171,8 +185,8 @@ namespace GranVia.Gameplay
             HudPainter.Glow(center + new Vector2(0f, 5f * u), Vector2.one * size * 1.6f, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
             if (slot.Selected)
             {
-                HudPainter.Glow(center, Vector2.one * size * 2.1f, HudPainter.WithAlpha(HudPainter.Gold, 0.16f), 1f);
-                HudPainter.Tile(center, size, HudPainter.Bone, HudPainter.WithAlpha(HudPainter.Gold, 0.95f));
+                HudPainter.Glow(center, Vector2.one * size * 2.1f, HudPainter.WithAlpha(HudPainter.Violet, 0.16f), 1f);
+                HudPainter.Tile(center, size, HudPainter.Bone, HudPainter.WithAlpha(HudPainter.Violet, 0.95f));
                 HudPainter.Glyph(slot.Glyph, center, size * 0.58f, HudPainter.PenInk);
             }
             else
@@ -182,7 +196,7 @@ namespace GranVia.Gameplay
             }
 
             Vector2 key = KeyCenter(slot, u);
-            HudPainter.Medal(key, 24f * u, HudPainter.MedalFace, HudPainter.WithAlpha(slot.Selected ? HudPainter.Gold : HudPainter.Bone, slot.Dim ? 0.3f : 0.7f));
+            HudPainter.Medal(key, 24f * u, HudPainter.MedalFace, HudPainter.WithAlpha(slot.Selected ? HudPainter.Violet : HudPainter.Bone, slot.Dim ? 0.3f : 0.7f));
         }
 
         /// <summary>Una granada por cada hueco; la que se está recargando lleva debajo su mecha de brasa.</summary>
@@ -225,7 +239,7 @@ namespace GranVia.Gameplay
             if (_arsenal.View.IsReloading)
             {
                 float length = magazine * step;
-                HudPainter.Bar(new Vector2(right - length, y + 15f * u), length, _arsenal.View.ReloadProgress, 2.6f * u, HudPainter.Gold, 1f);
+                HudPainter.Bar(new Vector2(right - length, y + 15f * u), length, _arsenal.View.ReloadProgress, 2.6f * u, HudPainter.Violet, 1f);
             }
         }
 
@@ -234,7 +248,7 @@ namespace GranVia.Gameplay
         {
             float heat = _arsenal.Chainsaw.Stalled ? 1f : _arsenal.Chainsaw.Heat;
             float length = 190f * u;
-            HudPainter.Bar(new Vector2(right - length, y), length, heat, 5f * u, heat > 0.7f ? HudPainter.Ember : HudPainter.Gold, 1f);
+            HudPainter.Bar(new Vector2(right - length, y), length, heat, 5f * u, heat > 0.7f ? HudPainter.Ember : HudPainter.Violet, 1f);
         }
 
         private void DrawCrosshair(Vector2 center, float u)
@@ -242,13 +256,13 @@ namespace GranVia.Gameplay
             // La mira se abre justo lo que se puede desviar la bala.
             float fov = Camera.main != null ? Camera.main.fieldOfView : 60f;
             float gap = 6f * u + Screen.height * 0.5f * Mathf.Tan(_arsenal.Spread * Mathf.Deg2Rad) / Mathf.Tan(0.5f * fov * Mathf.Deg2Rad);
-            float length = 14f * u;
+            float length = 11f * u;
             for (int i = 0; i < 4; i++)
             {
                 Vector2 direction = i == 0 ? Vector2.right : i == 1 ? Vector2.left : i == 2 ? Vector2.up : Vector2.down;
                 Vector2 a = center + direction * gap, b = center + direction * (gap + length);
-                HudPainter.Line(a, b, 7.5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.65f));
-                HudPainter.Line(a, b, 2.8f * u, HudPainter.Bone);
+                HudPainter.Line(a, b, 8.6f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.65f));
+                HudPainter.Line(a, b, 3.6f * u, HudPainter.Bone);
             }
 
             float hit = _arsenal.HitMarker;
@@ -264,8 +278,9 @@ namespace GranVia.Gameplay
                 float angle = (45f + 90f * i) * Mathf.Deg2Rad;
                 var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                 Vector2 a = center + direction * far, b = center + direction * (far + 9f * u);
-                HudPainter.Line(a, b, 5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.5f * hit));
-                HudPainter.Line(a, b, 2.6f * u, HudPainter.WithAlpha(HudPainter.Ember, hit));
+                // Finas junto a la mira y gruesas por fuera.
+                HudPainter.Taper(a, b, 4.2f * u, 8.2f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.5f * hit));
+                HudPainter.Taper(a, b, 1.9f * u, 5f * u, HudPainter.WithAlpha(HudPainter.Ember, hit));
             }
         }
 

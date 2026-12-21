@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 25
   keystone: 1
   flavor: "Hasta el tráfico calla a tu paso."
+  displayNameEn: "Deathly Silence"
+  descriptionEn: "The aura covers 60% more radius."
+  flavorEn: "Even the traffic falls silent as you pass."
   baseCost: 2500
   costGrowth: 1
   maxLevel: 1

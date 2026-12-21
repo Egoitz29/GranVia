@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 8
   keystone: 0
   flavor: "Tu sombra trabaja mientras miras a otro lado."
+  displayNameEn: "Wandering Shadow"
+  descriptionEn: "Right click: throw a shadow where you aim and it reaps the people around it on its own. The first level unlocks it with 4 s; each further level, 1 s."
+  flavorEn: "Your shadow works while you look the other way."
   baseCost: 120
   costGrowth: 1.7
   maxLevel: 8

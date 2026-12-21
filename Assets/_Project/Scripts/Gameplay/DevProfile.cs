@@ -72,7 +72,7 @@ namespace GranVia.Gameplay
             }
 
             costs.Sort((a, b) => b.ms.CompareTo(a.ms));
-            for (int i = 0; i < Mathf.Min(60, costs.Count); i++)
+            for (int i = 0; i < Mathf.Min(150, costs.Count); i++)
             {
                 text.AppendLine($"    {costs[i].ms,7:0.00} ms  {costs[i].name}");
             }
@@ -105,7 +105,7 @@ namespace GranVia.Gameplay
         public static string Toggle(string typeName)
         {
             int changed = 0;
-            foreach (MonoBehaviour behaviour in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include))
+            foreach (MonoBehaviour behaviour in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (behaviour != null && behaviour.GetType().Name == typeName)
                 {

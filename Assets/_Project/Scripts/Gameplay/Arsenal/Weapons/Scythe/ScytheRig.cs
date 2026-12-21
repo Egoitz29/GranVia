@@ -23,6 +23,9 @@ namespace GranVia.Gameplay
         private Mesh _trailMesh;
         private Vector3[] _trailVertices;
         private Color[] _trailColors;
+        private Mesh _glowMesh;
+        private Color[] _glowColors;
+        private Material _glowMaterial;
         private int _trailCount;
 
         private float _swingTime = -1f;
@@ -67,6 +70,69 @@ namespace GranVia.Gameplay
             _swingTilt = tilt;
             _swingHit = hit;
             _trailCount = 0;
+        }
+
+        /// <summary>Dónde está ahora la punta de la hoja en el mundo (la cámara de brazos va en la misma pose que la principal).</summary>
+        public Vector3 TipPosition => Holder.TransformPoint(_motion.trailTip);
+
+        /// <summary>
+        /// Una copia de la guadaña sin las manos, en la capa normal, para lanzarla al mundo. Su espacio local es el del
+        /// soporte (el mástil a lo largo de Y), así que <paramref name="tip"/> y <paramref name="heel"/> (punta y talón
+        /// de la hoja) y <paramref name="bounds"/> vienen en ese espacio.
+        /// </summary>
+        public GameObject CloneForThrow(out Vector3 tip, out Vector3 heel, out Bounds bounds)
+        {
+            var copy = new GameObject("Guadaña lanzada");
+            bool any = false;
+            bounds = default;
+            foreach (Transform child in Holder)
+            {
+                if (child.name.EndsWith("_Giro", StringComparison.Ordinal))
+                {
+                    continue; // Las manos.
+                }
+
+                GameObject part = UnityEngine.Object.Instantiate(child.gameObject, copy.transform, false);
+                part.transform.SetLocalPositionAndRotation(child.localPosition, child.localRotation);
+                part.transform.localScale = child.localScale;
+                foreach (Transform piece in part.GetComponentsInChildren<Transform>(true))
+                {
+                    piece.gameObject.layer = 0;
+                }
+
+                foreach (MeshFilter filter in part.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (filter.sharedMesh == null)
+                    {
+                        continue;
+                    }
+
+                    Bounds local = filter.sharedMesh.bounds;
+                    for (int corner = 0; corner < 8; corner++)
+                    {
+                        Vector3 point = local.center + Vector3.Scale(local.extents, new Vector3(corner & 1, (corner >> 1) & 1, (corner >> 2) & 1) * 2f - Vector3.one);
+                        point = copy.transform.InverseTransformPoint(filter.transform.TransformPoint(point));
+                        if (!any)
+                        {
+                            bounds = new Bounds(point, Vector3.zero);
+                            any = true;
+                        }
+                        else
+                        {
+                            bounds.Encapsulate(point);
+                        }
+                    }
+                }
+
+                foreach (Renderer renderer in part.GetComponentsInChildren<Renderer>(true))
+                {
+                    renderer.shadowCastingMode = ShadowCastingMode.On;
+                }
+            }
+
+            tip = _motion.trailTip;
+            heel = _motion.trailBack;
+            return copy;
         }
 
         public override void Cancel()
@@ -222,6 +288,24 @@ namespace GranVia.Gameplay
             trailRenderer.sharedMaterial = material;
             trailRenderer.shadowCastingMode = ShadowCastingMode.Off;
             trailRenderer.receiveShadows = false;
+
+            // Brillito violeta: la misma tira, aditiva y pintada justo después de la tinta para que luzca encima.
+            var glow = new GameObject("Brillo de la estela") { layer = layer };
+            glow.transform.SetParent(trail.transform, false);
+            _glowMesh = new Mesh { name = "Brillo de la estela" };
+            _glowMesh.MarkDynamic();
+            _glowColors = new Color[TrailSamples * 2];
+            _glowMesh.vertices = _trailVertices;
+            _glowMesh.uv = uvs;
+            _glowMesh.triangles = triangles;
+            _glowMesh.bounds = _trailMesh.bounds;
+            glow.AddComponent<MeshFilter>().sharedMesh = _glowMesh;
+            _glowMaterial = InkFx.Additive("Brillo de la estela", InkFx.Glow, 1f, false);
+            _glowMaterial.renderQueue = material.renderQueue + 1;
+            var glowRenderer = glow.AddComponent<MeshRenderer>();
+            glowRenderer.sharedMaterial = _glowMaterial;
+            glowRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            glowRenderer.receiveShadows = false;
         }
 
         private void PushTrail(Vector3 from, Vector3 tip)
@@ -244,6 +328,7 @@ namespace GranVia.Gameplay
 
             ScytheMotion m = _motion;
             Color color = Color.Lerp(m.trailCold, m.trailHot, Power);
+            Color glow = m.trailGlow * (m.trailGlowBase + m.trailGlowPower * Power);
             bool any = false;
             for (int i = 0; i < TrailSamples; i++)
             {
@@ -260,16 +345,26 @@ namespace GranVia.Gameplay
                 _trailVertices[2 * i + 1] = _trailTip[source];
                 _trailColors[2 * i] = color;
                 _trailColors[2 * i + 1] = color;
+                glow.a = alpha * alpha;
+                _glowColors[2 * i] = glow;
+                _glowColors[2 * i + 1] = glow;
             }
 
             _trailMesh.vertices = _trailVertices;
             _trailMesh.colors = _trailColors;
+            _glowMesh.vertices = _trailVertices;
+            _glowMesh.colors = _glowColors;
             if (!any)
             {
                 _trailCount = 0;
             }
         }
 
-        public override void Dispose() => UnityEngine.Object.Destroy(_trailMesh);
+        public override void Dispose()
+        {
+            UnityEngine.Object.Destroy(_trailMesh);
+            UnityEngine.Object.Destroy(_glowMesh);
+            UnityEngine.Object.Destroy(_glowMaterial);
+        }
     }
 }

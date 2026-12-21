@@ -53,6 +53,8 @@ namespace GranVia.Gameplay
 
         public event Action MagazineOut;
         public event Action MagazineIn;
+        public event Action BoltBack;
+        public event Action BoltHome;
 
         public bool Ready => _root != null;
 
@@ -249,10 +251,13 @@ namespace GranVia.Gameplay
                 {
                     string name = materials[i] != null ? materials[i].name : "Steel";
                     bool hand = part.name.Contains("_Hand"); // Las cachas y la calavera también son de hueso, pero no de la mano.
-                    string key = name == "Ember" && part.name == "Scythe" ? "BladeEmber" : hand ? "Hand" + name : name;
+                    // La guadaña lleva el morado del juego en las runas y las vendas, no el rojo de las pistolas.
+                    bool scythe = part.name == "Scythe";
+                    string surface = scythe && name == "Ember" ? "Rune" : scythe && name == "Wrap" ? "VioletWrap" : name;
+                    string key = scythe && name == "Ember" ? "BladeEmber" : hand ? "Hand" + name : surface;
                     if (!_madeMaterials.TryGetValue(key, out Material material))
                     {
-                        material = hand ? WeaponSurface.CreateHand(name == "Cloth") : WeaponSurface.Create(name);
+                        material = hand ? WeaponSurface.CreateHand(name == "Cloth") : WeaponSurface.Create(surface);
                         _madeMaterials[key] = material;
                         if (name == "Bone")
                         {
@@ -337,6 +342,29 @@ namespace GranVia.Gameplay
         /// <summary>Una copia de la granada (sin mano ni anilla) para lanzarla al mundo.</summary>
         public GameObject CloneGrenade(Vector3 position) => _grenade.Clone(position);
 
+        /// <summary>Una copia de la guadaña (sin manos) para lanzarla al mundo; ver <see cref="ScytheRig.CloneForThrow"/>.</summary>
+        public GameObject CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds) => _scythe.CloneForThrow(out tip, out heel, out bounds);
+
+        /// <summary>La punta de la hoja de la guadaña en el mundo.</summary>
+        public Vector3 ScytheTip => _scythe.TipPosition;
+
+        /// <summary>
+        /// Cambia de arma en el acto, sin guardar ni sacar: para cuando el arma sale volando de las manos o vuelve a
+        /// ellas. Hay que pedir lo mismo con <see cref="Show"/> a la vez, o el siguiente frame la vuelve a cambiar.
+        /// </summary>
+        public void ShowNow(WeaponId weapon)
+        {
+            foreach (WeaponRig rig in _inHand.Values)
+            {
+                rig.Cancel();
+            }
+
+            SetHolder(_shown, false);
+            _shown = _wanted = weapon;
+            SetHolder(_shown, true);
+            _raise = 1f;
+        }
+
         // ------------------------------------------------------------ Para los rigs
 
         /// <summary>0 guardada, 1 en la mano.</summary>
@@ -351,6 +379,12 @@ namespace GranVia.Gameplay
         internal void NotifyMagazineOut() => MagazineOut?.Invoke();
 
         internal void NotifyMagazineIn() => MagazineIn?.Invoke();
+
+        /// <summary>Se ha tirado del todo de la palanca de carga (al sacar el arma).</summary>
+        internal void NotifyBoltBack() => BoltBack?.Invoke();
+
+        /// <summary>Se ha soltado la palanca y ha vuelto de golpe.</summary>
+        internal void NotifyBoltHome() => BoltHome?.Invoke();
 
         /// <summary>Coloca un arma aplicando lo común: paso, guardar, inercia y retroceso.</summary>
         internal void Place(Transform holder, Vector3 position, Quaternion rotation, bool animatedRaise = false)

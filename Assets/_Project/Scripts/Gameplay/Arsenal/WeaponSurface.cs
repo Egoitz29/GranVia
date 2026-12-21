@@ -34,7 +34,7 @@ namespace GranVia.Gameplay
         /// <summary>Material de una pieza de arma, en el estilo que esté puesto.</summary>
         public static Material Create(string name)
         {
-            return CreateExact(LowPoly && name != "Ember" ? "Toon" + name : name);
+            return CreateExact(LowPoly && name != "Ember" && name != "Rune" ? "Toon" + name : name);
         }
 
         private static Material CreateExact(string name)
@@ -88,6 +88,16 @@ namespace GranVia.Gameplay
                     break;
                 case "ToonWrap":
                     Set(material, Kind.Plain, new Color(0.62f, 0.165f, 0.19f), Color.white, 0f, 0.05f, 0f, 0f);
+                    break;
+                case "ToonVioletWrap": // Vendas de la guadaña: el violeta del contagio (#AD8AFF), más oscuro para que no compita con él.
+                    Set(material, Kind.Plain, new Color(0.42f, 0.29f, 0.68f), Color.white, 0f, 0.05f, 0f, 0f);
+                    break;
+                case "VioletWrap":
+                    Set(material, Kind.Leather, new Color(0.24f, 0.13f, 0.42f), new Color(0.55f, 0.42f, 0.8f), 0f, 0.36f, 0.7f, 0.85f);
+                    break;
+                case "Rune": // Runas de la hoja: brasa violeta. ScytheRig le pone la emisión según las mejoras.
+                    Set(material, Kind.Plain, new Color(0.3f, 0.16f, 0.55f), Color.white, 0f, 0.3f, 0f, 0f);
+                    material.SetColor("_EmissionColor", new Color(1.3f, 0.75f, 2.6f));
                     break;
                 case "ToonHole":
                     Set(material, Kind.Plain, new Color(0.07f, 0.06f, 0.09f), Color.white, 0f, 0f, 0f, 0f);

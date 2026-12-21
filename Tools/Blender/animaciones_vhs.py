@@ -326,6 +326,8 @@ def main(save=False):
         obj.animation_data_clear()
     if "cargador_guiado" in mag:
         del mag["cargador_guiado"]  # Se vuelve a guiar al acabar (encajar_cargador.py).
+    if "cargador_soltado" in mag:
+        del mag["cargador_soltado"]  # Se vuelve a soltar al acabar (soltar_cargador.py).
     mag.location, slide.location = mag_rest, slide_rest
     mag.hide_viewport = mag.hide_render = False
 
@@ -450,6 +452,8 @@ def main(save=False):
     scene.render.fps = 60
     import encajar_cargador  # El cargador recto por nuestra empuñadura (el eje de VHS es otro).
     encajar_cargador.run()
+    import soltar_cargador  # El cargador viejo cae hasta salir de la pantalla.
+    soltar_cargador.run()
     scene.frame_set(1)
     print("VHS animaciones: " + ", ".join(f"{name} {a}-{b}" for (a, b), (_, name) in zip(segments, markers)))
     if save:

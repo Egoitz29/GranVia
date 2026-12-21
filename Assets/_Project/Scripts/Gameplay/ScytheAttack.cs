@@ -104,6 +104,8 @@ namespace GranVia.Gameplay
         private DeathArmView _arm;
         private Entity _touchTarget;
         private float _readyTime;
+        private float _recoverStart;
+        private float _recoverEnd;
         private Material _ringMaterial;
         private readonly List<(float time, Vector3 center, float radius)> _echoes = new List<(float, Vector3, float)>();
 
@@ -153,8 +155,21 @@ namespace GranVia.Gameplay
             set => reapEcho = value;
         }
 
-        /// <summary>0 justo después de segar, 1 cuando se puede volver a segar.</summary>
-        public float Readiness => cooldown <= 0f ? 1f : Mathf.Clamp01(1f - (_readyTime - Time.time) / cooldown);
+        /// <summary>
+        /// 0 justo después de segar, 1 cuando se puede volver a segar. Solo cuenta la recarga de un golpe de verdad,
+        /// no la pausa entre intentos de la siega continua.
+        /// </summary>
+        public float Readiness => _recoverEnd <= _recoverStart ? 1f : Mathf.Clamp01((Time.time - _recoverStart) / (_recoverEnd - _recoverStart));
+
+        /// <summary>Momento (<c>Time.time</c>) en que terminó, o terminará, la última recarga.</summary>
+        public float RecoveredAt => _recoverEnd;
+
+        private void BeginRecovery(float duration)
+        {
+            _readyTime = Time.time + duration;
+            _recoverStart = Time.time;
+            _recoverEnd = _readyTime;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
@@ -222,7 +237,7 @@ namespace GranVia.Gameplay
             }
 
             WeaponView view = Arsenal.Instance != null ? Arsenal.Instance.View : null;
-            if (firstPerson && HasScythe && view != null)
+            if (firstPerson && view != null && Arsenal.Instance.WieldsScythe)
             {
                 if (view.CanAct)
                 {
@@ -250,7 +265,7 @@ namespace GranVia.Gameplay
         internal void StartSwing(WeaponView view)
         {
             float duration = Mathf.Clamp(cooldown * 1.15f, 0.34f, 0.8f);
-            _readyTime = Time.time + Mathf.Max(cooldown, 0.05f);
+            BeginRecovery(Mathf.Max(cooldown, 0.05f));
             float tilt = (_swings++ % 3) switch { 0 => -6f, 1 => 16f, _ => -20f };
             _lastTilt = tilt;
             Arsenal.Instance.Sounds.SwingBlade();
@@ -440,7 +455,7 @@ namespace GranVia.Gameplay
             {
                 SpawnRing(center, killRadius, critical ? critRingColor : ringColor);
             }
-            _readyTime = Time.time + cooldown;
+            BeginRecovery(cooldown);
             if (reapEcho)
             {
                 _echoes.Add((Time.time + echoDelay, center, Mathf.Max(killRadius, echoMinRadius)));
@@ -542,27 +557,7 @@ namespace GranVia.Gameplay
             ring.Begin(line, center, ringRadius, color, ringExpandTime, ringFadeTime);
         }
 
-        // ------------------------------------------------------------ Interfaz
-
-        private void OnGUI()
-        {
-            if (_player == null || !_player.IsFirstPerson || Readiness >= 1f || GameInput.MenuOpen)
-            {
-                return;
-            }
-
-            // Barra de recarga bajo el punto de mira.
-            const float width = 36f;
-            const float height = 3f;
-            float x = 0.5f * (Screen.width - width);
-            float y = 0.5f * Screen.height + 10f;
-            Color previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, 0.25f);
-            GUI.DrawTexture(new Rect(x, y, width, height), Texture2D.whiteTexture);
-            GUI.color = new Color(1f, 1f, 1f, 0.85f);
-            GUI.DrawTexture(new Rect(x, y, width * Readiness, height), Texture2D.whiteTexture);
-            GUI.color = previous;
-        }
+        // La recarga se pinta en el punto de mira (FirstPersonPlayer): un anillo que se llena alrededor del punto.
     }
 
     /// <summary>Anillo en el suelo que marca una siega: se expande hasta el radio y se apaga.</summary>

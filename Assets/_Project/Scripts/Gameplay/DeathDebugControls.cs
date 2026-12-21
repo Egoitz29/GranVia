@@ -11,22 +11,13 @@ namespace GranVia.Gameplay
     /// muertes sin el jugador:
     ///  - K: mata unos 100 peatones al azar.  Shift + K: unos 1.000.
     ///  - J: mata solo al peatón que está en el centro de la pantalla.
-    /// Con <see cref="ShowText"/>, muestra arriba a la derecha el recuento de muertos.
     /// Se crea sola al cargar la escena; no hace falta añadirla a mano.
     /// </summary>
     public sealed class DeathDebugControls : MonoBehaviour
     {
-        /// <summary>
-        /// Muestra los textos de depuración (este y el de las mejoras).
-        /// Apagado por ahora; las teclas funcionan igual.
-        /// </summary>
-        public static readonly bool ShowText = false;
-
         private const int SmallBatch = 100;
         private const int LargeBatch = 1000;
         private const float MaxAimDistance = 2000f;
-
-        private GUIStyle _labelStyle;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
@@ -73,26 +64,6 @@ namespace GranVia.Gameplay
             {
                 CrowdCommands.Kill(agent);
             }
-        }
-
-        private void OnGUI()
-        {
-            if (!ShowText || GameInput.MenuOpen || DevCapture.Active)
-            {
-                return;
-            }
-
-            if (!CrowdCommands.TryGetPopulation(out CrowdPopulation population))
-            {
-                return;
-            }
-
-            // Arriba a la derecha y en pequeño: arriba a la izquierda va el HUD del juego.
-            _labelStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 13, alignment = TextAnchor.UpperRight };
-            string text = $"Depuración — muertos: {population.Dead:N0}\n" +
-                          "[K] 100 al azar   [Shift+K] 1.000   [J] al del centro   " +
-                          (BloodStains.Instance != null && BloodStains.Instance.BloodEnabled ? "[B] sangre: sí" : "[B] sangre: no");
-            GUI.Label(new Rect(Screen.width - 612f, 10f, 600f, 40f), text, _labelStyle);
         }
     }
 }

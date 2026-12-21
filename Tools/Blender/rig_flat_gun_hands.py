@@ -537,6 +537,8 @@ def make_blend(weapon, path, out):
 
 
 def export(root, weapon):
+    # En el fotograma 1 todo está en reposo (también con la toma de sacarla de saque_subfusil.py montada).
+    bpy.context.scene.frame_set(1)
     if weapon == "Scythe":
         unpose_scythe(adapt_scythe(root))
     else:

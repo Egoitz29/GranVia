@@ -243,7 +243,7 @@ namespace GranVia.Gameplay
 
             _style ??= new GUIStyle(GUI.skin.label) { fontSize = 13, alignment = TextAnchor.UpperCenter };
             float remaining = _readyTime - Time.time;
-            string text = remaining <= 0f ? "Sombra lista  [clic dcho]" : $"Sombra  {Mathf.CeilToInt(remaining)} s";
+            string text = remaining <= 0f ? Loc.T("Sombra lista  [clic dcho]", "Shadow ready  [right click]") : $"{Loc.T("Sombra", "Shadow")}  {Mathf.CeilToInt(remaining)} s";
             Color previous = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, remaining <= 0f ? 0.8f : 0.45f);
             GUI.Label(new Rect(0.5f * Screen.width - 150f, 0.5f * Screen.height + 18f, 300f, 20f), text, _style);

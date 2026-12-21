@@ -303,7 +303,8 @@ namespace GranVia.Environment
             mesh.SetUVs(1, _uv1);
             mesh.SetColors(_colors);
             mesh.SetTriangles(_triangles, 0, true);
-            mesh.UploadMeshData(true);
+            // En el editor se queda legible: DevSceneExport la saca para la escena de Blender (Tools/Blender/Capsula).
+            mesh.UploadMeshData(!Application.isEditor);
             return mesh;
         }
 
