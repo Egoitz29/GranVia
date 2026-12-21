@@ -11,7 +11,7 @@ namespace GranVia.Gameplay
     /// <summary>
     /// Laboratorio: la escena <see cref="SceneName"/> es la misma calle que la del juego, pero para probar armas y
     /// cosas nuevas. Al darle a Play allí:
-    ///  - Todas las mejoras al máximo (armas, granadas, guadaña, poderes) y almas de sobra.
+    ///  - El árbol de mejoras a cero y almas de sobra para comprar (en el panel, todo al máximo de un botón).
     ///  - Munición y granadas infinitas.
     ///  - No se carga ni se guarda la partida (la de verdad no se toca) y la partida no se acaba al matar a todos.
     ///  - F1 abre el panel: mejoras una a una, velocidad del tiempo, repoblar la calle y los interruptores de prueba.
@@ -108,7 +108,7 @@ namespace GranVia.Gameplay
             }
 
             _sorted.Sort((a, b) => a.Branch != b.Branch ? a.Branch.CompareTo(b.Branch) : string.CompareOrdinal(a.DisplayName, b.DisplayName));
-            SetAll(true);
+            SetAll(false); // El árbol empieza a cero: se compra con las almas de sobra o se sube desde el panel (F1).
             FillSouls();
             _unlocked = true;
         }
