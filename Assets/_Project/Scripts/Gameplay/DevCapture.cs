@@ -251,6 +251,12 @@ namespace GranVia.Gameplay
                     Log($"granada: {Arsenal.Instance.ThrowGrenade()}");
                     break;
 
+                case "bandada": // bandada INTERVALO : enciende la bandada de la Muerte (0 la apaga) y luego informa de cuántos ha cazado
+                    CityLife.HuntEnabled = Number(parts[1]) > 0f;
+                    CityLife.HuntInterval = Mathf.Max(0.2f, Number(parts[1]));
+                    Log($"bandada: cazados {CityLife.HuntKills}");
+                    break;
+
                 case "elevar": // elevar FUERZA : cuánto suben los cuerpos en la explosión de la granada (Arsenal.BlastLift)
                     Arsenal.Instance.BlastLift = Number(parts[1]);
                     break;

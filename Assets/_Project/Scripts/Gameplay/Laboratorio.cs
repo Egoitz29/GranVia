@@ -183,6 +183,15 @@ namespace GranVia.Gameplay
             GUI.matrix = Matrix4x4.identity;
         }
 
+        private static float HuntSlider(string label, float value, float min, float max)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"{label}: {value:0.#}", GUILayout.Width(220f));
+            value = GUILayout.HorizontalSlider(value, min, max);
+            GUILayout.EndHorizontal();
+            return value;
+        }
+
         private static void DrawLabWeapons()
         {
             LabArsenal lab = LabArsenal.Instance;
@@ -238,6 +247,15 @@ namespace GranVia.Gameplay
                 GUILayout.Label($"Granada, cuánto suben: {Arsenal.Instance.BlastLift:0.0}", GUILayout.Width(220f));
                 Arsenal.Instance.BlastLift = GUILayout.HorizontalSlider(Arsenal.Instance.BlastLift, 0.3f, 3f);
                 GUILayout.EndHorizontal();
+            }
+
+            GUILayout.Space(4f);
+            CityLife.HuntEnabled = GUILayout.Toggle(CityLife.HuntEnabled, " Bandada de la Muerte (los cuervos cazan delante de ti)");
+            if (CityLife.HuntEnabled)
+            {
+                CityLife.HuntInterval = HuntSlider("Segundos entre cazas", CityLife.HuntInterval, 0.2f, 5f);
+                CityLife.HuntRange = HuntSlider("Alcance (m)", CityLife.HuntRange, 8f, 60f);
+                CityLife.HuntDiveSpeed = HuntSlider("Velocidad del picado", CityLife.HuntDiveSpeed, 10f, 60f);
             }
 
             GUILayout.Space(4f);
