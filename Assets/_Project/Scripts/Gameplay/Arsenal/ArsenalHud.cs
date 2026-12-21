@@ -29,7 +29,8 @@ namespace GranVia.Gameplay
             public Vector2 Center;
         }
 
-        private readonly Slot[] _slots = new Slot[5];
+        // Laboratorio (4), granada, motosierra (5), metralleta (3), pistola (2) y guadaña o mano (1).
+        private readonly Slot[] _slots = new Slot[6];
         private int _slotCount;
 
         private void Awake()
