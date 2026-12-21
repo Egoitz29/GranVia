@@ -92,6 +92,22 @@ namespace GranVia.Gameplay
                 case "ToonHole":
                     Set(material, Kind.Plain, new Color(0.07f, 0.06f, 0.09f), Color.white, 0f, 0f, 0f, 0f);
                     break;
+                case "ToonPaint": // La motosierra: naranja de obra, óxido, goma y cinta americana.
+                case "Paint":
+                    Set(material, Kind.Plain, new Color(0.88f, 0.42f, 0.13f), Color.white, 0f, 0.2f, 0f, 0f);
+                    break;
+                case "ToonRust":
+                case "Rust":
+                    Set(material, Kind.Plain, new Color(0.44f, 0.235f, 0.15f), Color.white, 0f, 0f, 0f, 0f);
+                    break;
+                case "ToonRubber":
+                case "Rubber":
+                    Set(material, Kind.Plain, new Color(0.17f, 0.165f, 0.2f), Color.white, 0f, 0.1f, 0f, 0f);
+                    break;
+                case "ToonTape":
+                case "Tape":
+                    Set(material, Kind.Plain, new Color(0.64f, 0.66f, 0.68f), Color.white, 0f, 0.25f, 0f, 0f);
+                    break;
                 case "ToonBone":
                     Set(material, Kind.Plain, new Color(0.80f, 0.72f, 0.56f), Color.white, 0f, 0.05f, 0f, 0f);
                     break;

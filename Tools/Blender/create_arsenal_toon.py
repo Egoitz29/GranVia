@@ -4,7 +4,7 @@ Las armas de la Muerte en low poly, con las manos low poly ya empuñándolas.
 Uso:
     blender --background --factory-startup --python Tools/Blender/create_arsenal_toon.py -- <raiz_del_proyecto> [armas...] [carpeta_renders]
 
-    armas: Scythe, Pistol, Smg y/o Grenade; sin ninguna se hacen todas.
+    armas: Scythe, Pistol, Smg, Grenade y/o Chainsaw; sin ninguna se hacen todas.
 
 Crea Assets/_Project/Resources/Arsenal/<Arma>/<Arma>Toon.fbx con las mismas piezas, nombres, orígenes y marcas
 que <Arma>.fbx (create_arsenal.py): el código de cada arma las mueve sin saber cuál está puesta. Formas gruesas, caras planas
@@ -28,6 +28,7 @@ COLORS = {  # Parecidos a los de WeaponSurface.cs, para las vistas previas.
     "Steel": (0.052, 0.058, 0.105), "SteelWorn": (0.20, 0.23, 0.34), "Edge": (0.72, 0.78, 0.88), "Wood": (0.23, 0.075, 0.025),
     "Bone": (0.60, 0.48, 0.27), "Cloth": (0.05, 0.033, 0.107), "Wrap": (0.34, 0.023, 0.03), "Brass": (0.84, 0.39, 0.04),
     "Ember": (1.0, 0.12, 0.05), "Hole": (0.008, 0.007, 0.012),
+    "Paint": (0.75, 0.16, 0.02), "Rust": (0.20, 0.06, 0.025), "Rubber": (0.03, 0.03, 0.04), "Tape": (0.42, 0.44, 0.47),
 }
 
 
@@ -354,6 +355,131 @@ def build_grenade():
     arsenal.hand("Grenade_HandR", arsenal.frame((0, 0, -0.010), yaw=0), arsenal.CUP, wrist=(0, 0, 8), grip=Vector((0.002, 0.368, -0.047)))
 
 
+# --------------------------------------------------------------------------- motosierra (arma de prueba)
+
+# La cadena son tres piezas con los dientes repartidos por igual: el tramo de arriba avanza, la punta gira y el de abajo
+# vuelve. Al correr un paso justo, cada tramo queda como estaba: ChainsawRig.cs los mueve en bucle sin que se note.
+SAW_Z = 0.012        # Altura del eje de la espada.
+SAW_RADIUS = 0.036   # Medio alto de la espada (y radio de la punta).
+SAW_NOSE = 0.735     # Centro de la punta (Y).
+SAW_PITCH = math.pi * SAW_RADIUS / 4
+SAW_RUN = 13         # Pasos de cada tramo recto.
+
+
+def saw_tooth(part, at, turn, index):
+    """Un eslabón con su diente de gubia; turn: giro alrededor de X (0 = tramo de arriba, avanzando hacia +Y)."""
+    place = Matrix.Translation(at) @ Matrix.Rotation(turn, 4, 'X')
+    first = len(part.meshes)
+    part.box((0, 0, -0.001), (0.0125, SAW_PITCH * 0.86, 0.0080), "Steel", 0.0)
+    side = 0.0022 if index % 2 else -0.0022
+    part.profile([(-0.0090, 0.002), (0.0085, 0.002), (0.0100, 0.0155), (-0.0060, 0.0090)], 0.0080, "Edge", 0.0, side)
+    for mesh in part.meshes[first:]:
+        mesh.transform(place)
+
+
+def stain(part, x, points, material):
+    """Mancha o desconchón: una lámina irregular pegada al costado x (puntos Y, Z)."""
+    part.profile(points, 0.0016, material, 0.0, x)
+
+
+def build_chainsaw():
+    part = ToonPart("Chainsaw")
+    # Cárter y carcasa naranja.
+    part.profile([(0.085, -0.070), (0.315, -0.070), (0.335, -0.048), (0.335, 0.030), (0.085, 0.030)], 0.1000, "Steel", 0.0080)
+    part.profile([(0.080, 0.010), (0.318, 0.010), (0.322, 0.052), (0.270, 0.098), (0.170, 0.112), (0.092, 0.098), (0.076, 0.060)], 0.1120, "Paint", 0.0120)
+    part.profile([(0.084, 0.088), (0.176, 0.104), (0.172, 0.124), (0.104, 0.118), (0.086, 0.104)], 0.0780, "Rubber", 0.0060)  # Filtro.
+    part.lathe((0, 0.136, 0.116), (0, -0.1, 1), [(0, 0.0130), (0.010, 0.0130), (0.013, 0.0090)], "SteelWorn", 6)
+    for i in range(4):  # Aletas del cilindro, en lo alto.
+        part.box((0, 0.200 + i * 0.0165, 0.1080 - i * 0.0052), (0.0700, 0.0070, 0.0120), "Hole", 0.0, (-14, 0, 0))
+    # Arranque: tapa redonda con rejilla en el lado que ve el jugador.
+    heart = Vector((-0.050, 0.205, 0.016))
+    part.lathe(heart, (-1, 0, 0), [(0, 0.0620), (0.014, 0.0600), (0.020, 0.0520)], "Paint", 12)
+    part.lathe(heart + Vector((-0.019, 0, 0)), (-1, 0, 0), [(0, 0.0180), (0.006, 0.0180), (0.008, 0.0130)], "Steel", 8)
+    for k in range(8):
+        angle = 2 * math.pi * (k + 0.5) / 8
+        part.box(heart + Vector((-0.0195, 0.0350 * math.cos(angle), 0.0350 * math.sin(angle))), (0.0040, 0.0240, 0.0075), "Hole", 0.0, (math.degrees(angle), 0, 0))
+    for y in (0.112, 0.298):  # Tapones de gasolina y aceite.
+        part.lathe((-0.049, y, -0.042), (-1, 0, 0), [(0, 0.0190), (0.011, 0.0190), (0.014, 0.0150)], "Rubber", 8)
+        part.box((-0.0640, y, -0.042), (0.0050, 0.0260, 0.0060), "SteelWorn", 0.0, (25, 0, 0))
+    # Tapa del embrague, sin pintura ya, con sus dos tuercas.
+    part.profile([(0.150, -0.050), (0.330, -0.044), (0.352, -0.020), (0.352, 0.044), (0.330, 0.060), (0.170, 0.060), (0.140, 0.020)], 0.0240, "Paint", 0.0050, 0.0580)
+    for y in (0.262, 0.300):
+        part.lathe((0.069, y, 0.012), (1, 0, 0), [(0, 0.0095), (0.009, 0.0095)], "SteelWorn", 6)
+    # Escape oxidado, delante.
+    part.box((-0.020, 0.342, 0.056), (0.0620, 0.0420, 0.0520), "Rust", 0.0060)
+    part.lathe((-0.034, 0.352, 0.066), (-0.75, 0.6, 0.35), [(0, 0.0120), (0.034, 0.0120), (0.0341, 0.0085), (0.028, 0.0085)], "Rust", 8)
+    part.lathe(Vector((-0.034, 0.352, 0.066)) + Vector((-0.75, 0.6, 0.35)).normalized() * 0.0290, (-0.75, 0.6, 0.35), [(0, 0.0086), (0.002, 0.0086)], "Hole", 8)
+    # Garras de apoyo.
+    for x in (-0.024, 0.030):
+        part.profile([(0.330, -0.062), (0.345, -0.062), (0.368, -0.056), (0.350, -0.044), (0.372, -0.032), (0.350, -0.022), (0.366, -0.008), (0.330, -0.004)], 0.0060, "SteelWorn", 0.0, x)
+    # Asa trasera: empuñadura inclinada, gatillo y el aro de abajo.
+    grip = [((0, 0.100, 0.076), 0.0200), ((0, 0.052, 0.074), 0.0190), ((0, 0.022, 0.052), 0.0185), ((0, 0.000, 0.000), 0.0185), ((0, -0.020, -0.056), 0.0190), ((0, -0.016, -0.078), 0.0150)]
+    part.sweep(grip, "Rubber", 8, 0.9)
+    part.sweep([((0, -0.016, -0.076), 0.0135), ((0, 0.030, -0.086), 0.0110), ((0, 0.095, -0.062), 0.0130)], "Paint", 6, 1.5)
+    # Asa delantera: un tubo que rodea el cuerpo, remendado con cinta.
+    bar = [(-0.058, 0.170, -0.052), (-0.092, 0.166, -0.030), (-0.102, 0.164, 0.050), (-0.092, 0.164, 0.130), (-0.066, 0.164, 0.158), (0.050, 0.164, 0.158), (0.078, 0.166, 0.130), (0.076, 0.170, 0.030)]
+    part.sweep([(p, 0.0135) for p in bar], "Rubber", 8)
+    part.sweep([((0.016, 0.164, 0.158), 0.0165), ((0.036, 0.164, 0.158), 0.0175), ((0.054, 0.164, 0.156), 0.0165)], "Tape", 8)
+    part.sweep([((-0.101, 0.164, 0.030), 0.0165), ((-0.102, 0.164, 0.062), 0.0170)], "Tape", 8)
+    # Protector de la mano.
+    part.box((-0.018, 0.230, 0.144), (0.1200, 0.0100, 0.0420), "Rubber", 0.0040, (-18, 0, 0))
+    for way in (-1, 1):
+        part.box((-0.018 + way * 0.052, 0.226, 0.104), (0.0150, 0.0100, 0.0560), "Rubber", 0.0, (-6, 0, 0))
+    # Espada.
+    nose = [(SAW_NOSE + SAW_RADIUS * 0.90 * math.sin(a), SAW_Z + SAW_RADIUS * 0.90 * math.cos(a)) for a in (math.pi * k / 8 for k in range(9))]
+    part.profile([(0.300, SAW_Z - SAW_RADIUS * 0.90), (0.300, SAW_Z + SAW_RADIUS * 0.90)] + nose, 0.0090, "SteelWorn", 0.0)
+    part.profile([(0.395, SAW_Z - 0.006), (0.395, SAW_Z + 0.006), (0.600, SAW_Z + 0.006), (0.600, SAW_Z - 0.006)], 0.0100, "Steel", 0.0)
+    part.lathe((-0.0055, SAW_NOSE, SAW_Z), (1, 0, 0), [(0, 0.0110), (0.0110, 0.0110)], "Steel", 8)
+    # Mugre: óxido y sangre seca en la espada; desconchones, grasa y hollín en la carcasa.
+    for way in (-1, 1):
+        stain(part, way * 0.0046, [(0.420, 0.044), (0.470, 0.044), (0.486, 0.030), (0.455, 0.022), (0.430, 0.028)], "Rust")
+        stain(part, way * 0.0046, [(0.610, -0.018), (0.665, -0.018), (0.690, -0.004), (0.650, 0.006), (0.622, -0.002)], "Rust")
+        stain(part, way * 0.0048, [(0.640, 0.044), (0.735, 0.044), (0.752, 0.026), (0.722, 0.014), (0.700, 0.027), (0.672, 0.016), (0.655, 0.030)], "Wrap")
+        stain(part, way * 0.0048, [(0.505, -0.019), (0.560, -0.019), (0.548, -0.004), (0.530, -0.010), (0.515, 0.000)], "Wrap")
+    stain(part, -0.0565, [(0.094, 0.080), (0.128, 0.088), (0.122, 0.072), (0.134, 0.060), (0.104, 0.056)], "Rust")
+    stain(part, -0.0565, [(0.262, 0.078), (0.282, 0.076), (0.306, 0.050), (0.290, 0.046), (0.276, 0.058)], "Rust")
+    stain(part, -0.0565, [(0.215, 0.096), (0.246, 0.092), (0.256, 0.082), (0.232, 0.080)], "SteelWorn")
+    stain(part, -0.0565, [(0.288, 0.036), (0.314, 0.040), (0.314, 0.018), (0.284, 0.016)], "Hole")
+    stain(part, 0.0705, [(0.180, 0.050), (0.232, 0.052), (0.222, 0.030), (0.198, 0.036), (0.186, 0.022)], "Rust")
+    stain(part, -0.0565, [(0.076, 0.052), (0.100, 0.050), (0.126, 0.034), (0.148, 0.020), (0.086, 0.012)], "Hole")
+    part.box((-0.034, 0.128, 0.1065), (0.0300, 0.0440, 0.0030), "Rust", 0.0, (10, 0, 18))
+    part.box((0.044, 0.116, 0.1040), (0.0200, 0.0380, 0.0030), "Hole", 0.0, (10, 0, -8))
+    part.box((0.030, 0.0790, 0.0600), (0.0340, 0.0030, 0.0300), "Rust", 0.0, (0, 20, 0))
+    part.box((0.020, 0.262, 0.1010), (0.0500, 0.0360, 0.0030), "Rust", 0.0, (-25, 0, 12))
+    part.box((-0.030, 0.296, 0.0770), (0.0260, 0.0300, 0.0030), "Hole", 0.0, (-41, 0, -15))
+    part.finish()
+
+    trigger = ToonPart("Chainsaw_Trigger", (0, 0.030, 0.050))
+    trigger.sweep([((0, 0.030, 0.050), 0.0055), ((0, 0.036, 0.030), 0.0052), ((0, 0.031, 0.012), 0.0030)], "Wrap", 5, 1.3)
+    trigger.finish()
+
+    start = SAW_NOSE - SAW_RUN * SAW_PITCH
+    top = ToonPart("Chainsaw_ChainTop", (0, start, SAW_Z))
+    low = ToonPart("Chainsaw_ChainLow", (0, start, SAW_Z))
+    tip = ToonPart("Chainsaw_ChainTip", (0, SAW_NOSE, SAW_Z))
+    for i in range(SAW_RUN):
+        saw_tooth(top, (0, start + i * SAW_PITCH, SAW_Z + SAW_RADIUS), 0.0, i)
+        saw_tooth(low, (0, SAW_NOSE - i * SAW_PITCH, SAW_Z - SAW_RADIUS), math.pi, i)
+    for i in range(4):
+        a = math.pi * i / 4
+        saw_tooth(tip, (0, SAW_NOSE + SAW_RADIUS * math.sin(a), SAW_Z + SAW_RADIUS * math.cos(a)), -a, i)
+    for piece in (top, low, tip):
+        piece.finish()
+
+    # Tirador del arranque y su cuerda (largo 1 hacia delante: el juego la estira).
+    pull = ToonPart("Chainsaw_Pull", (-0.066, 0.104, 0.044))
+    pull.box((-0.066, 0.104, 0.044), (0.0180, 0.0150, 0.0460), "Wrap", 0.0040)
+    pull.finish()
+    rope = ToonPart("Chainsaw_Rope")
+    rope.box((0, 0.5, 0), (0.0045, 1.0, 0.0045), "Bone", 0.0)
+    rope.finish()
+
+    arsenal.hand("Chainsaw_HandR", arsenal.frame((0.0, -0.002, -0.002), pitch=20), arsenal.TRIGGER, wrist=(-4, 0, 8))
+    arsenal.hand("Chainsaw_HandL", arsenal.frame((-0.102, 0.164, 0.088), yaw=-12), arsenal.FIST, left=True, wrist=(-10, 0, -16))
+    arsenal.marker("Chainsaw_Exhaust", (-0.060, 0.374, 0.080))
+    arsenal.marker("Chainsaw_Bite", (0, 0.640, 0.012))
+
+
 # --------------------------------------------------------------------------- comprobación y exportación
 
 def render_previews(folder, weapons):
@@ -370,11 +496,14 @@ def render_previews(folder, weapons):
 
 
 def main():
+    arsenal.GROUPS += ("Chainsaw",)  # Solo existe en low poly.
+    arsenal.VIEWS["Chainsaw"] = [((-1.0, 0.10, 0.42), (0, 0.30, 0.02), 38), ((-0.22, -0.55, 0.42), (0, 0.3, 0.02), 30), ((0.9, 0.75, 0.35), (0, 0.30, 0.02), 38)]
     root, weapons, renders = arsenal.parse_args()
-    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade}
+    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw}
     arm.PartBuilder = hands.ToonBuilder
-    arsenal.MATERIALS["Hole"] = ((0.01, 0.01, 0.015), 0.0, 1.0)  # Agujeros y huecos.
-    arsenal.MATERIAL_NAMES.append("Hole")
+    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape"):  # Agujeros y los colores de la motosierra.
+        arsenal.MATERIALS[name] = (COLORS[name], 0.0, 1.0)
+        arsenal.MATERIAL_NAMES.append(name)
     arm.reset_scene()
     arsenal.build_materials()
     for group in weapons:

@@ -29,7 +29,7 @@ namespace GranVia.Gameplay
             public Vector2 Center;
         }
 
-        private readonly Slot[] _slots = new Slot[4];
+        private readonly Slot[] _slots = new Slot[5];
         private int _slotCount;
 
         private void Awake()
@@ -39,7 +39,7 @@ namespace GranVia.Gameplay
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || GameInput.MenuOpen || GameInput.Cinematic || _arsenal.View == null || !_arsenal.HasAnyWeapon)
+            if (Event.current.type != EventType.Repaint || GameInput.MenuOpen || GameInput.Cinematic || _arsenal.View == null || (!_arsenal.HasAnyWeapon && !Arsenal.ChainsawEnabled))
             {
                 return;
             }
@@ -60,6 +60,7 @@ namespace GranVia.Gameplay
             BuildSlots(right, bottom - 0.5f * TileSize * u);
 
             bool gun = _arsenal.UsingGun;
+            bool chainsaw = _arsenal.UsingChainsaw;
             (string gunName, int ammo, int magazine) = gun ? _arsenal.GunInfo : (string.Empty, 0, 0);
             float grenadeRow = bottom - TileSize * u - 26f * u;
             float infoBottom = _arsenal.GrenadeCapacity > 0 ? grenadeRow - 24f * u : bottom - TileSize * u - 16f * u;
@@ -85,6 +86,11 @@ namespace GranVia.Gameplay
             if (gun)
             {
                 DrawMagazine(right, infoBottom - 8f * u, ammo, magazine, u);
+            }
+
+            if (chainsaw)
+            {
+                DrawHeat(right, infoBottom - 10f * u, u);
             }
 
             HudPainter.End();
@@ -113,13 +119,13 @@ namespace GranVia.Gameplay
             }
             else
             {
-                Slot selected = _slots[_slotCount - 1];
-                HudPainter.Text(new Rect(right - 400f * u, infoBottom - 30f * u, 400f * u, 24f * u), GameFonts.Spaced(selected.Name.ToUpperInvariant()), 15f,
+                string label = !chainsaw ? _slots[_slotCount - 1].Name : _arsenal.Chainsaw.Stalled ? "Calada" : "Motosierra";
+                HudPainter.Text(new Rect(right - 400f * u, infoBottom - (chainsaw ? 46f : 30f) * u, 400f * u, 24f * u), GameFonts.Spaced(label.ToUpperInvariant()), 15f,
                     TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Gold, 0.9f), FontStyle.Bold);
             }
         }
 
-        /// <summary>Las fichas, de derecha a izquierda: granada, metralleta, pistola y la mano (o la guadaña).</summary>
+        /// <summary>Las fichas, de derecha a izquierda: granada, motosierra, metralleta, pistola y la mano (o la guadaña).</summary>
         private void BuildSlots(float right, float y)
         {
             float u = HudPainter.Unit;
@@ -128,6 +134,11 @@ namespace GranVia.Gameplay
             if (_arsenal.GrenadeCapacity > 0)
             {
                 Add("G", "Granada", UpgradeGlyph.Grenade, false, _arsenal.Grenades <= 0, ref x, y);
+            }
+
+            if (_arsenal.IsUnlocked(WeaponId.Chainsaw))
+            {
+                Add("5", "Motosierra", UpgradeGlyph.Chainsaw, _arsenal.UsingChainsaw, false, ref x, y);
             }
 
             if (_arsenal.IsUnlocked(WeaponId.Smg))
@@ -216,6 +227,14 @@ namespace GranVia.Gameplay
                 float length = magazine * step;
                 HudPainter.Bar(new Vector2(right - length, y + 15f * u), length, _arsenal.View.ReloadProgress, 2.6f * u, HudPainter.Gold, 1f);
             }
+        }
+
+        /// <summary>Lo caliente que va la motosierra: llena, se cala.</summary>
+        private void DrawHeat(float right, float y, float u)
+        {
+            float heat = _arsenal.Chainsaw.Stalled ? 1f : _arsenal.Chainsaw.Heat;
+            float length = 190f * u;
+            HudPainter.Bar(new Vector2(right - length, y), length, heat, 5f * u, heat > 0.7f ? HudPainter.Ember : HudPainter.Gold, 1f);
         }
 
         private void DrawCrosshair(Vector2 center, float u)

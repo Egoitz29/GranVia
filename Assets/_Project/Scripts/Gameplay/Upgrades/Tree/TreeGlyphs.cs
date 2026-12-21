@@ -41,6 +41,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
         Explosion = 33,
         CursedBullet = 34,
         Hand = 35,
+        Chainsaw = 36,
     }
 
     /// <summary>
@@ -50,7 +51,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
     /// </summary>
     public static class TreeGlyphs
     {
-        public const int Count = 36;
+        public const int Count = 37;
 
         private const float Pi = (float)Math.PI;
 
@@ -93,6 +94,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 case UpgradeGlyph.Explosion: Explosion(c); break;
                 case UpgradeGlyph.CursedBullet: CursedBullet(c); break;
                 case UpgradeGlyph.Hand: Hand(c); break;
+                case UpgradeGlyph.Chainsaw: Chainsaw(c); break;
             }
         }
 
@@ -118,6 +120,22 @@ namespace GranVia.Gameplay.Upgrades.Tree
             c.Paint(G.Circle(-0.12f, -0.14f, 0.3f));
             c.Erase(G.Ring(-0.12f, -0.14f, 0.18f, 0.05f));
             c.Paint(G.Line(-0.58f, 0.2f, -0.58f, -0.22f, 0.13f));
+        }
+
+        private static void Chainsaw(GlyphCanvas c)
+        {
+            c.Paint(G.Box(-0.46f, -0.06f, 0.5f, 0.15f, 0.08f)); // Espada y dientes.
+            for (int i = 0; i < 5; i++)
+            {
+                float x = -0.88f + 0.19f * i;
+                c.Paint(G.Poly(x, 0.07f, x + 0.13f, 0.07f, x + 0.02f, 0.24f));
+                c.Paint(G.Poly(x, -0.19f, x + 0.13f, -0.19f, x + 0.11f, -0.36f));
+            }
+
+            c.Paint(G.Box(0.34f, -0.06f, 0.32f, 0.3f, 0.07f)); // Motor.
+            c.Erase(G.Ring(0.34f, -0.06f, 0.15f, 0.05f));
+            c.Paint(G.Ring(0.22f, 0.3f, 0.24f, 0.09f)); // Asas.
+            c.Paint(G.Ring(0.74f, -0.04f, 0.2f, 0.1f));
         }
 
         private static void Grenade(GlyphCanvas c)

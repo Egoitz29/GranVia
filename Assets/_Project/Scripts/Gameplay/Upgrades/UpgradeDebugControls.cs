@@ -10,7 +10,7 @@ namespace GranVia.Gameplay.Upgrades
     /// árbol de mejoras (T6):
     ///  - U: +100 almas.  Shift + U: +10.000.
     ///  - Ctrl + 1…9: compra un nivel de la mejora con ese número (con Shift, de la 10 a la 18).
-    /// Muestra arriba a la derecha la lista de mejoras con su nivel, coste y estado.
+    /// Con <see cref="DeathDebugControls.ShowText"/>, muestra arriba a la derecha la lista de mejoras con su nivel, coste y estado.
     /// Se crea sola al cargar la escena.
     /// </summary>
     public sealed class UpgradeDebugControls : MonoBehaviour
@@ -62,7 +62,7 @@ namespace GranVia.Gameplay.Upgrades
         private void OnGUI()
         {
             UpgradeSystem upgrades = UpgradeSystem.Instance;
-            if (upgrades == null || upgrades.Catalog == null || GameInput.MenuOpen || DevCapture.Active)
+            if (!DeathDebugControls.ShowText || upgrades == null || upgrades.Catalog == null || GameInput.MenuOpen || DevCapture.Active)
             {
                 return;
             }

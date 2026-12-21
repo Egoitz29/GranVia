@@ -77,6 +77,15 @@ namespace GranVia.Gameplay
             _shake = Mathf.Clamp01(_shake + amount);
         }
 
+        /// <summary>Mantiene la sacudida como mínimo en este nivel (la motosierra en marcha).</summary>
+        public void HoldShake(float level)
+        {
+            _shake = Mathf.Max(_shake, level);
+        }
+
+        /// <summary>0..1: lo que frena al andar (la motosierra mordiendo).</summary>
+        public float Slowdown { get; set; }
+
         public bool IsFirstPerson => _firstPerson;
 
         /// <summary>Factor sobre la velocidad al andar y al correr (la mejora «Zancada» lo sube).</summary>
@@ -374,7 +383,7 @@ namespace GranVia.Gameplay
 
             // Solo cuenta la orientación horizontal: mirar arriba o abajo no cambia hacia dónde se anda.
             Quaternion facing = Quaternion.Euler(0f, _yaw, 0f);
-            float speed = (keyboard.shiftKey.isPressed ? runSpeed : walkSpeed) * _speedMultiplier;
+            float speed = (keyboard.shiftKey.isPressed ? runSpeed : walkSpeed) * _speedMultiplier * (1f - Mathf.Clamp01(Slowdown));
             Vector3 desired = facing * new Vector3(input.x, 0f, input.y) * speed;
 
             float blend = 1f - Mathf.Exp(-acceleration * deltaTime);
@@ -428,6 +437,11 @@ namespace GranVia.Gameplay
 
         private static string PrimaryHint()
         {
+            if (Arsenal.Instance != null && Arsenal.Instance.UsingChainsaw)
+            {
+                return "[Clic] mantener para cortar   ";
+            }
+
             return Arsenal.Instance != null && Arsenal.Instance.UsingGun ? "[Clic] disparar   [R] recargar   " : "[Clic] segar   ";
         }
 

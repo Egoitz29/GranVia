@@ -7,7 +7,7 @@ namespace GranVia.Gameplay
     /// <summary>Sonidos de las armas, hechos por código (sin archivos).</summary>
     internal sealed class WeaponSounds
     {
-        private const int Rate = 44100;
+        internal const int Rate = 44100;
 
         private readonly AudioSource _source;
         private readonly AudioClip _pistol;
@@ -64,7 +64,7 @@ namespace GranVia.Gameplay
             _source.PlayOneShot(clip, volume);
         }
 
-        private static AudioClip Make(string name, float seconds, Func<float, float> sample)
+        internal static AudioClip Make(string name, float seconds, Func<float, float> sample)
         {
             var samples = new float[(int)(Rate * seconds)];
             float peak = 1e-4f;
@@ -85,13 +85,13 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>Filtro paso bajo de un polo.</summary>
-        private static float Low(ref float state, float input, float hz)
+        internal static float Low(ref float state, float input, float hz)
         {
             state += (1f - Mathf.Exp(-2f * Mathf.PI * hz / Rate)) * (input - state);
             return state;
         }
 
-        private static float Noise(Random random) => (float)(random.NextDouble() * 2 - 1);
+        internal static float Noise(Random random) => (float)(random.NextDouble() * 2 - 1);
 
         /// <summary>Detonación: chasquido, golpe grave y la calle devolviendo el eco.</summary>
         private static AudioClip Shot(string name, float seconds, float decay, float thump, float tail, int seed)

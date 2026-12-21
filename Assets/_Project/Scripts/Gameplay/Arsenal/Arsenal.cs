@@ -13,6 +13,8 @@ namespace GranVia.Gameplay
         Scythe = 1,
         Pistol = 2,
         Smg = 3,
+        /// <summary>De prueba: se lleva siempre (ver <see cref="Arsenal.ChainsawEnabled"/>).</summary>
+        Chainsaw = 4,
     }
 
     /// <summary>
@@ -20,6 +22,7 @@ namespace GranVia.Gameplay
     ///
     ///  - 1: la mano; con la siega mejorada, la guadaña (la maneja <see cref="ScytheAttack"/>).
     ///  - 2 pistola, 3 metralleta (o la rueda). R recarga. G lanza una granada con cualquier arma.
+    ///  - 5 motosierra (de prueba, ver <see cref="GranVia.Gameplay.Chainsaw"/>): clic mantenido.
     ///
     /// Las balas atraviesan a varios si se mejora, empujan el cuerpo por donde entran y también mueven a los
     /// que ya están en el suelo. La explosión lanza los cuerpos hacia fuera. Todo disparo asusta a la calle.
@@ -46,6 +49,9 @@ namespace GranVia.Gameplay
             public bool Automatic;
             public bool Unlocked;
         }
+
+        /// <summary>Arma de prueba: se lleva siempre, sin pasar por el árbol. En false desaparece del juego.</summary>
+        internal static readonly bool ChainsawEnabled = true;
 
         private const float GrenadeRecharge = 7f;
         private const float GrenadeSpeed = 15f;
@@ -74,6 +80,7 @@ namespace GranVia.Gameplay
         private WeaponSounds _sounds;
         private FirstPersonPlayer _player;
         private ScytheAttack _scythe;
+        private Chainsaw _chainsaw;
         private bool _buildFailed;
         private bool _statsApplied;
         private float _nextShot;
@@ -90,8 +97,10 @@ namespace GranVia.Gameplay
 
         public bool UsingGun => Current == WeaponId.Pistol || Current == WeaponId.Smg;
 
+        public bool UsingChainsaw => Current == WeaponId.Chainsaw;
+
         /// <summary>La mano o la guadaña están en uso: manda <see cref="ScytheAttack"/>.</summary>
-        public bool HandFree => !UsingGun && (_view == null || !_view.IsThrowing);
+        public bool HandFree => !UsingGun && !UsingChainsaw && (_view == null || !_view.IsThrowing);
 
         public bool HasAnyWeapon => _pistol.Unlocked || _smg.Unlocked || _grenadeCapacity > 0;
         public int Grenades { get; private set; }
@@ -112,10 +121,12 @@ namespace GranVia.Gameplay
         internal WeaponSounds Sounds => _sounds;
         internal float Spread => _spread;
         internal float HitMarker => _hitMarker;
+        internal Chainsaw Chainsaw => _chainsaw;
         internal bool IsUnlocked(WeaponId weapon) => weapon switch
         {
             WeaponId.Pistol => _pistol.Unlocked,
             WeaponId.Smg => _smg.Unlocked,
+            WeaponId.Chainsaw => ChainsawEnabled,
             _ => true,
         };
 
@@ -206,12 +217,20 @@ namespace GranVia.Gameplay
             _view.ScythePower = _scythe != null ? Mathf.InverseLerp(1f, 6f, _scythe.Radius) : 0f;
 
             bool debugFire = Time.time < _debugFireUntil;
-            if (!firstPerson || GameInput.MenuOpen || GameInput.Cinematic || (Cursor.lockState != CursorLockMode.Locked && !debugFire))
+            bool playing = firstPerson && !GameInput.MenuOpen && !GameInput.Cinematic;
+            bool blocked = !playing || (Cursor.lockState != CursorLockMode.Locked && !debugFire);
+            if (!blocked)
+            {
+                HandleSelection();
+            }
+
+            bool trigger = debugFire || (Mouse.current != null && Mouse.current.leftButton.isPressed);
+            _chainsaw.Tick(UsingChainsaw && playing, trigger && !blocked, Time.deltaTime);
+            if (blocked)
             {
                 return; // Con el ratón suelto, el clic es para capturarlo.
             }
 
-            HandleSelection();
             gun = CurrentGun;
             Mouse mouse = Mouse.current;
             if (gun == null || mouse == null)
@@ -297,6 +316,7 @@ namespace GranVia.Gameplay
 
             _sounds = new WeaponSounds(gameObject);
             _view = view;
+            _chainsaw = new Chainsaw(this, _player);
             _view.MagazineOut += _sounds.MagazineOut;
             _view.MagazineIn += OnMagazineIn;
             return true;
@@ -322,6 +342,10 @@ namespace GranVia.Gameplay
             {
                 Select(WeaponId.Smg);
             }
+            else if (keyboard.digit5Key.wasPressedThisFrame)
+            {
+                Select(WeaponId.Chainsaw);
+            }
             else if (keyboard.gKey.wasPressedThisFrame || keyboard.digit4Key.wasPressedThisFrame)
             {
                 ThrowGrenade();
@@ -332,9 +356,9 @@ namespace GranVia.Gameplay
             {
                 int step = scroll > 0f ? -1 : 1;
                 int index = (int)Current;
-                for (int i = 0; i < 3; i++)
+                for (int i = 0; i < 4; i++)
                 {
-                    index = (index - 1 + step + 3) % 3 + 1;
+                    index = (index - 1 + step + 4) % 4 + 1;
                     if (IsUnlocked((WeaponId)index))
                     {
                         Select((WeaponId)index);
@@ -432,7 +456,7 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>La bala llega a algo sólido: un cuerpo caído (que se sacude) o piedra.</summary>
-        private void HitSolid(RaycastHit hit, Vector3 direction, float impact)
+        internal void HitSolid(RaycastHit hit, Vector3 direction, float impact)
         {
             if (hit.rigidbody != null)
             {

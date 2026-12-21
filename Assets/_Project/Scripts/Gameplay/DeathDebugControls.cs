@@ -11,11 +11,17 @@ namespace GranVia.Gameplay
     /// muertes sin el jugador:
     ///  - K: mata unos 100 peatones al azar.  Shift + K: unos 1.000.
     ///  - J: mata solo al peatón que está en el centro de la pantalla.
-    /// Muestra arriba a la izquierda el recuento de vivos y muertos.
+    /// Con <see cref="ShowText"/>, muestra arriba a la derecha el recuento de muertos.
     /// Se crea sola al cargar la escena; no hace falta añadirla a mano.
     /// </summary>
     public sealed class DeathDebugControls : MonoBehaviour
     {
+        /// <summary>
+        /// Muestra los textos de depuración (este y el de las mejoras).
+        /// Apagado por ahora; las teclas funcionan igual.
+        /// </summary>
+        public static readonly bool ShowText = false;
+
         private const int SmallBatch = 100;
         private const int LargeBatch = 1000;
         private const float MaxAimDistance = 2000f;
@@ -71,7 +77,7 @@ namespace GranVia.Gameplay
 
         private void OnGUI()
         {
-            if (GameInput.MenuOpen || DevCapture.Active)
+            if (!ShowText || GameInput.MenuOpen || DevCapture.Active)
             {
                 return;
             }

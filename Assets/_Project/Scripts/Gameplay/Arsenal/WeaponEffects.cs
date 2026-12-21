@@ -247,6 +247,14 @@ namespace GranVia.Gameplay
             }
         }
 
+        /// <summary>Bocanada del escape de la motosierra: más oscura y grande cuanto más caliente (0..1).</summary>
+        public void Exhaust(Vector3 position, Vector3 forward, float heat)
+        {
+            Vector3 velocity = Vector3.up * Random.Range(0.25f, 0.5f) + forward * Random.Range(0.2f, 0.6f) + Random.insideUnitSphere * 0.15f;
+            Emit(_smoke, position, velocity, Mathf.Lerp(0.04f, 0.1f, heat) * Random.Range(0.8f, 1.2f), Random.Range(0.35f, 0.6f),
+                Color.Lerp(InkFx.Slab, InkFx.Asphalt, heat), true);
+        }
+
         // ------------------------------------------------------------ Explosión
 
         public void Explosion(Vector3 ground, float radius)
