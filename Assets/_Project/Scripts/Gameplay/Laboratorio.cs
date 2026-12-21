@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using GranVia.Crowd;
+using GranVia.Gameplay.Lab;
 using GranVia.Gameplay.Upgrades;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -14,6 +15,7 @@ namespace GranVia.Gameplay
     ///  - Munición y granadas infinitas.
     ///  - No se carga ni se guarda la partida (la de verdad no se toca) y la partida no se acaba al matar a todos.
     ///  - F1 abre el panel: mejoras una a una, velocidad del tiempo, repoblar la calle y los interruptores de prueba.
+    ///  - 4: las armas experimentales (<see cref="LabArsenal"/>; una clase por arma en Arsenal/Lab/Weapons).
     /// Se crea sola en esa escena; en la del juego no hace nada.
     /// </summary>
     public sealed class Laboratorio : MonoBehaviour
@@ -32,7 +34,7 @@ namespace GranVia.Gameplay
         private bool _panelOpen;
         private bool _openedMenu;
         private Vector2 _scroll;
-        private Rect _window = new Rect(20f, 60f, 470f, 760f);
+        private Rect _window = new Rect(20f, 40f, 470f, 900f);
 
         /// <summary>Estamos en el laboratorio.</summary>
         public static bool Active => SceneManager.GetActiveScene().name == SceneName;
@@ -51,6 +53,7 @@ namespace GranVia.Gameplay
         private void Awake()
         {
             Instance = this;
+            gameObject.AddComponent<LabArsenal>();
         }
 
         private void OnDestroy()
@@ -183,6 +186,41 @@ namespace GranVia.Gameplay
             GUI.matrix = Matrix4x4.identity;
         }
 
+        private static void DrawLabWeapons()
+        {
+            LabArsenal lab = LabArsenal.Instance;
+            if (lab == null || lab.Weapons.Count == 0)
+            {
+                return;
+            }
+
+            GUILayout.Space(6f);
+            GUILayout.Label("Armas experimentales (tecla 4; otra vez 4, la siguiente)");
+            bool inHand = Arsenal.Instance != null && Arsenal.Instance.Current == WeaponId.Lab;
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < lab.Weapons.Count; i++)
+            {
+                bool selected = inHand && i == lab.Index;
+                if (GUILayout.Toggle(selected, lab.Weapons[i].Name, GUI.skin.button) && !selected)
+                {
+                    lab.Select(i);
+                    Arsenal.Instance?.Select(WeaponId.Lab);
+                }
+            }
+
+            GUILayout.EndHorizontal();
+            LabWeapon current = lab.Current;
+            if (current != null)
+            {
+                if (!string.IsNullOrEmpty(current.Description))
+                {
+                    GUILayout.Label(current.Description);
+                }
+
+                current.Settings();
+            }
+        }
+
         private void DrawWindow(int id)
         {
             GUILayout.Label("Todo se resetea al salir de Play. La partida guardada no se toca.");
@@ -228,6 +266,7 @@ namespace GranVia.Gameplay
             }
 
             GUILayout.EndHorizontal();
+            DrawLabWeapons();
 
             UpgradeSystem upgrades = UpgradeSystem.Instance;
             if (upgrades == null || !_unlocked)

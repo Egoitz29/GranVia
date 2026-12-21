@@ -270,6 +270,32 @@ namespace GranVia.Crowd
             return true;
         }
 
+        /// <summary>Los vivos a menos de <paramref name="radius"/> corren hacia <paramref name="center"/>, girando. Hay que pedirlo cada frame.</summary>
+        public static bool Pull(float3 center, float radius, World world = null)
+        {
+            return AddScare(world, new CrowdScare { Center = center.xz, Radius = radius, Kind = CrowdScareKind.Pull });
+        }
+
+        /// <summary>Los vivos a menos de <paramref name="radius"/> se paran a bailar <paramref name="seconds"/> segundos.</summary>
+        public static bool Dance(float3 center, float radius, float seconds, World world = null)
+        {
+            return AddScare(world, new CrowdScare { Center = center.xz, Radius = radius, Kind = CrowdScareKind.Dance, Duration = seconds });
+        }
+
+        private static bool AddScare(World world, CrowdScare scare)
+        {
+            if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity))
+            {
+                return false;
+            }
+
+            DynamicBuffer<CrowdScare> buffer = entityManager.HasBuffer<CrowdScare>(stateEntity)
+                ? entityManager.GetBuffer<CrowdScare>(stateEntity)
+                : entityManager.AddBuffer<CrowdScare>(stateEntity);
+            buffer.Add(scare);
+            return true;
+        }
+
         /// <summary>Un peatón atravesado por un rayo.</summary>
         public struct RayHit
         {

@@ -209,19 +209,54 @@ namespace GranVia.Crowd
         private void Execute(ref AgentFear fear, in LocalTransform transform)
         {
             fear.Value = math.max(0f, fear.Value - Settings.FearDecay * DeltaTime);
+            float2 position = transform.Position.xz;
+
+            // Baile (laboratorio): quien lo oye se para a bailar y, mientras, no se asusta de nada.
+            fear.Dance = math.max(0f, fear.Dance - DeltaTime);
+            for (int s = 0; s < Scares.Length; s++)
+            {
+                if (Scares[s].Kind == CrowdScareKind.Dance && math.distance(position, Scares[s].Center) < Scares[s].Radius)
+                {
+                    fear.Dance = math.max(fear.Dance, Scares[s].Duration);
+                }
+            }
+
+            if (fear.Dance > 0f)
+            {
+                fear.Value = 0f;
+                return;
+            }
+
             if (!Settings.FearEnabled)
             {
                 fear.Value = 0f;
                 return;
             }
 
-            float2 position = transform.Position.xz;
-
-            // Disparos y explosiones: todos los que los oyen cerca echan a correr.
+            // Disparos y explosiones: todos los que los oyen cerca echan a correr. El imán los llama hacia el centro.
             for (int s = 0; s < Scares.Length; s++)
             {
                 float2 offset = position - Scares[s].Center;
                 float distance = math.length(offset);
+                if (Scares[s].Kind == CrowdScareKind.Pull)
+                {
+                    if (distance < Scares[s].Radius)
+                    {
+                        // Hacia dentro y algo de lado: se arremolinan en espiral.
+                        float2 inward = math.normalizesafe(-offset);
+                        float2 around = new float2(-inward.y, inward.x);
+                        fear.Value = 1f;
+                        fear.Away = math.normalizesafe(inward + around * 0.7f, inward);
+                    }
+
+                    continue;
+                }
+
+                if (Scares[s].Kind == CrowdScareKind.Dance)
+                {
+                    continue;
+                }
+
                 if (distance < Scares[s].Radius)
                 {
                     float intensity = 1f - 0.35f * distance / Scares[s].Radius;

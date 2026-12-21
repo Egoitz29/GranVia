@@ -128,6 +128,25 @@ namespace GranVia.Crowd
     {
         public float2 Center;
         public float Radius;
+
+        /// <summary>Qué hace: huir (lo normal), ir hacia el centro o ponerse a bailar (ver <see cref="CrowdScareKind"/>).</summary>
+        public CrowdScareKind Kind;
+
+        /// <summary>Solo para <see cref="CrowdScareKind.Dance"/>: segundos que bailan.</summary>
+        public float Duration;
+    }
+
+    /// <summary>Tipos de <see cref="CrowdScare"/>.</summary>
+    public enum CrowdScareKind : byte
+    {
+        /// <summary>Huyen del centro.</summary>
+        Flee = 0,
+
+        /// <summary>Corren hacia el centro, girando a su alrededor (el imán de almas del laboratorio).</summary>
+        Pull = 1,
+
+        /// <summary>Se paran y bailan, sin miedo a nada, durante <see cref="CrowdScare.Duration"/> segundos.</summary>
+        Dance = 2,
     }
 
     /// <summary>
@@ -140,6 +159,9 @@ namespace GranVia.Crowd
 
         /// <summary>Hacia dónde huye (unitario, plano XZ).</summary>
         public float2 Away;
+
+        /// <summary>Segundos que le quedan bailando (ver <see cref="CrowdScareKind.Dance"/>). Mientras, ni anda ni se asusta.</summary>
+        public float Dance;
     }
 
     /// <summary>Algo de sangre que dibujar: salpicadura al morir o mancha bajo el cuerpo.</summary>

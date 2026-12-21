@@ -13,6 +13,9 @@ namespace GranVia.Gameplay
         Scythe = 1,
         Pistol = 2,
         Smg = 3,
+
+        /// <summary>Arma experimental (tecla 4): solo en el laboratorio (ver <see cref="Lab.LabArsenal"/>).</summary>
+        Lab = 4,
     }
 
     /// <summary>
@@ -96,7 +99,7 @@ namespace GranVia.Gameplay
         private bool ScytheOwned => _scythe != null && _scythe.HasScythe;
 
         /// <summary>La mano o la guadaña están en uso: manda <see cref="ScytheAttack"/>.</summary>
-        public bool HandFree => !UsingGun && (_view == null || !_view.IsThrowing);
+        public bool HandFree => !UsingGun && Current != WeaponId.Lab && (_view == null || !_view.IsThrowing);
 
         public bool HasAnyWeapon => _pistol.Unlocked || _smg.Unlocked || _grenadeCapacity > 0;
         public int Grenades { get; private set; }
@@ -116,6 +119,7 @@ namespace GranVia.Gameplay
         public bool InfiniteAmmo { get; set; }
 
         internal WeaponView View => _view;
+        internal FirstPersonPlayer Player => _player;
         internal WeaponEffects Effects => _effects;
         internal WeaponSounds Sounds => _sounds;
         internal float Spread => _spread;
@@ -124,6 +128,7 @@ namespace GranVia.Gameplay
         {
             WeaponId.Pistol => _pistol.Unlocked,
             WeaponId.Smg => _smg.Unlocked,
+            WeaponId.Lab => Lab.LabArsenal.Available,
             _ => true,
         };
 
@@ -220,6 +225,12 @@ namespace GranVia.Gameplay
             }
 
             HandleSelection();
+            if (Current == WeaponId.Lab)
+            {
+                Lab.LabArsenal.Instance?.Drive(_view.CanAct);
+                return;
+            }
+
             gun = CurrentGun;
             Mouse mouse = Mouse.current;
             if (gun == null || mouse == null)
@@ -276,6 +287,12 @@ namespace GranVia.Gameplay
 
         private WeaponId VisibleWeapon()
         {
+            if (Current == WeaponId.Lab)
+            {
+                Lab.LabWeapon lab = Lab.LabArsenal.Instance != null ? Lab.LabArsenal.Instance.Current : null;
+                return lab == null || lab.Hand ? WeaponId.None : WeaponId.Pistol;
+            }
+
             return Current == WeaponId.Scythe && !ScytheOwned ? WeaponId.None : Current;
         }
 
@@ -336,6 +353,18 @@ namespace GranVia.Gameplay
             {
                 Select(WeaponId.Smg);
             }
+            else if (keyboard.digit4Key.wasPressedThisFrame && Lab.LabArsenal.Available)
+            {
+                // Laboratorio: el 4 saca las armas experimentales y, con una ya en la mano, pasa a la siguiente.
+                if (Current == WeaponId.Lab)
+                {
+                    Lab.LabArsenal.Instance.Next();
+                }
+                else
+                {
+                    Select(WeaponId.Lab);
+                }
+            }
             else if (keyboard.gKey.wasPressedThisFrame || keyboard.digit4Key.wasPressedThisFrame)
             {
                 ThrowGrenade();
@@ -346,7 +375,7 @@ namespace GranVia.Gameplay
             {
                 // La rueda pasa por la mano (si ya hay guadaña), la guadaña o la mano, la pistola y la metralleta.
                 int first = ScytheOwned ? 0 : 1;
-                int count = 4 - first;
+                int count = 5 - first; // Hasta la experimental del laboratorio (si no la hay, se salta).
                 int step = scroll > 0f ? -1 : 1;
                 int index = Mathf.Max((int)Current, first) - first;
                 for (int i = 0; i < count; i++)

@@ -285,14 +285,15 @@ namespace GranVia.Crowd
             float uphillSlope = math.max(0f, math.dot(surface.SampleGradient(position), desiredDirection));
             float desiredSpeed = locomotion.PreferredSpeed * math.saturate(1f - Settings.SlopeSpeedPenalty * uphillSlope);
 
-            bool standing = navigation.Pause > 0f && !(Settings.FearEnabled && fear.Value > 0f);
+            bool dancing = fear.Dance > 0f;
+            bool standing = dancing || (navigation.Pause > 0f && !(Settings.FearEnabled && fear.Value > 0f));
             if (standing)
             {
                 desiredSpeed = 0f;
             }
 
             // Miedo: la dirección se tuerce hacia la huida y aprietan el paso (con mucho, corren).
-            float panic = Settings.FearEnabled ? math.saturate(fear.Value * 1.4f) : 0f;
+            float panic = Settings.FearEnabled && !dancing ? math.saturate(fear.Value * 1.4f) : 0f;
             float speedFactor = 1f + (Settings.FearSpeedBoost - 1f) * panic;
             if (panic > 0f)
             {
@@ -451,9 +452,18 @@ namespace GranVia.Crowd
             // 5. Escribir resultado: posición sobre el relieve y orientación suavizada.
             velocity.Value = newVelocity;
             velocity.Travel = math.lerp(velocity.Travel, (newPosition - position) / DeltaTime, 1f - math.exp(-DeltaTime / TravelSmoothing));
+            if (dancing)
+            {
+                // Baile: brincan y giran sobre sí mismos, cada uno a su ritmo y hacia su lado.
+                float beat = ElapsedTime * 7.5f + locomotion.WanderPhase * 3f;
+                corpseLift += 0.11f * math.abs(math.sin(beat));
+                float spin = ((agentIndex & 1) == 0 ? 1f : -1f) * (2.5f + math.frac(locomotion.WanderPhase) * 2f);
+                transform.Rotation = math.mul(transform.Rotation, quaternion.RotateY(spin * stepTime));
+            }
+
             transform.Position = new float3(newPosition.x, surface.SampleHeight(newPosition) + corpseLift, newPosition.y);
 
-            if (math.lengthsq(newVelocity) > MinSpeedToTurn * MinSpeedToTurn)
+            if (!dancing && math.lengthsq(newVelocity) > MinSpeedToTurn * MinSpeedToTurn)
             {
                 quaternion targetRotation = quaternion.LookRotationSafe(new float3(newVelocity.x, 0f, newVelocity.y), math.up());
                 // En un atasco la velocidad es pequeña y cambia de dirección de un frame a otro:

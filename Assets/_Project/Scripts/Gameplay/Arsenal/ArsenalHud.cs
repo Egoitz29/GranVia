@@ -29,7 +29,7 @@ namespace GranVia.Gameplay
             public Vector2 Center;
         }
 
-        private readonly Slot[] _slots = new Slot[4];
+        private readonly Slot[] _slots = new Slot[5];
         private int _slotCount;
 
         private void Awake()
@@ -114,6 +114,11 @@ namespace GranVia.Gameplay
             else
             {
                 Slot selected = _slots[_slotCount - 1];
+                if (_arsenal.Current == WeaponId.Lab)
+                {
+                    selected = _slots[0]; // La experimental va la primera (a la derecha del todo).
+                }
+
                 HudPainter.Text(new Rect(right - 400f * u, infoBottom - 34f * u, 400f * u, 28f * u), GameFonts.Title(selected.Name), 20f,
                     TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, 0.9f), FontStyle.Bold);
             }
@@ -125,6 +130,12 @@ namespace GranVia.Gameplay
             float u = HudPainter.Unit;
             float x = right - 0.5f * TileSize * u;
             _slotCount = 0;
+            Lab.LabWeapon lab = Lab.LabArsenal.Available ? Lab.LabArsenal.Instance.Current : null;
+            if (lab != null)
+            {
+                Add("4", lab.Name, lab.Glyph, _arsenal.Current == WeaponId.Lab, false, ref x, y);
+            }
+
             if (_arsenal.GrenadeCapacity > 0)
             {
                 Add("G", Loc.T("Granada", "Grenade"), UpgradeGlyph.Grenade, false, _arsenal.Grenades <= 0, ref x, y);
