@@ -11,7 +11,7 @@ namespace GranVia.Gameplay
     /// <summary>
     /// Recoger el alma (T13b). Al morir alguien se le arranca la vida: un puñado de gotas negras,
     /// como tinta. De ahí sale un hilo de tinta negra que sube en arco, se dobla
-    /// y cae al centro de la cadera de la Muerte, que se lo traga fuera de la vista. Solo negro: sin luces ni colores.
+    /// y cae al centro de la cadera de la Muerte, que se lo traga fuera de la vista. Tinta negra con un velo violeta (el del contagio y la UI): sin luces.
     /// Nada pasa por delante de la cara ni oscurece la pantalla, y lo que sale pegado a la cámara es más pequeño.
     /// Al llegar:
     ///  - suena una absorción grave que sube de tono si llegan seguidas (racha),
@@ -25,6 +25,17 @@ namespace GranVia.Gameplay
     [DefaultExecutionOrder(60)]
     public sealed class SoulCollectFx : MonoBehaviour
     {
+        /// <summary>El violeta del contagio, oscurecido: la tinta del alma lo deja ver sin brillar.</summary>
+        private static readonly Color SoulViolet = Color.Lerp(Color.black, InkFx.ShadowViolet, 0.55f);
+
+        /// <summary>Negro con un toque violeta al azar (0..<paramref name="most"/>), para que no todo sea igual.</summary>
+        private static Color InkTint(float most, float alpha)
+        {
+            Color color = Color.Lerp(Color.black, SoulViolet, UnityEngine.Random.Range(0f, most));
+            color.a = alpha;
+            return color;
+        }
+
         private struct Orb
         {
             public uint Id;
@@ -571,7 +582,7 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Partículas
 
-        /// <summary>Gotas negras que saltan del cuerpo y caen, y humo oscuro que se abre.</summary>
+        /// <summary>Gotas de tinta (negras, algunas violáceas) que saltan del cuerpo y caen, y humo oscuro violeta que se abre.</summary>
         private void Splash(Vector3 position, int drops, int puffs)
         {
             float nearby = Nearby(position);
@@ -584,7 +595,7 @@ namespace GranVia.Gameplay
                 emit.velocity = direction.normalized * UnityEngine.Random.Range(1.6f, 4.2f);
                 emit.startSize = UnityEngine.Random.Range(0.05f, 0.15f) * nearby;
                 emit.startLifetime = UnityEngine.Random.Range(0.45f, 0.8f);
-                emit.startColor = new Color(0f, 0f, 0f, 0.95f);
+                emit.startColor = InkTint(0.7f, 0.95f);
                 emit.rotation = UnityEngine.Random.Range(0f, 360f);
                 _inkSystem.Emit(emit, 1);
             }
@@ -598,7 +609,7 @@ namespace GranVia.Gameplay
                 puff.velocity = drift;
                 puff.startSize = UnityEngine.Random.Range(0.45f, 0.8f) * nearby;
                 puff.startLifetime = UnityEngine.Random.Range(0.8f, 1.2f);
-                puff.startColor = new Color(0f, 0f, 0f, 0.65f * nearby);
+                puff.startColor = InkTint(0.8f, 0.65f * nearby);
                 puff.rotation = UnityEngine.Random.Range(0f, 360f);
                 _smokeSystem.Emit(puff, 1);
             }
@@ -613,7 +624,7 @@ namespace GranVia.Gameplay
                 velocity = UnityEngine.Random.insideUnitSphere * 0.6f,
                 startSize = size * UnityEngine.Random.Range(0.15f, 0.3f),
                 startLifetime = UnityEngine.Random.Range(0.35f, 0.6f),
-                startColor = new Color(0f, 0f, 0f, 0.9f),
+                startColor = InkTint(0.8f, 0.9f),
                 rotation = UnityEngine.Random.Range(0f, 360f),
             };
             _inkSystem.Emit(emit, 1);
@@ -637,7 +648,7 @@ namespace GranVia.Gameplay
             ParticleSystem.ShapeModule shape = system.shape;
             shape.enabled = false;
 
-            // Rastro de humo negro: dura 0,35 s (la vida del rastro va en fracción de la de la partícula).
+            // Rastro de tinta: negro en la cabeza que se vuelve violeta hacia la cola; dura 0,35 s (la vida del rastro va en fracción de la de la partícula).
             ParticleSystem.TrailModule trails = system.trails;
             trails.enabled = true;
             trails.mode = ParticleSystemTrailMode.PerParticle;
@@ -651,7 +662,7 @@ namespace GranVia.Gameplay
             trails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(0.25f, 1f), new Keyframe(1f, 0f)));
             var trailGradient = new Gradient();
             trailGradient.SetKeys(
-                new[] { new GradientColorKey(Color.black, 0f), new GradientColorKey(Color.black, 1f) },
+                new[] { new GradientColorKey(Color.black, 0f), new GradientColorKey(Color.Lerp(Color.black, SoulViolet, 0.5f), 0.3f), new GradientColorKey(SoulViolet, 0.75f) },
                 new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.9f, 0.6f), new GradientAlphaKey(0f, 1f) });
             trails.colorOverTrail = trailGradient;
 
