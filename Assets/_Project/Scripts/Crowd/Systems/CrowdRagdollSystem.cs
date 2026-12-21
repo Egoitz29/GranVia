@@ -157,6 +157,9 @@ namespace GranVia.Crowd
             /// <summary>Normal del tajo en el espacio de <see cref="GreyBone"/>; cero = no es un corte (ver <see cref="AgentCut"/>).</summary>
             public Vector3 CutLocal;
 
+            /// <summary>Lo tocó el dedo: sin mancha, todo el cuerpo pasa a la vez al gris (ver <see cref="AgentCut.TouchMode"/>).</summary>
+            public bool Touched;
+
             /// <summary>Quieto y con su color definitivo (gris entero): <see cref="UpdateSlots"/> se lo salta.</summary>
             public bool TintFinal;
         }
@@ -336,7 +339,11 @@ namespace GranVia.Crowd
                     {
                         Vector3 point = slot.GreyBone.TransformPoint(slot.GreyLocal);
                         grey = new Vector4(point.x, point.y, point.z, slot.GreyRadius);
-                        if (slot.CutLocal != Vector3.zero)
+                        if (slot.Touched)
+                        {
+                            cut = new Vector4(0f, 0f, 0f, AgentCut.TouchMode);
+                        }
+                        else if (slot.CutLocal != Vector3.zero)
                         {
                             // La raya del tajo gira con el hueso: sigue en su sitio aunque el cuerpo dé vueltas.
                             Vector3 normal = slot.GreyBone.TransformDirection(slot.CutLocal);
@@ -969,6 +976,7 @@ namespace GranVia.Crowd
             slot.GreyRadius = 0f;
             slot.GreyBone = null;
             slot.CutLocal = Vector3.zero;
+            slot.Touched = false;
             float4 cut = float4.zero;
             if (EntityManager.HasComponent<AgentCut>(agent))
             {
@@ -1003,7 +1011,8 @@ namespace GranVia.Crowd
             {
                 slot.GreyLocal = slot.GreyBone.InverseTransformPoint(point);
                 slot.GreyRadius = grey.w;
-                if (cut.w > 0f)
+                slot.Touched = cut.w > AgentCut.TouchMode - 0.5f;
+                if (cut.w > 0f && !slot.Touched)
                 {
                     slot.CutLocal = slot.GreyBone.InverseTransformDirection(new Vector3(cut.x, cut.y, cut.z));
                 }

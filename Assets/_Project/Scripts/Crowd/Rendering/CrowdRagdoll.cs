@@ -126,8 +126,12 @@ namespace GranVia.Crowd
                 _startTint = tint;
                 _inkLocal = piece.InverseTransformPoint(grey);
                 _radius = grey.w;
-                _cutLocal = cut.w > 0f ? piece.InverseTransformDirection(cut) : Vector3.zero;
+                _touched = cut.w > AgentCut.TouchMode - 0.5f;
+                _cutLocal = cut.w > 0f && !_touched ? piece.InverseTransformDirection(cut) : Vector3.zero;
             }
+
+            /// <summary>Lo tocó el dedo: la pieza también pasa entera al gris, sin mancha (ver <see cref="AgentCut.TouchMode"/>).</summary>
+            private bool _touched;
 
             public void Tint(Color bodyTint, Vector4 bodyGrey, out Color tint, out Vector4 grey, out Vector4 cut)
             {
@@ -142,7 +146,8 @@ namespace GranVia.Crowd
                 Vector3 point = _piece.TransformPoint(_inkLocal);
                 grey = new Vector4(point.x, point.y, point.z, _radius);
                 Vector3 normal = _piece.TransformDirection(_cutLocal);
-                cut = _cutLocal != Vector3.zero ? new Vector4(normal.x, normal.y, normal.z, 1f) : Vector4.zero;
+                cut = _touched ? new Vector4(0f, 0f, 0f, AgentCut.TouchMode)
+                    : _cutLocal != Vector3.zero ? new Vector4(normal.x, normal.y, normal.z, 1f) : Vector4.zero;
                 if (t >= 1f && bodyGrey.w <= 0f)
                 {
                     // Ya gris entero y el cuerpo también: vuelve a lo normal.

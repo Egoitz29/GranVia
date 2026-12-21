@@ -293,10 +293,23 @@ namespace GranVia.Crowd
     /// cruza el cuerpo (el plano del barrido, que pasa por el punto de <see cref="AgentGrey"/>). Primero se ve el corte,
     /// un filo violeta limpio; luego la tinta se abre hacia los dos lados. Se sube a la GPU como <c>_Cut</c>:
     /// xyz = normal del plano en el mundo, w = 1 si es un corte; 0 = tinta normal, desde un punto.
+    /// Con w = <see cref="TouchMode"/> (el dedo de la Muerte) no hay mancha: todo el cuerpo pasa a la vez al gris y
+    /// acaba con un pulso violeta; el radio de <see cref="AgentGrey"/> solo marca el tiempo.
     /// </summary>
     [MaterialProperty("_Cut")]
     public struct AgentCut : IComponentData
     {
+        /// <summary>Valor de w para el toque del dedo. El shader lo repite.</summary>
+        public const float TouchMode = 2f;
+
+        public static readonly float4 Touch = new float4(0f, 0f, 0f, TouchMode);
+
+        /// <summary>
+        /// Si el dedo hace el gris de golpe con pulso violeta (true) o la mancha que crece desde el dedo, como las demás
+        /// muertes (false). De momento se queda la mancha.
+        /// </summary>
+        public static bool TouchFade = false;
+
         public float4 Value;
     }
 

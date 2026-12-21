@@ -117,8 +117,9 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
-        /// El toque de la Muerte: muere sin sangre y el gris le crece desde <paramref name="point"/>
-        /// (donde llegó el dedo) hasta cubrirle entero (ver <see cref="AgentGrey"/>).
+        /// El toque de la Muerte: muere sin sangre y el gris le crece desde <paramref name="point"/> (donde llegó el
+        /// dedo) hasta cubrirle entero; con <see cref="AgentCut.TouchFade"/>, todo él pasa a la vez al gris y acaba con
+        /// un pulso violeta (ver <see cref="AgentCut.TouchMode"/>).
         /// </summary>
         public static bool KillWithTouch(Entity agent, float3 point, World world = null)
         {
@@ -182,6 +183,10 @@ namespace GranVia.Crowd
                 if (touch.HasValue)
                 {
                     grey = new float4(touch.Value, 0.01f);
+                    if (AgentCut.TouchFade)
+                    {
+                        cut = AgentCut.Touch; // Sin mancha: todo el cuerpo a la vez, con pulso violeta.
+                    }
                 }
                 else
                 {
@@ -190,7 +195,7 @@ namespace GranVia.Crowd
                 }
 
                 entityManager.SetComponentData(agent, new AgentGrey { Value = grey });
-                if (cut.w > 0f)
+                if (cut.w > 0f && entityManager.HasComponent<AgentCut>(agent))
                 {
                     entityManager.SetComponentData(agent, new AgentCut { Value = cut });
                 }

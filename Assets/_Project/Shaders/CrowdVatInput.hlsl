@@ -171,6 +171,17 @@ half CrowdGreyTouch(float3 positionWS)
     }
 
     float radius = _Grey.w;
+    if (_Cut.w > 1.5) // AgentCut.TouchMode: el dedo de la Muerte.
+    {
+        // Sin mancha: todo el cuerpo pasa a la vez al gris (el radio solo marca el tiempo: hasta 0,8 m, ~1,2 s) y,
+        // al acabar, un pulso violeta lo recorre entero: sube rápido y se apaga despacio.
+        CrowdGreyAmount = smoothstep(0.0, 1.0, saturate(radius / 0.8));
+        float pulse = saturate((radius - 0.62) / 0.6);
+        half glow = smoothstep(0.0, 0.2, pulse) * (1.0 - smoothstep(0.2, 1.0, pulse));
+        // Un poco de grano de tinta para que el brillo no sea plano.
+        return glow * (0.42 + 0.08 * CrowdInkBlotch(positionWS * 7.0));
+    }
+
     bool cut = _Cut.w > 0.5;
     float distanceToTouch = cut ? abs(dot(positionWS - _Grey.xyz, _Cut.xyz)) : distance(positionWS, _Grey.xyz);
     // El borde ondula como el de un charco, más cuanto más se ha abierto (al salir del dedo es una gota). El tajo
