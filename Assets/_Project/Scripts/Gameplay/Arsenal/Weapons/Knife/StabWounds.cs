@@ -5,8 +5,9 @@ using UnityEngine;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Las puñaladas del <see cref="Knife"/> en los cuerpos: una herida (un tajo oscuro con su mancha roja, pegado al hueso
-    /// del muñeco donde entró la hoja) que echa sangre a latidos mientras cae, cada vez más flojo, y luego gotea.
+    /// Las puñaladas del <see cref="Knife"/> en los cuerpos: una herida (un tajo oscuro con su mancha roja, calcada de la
+    /// malla del muñeco con <see cref="SkinDecal"/> para que se pegue a la ropa y se doble con él) que echa sangre a
+    /// latidos mientras cae, cada vez más flojo, y luego gotea.
     /// La puñalada que mata sangra más y más rato que las que se ensañan con el cuerpo.
     ///
     /// El muñeco aparece un instante después de la muerte, así que la herida se queda esperando hasta encontrarlo
@@ -34,6 +35,8 @@ namespace GranVia.Gameplay
         private sealed class Wound
         {
             public Transform Mark;
+            public GameObject Decal;
+            public Mesh DecalMesh;
             public CrowdRagdoll Body;
             public Vector3 LocalNormal;
             public Vector3 LastPosition;
@@ -115,6 +118,10 @@ namespace GranVia.Gameplay
 
                 wound.LastPosition = wound.Mark.position;
                 wound.Mark.gameObject.SetActive(blood);
+                if (wound.Decal != null)
+                {
+                    wound.Decal.SetActive(blood);
+                }
                 if (blood)
                 {
                     Spurt(wound, now);
@@ -161,16 +168,27 @@ namespace GranVia.Gameplay
                 normal = -pending.Direction;
             }
 
+            CrowdRagdoll ragdoll = best.GetComponentInParent<CrowdRagdoll>();
+            Transform bone = best.transform;
             var mark = new GameObject("Puñalada");
             mark.layer = best.gameObject.layer;
-            mark.AddComponent<MeshFilter>().sharedMesh = _mesh;
-            var renderer = mark.AddComponent<MeshRenderer>();
-            renderer.sharedMaterials = new[] { _material, _stainMaterial };
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Transform bone = best.transform;
             mark.transform.SetParent(bone, false);
-            mark.transform.SetPositionAndRotation(bestPoint + normal * 0.016f, Quaternion.LookRotation(normal) * Quaternion.Euler(0f, 0f, Random.Range(-40f, 40f)));
-            mark.transform.localScale = new Vector3(1f / bone.lossyScale.x, 1f / bone.lossyScale.y, 1f / bone.lossyScale.z) * (pending.Kill ? 1f : 0.8f);
+            GameObject decal = Decal(ragdoll, bone, bestPoint, normal, pending.Kill ? 0.085f : 0.06f, out Mesh decalMesh, out Vector3 surface);
+            if (decal != null)
+            {
+                // La mancha ya va calcada del cuerpo: aquí solo queda de dónde sale el chorro.
+                mark.transform.SetPositionAndRotation(surface, Quaternion.LookRotation(normal));
+            }
+            else
+            {
+                // Sin malla que calcar: el tajo suelto de siempre, pegado al hueso.
+                mark.AddComponent<MeshFilter>().sharedMesh = _mesh;
+                var renderer = mark.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = new[] { _material, _stainMaterial };
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mark.transform.SetPositionAndRotation(bestPoint + normal * 0.016f, Quaternion.LookRotation(normal) * Quaternion.Euler(0f, 0f, Random.Range(-40f, 40f)));
+                mark.transform.localScale = new Vector3(1f / bone.lossyScale.x, 1f / bone.lossyScale.y, 1f / bone.lossyScale.z) * (pending.Kill ? 1f : 0.8f);
+            }
 
             if (_wounds.Count >= MaxWounds)
             {
@@ -180,7 +198,9 @@ namespace GranVia.Gameplay
             _wounds.Add(new Wound
             {
                 Mark = mark.transform,
-                Body = best.GetComponentInParent<CrowdRagdoll>(),
+                Decal = decal,
+                DecalMesh = decalMesh,
+                Body = ragdoll,
                 LocalNormal = Vector3.forward,
                 LastPosition = bestPoint,
                 Born = now,
@@ -220,11 +240,60 @@ namespace GranVia.Gameplay
             }
         }
 
+        /// <summary>La mancha calcada del cuerpo que lleva el hueso <paramref name="bone"/>, con los mismos huesos; null si no se puede.</summary>
+        private GameObject Decal(CrowdRagdoll ragdoll, Transform bone, Vector3 point, Vector3 normal, float radius, out Mesh mesh, out Vector3 surface)
+        {
+            mesh = null;
+            surface = point;
+            SkinnedMeshRenderer skin = null;
+            foreach (SkinnedMeshRenderer candidate in ragdoll.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (!candidate.enabled || candidate.sharedMesh == null)
+                {
+                    continue;
+                }
+
+                if (skin == null || System.Array.IndexOf(candidate.bones, bone) >= 0)
+                {
+                    skin = candidate;
+                }
+            }
+
+            mesh = skin != null ? SkinDecal.Build(skin, point, normal, radius, out surface) : null;
+            if (mesh == null)
+            {
+                return null;
+            }
+
+            var decal = new GameObject("Mancha de la puñalada") { layer = skin.gameObject.layer };
+            decal.transform.SetParent(skin.transform.parent, false);
+            decal.transform.SetLocalPositionAndRotation(skin.transform.localPosition, skin.transform.localRotation);
+            decal.transform.localScale = skin.transform.localScale;
+            var renderer = decal.AddComponent<SkinnedMeshRenderer>();
+            renderer.sharedMesh = mesh;
+            renderer.bones = skin.bones;
+            renderer.rootBone = skin.rootBone;
+            renderer.localBounds = skin.localBounds;
+            renderer.sharedMaterials = new[] { _material, _stainMaterial };
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return decal;
+        }
+
         private void Remove(int index)
         {
             if (_wounds[index].Mark != null)
             {
                 Destroy(_wounds[index].Mark.gameObject);
+            }
+
+            if (_wounds[index].Decal != null)
+            {
+                Destroy(_wounds[index].Decal);
+            }
+
+            if (_wounds[index].DecalMesh != null)
+            {
+                Destroy(_wounds[index].DecalMesh);
             }
 
             _wounds.RemoveAt(index);
