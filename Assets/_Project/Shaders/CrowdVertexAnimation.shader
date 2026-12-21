@@ -181,11 +181,23 @@ Shader "GranVia/Crowd Vertex Animation"
             {
                 Varyings base;
                 float3 inkPositionWS : TEXCOORD10;
-                float3 capCoord : TEXCOORD11; // Tapa de un corte: xy en la sección (±1 en el borde), z = 1; si no, 0.
+                // Tapa de un corte (CrowdCutMesh): xy en la sección (±1 en el borde), z = 1 en un miembro y 2 en el torso;
+                // si no, 0. capRing: x lo lejos que está del centro (0..1) e y, si el borde es ropa, 1 + su columna del atlas.
+                // w: en un cuerpo desmembrado, lo lejos que está el vértice del corte de su trozo (la UV3.x; ver CrowdInkFromCuts).
+                float4 capCoord : TEXCOORD11;
+                float2 capRing : TEXCOORD12;
             };
 
-            CrowdVaryings CrowdVatForwardVertex(Attributes input)
+            // La UV3 solo la llevan las mallas desmembradas (CrowdCutMesh): ahí, lo lejos que está cada vértice del corte.
+            struct CrowdAttributes
             {
+                Attributes base;
+                float4 inkUv : TEXCOORD3;
+            };
+
+            CrowdVaryings CrowdVatForwardVertex(CrowdAttributes crowdInput)
+            {
+                Attributes input = crowdInput.base;
                 UNITY_SETUP_INSTANCE_ID(input);
                 float2 vatCoordinates = input.texcoord;
                 ApplyVertexAnimation(vatCoordinates, input.positionOS.xyz, input.normalOS);
@@ -194,8 +206,12 @@ Shader "GranVia/Crowd Vertex Animation"
             #ifndef _SKINNED
                 input.texcoord = input.staticLightmapUV; // La UV1: coordenadas del atlas.
             #endif
-                // Las tapas de los cortes llevan en la UV su sitio en la sección, corrido 4 en x (el atlas va de 0 a 1).
-                output.capCoord = input.texcoord.x > 2.5 ? float3(input.texcoord.x - 4.0, input.texcoord.y, 1.0) : 0.0;
+                // Las tapas de los cortes llevan en la UV su sitio en la sección, corrido 4 en x en un miembro y 10 en el
+                // torso (el atlas va de 0 a 1), y en la UV1 su anillo (ver CrowdCutMesh).
+                float capKind = input.texcoord.x > 7.0 ? 2.0 : input.texcoord.x > 2.5 ? 1.0 : 0.0;
+                output.capCoord = float4(capKind > 0.5 ? float3(input.texcoord.x - (capKind > 1.5 ? 10.0 : 4.0), input.texcoord.y, capKind) : 0.0,
+                    crowdInput.inkUv.x);
+                output.capRing = capKind > 0.5 ? input.staticLightmapUV : 0.0;
                 input.texcoord = CrowdLookUv(input.texcoord);
                 output.base = LitPassVertexSimple(input);
                 return output;
@@ -272,17 +288,35 @@ Shader "GranVia/Crowd Vertex Animation"
         #endif
 
         #ifdef _CROWD_CAPS
-            // La tapa de un miembro cortado (ver CrowdLimbSectionAlbedo): una cara de verdad, con su normal, así que no
-            // hace falta seguir el rayo como en la sección del tajo. Se seca al gris igual que ella.
-            half4 CrowdCapShade(float2 p, float3 positionWS, float3 normalWS)
+            // La tapa de un corte (CrowdCutMesh): una cara de verdad, con su normal, así que no hace falta seguir el rayo
+            // como en la sección del tajo. En el torso, la sección con órganos (CrowdSectionAlbedo); en un miembro, la del
+            // miembro (CrowdLimbSectionAlbedo). Si el corte pasa por la ropa, la franja de fuera es tela del color de su
+            // prenda, con una raya de tinta contra la carne. Se seca al gris igual que la sección.
+            half4 CrowdCapShade(float2 p, float kind, float2 ring, float3 positionWS, float3 normalWS)
             {
                 half ink;
-                half3 albedo = CrowdLimbSectionAlbedo(p, ink);
+                bool torso = kind > 1.5;
+                half3 albedo = torso ? CrowdSectionAlbedo(p, ink) : CrowdLimbSectionAlbedo(p, ink);
                 half dry = CrowdSectionDry();
                 half3 deathTint = _CrowdDeathTint.a > 0 ? _CrowdDeathTint.rgb : half3(0.27, 0.27, 0.31);
                 half luminance = dot(albedo, half3(0.2126, 0.7152, 0.0722));
                 albedo = lerp(albedo, deathTint * (0.75 + luminance * 1.6), dry);
                 albedo = lerp(albedo, CrowdInkColor, ink);
+
+                if (ring.y > 0.5)
+                {
+                    float band = torso ? 0.88 : 0.82;
+                    if (ring.x > band)
+                    {
+                        CrowdGreyAmount = dry;
+                        CrowdInkAmount = 0;
+                        albedo = CrowdAlbedo(CrowdLookUv(float2(ring.y - 1.0, 0.5)));
+                    }
+
+                    float seamWidth = max(fwidth(ring.x), 1e-4);
+                    half seamInk = (1.0 - CrowdCrisp(abs(ring.x - band) - max(0.016, seamWidth * 0.75), seamWidth)) * 0.9;
+                    albedo = lerp(albedo, CrowdInkColor, seamInk);
+                }
 
                 float3 tint = _CityShadowTint.a > 0 ? _CityShadowTint.rgb : float3(0.71, 0.64, 0.93);
                 float softness = _CityRampSoftness > 0 ? _CityRampSoftness : 0.12;
@@ -327,11 +361,17 @@ Shader "GranVia/Crowd Vertex Animation"
                 if (crowdInput.capCoord.z > 0.5)
                 {
                     float3 capNormal = normalize(input.normalWS);
-                    outColor = CrowdCapShade(crowdInput.capCoord.xy, input.positionWS, IS_FRONT_VFACE(isFrontFace, true, false) ? capNormal : -capNormal);
+                    outColor = CrowdCapShade(crowdInput.capCoord.xy, crowdInput.capCoord.z, crowdInput.capRing, input.positionWS,
+                        IS_FRONT_VFACE(isFrontFace, true, false) ? capNormal : -capNormal);
                     return;
                 }
             #endif
 
+            #ifdef _CROWD_CAPS
+                // Desmembrado: la tinta sale de los cortes de cada trozo (ver CrowdCutMesh.AddInkDistances).
+                CrowdInkFromCuts = true;
+                CrowdInkCutDistance = crowdInput.capCoord.w;
+            #endif
                 half greyAura = CrowdGreyTouch(crowdInput.inkPositionWS);
             #ifdef _CROWD_DETAIL
                 input.normalWS = CrowdDetailNormal(input.uv, input.positionWS, input.normalWS);

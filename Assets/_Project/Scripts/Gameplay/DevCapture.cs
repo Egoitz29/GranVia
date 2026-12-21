@@ -326,6 +326,15 @@ namespace GranVia.Gameplay
                     SplitOne(parts.Length > 1 ? Number(parts[1]) : 2.6f, parts.Length > 2 ? Number(parts[2]) : 28f);
                     break;
 
+                case "cortar": // cortar ALTURA [DISTANCIA] [GRADOS] : como partir, pero la hoja pasa a ALTURA m sobre sus pies (cabeza, tronco, piernas...)
+                    SplitOne(parts.Length > 2 ? Number(parts[2]) : 2.6f, parts.Length > 3 ? Number(parts[3]) : 0f, Number(parts[1]));
+                    break;
+
+                case "vertrozo": // vertrozo JUNTA suelto|munon [DISTANCIA] [ALTURA] [GIRO] : la cámara mira el corte de esa articulación (Neck, Waist, LeftElbow...) del último desmembrado
+                    LookAtCut(parts[1], parts.Length > 2 && parts[2] == "suelto", parts.Length > 3 ? Number(parts[3]) : 0.7f,
+                        parts.Length > 4 ? Number(parts[4]) : 0.3f, parts.Length > 5 ? Number(parts[5]) : 0f);
+                    break;
+
                 case "vercorte": // vercorte arriba|abajo [DISTANCIA] [ALTURA] [GIRO] : la cámara mira una mitad del último partido por la guadaña
                     LookAtSplit(parts.Length > 1 && parts[1] == "arriba", parts.Length > 2 ? Number(parts[2]) : 0.9f,
                         parts.Length > 3 ? Number(parts[3]) : 0.6f, parts.Length > 4 ? Number(parts[4]) : 0f);
@@ -1150,7 +1159,33 @@ namespace GranVia.Gameplay
                 highest = Mathf.Max(highest, body.Hips.position.y - Camera.main.transform.position.y);
             }
 
-            Log($"cuerpos: {total} muñecos, {moving} en movimiento ({slow} ya parados sin congelar, {crawling} temblando a menos de 1 m/s), máximo {fastest:0.0} m/s, parte más lejana de su cadera {stretched:0.00} m, el más alto {highest:0.0} m sobre la vista");
+            int pool = FindObjectsByType<CrowdRagdoll>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+            CrowdCorpse[] corpseList = FindObjectsByType<CrowdCorpse>(FindObjectsSortMode.None);
+            int corpses = corpseList.Length;
+            if (corpses > 0)
+            {
+                int shown = 0, pieces = 0;
+                float nearest = float.MaxValue;
+                string sample = string.Empty;
+                foreach (CrowdCorpse corpse in corpseList)
+                {
+                    foreach (Renderer piece in corpse.GetComponentsInChildren<Renderer>(true))
+                    {
+                        pieces++;
+                        shown += piece.enabled && piece.gameObject.activeInHierarchy ? 1 : 0;
+                        float distance = Vector3.Distance(piece.bounds.center, Camera.main.transform.position);
+                        if (distance < nearest)
+                        {
+                            nearest = distance;
+                            var filter = piece.GetComponent<MeshFilter>();
+                            sample = $"{piece.name} en {piece.bounds.center} (caja {piece.bounds.size}), malla {(filter != null && filter.sharedMesh != null ? filter.sharedMesh.vertexCount : -1)} vértices, material {(piece.sharedMaterial != null ? piece.sharedMaterial.name : "ninguno")}";
+                        }
+                    }
+                }
+
+                Log($"cadáveres: {pieces} piezas, {shown} visibles; la más cercana a {nearest:0.0} m: {sample}");
+            }
+            Log($"cuerpos: {total} muñecos en uso de {pool} en el pool, {corpses} cadáveres fijos, {moving} en movimiento ({slow} ya parados sin congelar, {crawling} temblando a menos de 1 m/s), máximo {fastest:0.0} m/s, parte más lejana de su cadera {stretched:0.00} m, el más alto {highest:0.0} m sobre la vista");
         }
 
         private IEnumerator ReapOne()
@@ -1365,7 +1400,7 @@ namespace GranVia.Gameplay
         /// Como el tajo de <see cref="ScytheAttack"/>, pero visto de lado: la cámara a <paramref name="distance"/> m del
         /// peatón más cercano y la hoja barriendo de izquierda a derecha en pantalla, inclinada <paramref name="tilt"/> grados.
         /// </summary>
-        private void SplitOne(float distance, float tilt)
+        private void SplitOne(float distance, float tilt, float bladeHeight = -1f)
         {
             Transform view = Camera.main.transform;
             Unity.Entities.Entity agent = Unity.Entities.Entity.Null;
@@ -1396,6 +1431,15 @@ namespace GranVia.Gameplay
             Vector3 forward = sweep; // Mira hacia el peatón desde su izquierda (en pantalla).
             Vector3 origin = (Vector3)feet - forward * 1f;
             Vector3 cutNormal = Quaternion.AngleAxis(tilt, -back) * Vector3.up;
+            if (bladeHeight >= 0f)
+            {
+                // La hoja pasa a esa altura sobre sus pies, inclinada como la raya.
+                Vector3 bladePoint = (Vector3)feet + Vector3.up * bladeHeight;
+                CrowdCommands.KillInArc(origin, forward, 1.6f, 25f, sweep, 6.5f, feet.y + 1.1f, cutNormal, bladePoint, cutNormal);
+                Log($"cortar: hoja a {bladeHeight:0.00} m de sus pies, raya a {tilt:0}°");
+                return;
+            }
+
             CrowdCommands.KillInArc(origin, forward, 1.6f, 25f, sweep, 6.5f, feet.y + 1.1f, cutNormal);
             Log($"partir: tajo a {distance:0.0} m, raya a {tilt:0}°");
         }
@@ -1433,6 +1477,33 @@ namespace GranVia.Gameplay
             }
 
             Log("vercorte: nadie partido");
+        }
+
+        /// <summary>La cámara mira un corte del muñeco desmembrado más reciente: el lado suelto o el muñón.</summary>
+        private void LookAtCut(string jointName, bool loose, float distance, float height, float turn)
+        {
+            if (!System.Enum.TryParse(jointName, true, out CutJoint joint))
+            {
+                Log($"vertrozo: no conozco la articulación {jointName}");
+                return;
+            }
+
+            foreach (CrowdRagdoll ragdoll in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
+            {
+                if (!ragdoll.isActiveAndEnabled || !ragdoll.TryGetCut(joint, loose, out Vector3 target, out Vector3 outward))
+                {
+                    continue;
+                }
+
+                Vector3 back = Quaternion.AngleAxis(turn, Vector3.up) * outward;
+                Vector3 eye = target + back * distance + Vector3.up * height;
+                Vector3 look = (target - eye).normalized;
+                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                Log($"vertrozo: {joint} {(loose ? "suelto" : "muñón")} en {target}, sale hacia {outward}. {ragdoll.DebugSection()}");
+                return;
+            }
+
+            Log($"vertrozo: nadie con {joint} cortado");
         }
 
         private static float Flat(Vector3 a, Unity.Mathematics.float3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;

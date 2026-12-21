@@ -159,6 +159,11 @@ half CrowdCrisp(float value, float width)
 static half3 CrowdCutGlint = 0; // Destello del corte recién hecho (lo fija CrowdGreyTouch; se suma tal cual).
 static const half3 CrowdCutGlintColor = half3(0.85, 0.69, 0.40) * 3.0; // InkFx.BoneWarm (#EDD9A8) en lineal, al rojo.
 
+// Cuerpo desmembrado (lo fija el fragment con _CROWD_CAPS): la tinta no se mide desde _Grey sino desde los cortes de
+// cada trozo, que la malla lleva en cada vértice; así va pegada a los trozos que salen volando, como la del sombrero.
+static bool CrowdInkFromCuts = false;
+static float CrowdInkCutDistance = 0;
+
 // Fija CrowdGreyAmount, CrowdInkAmount y CrowdCutGlint, y devuelve cuánto brilla aquí el filo (0..1).
 half CrowdGreyTouch(float3 positionWS)
 {
@@ -182,8 +187,10 @@ half CrowdGreyTouch(float3 positionWS)
         return glow * (0.42 + 0.08 * CrowdInkBlotch(positionWS * 7.0));
     }
 
-    bool cut = _Cut.w > 0.5;
-    float distanceToTouch = cut ? abs(dot(positionWS - _Grey.xyz, _Cut.xyz)) : distance(positionWS, _Grey.xyz);
+    // Desde los cortes empieza como el tajo: una raya recta con su destello que luego se abre.
+    bool cut = _Cut.w > 0.5 || CrowdInkFromCuts;
+    float distanceToTouch = CrowdInkFromCuts ? CrowdInkCutDistance
+        : cut ? abs(dot(positionWS - _Grey.xyz, _Cut.xyz)) : distance(positionWS, _Grey.xyz);
     // El borde ondula como el de un charco, más cuanto más se ha abierto (al salir del dedo es una gota). El tajo
     // empieza recto como una regla y se va deshilachando al abrirse.
     float blotch = CrowdInkBlotch(positionWS * 7.0);

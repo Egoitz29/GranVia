@@ -254,6 +254,14 @@ namespace GranVia.Crowd
         /// desde ella (ver <see cref="AgentCut"/>).
         /// </summary>
         public static bool KillInArc(float3 origin, float3 forward, float reach, float halfAngleDegrees, float3 sweep, float speed, float height, float3 cutNormal = default, World world = null)
+            => KillInArc(origin, forward, reach, halfAngleDegrees, sweep, speed, height, cutNormal, default, default, world);
+
+        /// <summary>
+        /// Como el otro, y a cada uno le corta donde le cruza el plano de la hoja (<paramref name="bladePoint"/>,
+        /// <paramref name="bladeNormal"/>): el punto de impacto decide qué se corta (ver <see cref="CrowdKillCommand.BladeNormal"/>).
+        /// </summary>
+        public static bool KillInArc(float3 origin, float3 forward, float reach, float halfAngleDegrees, float3 sweep, float speed, float height,
+            float3 cutNormal, float3 bladePoint, float3 bladeNormal, World world = null)
         {
             return reach > 0f && Enqueue(world, new CrowdKillCommand
             {
@@ -267,6 +275,8 @@ namespace GranVia.Crowd
                 Lift = 0.3f,
                 Height = height,
                 CutNormal = math.normalizesafe(cutNormal),
+                BladePoint = bladePoint,
+                BladeNormal = math.normalizesafe(bladeNormal),
             });
         }
 

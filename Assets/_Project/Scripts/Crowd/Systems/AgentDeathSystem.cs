@@ -247,14 +247,31 @@ namespace GranVia.Crowd
             float height = command.Height;
             death.CutNormal = float3.zero;
             death.Gibbed = command.Mode == CrowdKillMode.Area && distance < command.GibRadius;
+            float lowest = bottom + 0.3f;
+            float highest = bottom + 1.5f * transform.Scale;
             if (command.Mode == CrowdKillMode.Arc && math.lengthsq(command.CutNormal) > 0.5f)
             {
-                // El tajo: a cada uno a una altura y con una inclinación algo distintas (unos 8°), del vientre al pecho.
-                height += random.NextFloat(-0.14f, 0.16f) * transform.Scale;
+                float3 blade = command.BladeNormal;
+                if (math.lengthsq(blade) > 0.5f && math.abs(blade.y) > 0.2f)
+                {
+                    // Donde la hoja cruza su cuerpo: la altura del plano de la hoja en su sitio. Puede ir de los tobillos al
+                    // cuello (ver DismemberPlanner: qué se corta sale de ahí).
+                    float2 offset = transform.Position.xz - command.BladePoint.xz;
+                    height = command.BladePoint.y - math.dot(blade.xz, offset) / blade.y;
+                    lowest = bottom + 0.25f * transform.Scale;
+                    highest = bottom + 1.68f * transform.Scale;
+                }
+                else
+                {
+                    // Sin plano: a cada uno a una altura algo distinta, del vientre al pecho.
+                    height += random.NextFloat(-0.14f, 0.16f) * transform.Scale;
+                }
+
+                // La raya del corte, con una inclinación algo distinta en cada uno (unos 8°).
                 death.CutNormal = math.normalize(command.CutNormal + random.NextFloat3(-0.14f, 0.14f));
             }
 
-            death.ImpactPoint = new float3(transform.Position.x, math.clamp(height, bottom + 0.3f, bottom + 1.5f * transform.Scale), transform.Position.z);
+            death.ImpactPoint = new float3(transform.Position.x, math.clamp(height, lowest, highest), transform.Position.z);
         }
     }
 

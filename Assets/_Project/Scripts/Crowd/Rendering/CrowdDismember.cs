@@ -1,0 +1,1378 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace GranVia.Crowd
+{
+    /// <summary>
+    /// Articulaciones por las que se puede desmembrar un muñeco. Cada una suelta un hueso con física (y lo que cuelga de
+    /// él) del hueso del que cuelga: el cuello suelta la cabeza, el hombro el brazo entero, el codo el antebrazo con la
+    /// mano, la cintura el pecho (con brazos y cabeza), la cadera la pierna entera y la rodilla la pierna de abajo.
+    /// </summary>
+    public enum CutJoint
+    {
+        Neck = 0,
+        LeftShoulder = 1,
+        RightShoulder = 2,
+        LeftElbow = 3,
+        RightElbow = 4,
+        Waist = 5,
+        LeftHip = 6,
+        RightHip = 7,
+        LeftKnee = 8,
+        RightKnee = 9,
+    }
+
+    /// <summary>Cómo queda el corte.</summary>
+    public enum CutStyle : byte
+    {
+        /// <summary>Recto: cada triángulo se recorta por un plano perpendicular al hueso. Tajos y cortes.</summary>
+        Clean = 0,
+
+        /// <summary>Desgarrado: cada triángulo va entero con su trozo y el borde queda en picos. Solo explosiones.</summary>
+        Torn = 1,
+    }
+
+    /// <summary>Qué ha roto el cuerpo: de eso sale qué se corta y cómo (ver <see cref="DismemberPlanner"/>).</summary>
+    public enum DismemberCause : byte
+    {
+        /// <summary>Un filo que barre (guadaña, motosierra): corta todo lo que cruza su plano, en limpio.</summary>
+        Slash = 0,
+
+        /// <summary>Un filo que pasa por un punto (búmeran): corta solo la parte más cercana, en limpio.</summary>
+        Sever = 1,
+
+        /// <summary>Una explosión de cerca: suelta todas las articulaciones y los trozos se desgarran.</summary>
+        Blast = 2,
+    }
+
+    /// <summary>
+    /// Qué articulaciones se cortan y cómo. Es todo lo que decide el resultado: el mismo plan sobre el mismo cuerpo da
+    /// siempre la misma malla (se guarda y se reutiliza), los mismos trozos y los mismos huesos asomando.
+    /// </summary>
+    public readonly struct DismemberPlan
+    {
+        public const int JointCount = 10;
+        public const int AllJoints = (1 << JointCount) - 1;
+
+        /// <summary>Un bit por <see cref="CutJoint"/>.</summary>
+        public readonly int Joints;
+        public readonly CutStyle Style;
+
+        public DismemberPlan(int joints, CutStyle style)
+        {
+            Joints = joints & AllJoints;
+            Style = style;
+        }
+
+        public bool IsEmpty => Joints == 0;
+
+        public bool Has(CutJoint joint) => (Joints & Bit(joint)) != 0;
+
+        public static int Bit(CutJoint joint) => 1 << (int)joint;
+
+        public override string ToString()
+        {
+            if (Joints == 0)
+            {
+                return "entero";
+            }
+
+            var names = new List<string>();
+            for (int j = 0; j < JointCount; j++)
+            {
+                if ((Joints & (1 << j)) != 0)
+                {
+                    names.Add(((CutJoint)j).ToString());
+                }
+            }
+
+            return $"{(Style == CutStyle.Clean ? "limpio" : "desgarrado")}: {string.Join(", ", names)}";
+        }
+    }
+
+    /// <summary>
+    /// Los huesos del muñeco que hacen falta para desmembrarlo: por cada <see cref="CutJoint"/>, el hueso que se suelta
+    /// (<see cref="Child"/>, con Rigidbody y articulación), del que cuelga (<see cref="Stump"/>, donde queda el muñón) y
+    /// el siguiente a lo largo del miembro (<see cref="Tip"/>, para saber hacia dónde va). Se buscan por su nombre de
+    /// Mixamo, como en el generador del ragdoll.
+    /// </summary>
+    public sealed class CrowdSkeleton
+    {
+        public readonly Transform Hips;
+        public readonly Transform Neck;
+        public readonly Transform Head;
+        public readonly Transform HeadTop;
+        public readonly Transform[] Child = new Transform[DismemberPlan.JointCount];
+        public readonly Transform[] Stump = new Transform[DismemberPlan.JointCount];
+        public readonly Transform[] Tip = new Transform[DismemberPlan.JointCount];
+        public readonly Rigidbody[] Body = new Rigidbody[DismemberPlan.JointCount];
+
+        /// <summary>Lo que sigue a cada miembro más allá de su último hueso con física (la mano, el pie).</summary>
+        public readonly Transform[] End = new Transform[DismemberPlan.JointCount];
+
+        /// <summary>Articulaciones que este muñeco puede cortar (un bit por <see cref="CutJoint"/>).</summary>
+        public readonly int Available;
+
+        public CrowdSkeleton(Transform root, Rigidbody chest, Transform hips)
+        {
+            Transform[] all = root.GetComponentsInChildren<Transform>(true);
+
+            Transform Find(string name)
+            {
+                foreach (Transform bone in all)
+                {
+                    string full = bone.name;
+                    if (full.EndsWith(name, System.StringComparison.Ordinal)
+                        && (full.Length == name.Length || full[full.Length - name.Length - 1] == ':'))
+                    {
+                        return bone;
+                    }
+                }
+
+                return null;
+            }
+
+            Hips = hips != null ? hips : Find("Hips");
+            Neck = Find("Neck");
+            Head = Find("Head");
+            HeadTop = Find("HeadTop_End");
+            Transform chestBone = chest != null ? chest.transform : Find("Spine1");
+
+            void Set(CutJoint joint, Transform child, Transform tip, Transform end = null)
+            {
+                int j = (int)joint;
+                if (child == null || child.parent == null || !child.TryGetComponent(out Rigidbody body)
+                    || !child.TryGetComponent(out CharacterJoint _))
+                {
+                    return;
+                }
+
+                Child[j] = child;
+                Stump[j] = child.parent;
+                Tip[j] = tip;
+                End[j] = end;
+                Body[j] = body;
+            }
+
+            Set(CutJoint.Neck, Head, HeadTop);
+            Set(CutJoint.Waist, chestBone, Neck);
+            foreach ((string side, CutJoint shoulder, CutJoint elbow, CutJoint hip, CutJoint knee) in new[]
+                     {
+                         ("Left", CutJoint.LeftShoulder, CutJoint.LeftElbow, CutJoint.LeftHip, CutJoint.LeftKnee),
+                         ("Right", CutJoint.RightShoulder, CutJoint.RightElbow, CutJoint.RightHip, CutJoint.RightKnee),
+                     })
+            {
+                Transform arm = Find(side + "Arm");
+                Transform foreArm = Find(side + "ForeArm");
+                Transform hand = Find(side + "Hand");
+                Transform upLeg = Find(side + "UpLeg");
+                Transform leg = Find(side + "Leg");
+                Transform foot = Find(side + "Foot");
+                Set(shoulder, arm, foreArm, hand);
+                Set(elbow, foreArm, hand, hand);
+                Set(hip, upLeg, leg, foot);
+                Set(knee, leg, foot, Find(side + "ToeBase") ?? foot);
+            }
+
+            for (int j = 0; j < DismemberPlan.JointCount; j++)
+            {
+                Available |= Child[j] != null ? 1 << j : 0;
+            }
+        }
+
+        /// <summary>La articulación que suelta ese cuerpo; -1 si no es ninguna (la cadera, que es la raíz).</summary>
+        public int JointOf(Rigidbody body)
+        {
+            for (int j = 0; j < DismemberPlan.JointCount; j++)
+            {
+                if (body != null && Body[j] == body)
+                {
+                    return j;
+                }
+            }
+
+            return -1;
+        }
+    }
+
+    /// <summary>
+    /// Decide qué se corta según lo que ha roto el cuerpo. No hay azar: con el mismo golpe sobre la misma postura sale
+    /// siempre el mismo plan.
+    /// <list type="bullet">
+    /// <item><b>Tajo</b>: el plano del filo pasa por el punto de impacto. Se sigue cada cadena de huesos (columna hasta la
+    /// coronilla, cada brazo hasta la punta de la mano, cada pierna hasta el pie) y, donde la cruza el plano, se corta la
+    /// articulación más cercana: por encima del arranque del cuello, la cabeza; en el tronco, la cintura; en el brazo, el
+    /// hombro o el codo; en la pierna, la cadera o la rodilla. Un tajo a la altura del pecho parte el tronco y, de paso,
+    /// los antebrazos que cuelgan a esa altura.</item>
+    /// <item><b>Corte</b>: solo la articulación de la parte del cuerpo más cercana al punto.</item>
+    /// <item><b>Explosión</b>: todas, desgarradas.</item>
+    /// </list>
+    /// </summary>
+    public static class DismemberPlanner
+    {
+        /// <summary>Dónde se corta el brazo según por dónde lo cruce el plano: hasta aquí (del húmero), el hombro.</summary>
+        private const float ShoulderShare = 0.45f;
+
+        /// <summary>Igual con el muslo: hasta aquí, la cadera; más abajo, la rodilla.</summary>
+        private const float HipShare = 0.35f;
+
+        /// <summary>Del pecho al cuello, a partir de aquí ya es la cabeza lo que salta.</summary>
+        private const float NeckShare = 0.7f;
+
+        public static DismemberPlan Plan(CrowdSkeleton skeleton, DismemberCause cause, Vector3 point, Vector3 normal,
+            Rigidbody nearest)
+        {
+            int joints = cause switch
+            {
+                DismemberCause.Blast => DismemberPlan.AllJoints,
+                DismemberCause.Sever => SeverJoint(skeleton, nearest),
+                _ => SlashJoints(skeleton, point, normal),
+            };
+
+            return new DismemberPlan(joints & skeleton.Available, cause == DismemberCause.Blast ? CutStyle.Torn : CutStyle.Clean);
+        }
+
+        private static int SeverJoint(CrowdSkeleton skeleton, Rigidbody nearest)
+        {
+            int joint = skeleton.JointOf(nearest);
+            return joint >= 0 ? 1 << joint : DismemberPlan.Bit(CutJoint.Waist); // La cadera: se parte por el tronco.
+        }
+
+        private static int SlashJoints(CrowdSkeleton skeleton, Vector3 point, Vector3 normal)
+        {
+            normal = normal.sqrMagnitude > 1e-8f ? normal.normalized : Vector3.up;
+            int joints = 0;
+
+            // El tronco: de la cadera a la coronilla.
+            Transform neck = skeleton.Neck;
+            Transform head = skeleton.Head;
+            Transform chest = skeleton.Child[(int)CutJoint.Waist];
+            if (skeleton.Hips != null && chest != null && neck != null && head != null)
+            {
+                Vector3 top = skeleton.HeadTop != null
+                    ? skeleton.HeadTop.position
+                    : head.position + (head.position - neck.position) * 1.6f;
+                Vector3[] spine = { skeleton.Hips.position, chest.parent.position, chest.position, neck.position, head.position, top };
+                if (Crossing(spine, point, normal, out int segment, out float t))
+                {
+                    bool headOff = segment >= 3 || (segment == 2 && t >= NeckShare);
+                    joints |= DismemberPlan.Bit(headOff ? CutJoint.Neck : CutJoint.Waist);
+                }
+            }
+
+            // Brazos: del hombro (la clavícula) a la punta de la mano.
+            joints |= Limb(skeleton, CutJoint.LeftShoulder, CutJoint.LeftElbow, ShoulderShare, point, normal);
+            joints |= Limb(skeleton, CutJoint.RightShoulder, CutJoint.RightElbow, ShoulderShare, point, normal);
+
+            // Piernas: de la cadera a la punta del pie.
+            joints |= Limb(skeleton, CutJoint.LeftHip, CutJoint.LeftKnee, HipShare, point, normal);
+            joints |= Limb(skeleton, CutJoint.RightHip, CutJoint.RightKnee, HipShare, point, normal);
+
+            if ((joints & skeleton.Available) == 0)
+            {
+                // El plano no cruza nada (pasa por encima o por debajo): lo más cercano al punto.
+                float best = float.MaxValue;
+                for (int j = 0; j < DismemberPlan.JointCount; j++)
+                {
+                    if (skeleton.Child[j] == null)
+                    {
+                        continue;
+                    }
+
+                    float distance = (skeleton.Child[j].position - point).sqrMagnitude;
+                    if (distance < best)
+                    {
+                        best = distance;
+                        joints = 1 << j;
+                    }
+                }
+            }
+
+            return joints;
+        }
+
+        /// <summary>
+        /// Un miembro de dos tramos (brazo: hombro y codo; pierna: cadera y rodilla). Donde lo cruza el plano: en el primer
+        /// tramo, antes de <paramref name="upperShare"/>, se corta la articulación de arriba; si no, la de abajo.
+        /// </summary>
+        private static int Limb(CrowdSkeleton skeleton, CutJoint upper, CutJoint lower, float upperShare, Vector3 point, Vector3 normal)
+        {
+            Transform root = skeleton.Child[(int)upper];
+            Transform middle = skeleton.Child[(int)lower];
+            Transform end = skeleton.End[(int)lower];
+            if (root == null || middle == null || end == null)
+            {
+                return 0;
+            }
+
+            Vector3 tip = skeleton.End[(int)lower] != skeleton.Tip[(int)lower]
+                ? end.position
+                : end.position + (end.position - middle.position) * 0.35f; // La mano sigue un poco más allá de su hueso.
+            Vector3[] chain = { skeleton.Stump[(int)upper].position, root.position, middle.position, skeleton.Tip[(int)lower].position, tip };
+            int joints = 0;
+            for (int segment = 0; segment + 1 < chain.Length; segment++)
+            {
+                if (!Crosses(chain[segment], chain[segment + 1], point, normal, out float t))
+                {
+                    continue;
+                }
+
+                bool top = segment == 0 || (segment == 1 && t < upperShare);
+                joints |= DismemberPlan.Bit(top ? upper : lower);
+            }
+
+            return joints;
+        }
+
+        private static bool Crosses(Vector3 from, Vector3 to, Vector3 point, Vector3 normal, out float t)
+        {
+            float a = Vector3.Dot(from - point, normal);
+            float b = Vector3.Dot(to - point, normal);
+            t = 0f;
+            if ((a > 0f) == (b > 0f) || Mathf.Abs(a - b) < 1e-6f)
+            {
+                return false;
+            }
+
+            t = a / (a - b);
+            return true;
+        }
+
+        /// <summary>El tramo de la cadena que cruza el plano más cerca del punto de impacto, y por dónde lo cruza.</summary>
+        private static bool Crossing(Vector3[] chain, Vector3 point, Vector3 normal, out int segment, out float t)
+        {
+            segment = -1;
+            t = 0f;
+            float best = float.MaxValue;
+            for (int i = 0; i + 1 < chain.Length; i++)
+            {
+                if (!Crosses(chain[i], chain[i + 1], point, normal, out float at))
+                {
+                    continue;
+                }
+
+                float distance = (Vector3.Lerp(chain[i], chain[i + 1], at) - point).sqrMagnitude;
+                if (distance < best)
+                {
+                    best = distance;
+                    segment = i;
+                    t = at;
+                }
+            }
+
+            return segment >= 0;
+        }
+    }
+
+    /// <summary>Una tapa de la malla cortada, en el espacio de la malla.</summary>
+    internal struct CutCap
+    {
+        /// <summary>La articulación cortada (<see cref="CutJoint"/>), o -1 si es la junta entre dos trozos que no colgaban uno del otro.</summary>
+        public int Joint;
+
+        /// <summary>Es del trozo que se suelta (si no, del que se queda con el muñón).</summary>
+        public bool ChildSide;
+
+        /// <summary>La tapa principal de ese lado del corte: de ella sale el hueso.</summary>
+        public bool Primary;
+
+        /// <summary>Índice del hueso de la malla que la mueve.</summary>
+        public int Bone;
+
+        /// <summary>El trozo que cierra.</summary>
+        public int Piece;
+
+        public Vector3 Center;
+        public Vector3 Right;   // Semiejes de la tapa, con su largo (en el torso: derecha y delante del cuerpo).
+        public Vector3 Front;
+        public Vector3 Outward; // Sale del trozo.
+    }
+
+    /// <summary>Una malla de cuerpo desmembrada según un plan y sus tapas.</summary>
+    internal sealed class CutMesh
+    {
+        public Mesh Mesh;
+        public readonly List<CutCap> Caps = new List<CutCap>();
+    }
+
+    /// <summary>
+    /// Hace la malla desmembrada de un cuerpo según un <see cref="DismemberPlan"/>. Es una sola malla con los mismos huesos:
+    /// cada triángulo va con un trozo (el cuerpo o lo que suelta cada corte) y sus vértices solo con huesos de ese trozo
+    /// (los de fuera pasan al hueso del corte), así que al soltarse las articulaciones nada se estira.
+    /// <para>En limpio, cada corte es un plano perpendicular al hueso por la articulación (en el cuello, a media altura;
+    /// en la cintura, a la altura del pecho, como el tajo de siempre). Los triángulos de alrededor (los que mueven sobre
+    /// todo el hueso que se suelta o el del muñón) se recortan justo en él, así que la ropa y la piel acaban rectas, sin
+    /// picos. En desgarrado (explosiones) cada triángulo va entero con su trozo y el borde queda dentado.</para>
+    /// <para>Cada trozo se cierra por donde se separa: la tapa es una cara de verdad que el shader pinta como la sección
+    /// (<c>_CROWD_CAPS</c>): en la UV0, su sitio en la sección corrido 4 en x (miembros) o 10 (el torso, con órganos);
+    /// en la UV1, lo lejos que está del centro (0..1) y, si el borde es ropa, 1 + su columna del atlas.</para>
+    /// Las mallas se guardan por cuerpo, plan y estilo: la segunda vez es inmediata.
+    /// </summary>
+    internal static class CrowdCutMesh
+    {
+        /// <summary>Corrimiento de la UV0.x de las tapas: miembros y torso (el atlas va de 0 a 1).</summary>
+        private const float LimbCapOffset = 4f;
+        private const float TorsoCapOffset = 10f;
+
+        /// <summary>Dónde va el plano a lo largo del hueso que se suelta (en parte de su largo): un poco por debajo de la
+        /// articulación, para que el corte quede en el miembro y no en el tronco.</summary>
+        private const float ShoulderOffset = 0.08f;
+        private const float HipOffset = 0.15f;
+
+        /// <summary>El corte del cuello, entre el arranque del cuello (0) y la cabeza (1).</summary>
+        private const float NeckHeight = 0.45f;
+
+        private const float Epsilon = 1e-6f;
+
+        private static readonly Dictionary<(Mesh, int, CutStyle), CutMesh> Cache = new Dictionary<(Mesh, int, CutStyle), CutMesh>();
+
+        private struct Cut
+        {
+            public CutJoint Joint;
+            public int Child;
+            public int Stump;
+            public bool StumpHasOneChild;
+            public Vector3 Point;
+            public Vector3 Normal; // Hacia el trozo que se suelta.
+        }
+
+        public static bool IsCutMesh(Mesh mesh)
+        {
+            if (mesh == null)
+            {
+                return false;
+            }
+
+            foreach (CutMesh cut in Cache.Values)
+            {
+                if (cut.Mesh == mesh)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public static CutMesh Get(Mesh source, Transform[] bones, CrowdSkeleton skeleton, DismemberPlan plan, Vector3 forwardInMesh)
+        {
+            if (source == null || plan.IsEmpty)
+            {
+                return null;
+            }
+
+            if (Cache.TryGetValue((source, plan.Joints, plan.Style), out CutMesh cached) && cached != null && cached.Mesh != null)
+            {
+                return cached;
+            }
+
+            CutMesh built = Build(source, bones, skeleton, plan, forwardInMesh);
+            if (built != null)
+            {
+                Cache[(source, plan.Joints, plan.Style)] = built;
+            }
+
+            return built;
+        }
+
+        private static CutMesh Build(Mesh source, Transform[] bones, CrowdSkeleton skeleton, DismemberPlan plan, Vector3 forwardInMesh)
+        {
+            BoneWeight[] weights = source.isReadable ? source.boneWeights : null;
+            Matrix4x4[] bindposes = source.bindposes;
+            if (weights == null || weights.Length != source.vertexCount || bindposes.Length != bones.Length)
+            {
+                return null;
+            }
+
+            Vector3 BonePoint(int bone) => bindposes[bone].inverse.MultiplyPoint3x4(Vector3.zero);
+
+            // ---- Los cortes, en el espacio de la malla.
+            var cuts = new List<Cut>();
+            for (int j = 0; j < DismemberPlan.JointCount; j++)
+            {
+                var joint = (CutJoint)j;
+                if (!plan.Has(joint) || skeleton.Child[j] == null)
+                {
+                    continue;
+                }
+
+                int child = System.Array.IndexOf(bones, skeleton.Child[j]);
+                int stump = System.Array.IndexOf(bones, skeleton.Stump[j]);
+                if (child < 0 || stump < 0)
+                {
+                    continue;
+                }
+
+                int tipIndex = skeleton.Tip[j] != null ? System.Array.IndexOf(bones, skeleton.Tip[j]) : -1;
+                Vector3 childPoint = BonePoint(child);
+                Vector3 stumpPoint = BonePoint(stump);
+                Vector3 tip = tipIndex >= 0 ? BonePoint(tipIndex) : childPoint + (childPoint - stumpPoint);
+                Vector3 normal;
+                Vector3 point;
+                switch (joint)
+                {
+                    case CutJoint.Neck:
+                        normal = childPoint - stumpPoint;
+                        point = Vector3.Lerp(stumpPoint, childPoint, NeckHeight);
+                        break;
+                    case CutJoint.Waist:
+                        normal = childPoint - stumpPoint; // Perpendicular a la columna, por el pecho (el tajo de siempre).
+                        point = childPoint;
+                        break;
+                    default:
+                        normal = tip - childPoint;
+                        float along = joint is CutJoint.LeftShoulder or CutJoint.RightShoulder ? ShoulderOffset
+                            : joint is CutJoint.LeftHip or CutJoint.RightHip ? HipOffset : 0f;
+                        point = childPoint + (tip - childPoint) * along;
+                        break;
+                }
+
+                if (normal.sqrMagnitude < 1e-12f)
+                {
+                    continue;
+                }
+
+                int stumpChildren = 0;
+                foreach (Transform bone in bones)
+                {
+                    stumpChildren += bone != null && bone.parent == bones[stump] ? 1 : 0;
+                }
+
+                cuts.Add(new Cut
+                {
+                    Joint = joint,
+                    Child = child,
+                    Stump = stump,
+                    StumpHasOneChild = stumpChildren <= 1,
+                    Point = point,
+                    Normal = normal.normalized,
+                });
+            }
+
+            if (cuts.Count == 0)
+            {
+                return null;
+            }
+
+            // ---- Los trozos: 0 es el cuerpo (con la cadera); k + 1 lo que suelta el corte k.
+            int pieceCount = cuts.Count + 1;
+            var cutOfChild = new Dictionary<Transform, int>();
+            for (int k = 0; k < cuts.Count; k++)
+            {
+                cutOfChild[bones[cuts[k].Child]] = k;
+            }
+
+            var pieceOfBone = new int[bones.Length];
+            for (int b = 0; b < bones.Length; b++)
+            {
+                for (Transform t = bones[b]; t != null; t = t.parent)
+                {
+                    if (cutOfChild.TryGetValue(t, out int k))
+                    {
+                        pieceOfBone[b] = k + 1;
+                        break;
+                    }
+                }
+            }
+
+            var parentPiece = new int[pieceCount];
+            var rootBone = new int[pieceCount];
+            int hipsIndex = skeleton.Hips != null ? System.Array.IndexOf(bones, skeleton.Hips) : -1;
+            rootBone[0] = Mathf.Max(hipsIndex, 0);
+            for (int k = 0; k < cuts.Count; k++)
+            {
+                parentPiece[k + 1] = pieceOfBone[cuts[k].Stump];
+                rootBone[k + 1] = cuts[k].Child;
+            }
+
+            // A qué hueso del trozo pasa cada hueso de otro trozo: al muñón si el otro cuelga de este, si no a su raíz.
+            var remap = new int[pieceCount, bones.Length];
+            for (int owner = 0; owner < pieceCount; owner++)
+            {
+                for (int b = 0; b < bones.Length; b++)
+                {
+                    int piece = pieceOfBone[b];
+                    if (piece == owner)
+                    {
+                        remap[owner, b] = b;
+                        continue;
+                    }
+
+                    int step = piece;
+                    while (step != 0 && parentPiece[step] != owner)
+                    {
+                        step = parentPiece[step];
+                    }
+
+                    remap[owner, b] = step != 0 ? cuts[step - 1].Stump : rootBone[owner];
+                }
+            }
+
+            BoneWeight Remap(BoneWeight w, int owner)
+            {
+                w.boneIndex0 = remap[owner, w.boneIndex0];
+                w.boneIndex1 = remap[owner, w.boneIndex1];
+                w.boneIndex2 = remap[owner, w.boneIndex2];
+                w.boneIndex3 = remap[owner, w.boneIndex3];
+                return w;
+            }
+
+            // ---- La malla de origen.
+            Vector3[] vertices = source.vertices;
+            Vector3[] normals = source.normals;
+            Vector4[] tangents = source.tangents;
+            Color32[] colors = source.colors32;
+            bool hasNormals = normals.Length == vertices.Length;
+            bool hasTangents = tangents.Length == vertices.Length;
+            bool hasColors = colors.Length == vertices.Length;
+            var uvs = new List<Vector4>[8];
+            for (int c = 0; c < uvs.Length; c++)
+            {
+                if (source.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0 + c))
+                {
+                    uvs[c] = new List<Vector4>(vertices.Length);
+                    source.GetUVs(c, uvs[c]);
+                }
+            }
+
+            RangeInt skinRange = CrowdLookBook.SkinVertices(source);
+            RangeInt wholeUpper = CrowdLookBook.WholeUpperVertices(source);
+            bool IsIn(RangeInt range, int v) => range.length > 0 && v >= range.start && v < range.end;
+
+            // La piel (lo de debajo de la ropa, con la cabeza y las manos): en el borde de un corte, lo que no es piel es
+            // ropa. Si no se sabe, todo piel.
+            bool IsSkin(int v) => skinRange.length == 0 || IsIn(skinRange, v);
+
+            // Los vértices repetidos por las costuras de UV o de normales cuentan como uno (misma posición).
+            var welded = new int[vertices.Length];
+            var byPosition = new Dictionary<Vector3, int>(vertices.Length);
+            for (int v = 0; v < vertices.Length; v++)
+            {
+                if (!byPosition.TryGetValue(vertices[v], out int first))
+                {
+                    first = v;
+                    byPosition[vertices[v]] = v;
+                }
+
+                welded[v] = first;
+            }
+
+            // ---- En limpio: el corte que toca a cada vértice (el hueso que lo mueve es el que se suelta o el del muñón).
+            var region = new int[vertices.Length];
+            for (int v = 0; v < vertices.Length; v++)
+            {
+                region[v] = -1;
+                if (plan.Style != CutStyle.Clean || IsIn(wholeUpper, v))
+                {
+                    continue; // La mochila no se corta: va entera con el pecho.
+                }
+
+                BoneWeight w = weights[v];
+                int strongest = Strongest(w);
+                float best = float.MaxValue;
+                for (int k = 0; k < cuts.Count; k++)
+                {
+                    Cut cut = cuts[k];
+                    bool near = strongest == cut.Child
+                                || (strongest == cut.Stump && (cut.StumpHasOneChild || WeightOn(w, cut.Child) > 0f));
+                    float distance = Mathf.Abs(Vector3.Dot(vertices[v] - cut.Point, cut.Normal));
+                    if (near && distance < best)
+                    {
+                        best = distance;
+                        region[v] = k;
+                    }
+                }
+            }
+
+            float Distance(int v, int k) => Vector3.Dot(vertices[v] - cuts[k].Point, cuts[k].Normal);
+
+            int waistPiece = -1;
+            for (int k = 0; k < cuts.Count; k++)
+            {
+                waistPiece = cuts[k].Joint == CutJoint.Waist ? k + 1 : waistPiece;
+            }
+
+            // ---- La malla de salida.
+            var outVertices = new List<Vector3>(vertices.Length + vertices.Length / 4);
+            var outNormals = new List<Vector3>();
+            var outTangents = new List<Vector4>();
+            var outColors = new List<Color32>();
+            var outUvs = new List<Vector4>[8];
+            for (int c = 0; c < outUvs.Length; c++)
+            {
+                outUvs[c] = uvs[c] != null || c == 1 ? new List<Vector4>() : null; // La UV1 siempre: la llevan las tapas.
+            }
+
+            var outWeights = new List<BoneWeight>();
+            var outSkin = new List<bool>();
+            var copies = new Dictionary<long, int>();
+            var edgeVertices = new Dictionary<long, int>();
+            var subMeshes = new List<int>[source.subMeshCount];
+            var triangleList = new List<(int A, int B, int C, int Piece, int SubMesh)>();
+
+            Vector4 Uv(int channel, int v) => uvs[channel] != null ? uvs[channel][v] : Vector4.zero;
+
+            int Copy(int v, int piece)
+            {
+                long key = (long)v * 64 + piece;
+                if (copies.TryGetValue(key, out int index))
+                {
+                    return index;
+                }
+
+                index = outVertices.Count;
+                copies[key] = index;
+                outVertices.Add(vertices[v]);
+                if (hasNormals) outNormals.Add(normals[v]);
+                if (hasTangents) outTangents.Add(tangents[v]);
+                if (hasColors) outColors.Add(colors[v]);
+                for (int c = 0; c < outUvs.Length; c++)
+                {
+                    outUvs[c]?.Add(Uv(c, v));
+                }
+
+                outWeights.Add(Remap(weights[v], piece));
+                outSkin.Add(IsSkin(v));
+                return index;
+            }
+
+            // El vértice nuevo donde la arista cruza el plano del corte k: uno por arista y trozo. Se calcula siempre en
+            // el mismo orden (por posición), así que el de una arista repetida por una costura cae justo en el mismo sitio.
+            int EdgeVertex(int from, int to, int k, int piece)
+            {
+                bool forward = welded[from] < welded[to] || (welded[from] == welded[to] && from < to);
+                int low = forward ? from : to;
+                int high = forward ? to : from;
+                long key = (((long)low * vertices.Length) + high) * 64 + piece;
+                if (edgeVertices.TryGetValue(key, out int index))
+                {
+                    return index;
+                }
+
+                float lowDistance = Distance(low, k);
+                float highDistance = Distance(high, k);
+                float t = Mathf.Clamp01(lowDistance / (lowDistance - highDistance));
+                index = outVertices.Count;
+                edgeVertices[key] = index;
+                outVertices.Add(Vector3.Lerp(vertices[low], vertices[high], t));
+                if (hasNormals) outNormals.Add(Vector3.Lerp(normals[low], normals[high], t).normalized);
+                if (hasTangents) outTangents.Add(Vector4.Lerp(tangents[low], tangents[high], t));
+                if (hasColors) outColors.Add(Color32.Lerp(colors[low], colors[high], t));
+                for (int c = 0; c < outUvs.Length; c++)
+                {
+                    outUvs[c]?.Add(Vector4.Lerp(Uv(c, low), Uv(c, high), t));
+                }
+
+                outWeights.Add(Remap(weights[t < 0.5f ? low : high], piece));
+                outSkin.Add(IsSkin(low) && IsSkin(high));
+                return index;
+            }
+
+            var score = new float[pieceCount];
+            System.Span<int> corners = stackalloc int[3];
+            System.Span<int> polygon = stackalloc int[4];
+            for (int s = 0; s < source.subMeshCount; s++)
+            {
+                int[] triangles = source.GetTriangles(s);
+                var outTriangles = new List<int>(triangles.Length + triangles.Length / 8);
+                subMeshes[s] = outTriangles;
+
+                void Emit(int a, int b, int c, int piece)
+                {
+                    outTriangles.Add(a);
+                    outTriangles.Add(b);
+                    outTriangles.Add(c);
+                    triangleList.Add((a, b, c, piece, s));
+                }
+
+                for (int t = 0; t + 2 < triangles.Length; t += 3)
+                {
+                    corners[0] = triangles[t];
+                    corners[1] = triangles[t + 1];
+                    corners[2] = triangles[t + 2];
+
+                    // El corte que toca al triángulo: el de más vértices suyos.
+                    int k = -1;
+                    int bestVotes = 0;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        int candidate = region[corners[i]];
+                        if (candidate < 0)
+                        {
+                            continue;
+                        }
+
+                        int votes = 0;
+                        for (int n = 0; n < 3; n++)
+                        {
+                            votes += region[corners[n]] == candidate ? 1 : 0;
+                        }
+
+                        if (votes > bestVotes)
+                        {
+                            bestVotes = votes;
+                            k = candidate;
+                        }
+                    }
+
+                    int piece;
+                    if (k >= 0)
+                    {
+                        float d0 = Distance(corners[0], k);
+                        float d1 = Distance(corners[1], k);
+                        float d2 = Distance(corners[2], k);
+                        int childPiece = k + 1;
+                        int stumpPiece = parentPiece[k + 1];
+                        float most = Mathf.Max(d0, Mathf.Max(d1, d2));
+                        float least = Mathf.Min(d0, Mathf.Min(d1, d2));
+                        if (most > Epsilon && least < -Epsilon)
+                        {
+                            // Cruza el plano: cada lado se queda con su parte, recta en el plano.
+                            for (int side = 0; side < 2; side++)
+                            {
+                                float sign = side == 0 ? 1f : -1f;
+                                int owner = side == 0 ? childPiece : stumpPiece;
+                                int count = 0;
+                                for (int i = 0; i < 3; i++)
+                                {
+                                    int from = corners[i];
+                                    int to = corners[(i + 1) % 3];
+                                    float fromDistance = Distance(from, k) * sign;
+                                    float toDistance = Distance(to, k) * sign;
+                                    if (fromDistance >= 0f)
+                                    {
+                                        polygon[count++] = Copy(from, owner);
+                                    }
+
+                                    if ((fromDistance > 0f && toDistance < 0f) || (fromDistance < 0f && toDistance > 0f))
+                                    {
+                                        polygon[count++] = EdgeVertex(from, to, k, owner);
+                                    }
+                                }
+
+                                for (int i = 1; i + 1 < count; i++)
+                                {
+                                    Emit(polygon[0], polygon[i], polygon[i + 1], owner);
+                                }
+                            }
+
+                            continue;
+                        }
+
+                        piece = d0 + d1 + d2 >= 0f ? childPiece : stumpPiece;
+                    }
+                    else if (waistPiece > 0 && IsIn(wholeUpper, corners[0]) && IsIn(wholeUpper, corners[1]) && IsIn(wholeUpper, corners[2]))
+                    {
+                        piece = pieceOfBone[cuts[waistPiece - 1].Child];
+                    }
+                    else
+                    {
+                        // Entero con el trozo que más lo mueve.
+                        System.Array.Clear(score, 0, score.Length);
+                        for (int i = 0; i < 3; i++)
+                        {
+                            BoneWeight w = weights[corners[i]];
+                            score[pieceOfBone[w.boneIndex0]] += w.weight0;
+                            score[pieceOfBone[w.boneIndex1]] += w.weight1;
+                            score[pieceOfBone[w.boneIndex2]] += w.weight2;
+                            score[pieceOfBone[w.boneIndex3]] += w.weight3;
+                        }
+
+                        piece = 0;
+                        for (int p = 1; p < pieceCount; p++)
+                        {
+                            piece = score[p] > score[piece] ? p : piece;
+                        }
+                    }
+
+                    Emit(Copy(corners[0], piece), Copy(corners[1], piece), Copy(corners[2], piece), piece);
+                }
+            }
+
+            var result = new CutMesh();
+            AddCaps(result.Caps, cuts, parentPiece, plan.Style, forwardInMesh, outVertices, outNormals, outTangents,
+                outColors, outUvs, outWeights, outSkin, subMeshes, triangleList, hasNormals, hasTangents, hasColors);
+
+            AddInkDistances(result.Caps, outVertices, triangleList, outUvs);
+
+            var mesh = new Mesh { name = source.name + (plan.Style == CutStyle.Clean ? " (cortado)" : " (en trozos)"), hideFlags = HideFlags.DontSave };
+            if (outVertices.Count > 65000)
+            {
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            }
+
+            mesh.SetVertices(outVertices);
+            if (hasNormals) mesh.SetNormals(outNormals);
+            if (hasTangents) mesh.SetTangents(outTangents);
+            if (hasColors) mesh.SetColors(outColors);
+            for (int c = 0; c < outUvs.Length; c++)
+            {
+                if (outUvs[c] != null)
+                {
+                    mesh.SetUVs(c, outUvs[c]);
+                }
+            }
+
+            mesh.bindposes = bindposes;
+            mesh.boneWeights = outWeights.ToArray();
+            mesh.subMeshCount = subMeshes.Length;
+            for (int s = 0; s < subMeshes.Length; s++)
+            {
+                mesh.SetTriangles(subMeshes[s], s, false);
+            }
+
+            mesh.bounds = source.bounds;
+            result.Mesh = mesh;
+            return result;
+        }
+
+        /// <summary>
+        /// La tinta de la Muerte en un cuerpo desmembrado no sale de un punto (los trozos salen volando y no les llegaría,
+        /// y cambiarían de golpe al gris al final) sino de los cortes de cada trozo: cada vértice lleva en la UV3.x lo
+        /// lejos que está (en la pose de reposo) de la tapa más cercana de su trozo, y el shader abre la mancha desde ahí
+        /// (ver CrowdGreyTouch). Como va en la malla, la mancha viaja con cada trozo, igual que la del sombrero.
+        /// Las tapas quedan a 0 (el shader las pinta aparte).
+        /// </summary>
+        private static void AddInkDistances(List<CutCap> caps, List<Vector3> vertices,
+            List<(int A, int B, int C, int Piece, int SubMesh)> triangles, List<Vector4>[] uvs)
+        {
+            var piece = new int[vertices.Count];
+            for (int i = 0; i < piece.Length; i++)
+            {
+                piece[i] = -1;
+            }
+
+            foreach (var t in triangles)
+            {
+                piece[t.A] = t.Piece;
+                piece[t.B] = t.Piece;
+                piece[t.C] = t.Piece;
+            }
+
+            var distances = new List<Vector4>(vertices.Count);
+            for (int v = 0; v < vertices.Count; v++)
+            {
+                float best = float.MaxValue;
+                if (piece[v] >= 0)
+                {
+                    foreach (CutCap cap in caps)
+                    {
+                        if (cap.Piece != piece[v])
+                        {
+                            continue;
+                        }
+
+                        // Distancia al disco de la tapa: a su plano y, por fuera de su borde, también de lado.
+                        Vector3 offset = vertices[v] - cap.Center;
+                        float along = Vector3.Dot(offset, cap.Outward);
+                        float radius = Mathf.Max(cap.Right.magnitude, cap.Front.magnitude);
+                        float aside = Mathf.Max(0f, (offset - cap.Outward * along).magnitude - radius);
+                        best = Mathf.Min(best, Mathf.Sqrt(along * along + aside * aside));
+                    }
+                }
+
+                distances.Add(new Vector4(best < float.MaxValue ? best : 0f, 0f, 0f, 0f));
+            }
+
+            uvs[3] = distances;
+        }
+
+        private static int Strongest(BoneWeight w)
+        {
+            int bone = w.boneIndex0;
+            float weight = w.weight0;
+            if (w.weight1 > weight) { bone = w.boneIndex1; weight = w.weight1; }
+            if (w.weight2 > weight) { bone = w.boneIndex2; weight = w.weight2; }
+            if (w.weight3 > weight) { bone = w.boneIndex3; }
+            return bone;
+        }
+
+        private static float WeightOn(BoneWeight w, int bone) =>
+            (w.boneIndex0 == bone ? w.weight0 : 0f) + (w.boneIndex1 == bone ? w.weight1 : 0f)
+            + (w.boneIndex2 == bone ? w.weight2 : 0f) + (w.boneIndex3 == bone ? w.weight3 : 0f);
+
+        private struct Loop
+        {
+            public List<int> Rim; // Vértices de salida, en el sentido del borde.
+            public int Piece;
+            public int Other;
+            public int Cut;       // Índice en los cortes, o -1.
+            public bool ChildSide;
+            public Vector3 Center;
+            public Vector3 Normal;
+            public float Area;
+            public int SubMesh;
+        }
+
+        /// <summary>
+        /// Cierra cada trozo por donde se ha separado de los demás. Las aristas que en la malla entera unían dos trozos
+        /// quedan abiertas: se encadenan en lazos y cada lazo se tapa con un abanico desde su centro, con la normal hacia
+        /// fuera (el giro sale del de la malla) y pegado a los huesos del borde, así que la tapa va con el trozo. Los bordes
+        /// que ya estaban abiertos en la malla (bajos de la ropa) no se tocan. En limpio, si por un corte asoman dos capas
+        /// (la ropa y la piel de debajo), se tapa solo la de fuera: las dos tapas quedarían en el mismo plano.
+        /// </summary>
+        private static void AddCaps(List<CutCap> capsOut, List<Cut> cuts, int[] parentPiece, CutStyle style, Vector3 forwardInMesh,
+            List<Vector3> vertices, List<Vector3> normals, List<Vector4> tangents, List<Color32> colors, List<Vector4>[] uvs,
+            List<BoneWeight> weights, List<bool> skin, List<int>[] subMeshes, List<(int A, int B, int C, int Piece, int SubMesh)> triangles,
+            bool hasNormals, bool hasTangents, bool hasColors)
+        {
+            int count = vertices.Count;
+            var welded = new int[count];
+            var byPosition = new Dictionary<Vector3, int>(count);
+            for (int v = 0; v < count; v++)
+            {
+                if (!byPosition.TryGetValue(vertices[v], out int first))
+                {
+                    first = v;
+                    byPosition[vertices[v]] = v;
+                }
+
+                welded[v] = first;
+            }
+
+            long Edge(int from, int to) => ((long)welded[from] << 32) | (uint)welded[to];
+
+            // Cada arista con su sentido y los trozos que la usan así (un bit por trozo).
+            var owners = new Dictionary<long, int>();
+            void Use(int from, int to, int piece)
+            {
+                if (welded[from] != welded[to])
+                {
+                    long key = Edge(from, to);
+                    owners.TryGetValue(key, out int mask);
+                    owners[key] = mask | (1 << piece);
+                }
+            }
+
+            foreach ((int a, int b, int c, int piece, int _) in triangles)
+            {
+                Use(a, b, piece);
+                Use(b, c, piece);
+                Use(c, a, piece);
+            }
+
+            // Arista del corte: la de al lado (la misma al revés) existe, pero es de otro trozo.
+            var cutsOf = new Dictionary<int, List<(int From, int To, int SubMesh, int Other)>>();
+            void Check(int from, int to, int piece, int subMesh)
+            {
+                if (welded[from] == welded[to] || !owners.TryGetValue(Edge(to, from), out int other) || (other & (1 << piece)) != 0)
+                {
+                    return;
+                }
+
+                // Si linda con varios, el trozo del que cuelga o que cuelga de él.
+                int neighbor = -1;
+                for (int p = 0; p < 32 && neighbor < 0; p++)
+                {
+                    bool joined = p < parentPiece.Length && (parentPiece[piece] == p || parentPiece[p] == piece) && p != piece;
+                    neighbor = (other & (1 << p)) != 0 && joined ? p : -1;
+                }
+
+                for (int p = 0; p < 32 && neighbor < 0; p++)
+                {
+                    neighbor = (other & (1 << p)) != 0 ? p : -1;
+                }
+
+                if (!cutsOf.TryGetValue(piece, out List<(int, int, int, int)> list))
+                {
+                    list = new List<(int, int, int, int)>();
+                    cutsOf[piece] = list;
+                }
+
+                list.Add((from, to, subMesh, neighbor));
+            }
+
+            foreach ((int a, int b, int c, int piece, int subMesh) in triangles)
+            {
+                Check(a, b, piece, subMesh);
+                Check(b, c, piece, subMesh);
+                Check(c, a, piece, subMesh);
+            }
+
+            // Los lazos.
+            var loops = new List<Loop>();
+            foreach (KeyValuePair<int, List<(int From, int To, int SubMesh, int Other)>> pair in cutsOf)
+            {
+                int piece = pair.Key;
+                List<(int From, int To, int SubMesh, int Other)> edges = pair.Value;
+                var startingAt = new Dictionary<int, List<int>>();
+                for (int e = 0; e < edges.Count; e++)
+                {
+                    int key = welded[edges[e].From];
+                    if (!startingAt.TryGetValue(key, out List<int> list))
+                    {
+                        list = new List<int>(1);
+                        startingAt[key] = list;
+                    }
+
+                    list.Add(e);
+                }
+
+                var used = new bool[edges.Count];
+                for (int first = 0; first < edges.Count; first++)
+                {
+                    if (used[first])
+                    {
+                        continue;
+                    }
+
+                    var rim = new List<int>();
+                    var votes = new Dictionary<int, int>();
+                    int current = first;
+                    bool closed = false;
+                    while (true)
+                    {
+                        used[current] = true;
+                        rim.Add(edges[current].From);
+                        votes.TryGetValue(edges[current].Other, out int vote);
+                        votes[edges[current].Other] = vote + 1;
+                        int end = welded[edges[current].To];
+                        if (end == welded[edges[first].From])
+                        {
+                            closed = true;
+                            break;
+                        }
+
+                        int next = -1;
+                        if (startingAt.TryGetValue(end, out List<int> candidates))
+                        {
+                            foreach (int candidate in candidates)
+                            {
+                                if (!used[candidate])
+                                {
+                                    next = candidate;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (next < 0)
+                        {
+                            break;
+                        }
+
+                        current = next;
+                    }
+
+                    if (!closed || rim.Count < 3)
+                    {
+                        continue; // Un borde que no se cierra no se tapa: un abanico así haría caras raras.
+                    }
+
+                    Vector3 center = Vector3.zero;
+                    foreach (int v in rim)
+                    {
+                        center += vertices[v];
+                    }
+
+                    center /= rim.Count;
+                    Vector3 normal = Vector3.zero;
+                    for (int i = 0; i < rim.Count; i++)
+                    {
+                        normal += Vector3.Cross(vertices[rim[(i + 1) % rim.Count]] - center, vertices[rim[i]] - center);
+                    }
+
+                    float area = normal.magnitude * 0.5f;
+                    if (area < 1e-12f)
+                    {
+                        continue;
+                    }
+
+                    int other = -1;
+                    int bestVotes = 0;
+                    foreach (KeyValuePair<int, int> vote in votes)
+                    {
+                        if (vote.Value > bestVotes)
+                        {
+                            bestVotes = vote.Value;
+                            other = vote.Key;
+                        }
+                    }
+
+                    int cut = -1;
+                    bool childSide = false;
+                    for (int k = 0; k < cuts.Count && cut < 0; k++)
+                    {
+                        if (piece == k + 1 && other == parentPiece[k + 1])
+                        {
+                            cut = k;
+                            childSide = true;
+                        }
+                        else if (other == k + 1 && piece == parentPiece[k + 1])
+                        {
+                            cut = k;
+                        }
+                    }
+
+                    loops.Add(new Loop
+                    {
+                        Rim = rim,
+                        Piece = piece,
+                        Other = other,
+                        Cut = cut,
+                        ChildSide = childSide,
+                        Center = center,
+                        Normal = normal.normalized,
+                        Area = area,
+                        SubMesh = edges[first].SubMesh,
+                    });
+                }
+            }
+
+            // Los más grandes primero: el de fuera de cada corte es el que lleva el hueso.
+            loops.Sort((a, b) => b.Area.CompareTo(a.Area));
+            var accepted = new List<Loop>();
+            foreach (Loop loop in loops)
+            {
+                bool inside = false;
+                bool primary = loop.Cut >= 0;
+                foreach (Loop other in accepted)
+                {
+                    if (other.Piece != loop.Piece || other.Cut != loop.Cut || other.Other != loop.Other)
+                    {
+                        continue;
+                    }
+
+                    primary = false; // Ya hay uno más grande en ese lado de ese corte.
+                    float radius = Mathf.Sqrt(other.Area / Mathf.PI);
+                    inside |= (loop.Center - other.Center).magnitude < radius * 0.8f && Mathf.Abs(Vector3.Dot(loop.Normal, other.Normal)) > 0.7f;
+                }
+
+                if (inside && style == CutStyle.Clean)
+                {
+                    continue;
+                }
+
+                accepted.Add(loop);
+                AddCap(loop, primary, capsOut, cuts, forwardInMesh, vertices, normals, tangents, colors, uvs, weights, skin,
+                    subMeshes, hasNormals, hasTangents, hasColors);
+            }
+        }
+
+        private static void AddCap(Loop loop, bool primary, List<CutCap> capsOut, List<Cut> cuts, Vector3 forwardInMesh,
+            List<Vector3> vertices, List<Vector3> normals, List<Vector4> tangents, List<Color32> colors, List<Vector4>[] uvs,
+            List<BoneWeight> weights, List<bool> skin, List<int>[] subMeshes, bool hasNormals, bool hasTangents, bool hasColors)
+        {
+            List<int> rim = loop.Rim;
+            Vector3 normal = loop.Normal;
+            bool torso = loop.Cut >= 0 && cuts[loop.Cut].Joint == CutJoint.Waist;
+
+            // Ejes de la tapa en su plano. En el torso, la derecha y el frente del cuerpo (los mismos en las dos mitades,
+            // como la sección del tajo: la columna detrás); en un miembro, cualquiera.
+            Vector3 axisU;
+            Vector3 axisV;
+            if (torso)
+            {
+                Vector3 up = cuts[loop.Cut].Normal;
+                Vector3 front = Vector3.ProjectOnPlane(forwardInMesh, up);
+                front = front.sqrMagnitude > 1e-8f ? front.normalized : Vector3.ProjectOnPlane(Vector3.forward, up).normalized;
+                axisV = front;
+                axisU = Vector3.Cross(up, front);
+            }
+            else
+            {
+                axisU = Vector3.ProjectOnPlane(vertices[rim[0]] - loop.Center, normal);
+                axisU = axisU.sqrMagnitude > 1e-12f ? axisU.normalized : Vector3.Cross(normal, Vector3.up).normalized;
+                axisV = Vector3.Cross(normal, axisU);
+            }
+
+            float minU = float.MaxValue, maxU = float.MinValue, minV = float.MaxValue, maxV = float.MinValue;
+            foreach (int v in rim)
+            {
+                Vector3 offset = vertices[v] - loop.Center;
+                float u = Vector3.Dot(offset, axisU);
+                float w = Vector3.Dot(offset, axisV);
+                minU = Mathf.Min(minU, u);
+                maxU = Mathf.Max(maxU, u);
+                minV = Mathf.Min(minV, w);
+                maxV = Mathf.Max(maxV, w);
+            }
+
+            // En el torso el centro es el del rectángulo que lo encierra (la sección va de -1 a 1 de lado a lado).
+            Vector3 center = torso
+                ? loop.Center + axisU * (0.5f * (minU + maxU)) + axisV * (0.5f * (minV + maxV))
+                : loop.Center;
+            float halfU = torso ? Mathf.Max(0.5f * (maxU - minU), 1e-5f) : Mathf.Max(Mathf.Abs(minU), Mathf.Abs(maxU));
+            float halfV = torso ? Mathf.Max(0.5f * (maxV - minV), 1e-5f) : Mathf.Max(Mathf.Abs(minV), Mathf.Abs(maxV));
+
+            Vector2 Section(int v)
+            {
+                Vector3 offset = vertices[v] - center;
+                var p = new Vector2(Vector3.Dot(offset, axisU), Vector3.Dot(offset, axisV));
+                if (torso)
+                {
+                    return new Vector2(p.x / halfU, p.y / halfV);
+                }
+
+                return p.sqrMagnitude > 1e-12f ? p.normalized : Vector2.zero; // El borde de un miembro, a 1 del centro.
+            }
+
+            // El hueso que mueve la tapa: el del corte de ese lado o, si no, el que más mueve el borde.
+            int bone;
+            if (loop.Cut >= 0)
+            {
+                bone = loop.ChildSide ? cuts[loop.Cut].Child : cuts[loop.Cut].Stump;
+            }
+            else
+            {
+                bone = Strongest(weights[rim[0]]);
+            }
+
+            var rigid = new BoneWeight { boneIndex0 = bone, weight0 = 1f };
+            float offsetX = torso ? TorsoCapOffset : LimbCapOffset;
+            List<int> outTriangles = subMeshes[loop.SubMesh];
+
+            void Add(Vector3 position, int from, bool rimVertex, Vector2 section, float cloth)
+            {
+                vertices.Add(position);
+                if (hasNormals) normals.Add(normal);
+                if (hasTangents) tangents.Add(tangents[from]);
+                if (hasColors) colors.Add(colors[from]);
+                for (int c = 0; c < uvs.Length; c++)
+                {
+                    if (uvs[c] == null)
+                    {
+                        continue;
+                    }
+
+                    uvs[c].Add(c == 0 ? new Vector4(offsetX + section.x, section.y, 0f, 0f)
+                        : c == 1 ? new Vector4(rimVertex ? 1f : 0f, cloth, 0f, 0f)
+                        : uvs[c][from]);
+                }
+
+                weights.Add(rimVertex ? weights[from] : rigid);
+                skin.Add(true);
+            }
+
+            for (int i = 0; i < rim.Count; i++)
+            {
+                int a = rim[i];
+                int b = rim[(i + 1) % rim.Count];
+
+                // Si el borde es ropa, la tapa lleva su prenda en la UV1 (1 + su columna del atlas): el shader pinta de
+                // ese color la franja de fuera. Cada triángulo del abanico va con sus propios vértices para no mezclarlas.
+                float cloth = skin[a] || uvs[0] == null ? 0f : 1f + Mathf.Clamp01(uvs[0][a].x);
+                int start = vertices.Count;
+                Add(center, a, false, Vector2.zero, cloth);
+                Add(vertices[b], b, true, Section(b), cloth);
+                Add(vertices[a], a, true, Section(a), cloth);
+                outTriangles.Add(start);
+                outTriangles.Add(start + 1);
+                outTriangles.Add(start + 2);
+            }
+
+            capsOut.Add(new CutCap
+            {
+                Joint = loop.Cut >= 0 ? (int)cuts[loop.Cut].Joint : -1,
+                ChildSide = loop.ChildSide,
+                Primary = primary,
+                Bone = bone,
+                Piece = loop.Piece,
+                Center = center,
+                Right = axisU * halfU,
+                Front = axisV * halfV,
+                Outward = normal,
+            });
+        }
+    }
+}
