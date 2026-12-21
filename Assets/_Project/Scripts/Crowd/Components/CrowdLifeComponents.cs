@@ -103,6 +103,20 @@ namespace GranVia.Crowd
         /// (ver <see cref="CrowdRagdollSystem"/>).
         /// </summary>
         public readonly bool IsCut => HasImpact && math.lengthsq(CutNormal) > 0.5f;
+
+        /// <summary>
+        /// Lo mató una bala: muerte de una en una, apuntada, que siempre tiene que caer como ragdoll, a cualquier distancia:
+        /// tiene prioridad y espera hasta medio segundo a tenerlo antes de caer con la animación horneada
+        /// (ver <see cref="CrowdRagdollSystem"/>).
+        /// </summary>
+        public bool Shot;
+
+        /// <summary>
+        /// Lo mató la onda de una bala maldita, no la bala: también es <see cref="Shot"/>. De cerca siempre tiene ragdoll; lejos, solo si no hay
+        /// ya demasiados cuerpos con física a la vez (si no, cae en el acto con la animación horneada)
+        /// (ver <see cref="CrowdRagdollSystem.RagdollDistance"/>).
+        /// </summary>
+        public bool Blasted;
     }
 
     /// <summary>
@@ -203,6 +217,17 @@ namespace GranVia.Crowd
         public float Radius;
         public float DelayScale;
         public int MaxGeneration;
+    }
+
+    /// <summary>
+    /// Muerto con la malla VAT ya en el suelo, quieto y gris del todo: nada suyo va a cambiar. Lo pone
+    /// <see cref="AgentDeathSystem"/> una vez y, al cambiar de arquetipo, estos cuerpos pasan a chunks propios que ningún
+    /// sistema vuelve a escribir. Así Entities Graphics no recalcula ni vuelve a subir sus matrices ni sus colores cada
+    /// frame (con miles de muertos se notaba en los FPS). Siguen siendo bultos que se pisan (ver
+    /// <see cref="CrowdLocomotionSystem"/>).
+    /// </summary>
+    public struct AgentSettled : IComponentData
+    {
     }
 
     /// <summary>
@@ -340,5 +365,11 @@ namespace GranVia.Crowd
 
         /// <summary>Los que mata esta orden mueren sin sangre (ver <see cref="AgentDeath.Bloodless"/>).</summary>
         public bool Bloodless;
+
+        /// <summary>
+        /// Los que mata esta orden cuentan como muertos de bala (<see cref="AgentDeath.Shot"/>): la onda de una bala
+        /// maldita (también <see cref="AgentDeath.Blasted"/>). Tienen prioridad para el ragdoll mientras no haya demasiados.
+        /// </summary>
+        public bool Shot;
     }
 }

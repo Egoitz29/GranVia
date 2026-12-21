@@ -72,7 +72,7 @@ namespace GranVia.Gameplay
             }
 
             costs.Sort((a, b) => b.ms.CompareTo(a.ms));
-            for (int i = 0; i < Mathf.Min(60, costs.Count); i++)
+            for (int i = 0; i < Mathf.Min(150, costs.Count); i++)
             {
                 text.AppendLine($"    {costs[i].ms,7:0.00} ms  {costs[i].name}");
             }

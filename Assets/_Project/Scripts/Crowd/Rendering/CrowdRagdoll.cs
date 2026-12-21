@@ -211,6 +211,7 @@ namespace GranVia.Crowd
             _initialized = true;
             _properties = new MaterialPropertyBlock();
 
+
             // Pose de reposo (pose T del prefab) de todos los huesos, para restaurarla antes de cada uso.
             // Sin la raíz: su posición es la del peatón, no forma parte de la pose.
             Transform[] parts = GetComponentsInChildren<Transform>(true);
@@ -360,7 +361,11 @@ namespace GranVia.Crowd
             Vector3 velocity, Vector3 push, Color linearTint)
         {
             Initialize();
+            SetDormant(false);
+            HideShadowsFar(false);
             ShowStill(false);
+            enabled = true;
+            SetFarPhysics(false); // Freeze le quita la interpolación; el sistema se la vuelve a quitar si cae lejos.
 
             // Las articulaciones guardan sus anclajes y su pose de referencia al activarse el objeto.
             // Por eso se activa ya con la escala definitiva y en pose T: si se escalara después,
@@ -472,6 +477,121 @@ namespace GranVia.Crowd
         /// Sombra del cuerpo mientras cae (cuesta mucho con huesos: la deja solo a los más cercanos
         /// <see cref="CrowdRagdollSystem"/>). Quieto en el suelo siempre la tiene.
         /// </summary>
+        private bool _farShadowless;
+        private readonly List<Renderer> _shadowless = new List<Renderer>();
+        private readonly List<UnityEngine.Rendering.ShadowCastingMode> _shadowlessModes = new List<UnityEngine.Rendering.ShadowCastingMode>();
+
+        /// <summary>
+        /// Cuerpo quieto y lejos: sin sombra. Tumbado, su sombra queda casi debajo de él y de lejos no se distingue, pero
+        /// cada uno contaba en el dibujado de las sombras. Solo se llama con el cuerpo congelado (ver <see cref="Freeze"/>);
+        /// al soltarlo o reutilizarlo vuelve a tener la suya.
+        /// </summary>
+        public void HideShadowsFar(bool hide)
+        {
+            if (hide == _farShadowless)
+            {
+                return;
+            }
+
+            _farShadowless = hide;
+            if (hide)
+            {
+                foreach (Renderer piece in GetComponentsInChildren<Renderer>())
+                {
+                    if (piece.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
+                    {
+                        _shadowless.Add(piece);
+                        _shadowlessModes.Add(piece.shadowCastingMode);
+                        piece.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+                }
+
+                return;
+            }
+
+            for (int i = 0; i < _shadowless.Count; i++)
+            {
+                if (_shadowless[i] != null)
+                {
+                    _shadowless[i].shadowCastingMode = _shadowlessModes[i];
+                }
+            }
+
+            _shadowless.Clear();
+            _shadowlessModes.Clear();
+        }
+
+        /// <summary>Iteraciones del solver de cada hueso cerca de la cámara (las del prefab, ver CrowdRagdollBuilder) y lejos.</summary>
+        private const int NearSolverIterations = 12;
+        private const int NearSolverVelocityIterations = 4;
+        private const int FarSolverIterations = 6;
+        private const int FarSolverVelocityIterations = 2;
+
+        /// <summary>
+        /// Física más barata mientras cae lejos de la cámara: sin interpolación (el salto entre pasos de física no se ve a
+        /// esa distancia, y Unity guarda e interpola la pose de cada hueso en cada frame) y con la mitad de iteraciones del
+        /// solver (las articulaciones ceden un poco más con los golpes fuertes, pero de lejos no se distingue). Con decenas de
+        /// cuerpos cayendo a la vez, al disparar balas malditas, es lo que más pesa.
+        /// </summary>
+        public void SetFarPhysics(bool far)
+        {
+            // Freeze quita la interpolación por su cuenta: se mira el hueso, no lo último que se pidió aquí.
+            RigidbodyInterpolation mode = far ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
+            int iterations = far ? FarSolverIterations : NearSolverIterations;
+            if (bodies.Length == 0 || (bodies[0].interpolation == mode && bodies[0].solverIterations == iterations))
+            {
+                return;
+            }
+
+            foreach (Rigidbody body in bodies)
+            {
+                body.interpolation = mode;
+                body.solverIterations = far ? FarSolverIterations : NearSolverIterations;
+                body.solverVelocityIterations = far ? FarSolverVelocityIterations : NearSolverVelocityIterations;
+            }
+        }
+
+        private bool _dormant;
+        private readonly List<Collider> _dormantColliders = new List<Collider>();
+
+        /// <summary>
+        /// Cuerpo quieto y muy lejos: sin colliders, así PhysX no lo tiene en cuenta. Solo se apagan los de piezas
+        /// cinemáticas (los huesos congelados, lo que lleva puesto): un sombrero caído sigue siendo físico y, sin collider,
+        /// atravesaría el suelo. Las explosiones lo encuentran por su posición y lo despiertan (<see cref="Unfreeze"/>).
+        /// </summary>
+        public void SetDormant(bool dormant)
+        {
+            if (dormant == _dormant)
+            {
+                return;
+            }
+
+            _dormant = dormant;
+            if (dormant)
+            {
+                foreach (Collider piece in GetComponentsInChildren<Collider>())
+                {
+                    if (piece.enabled && (piece.attachedRigidbody == null || piece.attachedRigidbody.isKinematic))
+                    {
+                        _dormantColliders.Add(piece);
+                        piece.enabled = false;
+                    }
+                }
+
+                return;
+            }
+
+            foreach (Collider piece in _dormantColliders)
+            {
+                if (piece != null)
+                {
+                    piece.enabled = true;
+                }
+            }
+
+            _dormantColliders.Clear();
+        }
+
         public void CastShadows(bool cast)
         {
             for (int i = 0; i < renderers.Length; i++)
@@ -495,16 +615,19 @@ namespace GranVia.Crowd
                 }
             }
 
-            if (!_wearsHat)
+            if (_wearsHat)
             {
-                return;
+                WearHat();
+                _hatTime += Time.deltaTime;
+                if (head.TransformDirection(_headUp).y < HatFallTilt || _hatTime > HatMaxWearTime)
+                {
+                    DropHat();
+                }
             }
 
-            WearHat();
-            _hatTime += Time.deltaTime;
-            if (head.TransformDirection(_headUp).y < HatFallTilt || _hatTime > HatMaxWearTime)
+            if (_still && !_wearsHat && !_wearsGlasses)
             {
-                DropHat();
+                enabled = false; // Congelado y sin nada puesto: hasta que lo despierten (Unfreeze) o se reutilice (Activate).
             }
         }
 
@@ -673,14 +796,27 @@ namespace GranVia.Crowd
         public void Freeze()
         {
             SetKinematic(true);
+
+            // Quieto no hace falta interpolar: si no, Unity guarda e interpola la pose de cada hueso en cada frame, y con
+            // cientos de cuerpos en el suelo eso se llevaba varios ms del hilo principal.
+            foreach (Rigidbody body in bodies)
+            {
+                body.interpolation = RigidbodyInterpolation.None;
+            }
+
             IsSimulating = false;
             ShowStill(true);
+            enabled = _wearsHat || _wearsGlasses; // Sin nada que llevar puesto, LateUpdate no tiene nada que hacer.
         }
 
         /// <summary>Vuelve a soltar a la física un cuerpo que estaba quieto (le han dado otro golpe).</summary>
         public void Unfreeze()
         {
+            SetDormant(false);
+            HideShadowsFar(false);
+            enabled = true;
             ShowStill(false);
+            SetFarPhysics(false); // Freeze le quitó la interpolación; si está lejos, el sistema se la vuelve a quitar.
             SetKinematic(false);
             foreach (Rigidbody body in bodies)
             {
@@ -759,6 +895,96 @@ namespace GranVia.Crowd
         }
 
         /// <summary>Cambia la malla con huesos por una copia fija de su pose actual, o al revés.</summary>
+        /// <summary>
+        /// Materiales propios de la copia quieta de la malla <paramref name="index"/>: copias de los del cuerpo, que se rehacen
+        /// solo si estos cambian (al partirse lleva el de la tinta por dentro). Quieto, el color y el corte de cada cuerpo van en
+        /// su material y no en un MaterialPropertyBlock: así entran en el SRP Batcher. Con cientos de cuerpos partidos en el
+        /// suelo, dibujados uno a uno por la vía lenta (y otra vez en cada cascada de sombra), mirarlos hundía los fotogramas.
+        /// </summary>
+        private Material[] StillMaterials(int index, Material[] source)
+        {
+            _stillMaterials ??= new Material[renderers.Length][];
+            _stillSources ??= new Material[renderers.Length][];
+            Material[] own = _stillMaterials[index];
+            Material[] from = _stillSources[index];
+            if (own == null || own.Length != source.Length)
+            {
+                if (own != null)
+                {
+                    foreach (Material material in own)
+                    {
+                        Destroy(material);
+                    }
+                }
+
+                own = _stillMaterials[index] = new Material[source.Length];
+                from = _stillSources[index] = new Material[source.Length];
+            }
+
+            for (int k = 0; k < source.Length; k++)
+            {
+                if (own[k] == null || from[k] != source[k])
+                {
+                    if (own[k] != null)
+                    {
+                        Destroy(own[k]);
+                    }
+
+                    own[k] = source[k] != null ? new Material(source[k]) { name = source[k].name + " (quieto)" } : null;
+                    from[k] = source[k];
+                }
+            }
+
+            return own;
+        }
+
+        /// <summary>Pasa a los materiales de la copia quieta lo que el cuerpo lleva en su MaterialPropertyBlock.</summary>
+        private void CopyToStill(int index, MaterialPropertyBlock block)
+        {
+            Material[] own = _stillMaterials?[index];
+            if (own == null)
+            {
+                return;
+            }
+
+            foreach (Material material in own)
+            {
+                if (material == null)
+                {
+                    continue;
+                }
+
+                if (block.HasFloat(LookId))
+                {
+                    material.SetFloat(LookId, block.GetFloat(LookId));
+                }
+
+                CopyVector(block, material, BaseColorId);
+                CopyVector(block, material, GreyId);
+                CopyVector(block, material, CutId);
+                CopyVector(block, material, SectionId);
+                CopyVector(block, material, SectionRightId);
+                CopyVector(block, material, SectionFrontId);
+                for (int r = 0; r < SectionRimIds.Length; r++)
+                {
+                    CopyVector(block, material, SectionRimIds[r]);
+                    CopyVector(block, material, SectionSkinIds[r]);
+                    CopyVector(block, material, SectionClothIds[r]);
+                }
+            }
+        }
+
+        private static void CopyVector(MaterialPropertyBlock block, Material material, int id)
+        {
+            if (block.HasVector(id))
+            {
+                material.SetVector(id, block.GetVector(id));
+            }
+        }
+
+        private Material[][] _stillMaterials;
+        private Material[][] _stillSources;
+
         private void ShowStill(bool still)
         {
             if (_still == still)
@@ -799,9 +1025,9 @@ namespace GranVia.Crowd
 
                     skinned.BakeMesh(_stillMeshes[i], true);
                     _stillMeshes[i].RecalculateBounds();
-                    _stillRenderers[i].sharedMaterials = skinned.sharedMaterials; // Partido, lleva el material de tinta por dentro.
                     skinned.GetPropertyBlock(_properties);
-                    _stillRenderers[i].SetPropertyBlock(_properties);
+                    _stillRenderers[i].sharedMaterials = StillMaterials(i, skinned.sharedMaterials); // Partido, lleva el material de tinta por dentro.
+                    CopyToStill(i, _properties);
                 }
 
                 if (_stillRenderers[i] != null)
@@ -889,7 +1115,7 @@ namespace GranVia.Crowd
                 meshRenderer.SetPropertyBlock(_properties);
                 if (_still && _stillRenderers != null && i < _stillRenderers.Length && _stillRenderers[i] != null)
                 {
-                    _stillRenderers[i].SetPropertyBlock(_properties);
+                    CopyToStill(i, _properties);
                 }
             }
         }

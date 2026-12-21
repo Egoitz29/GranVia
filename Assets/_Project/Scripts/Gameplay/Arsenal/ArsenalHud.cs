@@ -223,13 +223,13 @@ namespace GranVia.Gameplay
             // La mira se abre justo lo que se puede desviar la bala.
             float fov = Camera.main != null ? Camera.main.fieldOfView : 60f;
             float gap = 6f * u + Screen.height * 0.5f * Mathf.Tan(_arsenal.Spread * Mathf.Deg2Rad) / Mathf.Tan(0.5f * fov * Mathf.Deg2Rad);
-            float length = 14f * u;
+            float length = 11f * u;
             for (int i = 0; i < 4; i++)
             {
                 Vector2 direction = i == 0 ? Vector2.right : i == 1 ? Vector2.left : i == 2 ? Vector2.up : Vector2.down;
                 Vector2 a = center + direction * gap, b = center + direction * (gap + length);
-                HudPainter.Line(a, b, 7.5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.65f));
-                HudPainter.Line(a, b, 2.8f * u, HudPainter.Bone);
+                HudPainter.Line(a, b, 8.6f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.65f));
+                HudPainter.Line(a, b, 3.6f * u, HudPainter.Bone);
             }
 
             float hit = _arsenal.HitMarker;
@@ -245,8 +245,9 @@ namespace GranVia.Gameplay
                 float angle = (45f + 90f * i) * Mathf.Deg2Rad;
                 var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                 Vector2 a = center + direction * far, b = center + direction * (far + 9f * u);
-                HudPainter.Line(a, b, 5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.5f * hit));
-                HudPainter.Line(a, b, 2.6f * u, HudPainter.WithAlpha(HudPainter.Ember, hit));
+                // Finas junto a la mira y gruesas por fuera.
+                HudPainter.Taper(a, b, 4.2f * u, 8.2f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.5f * hit));
+                HudPainter.Taper(a, b, 1.9f * u, 5f * u, HudPainter.WithAlpha(HudPainter.Ember, hit));
             }
         }
 

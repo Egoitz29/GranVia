@@ -46,11 +46,12 @@ namespace GranVia.Crowd
             piece.transform.SetParent(owner, false);
             piece.AddComponent<MeshFilter>().sharedMesh = _boneMesh;
             var meshRenderer = piece.AddComponent<MeshRenderer>();
-            meshRenderer.sharedMaterial = BoneMaterial(bodyMaterial);
-            var properties = new MaterialPropertyBlock();
+            // El color va en el material (igual en todos los huesos), no en un MaterialPropertyBlock: así entran en el SRP
+            // Batcher. Con cientos de partidos en el suelo, uno a uno por la vía lenta hundían los fotogramas al mirarlos.
+            // Sin sombra: es pequeño y casi siempre queda dentro de la del cuerpo.
             Vector4 tint = deathTint * BoneValue;
-            properties.SetVector(BaseColorId, new Vector4(tint.x, tint.y, tint.z, 1f));
-            meshRenderer.SetPropertyBlock(properties);
+            meshRenderer.sharedMaterial = BoneMaterial(bodyMaterial, new Vector4(tint.x, tint.y, tint.z, 1f));
+            meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _bone = piece.transform;
         }
 
@@ -75,11 +76,12 @@ namespace GranVia.Crowd
         }
 
         /// <summary>El material del cuerpo, pero de un color liso (el del tinte) en vez del atlas de la ropa.</summary>
-        private static Material BoneMaterial(Material body)
+        private static Material BoneMaterial(Material body, Vector4 tint)
         {
             if (!Materials.TryGetValue(body, out Material material) || material == null)
             {
                 material = new Material(body) { name = body.name + " (hueso)" };
+                material.SetVector(BaseColorId, tint);
                 material.SetTexture(BaseMapId, Texture2D.whiteTexture);
                 material.SetFloat(LookRowsId, 0f);
                 material.SetFloat(CullId, 2f);

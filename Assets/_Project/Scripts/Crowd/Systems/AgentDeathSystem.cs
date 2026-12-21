@@ -51,6 +51,7 @@ namespace GranVia.Crowd
                 .WithAllRW<AgentDeath, AgentFade>()
                 .WithAllRW<AgentTint, LocalTransform>()
                 .WithNone<AgentRagdolled>() // De esos se encarga CrowdRagdollSystem.
+                .WithNone<AgentSettled>() // Ya en el suelo y gris: nada que hacer (ver AgentSettled).
                 .Build(ref state);
 
             _settingsQuery = new EntityQueryBuilder(Allocator.Temp)
@@ -122,6 +123,7 @@ namespace GranVia.Crowd
             }
 
             // 2. Avanzar a los que están muriendo.
+            SystemAPI.TryGetSingleton(out CrowdViewpoint viewpoint); // Sin cámara: Valid = false (nadie cuenta como cercano).
             EntityCommandBuffer.ParallelWriter commandsWriter = _commandBufferSystemQuery
                 .GetSingleton<BeginSimulationEntityCommandBufferSystem.Singleton>()
                 .CreateCommandBuffer(state.WorldUnmanaged)
@@ -146,6 +148,8 @@ namespace GranVia.Crowd
                 Seed = settings.RandomSeed,
                 Commands = commandsWriter,
                 RagdollMode = !_ragdollModeQuery.IsEmptyIgnoreFilter,
+                Viewpoint = viewpoint.Position,
+                HasViewpoint = viewpoint.Valid,
             }.ScheduleParallel(_dyingQuery, state.Dependency);
         }
     }
@@ -208,6 +212,8 @@ namespace GranVia.Crowd
                 if (killed)
                 {
                     death.Bloodless = command.Bloodless;
+                    death.Shot |= command.Shot;
+                    death.Blasted |= command.Shot; // Solo la onda de una bala maldita manda órdenes de muerte «de bala».
                 }
             }
 
@@ -259,7 +265,7 @@ namespace GranVia.Crowd
     /// </summary>
     [BurstCompile]
     [WithAll(typeof(CrowdAgent))]
-    [WithNone(typeof(AgentRagdolled))]
+    [WithNone(typeof(AgentRagdolled), typeof(AgentSettled))]
     public partial struct AdvanceDyingAgentsJob : IJobEntity
     {
         /// <summary>Parte del tiempo de apagado dedicada a oscurecerse antes de desvanecerse (si no se conservan los cuerpos).</summary>
@@ -289,6 +295,10 @@ namespace GranVia.Crowd
         /// </summary>
         public bool RagdollMode;
 
+        /// <summary>Cámara este frame (ver <see cref="CrowdViewpoint"/>): cerca de ella nadie cae con la animación horneada.</summary>
+        public float3 Viewpoint;
+        public bool HasViewpoint;
+
         /// <summary>
         /// Velocidad de las animaciones de muerte horneadas (sin ragdoll): a su ritmo (2,4 a 4,3 s) parecían a
         /// cámara lenta al lado de los ragdolls.
@@ -297,6 +307,20 @@ namespace GranVia.Crowd
 
         /// <summary>Segundos que un muerto espera su ragdoll antes de caer sin él.</summary>
         private const float RagdollPatience = 0.1f;
+
+        /// <summary>
+        /// Lo mismo para un muerto de bala: va antes que los demás y casi siempre lo tiene en un frame, pero con el pool
+        /// lleno de cuerpos partidos (que no ceden el suyo) podría no llegar nunca y se quedaría de pie.
+        /// </summary>
+        private const float ShotRagdollPatience = 0.5f;
+
+        /// <summary>
+        /// Ley del juego: de cerca (a menos de <see cref="CrowdRagdollSystem.RagdollDistance"/> de la cámara) se muere siempre
+        /// con ragdoll; la animación horneada es solo para los lejanos. Uno cercano espera a su ragdoll (CrowdRagdollSystem le
+        /// hace sitio aunque tenga que crecer el pool); solo si en todo este tiempo no llegara, cae sin él para no quedarse de
+        /// pie para siempre.
+        /// </summary>
+        private const float NearRagdollPatience = 3f;
 
         /// <summary>Fase de animación (solo modelos animados). Cada agente escribe solo la suya.</summary>
         [NativeDisableParallelForRestriction] public ComponentLookup<AgentAnimationPhase> Phases;
@@ -419,8 +443,13 @@ namespace GranVia.Crowd
             if (RagdollMode && !death.Rigid)
             {
                 death.Elapsed += DeltaTime;
-                // Un cortado nunca cae rígido ni con la animación horneada: espera a su ragdoll partido (siempre lo tiene).
-                if (death.Elapsed < RagdollPatience || death.IsCut)
+                // Un cortado nunca cae rígido ni con la animación horneada: espera a su ragdoll (siempre lo tiene). Uno de
+                // bala espera más que los demás, pero no siempre: sin ragdoll libre acaba cayendo con la animación. Uno cercano
+                // a la cámara tampoco cae con la animación (ver NearRagdollPatience).
+                bool near = HasViewpoint
+                            && math.distancesq(transform.Position, Viewpoint) < CrowdRagdollSystem.RagdollDistance * CrowdRagdollSystem.RagdollDistance;
+                float patience = near ? NearRagdollPatience : death.Shot ? ShotRagdollPatience : RagdollPatience;
+                if (death.Elapsed < patience || death.IsCut)
                 {
                     return;
                 }
@@ -438,7 +467,14 @@ namespace GranVia.Crowd
             bool alreadySettled = KeepBodies && death.Elapsed >= math.max(fallDuration, FadeDuration);
             if (alreadySettled)
             {
-                return; // Cuerpo ya en el suelo: nada que hacer.
+                // Cuerpo ya en el suelo: nada que hacer. Si además la tinta ya le ha cubierto, no va a cambiar nunca: se
+                // aparta (AgentSettled) para que nadie vuelva a tocar su chunk.
+                if (!greying)
+                {
+                    Commands.AddComponent<AgentSettled>(chunkIndex, entity);
+                }
+
+                return;
             }
 
             death.Elapsed += DeltaTime;

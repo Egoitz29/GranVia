@@ -119,12 +119,20 @@ namespace GranVia.Gameplay
         [Tooltip("Lo que dura cada trozo (s).")]
         public float trailLife = 0.13f;
 
-        public float trailAlpha = 0.14f;
-        public Color trailCold = new Color(0.55f, 0.65f, 0.85f);
-        public Color trailHot = new Color(1f, 0.3f, 0.16f);
+        public float trailAlpha = 0.6f; // La tinta tapa: con poco alfa apenas se ve.
+        public Color trailCold = Color.black; // Tinta negra, como las almas.
+        public Color trailHot = Color.black;
+
+        [Tooltip("Brillito violeta que se suma encima de la tinta (lineal; el violeta del juego es #AD8AFF).")]
+        public Color trailGlow = new Color(0.42f, 0.25f, 1f);
+
+        [Tooltip("Fuerza del brillito sin mejoras y lo que suma del todo mejorada.")]
+        public float trailGlowBase = 0.35f;
+
+        public float trailGlowPower = 0.5f;
 
         [Header("Brasas de la hoja")]
-        [ColorUsage(false, true)] public Color emberColor = new Color(2.2f, 0.26f, 0.1f);
+        [ColorUsage(false, true)] public Color emberColor = new Color(1.3f, 0.75f, 2.6f); // Violeta del juego (#AD8AFF) en HDR.
 
         public float emberBase = 0.35f;
 

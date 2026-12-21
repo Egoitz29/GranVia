@@ -176,7 +176,11 @@ namespace GranVia.Gameplay.Upgrades.Tree
         }
 
         /// <summary>Línea suave de <paramref name="width"/> píxeles (núcleo sólido, bordes difuminados).</summary>
-        public void Line(Vector2 a, Vector2 b, float width, Color color, float additive = 0f)
+        public void Line(Vector2 a, Vector2 b, float width, Color color, float additive = 0f) =>
+            Taper(a, b, width, width, color, additive);
+
+        /// <summary>Como <see cref="Line"/>, pero el grosor pasa de <paramref name="widthA"/> en a hasta <paramref name="widthB"/> en b.</summary>
+        public void Taper(Vector2 a, Vector2 b, float widthA, float widthB, Color color, float additive = 0f)
         {
             Vector2 direction = b - a;
             float length = direction.magnitude;
@@ -185,18 +189,19 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 return;
             }
 
-            Vector2 normal = new Vector2(-direction.y, direction.x) * (0.5f * width / length);
+            Vector2 side = new Vector2(-direction.y, direction.x) / length;
+            Vector2 normalA = side * (0.5f * widthA), normalB = side * (0.5f * widthB);
             Rect uv = TreeAtlas.Uv(TreeSprite.Line);
             float u = uv.center.x;
             SetColor(color, additive);
             GL.TexCoord2(u, uv.yMax);
-            GL.Vertex3(a.x + normal.x, a.y + normal.y, 0f);
+            GL.Vertex3(a.x + normalA.x, a.y + normalA.y, 0f);
             GL.TexCoord2(u, uv.yMax);
-            GL.Vertex3(b.x + normal.x, b.y + normal.y, 0f);
+            GL.Vertex3(b.x + normalB.x, b.y + normalB.y, 0f);
             GL.TexCoord2(u, uv.yMin);
-            GL.Vertex3(b.x - normal.x, b.y - normal.y, 0f);
+            GL.Vertex3(b.x - normalB.x, b.y - normalB.y, 0f);
             GL.TexCoord2(u, uv.yMin);
-            GL.Vertex3(a.x - normal.x, a.y - normal.y, 0f);
+            GL.Vertex3(a.x - normalA.x, a.y - normalA.y, 0f);
         }
 
         /// <summary>

@@ -1,5 +1,6 @@
 using GranVia.Core;
 using Unity.Burst;
+using Unity.Burst.Intrinsics;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -86,6 +87,7 @@ namespace GranVia.Crowd
                 Snapshots = _grid.Snapshots,
                 SortedSnapshots = _grid.SortedSnapshots,
                 CellStart = _grid.CellStart,
+                SettledHandle = SystemAPI.GetComponentTypeHandle<AgentSettled>(true),
                 Layout = _grid.Layout,
                 HeightField = environment.HeightField,
                 BoundsMin = environment.BoundsMin,
@@ -158,7 +160,7 @@ namespace GranVia.Crowd
 
     /// <summary>Calcula la nueva velocidad y posición de cada agente a partir de sus vecinos.</summary>
     [BurstCompile]
-    public partial struct SteerAgentsJob : IJobEntity
+    public partial struct SteerAgentsJob : IJobEntity, IJobEntityChunkBeginEnd
     {
         /// <summary>Por debajo de esta velocidad (m/s) no se reorienta el cuerpo, evita giros erráticos al estar parado.</summary>
         private const float MinSpeedToTurn = 0.15f;
@@ -167,6 +169,9 @@ namespace GranVia.Crowd
         private const float FullTurnSpeed = 0.8f;
 
         private const float MinDistance = 1e-4f;
+
+        /// <summary>Paso máximo (s) de un peatón lejano que decide uno de cada cuatro frames: con menos FPS, uno de cada dos.</summary>
+        private const float MaxSlicedStep = 0.07f;
 
         /// <summary>Aceleración lateral (m/s²) al ir de cara a un obstáculo fijo.</summary>
         private const float ObstacleSidestep = 7f;
@@ -194,6 +199,16 @@ namespace GranVia.Crowd
         [ReadOnly] public NativeArray<AgentSnapshot> Snapshots;
         [ReadOnly] public NativeArray<AgentSnapshot> SortedSnapshots;
         [ReadOnly] public NativeArray<int> CellStart;
+
+        /// <summary>Muertos ya asentados (ver <see cref="AgentSettled"/>): sus chunks se saltan enteros, sin pedir escritura.</summary>
+        [ReadOnly] public ComponentTypeHandle<AgentSettled> SettledHandle;
+
+        public bool OnChunkBegin(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
+            => !chunk.Has(ref SettledHandle);
+
+        public void OnChunkEnd(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask, bool chunkWasExecuted)
+        {
+        }
         public SpatialGridLayout Layout;
         public BlobAssetReference<WalkableHeightField> HeightField;
         public float2 BoundsMin;
@@ -243,16 +258,22 @@ namespace GranVia.Crowd
             // Lejos de la cámara nadie nota si un peatón decide cada dos frames: en el frame que no le toca sigue
             // andando a su velocidad y en el que le toca aplica el doble de paso a fuerzas, correcciones y giro.
             // Es lo que más cuesta de la multitud (mirar a los vecinos), así que lejos se gasta la mitad.
+            // Más lejos aún (el doble de esa distancia), uno de cada cuatro, si el paso resultante no es demasiado largo.
             float stepScale = 1f;
-            if (FullRateDistanceSquared > 0f && math.distancesq(position, Viewpoint.xz) > FullRateDistanceSquared)
+            if (FullRateDistanceSquared > 0f)
             {
-                if ((((uint)agentIndex + Frame) & 1u) != 0u)
+                float viewDistanceSquared = math.distancesq(position, Viewpoint.xz);
+                if (viewDistanceSquared > FullRateDistanceSquared)
                 {
-                    Coast(ref transform, ref surface, position, currentVelocity, self.Radius);
-                    return;
-                }
+                    uint mask = viewDistanceSquared > 4f * FullRateDistanceSquared && DeltaTime * 4f <= MaxSlicedStep ? 3u : 1u;
+                    if ((((uint)agentIndex + Frame) & mask) != 0u)
+                    {
+                        Coast(ref transform, ref surface, position, currentVelocity, self.Radius);
+                        return;
+                    }
 
-                stepScale = 2f;
+                    stepScale = mask + 1u;
+                }
             }
 
             float stepTime = DeltaTime * stepScale;

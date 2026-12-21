@@ -51,8 +51,25 @@ namespace GranVia.Crowd
         /// <summary>Ragdolls que se activan como mucho por frame, para no dar tirones con muertes masivas.</summary>
         private const int MaxActivationsPerFrame = 24;
 
-        /// <summary>Más lejos de esto (m) no se nota la diferencia: caen rígidos.</summary>
-        private const float RagdollDistance = 45f;
+        /// <summary>
+        /// Cuerpos cayendo con física a partir de los cuales los muertos por la onda de una bala maldita ya no se llevan
+        /// ragdoll si están lejos, a más de <see cref="RagdollDistance"/> (ver <see cref="AgentDeath.Blasted"/>); de cerca siempre
+        /// lo tienen. A ráfagas contra la gente había más de 80 a la vez y la física y
+        /// su dibujo hundían los fotogramas. El de la bala, los cortados y los demás muertos no cuentan.
+        /// </summary>
+        private const int MaxFallingForBlasted = 48;
+
+        /// <summary>
+        /// Ley del juego: a menos de esto (m) de la cámara se muere siempre con ragdoll; la animación horneada es solo para
+        /// los de más lejos, donde no se nota la diferencia (ver también AgentDeathSystem).
+        /// </summary>
+        public const float RagdollDistance = 45f;
+
+        /// <summary>
+        /// Hasta cuántas veces <see cref="CrowdRenderConfig.MaxRagdolls"/> crece el pool para los muertos de bala antes
+        /// de quitarle el suyo a un cuerpo en el suelo más cercano que ellos (que pasaría a la malla VAT tumbada).
+        /// </summary>
+        private const int ShotPoolGrowth = 4;
 
         /// <summary>Segundos seguidos por debajo de la velocidad de reposo para dar el cuerpo por parado.</summary>
         private const float RestConfirmTime = 0.5f;
@@ -76,6 +93,23 @@ namespace GranVia.Crowd
         /// una matanza, se esperaba en cada fotograma durante segundos. En tandas se espera una vez por tanda.
         /// </summary>
         private const float FreezeBatchInterval = 1f;
+
+        /// <summary>Metros desde la cámara a partir de los que un cuerpo quieto deja de proyectar sombra (con margen para no parpadear).</summary>
+        private const float ShadowlessDistance = 30f;
+
+        /// <summary>Metros desde la cámara a partir de los que un cuerpo que cae pasa a la física barata (ver <see cref="CrowdRagdoll.SetFarPhysics"/>).</summary>
+        private const float InterpolatedDistance = 20f;
+
+        /// <summary>Metros desde la cámara a partir de los que un cuerpo quieto pierde sus colliders (ver <see cref="CrowdRagdoll.SetDormant"/>).</summary>
+        private const float DormantDistance = 45f;
+
+        /// <summary>Margen (m) entre apagar y volver a encender, para que un cuerpo en el límite no cambie cada pasada.</summary>
+        private const float DistanceHysteresis = 3f;
+
+        /// <summary>Segundos entre repasos de distancia de los cuerpos quietos: andando no se nota el retraso.</summary>
+        private const float SweepInterval = 0.4f;
+
+        private float _nextSweep;
 
         private float _nextFreezeBatch;
 
@@ -122,6 +156,9 @@ namespace GranVia.Crowd
 
             /// <summary>Normal del tajo en el espacio de <see cref="GreyBone"/>; cero = no es un corte (ver <see cref="AgentCut"/>).</summary>
             public Vector3 CutLocal;
+
+            /// <summary>Quieto y con su color definitivo (gris entero): <see cref="UpdateSlots"/> se lo salta.</summary>
+            public bool TintFinal;
         }
 
         private struct Candidate
@@ -131,6 +168,14 @@ namespace GranVia.Crowd
 
             /// <summary>Le ha dado el tajo de la guadaña: tiene que caer partido, así que siempre se lleva ragdoll.</summary>
             public bool Cut;
+
+            /// <summary>Lo mató una bala: va antes que los demás y le quita el ragdoll a un cuerpo en el suelo aunque esté más cerca.</summary>
+            public bool Shot;
+
+            /// <summary>Lo mató la onda de una bala maldita (ver <see cref="AgentDeath.Blasted"/>): va detrás de los de bala.</summary>
+            public bool Blasted;
+
+            public readonly int Priority => Cut ? 0 : Shot && !Blasted ? 1 : Shot ? 2 : 3;
         }
 
         private static readonly int DeathTintId = Shader.PropertyToID("_CrowdDeathTint");
@@ -242,6 +287,7 @@ namespace GranVia.Crowd
 
             UpdateSlots(settings, deltaTime);
             ShadeNearestFalling(cameraPosition);
+            SweepRestingByDistance(cameraPosition);
             RagdollNewDeaths(settings, cameraPosition);
             if (_slots.Count < _config.MaxRagdolls)
             {
@@ -267,6 +313,13 @@ namespace GranVia.Crowd
                 if (!EntityManager.Exists(slot.Agent))
                 {
                     Release(slot);
+                    continue;
+                }
+
+                // Un cuerpo quieto con su color definitivo ya no necesita nada cada frame: con cientos en el suelo,
+                // volver a teñirlos costaba más de 2 ms del hilo principal.
+                if (slot.State == SlotState.Resting && slot.TintFinal && settings.KeepBodies)
+                {
                     continue;
                 }
 
@@ -301,7 +354,15 @@ namespace GranVia.Crowd
                     }
                 }
 
-                slot.Ragdoll.SetTint(new Color(tint.x, tint.y, tint.z, tint.w), grey, cut);
+                // Gris del todo: su color ya no cambia. Se le pone una vez y no se le vuelve a poner cada frame (con decenas
+                // cayendo a la vez, al disparar, se notaba); quieto, además, se salta entero (ver arriba).
+                bool tintFinal = slot.GreyRadius <= 0f && slot.Age >= fadeDuration;
+                if (!tintFinal || !slot.TintFinal)
+                {
+                    slot.Ragdoll.SetTint(new Color(tint.x, tint.y, tint.z, tint.w), grey, cut);
+                }
+
+                slot.TintFinal = tintFinal;
 
                 if (slot.State == SlotState.Falling)
                 {
@@ -353,6 +414,59 @@ namespace GranVia.Crowd
             if (frozeAny)
             {
                 _nextFreezeBatch = UnityEngine.Time.time + FreezeBatchInterval;
+            }
+        }
+
+        /// <summary>
+        /// Los cuerpos quietos lejos de la cámara dejan de proyectar sombra y, más lejos aún, pierden sus colliders; al
+        /// acercarse los recuperan. Con cientos de cuerpos partidos en el suelo (no tienen tope) es lo que más pesaba.
+        /// </summary>
+        private void SweepRestingByDistance(Vector3 cameraPosition)
+        {
+            if (UnityEngine.Time.time < _nextSweep)
+            {
+                return;
+            }
+
+            _nextSweep = UnityEngine.Time.time + SweepInterval;
+            foreach (Slot slot in _slots)
+            {
+                if (slot.State == SlotState.Free || slot.Ragdoll.Hips == null)
+                {
+                    continue;
+                }
+
+                float distance = Vector3.Distance(slot.Ragdoll.Hips.position, cameraPosition);
+                if (slot.State == SlotState.Falling)
+                {
+                    if (distance > InterpolatedDistance + DistanceHysteresis)
+                    {
+                        slot.Ragdoll.SetFarPhysics(true);
+                    }
+                    else if (distance < InterpolatedDistance - DistanceHysteresis)
+                    {
+                        slot.Ragdoll.SetFarPhysics(false);
+                    }
+
+                    continue;
+                }
+                if (distance > ShadowlessDistance + DistanceHysteresis)
+                {
+                    slot.Ragdoll.HideShadowsFar(true);
+                }
+                else if (distance < ShadowlessDistance - DistanceHysteresis)
+                {
+                    slot.Ragdoll.HideShadowsFar(false);
+                }
+
+                if (distance > DormantDistance + DistanceHysteresis)
+                {
+                    slot.Ragdoll.SetDormant(true);
+                }
+                else if (distance < DormantDistance - DistanceHysteresis)
+                {
+                    slot.Ragdoll.SetDormant(false);
+                }
             }
         }
 
@@ -533,6 +647,7 @@ namespace GranVia.Crowd
         /// <summary>Cuerpos quietos que una explosión puede volver a soltar de golpe (la física de cada uno cuesta).</summary>
         private const int MaxAwakenedPerBlast = 36;
 
+
         /// <summary>Golpe a un cuerpo concreto. Si ya estaba quieto vuelve a moverse.</summary>
         public bool Hit(CrowdRagdoll ragdoll, Vector3 point, Vector3 velocity)
         {
@@ -615,24 +730,42 @@ namespace GranVia.Crowd
                 }
             }
 
-            // Los cortados primero (un partido por la mitad no puede caer entero con la animación horneada) y,
-            // después, los más cercanos a la cámara: son los que más se notan.
-            _candidates.Sort((a, b) => a.Cut != b.Cut ? (a.Cut ? -1 : 1) : a.DistanceSq.CompareTo(b.DistanceSq));
+            // Los cortados primero (un partido por la mitad no puede caer entero con la animación horneada), luego los
+            // de bala (se mata a uno apuntándole: se nota si no cae como muñeco) y, después, los más cercanos a la
+            // cámara: son los que más se notan.
+            _candidates.Sort((a, b) => a.Priority != b.Priority ? a.Priority.CompareTo(b.Priority) : a.DistanceSq.CompareTo(b.DistanceSq));
             int activations = 0;
+            int falling = 0;
+            foreach (Slot slot in _slots)
+            {
+                falling += slot.State == SlotState.Falling ? 1 : 0;
+            }
+
             for (int i = 0; i < _candidates.Count; i++)
             {
                 Candidate candidate = _candidates[i];
-                if (!candidate.Cut && activations >= MaxActivationsPerFrame)
+                bool near = candidate.DistanceSq < RagdollDistance * RagdollDistance;
+                if (candidate.Blasted && !candidate.Cut && !near && falling >= MaxFallingForBlasted)
                 {
-                    break; // Los cortados no cuentan en el tope: sin ragdoll no se pueden partir.
+                    // Lejos y con demasiados cuerpos con física: el de la onda cae ya con la animación horneada (sin esperar a
+                    // un ragdoll de pie). De cerca, nunca: ahí se muere siempre con ragdoll (ver RagdollDistance).
+                    FallWithAnimation(candidate.Agent);
+                    continue;
                 }
 
-                Slot slot = AcquireSlot(cameraPosition, candidate.DistanceSq, candidate.Cut);
+                bool priority = candidate.Cut || candidate.Shot;
+                if (!priority && activations >= MaxActivationsPerFrame)
+                {
+                    break; // Cortados y disparados no cuentan en el tope: son pocos por frame y tienen que ser muñecos.
+                }
+
+                // De cerca, como los de bala: si hace falta crece el pool o le quita el suyo a un cuerpo en el suelo más lejano.
+                Slot slot = AcquireSlot(cameraPosition, candidate.DistanceSq, candidate.Cut, candidate.Shot || near);
                 if (slot == null)
                 {
-                    if (candidate.Cut)
+                    if (priority)
                     {
-                        continue; // No pasa (AcquireSlot crea uno), pero si pasara lo reintenta el frame siguiente.
+                        continue; // Pool al máximo y todos cayendo: lo reintenta el frame siguiente.
                     }
 
                     break; // Todos cayendo, o con cuerpos más cercanos: los demás caerán rígidos.
@@ -640,7 +773,17 @@ namespace GranVia.Crowd
 
                 StartRagdoll(slot, candidate.Agent);
                 activations++;
+                falling++;
             }
+        }
+
+        /// <summary>Renuncia al ragdoll: el muerto cae ya con su animación de muerte horneada (como en AgentDeathSystem).</summary>
+        private void FallWithAnimation(Entity agent)
+        {
+            AgentDeath death = EntityManager.GetComponentData<AgentDeath>(agent);
+            death.Rigid = true;
+            death.Elapsed = 1e-4f;
+            EntityManager.SetComponentData(agent, death);
         }
 
         /// <summary>Muertos recientes, ya preparados y a tiro de la cámara.</summary>
@@ -655,10 +798,11 @@ namespace GranVia.Crowd
                 float distanceSq = math.distancesq(transform.Position, Camera);
                 // Elapsed > 0: AgentDeathSystem ya lo ha preparado (pose y dirección de caída).
                 // Los cortados, a cualquier distancia: lejos se nota igual que caen enteros.
+                // Los de bala también, a cualquier distancia: esperan su ragdoll (hasta medio segundo, ver AgentDeathSystem).
                 bool cut = death.IsCut;
-                if (!death.Rigid && death.Elapsed > 0f && (cut || distanceSq < RagdollDistance * RagdollDistance))
+                if (!death.Rigid && death.Elapsed > 0f && (cut || death.Shot || distanceSq < RagdollDistance * RagdollDistance))
                 {
-                    Found.Add(new Candidate { Agent = entity, DistanceSq = distanceSq, Cut = cut });
+                    Found.Add(new Candidate { Agent = entity, DistanceSq = distanceSq, Cut = cut, Shot = death.Shot, Blasted = death.Blasted });
                 }
             }
         }
@@ -667,9 +811,11 @@ namespace GranVia.Crowd
         /// Un ragdoll libre, uno nuevo si aún cabe, o el del cuerpo en el suelo más lejano (si está más lejos que el nuevo).
         /// Los cuerpos partidos no ceden nunca el suyo (sin muñeco volverían a estar enteros). Para un cortado
         /// (<paramref name="cut"/>) siempre hay ragdoll: si no queda ninguno, el pool crece por encima de
-        /// <see cref="CrowdRenderConfig.MaxRagdolls"/>.
+        /// <see cref="CrowdRenderConfig.MaxRagdolls"/>. Para un muerto de bala (<paramref name="shot"/>), si no hay cuerpo
+        /// en el suelo más lejano que él, el pool crece (hasta <see cref="ShotPoolGrowth"/> veces el máximo; pasado eso
+        /// le quita el suyo al más lejano aunque esté más cerca, o espera al frame siguiente si todos están cayendo).
         /// </summary>
-        private Slot AcquireSlot(Vector3 cameraPosition, float newDistanceSq, bool cut)
+        private Slot AcquireSlot(Vector3 cameraPosition, float newDistanceSq, bool cut, bool shot)
         {
             Slot farthest = null;
             float farthestDistanceSq = -1f;
@@ -701,7 +847,14 @@ namespace GranVia.Crowd
                 return CreateSlot(); // Un cortado no puede caer entero: mejor un ragdoll de más.
             }
 
-            if (farthest == null || (!cut && farthestDistanceSq < newDistanceSq))
+            if (shot && (farthest == null || farthestDistanceSq < newDistanceSq)
+                && _slots.Count < _config.MaxRagdolls * ShotPoolGrowth)
+            {
+                // Uno de bala no cae con la animación: mejor un ragdoll de más que quitárselo a un cuerpo más cercano.
+                return CreateSlot();
+            }
+
+            if (farthest == null || (!cut && !shot && farthestDistanceSq < newDistanceSq))
             {
                 return null;
             }
@@ -797,6 +950,7 @@ namespace GranVia.Crowd
             slot.State = SlotState.Falling;
             slot.Agent = agent;
             slot.Age = 0f;
+            slot.TintFinal = false;
             slot.RestTime = 0f;
             slot.DriftTime = 0f;
             slot.Settled = false;

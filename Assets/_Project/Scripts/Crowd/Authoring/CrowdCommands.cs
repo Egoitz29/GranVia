@@ -161,6 +161,7 @@ namespace GranVia.Crowd
                 death.HasImpact = true;
                 death.ImpactPoint = impactPoint;
                 death.ImpactVelocity = impactVelocity;
+                death.Shot = true;
             }
 
             using EntityQuery settingsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<CrowdSimulationSettings>());
@@ -207,8 +208,12 @@ namespace GranVia.Crowd
             return true;
         }
 
-        /// <summary>Explosión: mata en círculo y los cuerpos salen despedidos desde el centro a <paramref name="speed"/> m/s.</summary>
-        public static bool KillInBlast(float3 center, float radius, float speed, float lift, World world = null)
+        /// <summary>
+        /// Explosión: mata en círculo y los cuerpos salen despedidos desde el centro a <paramref name="speed"/> m/s.
+        /// Con <paramref name="shot"/> (la onda de una bala) los muertos cuentan como de bala (<see cref="AgentDeath.Shot"/>):
+        /// caen como ragdoll mientras no haya demasiados cayendo (ver <see cref="AgentDeath.Blasted"/>).
+        /// </summary>
+        public static bool KillInBlast(float3 center, float radius, float speed, float lift, bool shot = false, World world = null)
         {
             return radius > 0f && Enqueue(world, new CrowdKillCommand
             {
@@ -218,6 +223,7 @@ namespace GranVia.Crowd
                 Impulse = speed,
                 Lift = lift,
                 Height = center.y + 0.4f,
+                Shot = shot,
             });
         }
 
@@ -346,6 +352,37 @@ namespace GranVia.Crowd
             world ??= World.DefaultGameObjectInjectionWorld;
             CrowdRagdollSystem system = world != null && world.IsCreated ? world.GetExistingSystemManaged<CrowdRagdollSystem>() : null;
             return system != null && system.Hit(body, point, velocity);
+        }
+
+        /// <summary>
+        /// Pruebas: muertos que cayeron con la animación horneada a menos de <see cref="CrowdRagdollSystem.RagdollDistance"/>
+        /// de <paramref name="camera"/>. Por la ley del juego (de cerca, siempre ragdoll) debería ser cero.
+        /// </summary>
+        public static int CountNearBakedDeaths(Vector3 camera, World world = null)
+        {
+            world ??= World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return 0;
+            }
+
+            EntityManager entityManager = world.EntityManager;
+            using EntityQuery query = entityManager.CreateEntityQuery(ComponentType.ReadOnly<CrowdAgent>(), ComponentType.ReadOnly<AgentDeath>(),
+                ComponentType.ReadOnly<LocalTransform>(), ComponentType.Exclude<AgentRagdolled>());
+            using NativeArray<AgentDeath> deaths = query.ToComponentDataArray<AgentDeath>(Allocator.Temp);
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            float limitSq = CrowdRagdollSystem.RagdollDistance * CrowdRagdollSystem.RagdollDistance;
+            int count = 0;
+            for (int i = 0; i < deaths.Length; i++)
+            {
+                // Rígido y no cedido (Elapsed 1000 = tuvo ragdoll y lo cedió ya en el suelo): cayó con la animación.
+                if (deaths[i].Rigid && deaths[i].Elapsed < 999f && math.distancesq(transforms[i].Position, (float3)camera) < limitSq)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         /// <summary>Posición (pies) de un peatón si existe y sigue vivo.</summary>

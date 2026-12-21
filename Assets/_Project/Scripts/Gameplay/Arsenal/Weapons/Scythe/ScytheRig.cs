@@ -23,6 +23,9 @@ namespace GranVia.Gameplay
         private Mesh _trailMesh;
         private Vector3[] _trailVertices;
         private Color[] _trailColors;
+        private Mesh _glowMesh;
+        private Color[] _glowColors;
+        private Material _glowMaterial;
         private int _trailCount;
 
         private float _swingTime = -1f;
@@ -222,6 +225,24 @@ namespace GranVia.Gameplay
             trailRenderer.sharedMaterial = material;
             trailRenderer.shadowCastingMode = ShadowCastingMode.Off;
             trailRenderer.receiveShadows = false;
+
+            // Brillito violeta: la misma tira, aditiva y pintada justo después de la tinta para que luzca encima.
+            var glow = new GameObject("Brillo de la estela") { layer = layer };
+            glow.transform.SetParent(trail.transform, false);
+            _glowMesh = new Mesh { name = "Brillo de la estela" };
+            _glowMesh.MarkDynamic();
+            _glowColors = new Color[TrailSamples * 2];
+            _glowMesh.vertices = _trailVertices;
+            _glowMesh.uv = uvs;
+            _glowMesh.triangles = triangles;
+            _glowMesh.bounds = _trailMesh.bounds;
+            glow.AddComponent<MeshFilter>().sharedMesh = _glowMesh;
+            _glowMaterial = InkFx.Additive("Brillo de la estela", InkFx.Glow, 1f, false);
+            _glowMaterial.renderQueue = material.renderQueue + 1;
+            var glowRenderer = glow.AddComponent<MeshRenderer>();
+            glowRenderer.sharedMaterial = _glowMaterial;
+            glowRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            glowRenderer.receiveShadows = false;
         }
 
         private void PushTrail(Vector3 from, Vector3 tip)
@@ -244,6 +265,7 @@ namespace GranVia.Gameplay
 
             ScytheMotion m = _motion;
             Color color = Color.Lerp(m.trailCold, m.trailHot, Power);
+            Color glow = m.trailGlow * (m.trailGlowBase + m.trailGlowPower * Power);
             bool any = false;
             for (int i = 0; i < TrailSamples; i++)
             {
@@ -260,16 +282,26 @@ namespace GranVia.Gameplay
                 _trailVertices[2 * i + 1] = _trailTip[source];
                 _trailColors[2 * i] = color;
                 _trailColors[2 * i + 1] = color;
+                glow.a = alpha * alpha;
+                _glowColors[2 * i] = glow;
+                _glowColors[2 * i + 1] = glow;
             }
 
             _trailMesh.vertices = _trailVertices;
             _trailMesh.colors = _trailColors;
+            _glowMesh.vertices = _trailVertices;
+            _glowMesh.colors = _glowColors;
             if (!any)
             {
                 _trailCount = 0;
             }
         }
 
-        public override void Dispose() => UnityEngine.Object.Destroy(_trailMesh);
+        public override void Dispose()
+        {
+            UnityEngine.Object.Destroy(_trailMesh);
+            UnityEngine.Object.Destroy(_glowMesh);
+            UnityEngine.Object.Destroy(_glowMaterial);
+        }
     }
 }

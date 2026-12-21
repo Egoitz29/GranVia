@@ -260,6 +260,15 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>Coloca al jugador en un punto de la calle mirando hacia donde se diga (capturas).</summary>
+        /// <summary>Mira hacia ese giro y cabeceo sin moverse (pruebas: apuntar a la gente).</summary>
+        public void DebugAim(float yaw, float pitch)
+        {
+            _yaw = yaw;
+            _pitch = Mathf.Clamp(pitch, -MaxPitch, MaxPitch);
+        }
+
+        public float DebugYaw => _yaw;
+
         public bool DebugPlace(float x, float z, float yaw, float pitch)
         {
             if (!TryFindGround(new Vector2(x, z), out Vector3 ground))

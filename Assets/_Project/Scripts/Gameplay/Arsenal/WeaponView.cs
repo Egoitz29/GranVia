@@ -245,10 +245,13 @@ namespace GranVia.Gameplay
                 {
                     string name = materials[i] != null ? materials[i].name : "Steel";
                     bool hand = part.name.Contains("_Hand"); // Las cachas y la calavera también son de hueso, pero no de la mano.
-                    string key = name == "Ember" && part.name == "Scythe" ? "BladeEmber" : hand ? "Hand" + name : name;
+                    // La guadaña lleva el morado del juego en las runas y las vendas, no el rojo de las pistolas.
+                    bool scythe = part.name == "Scythe";
+                    string surface = scythe && name == "Ember" ? "Rune" : scythe && name == "Wrap" ? "VioletWrap" : name;
+                    string key = scythe && name == "Ember" ? "BladeEmber" : hand ? "Hand" + name : surface;
                     if (!_madeMaterials.TryGetValue(key, out Material material))
                     {
-                        material = hand ? WeaponSurface.CreateHand(name == "Cloth") : WeaponSurface.Create(name);
+                        material = hand ? WeaponSurface.CreateHand(name == "Cloth") : WeaponSurface.Create(surface);
                         _madeMaterials[key] = material;
                         if (name == "Bone")
                         {

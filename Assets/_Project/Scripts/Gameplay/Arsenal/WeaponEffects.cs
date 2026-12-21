@@ -56,8 +56,8 @@ namespace GranVia.Gameplay
         private Vector3 _muzzleLightLocal;
         private float _blastGlow;
 
-        /// <summary>Material aditivo con forma de mancha suave (también lo usa la estela de la guadaña).</summary>
-        public Material GlowMaterial => _glowMaterial;
+        /// <summary>Estela de la guadaña: mancha suave de tinta negra, como las almas (tapa, no suma luz).</summary>
+        public Material ScytheTrailMaterial => _glowMaterial;
 
         /// <summary>Pincelada de tinta para la estela de la granada (TrailRenderer).</summary>
         public Material InkTrailMaterial => _inkTrailMaterial;
@@ -71,8 +71,9 @@ namespace GranVia.Gameplay
                 return false;
             }
 
-            // La estela de la guadaña: como siempre (colores lineales, mancha suave).
-            _glowMaterial = InkFx.Additive("Brillo", InkFx.Glow, 5f, false);
+            // La estela de la guadaña: tinta negra como las almas (mancha suave con mezcla alfa, no aditiva).
+            _glowMaterial = InkFx.Additive("Estela de la guadaña", InkFx.Glow, 1f, false);
+            _glowMaterial.SetFloat("_Additive", 0f);
             _tracerMaterial = InkFx.Additive("Estela de bala", InkFx.Glow, 3.2f, true);
             _sparkMaterial = InkFx.Additive("Chispas", InkFx.Drop, 4f, true);
 

@@ -89,6 +89,10 @@ namespace GranVia.Gameplay
 
         public static void Line(Vector2 a, Vector2 b, float width, Color color, float additive = 0f) => _batch.Line(a, b, width, color, additive);
 
+        /// <summary>Raya cuyo grosor pasa de <paramref name="widthA"/> en a hasta <paramref name="widthB"/> en b.</summary>
+        public static void Taper(Vector2 a, Vector2 b, float widthA, float widthB, Color color, float additive = 0f) =>
+            _batch.Taper(a, b, widthA, widthB, color, additive);
+
         /// <summary>Arco suave; grados desde arriba, en el sentido de las agujas del reloj.</summary>
         public static void Arc(Vector2 center, float radius, float width, float fromDegrees, float sweepDegrees, Color color, float additive = 0f) =>
             _batch.Arc(center, radius, width, fromDegrees, sweepDegrees, color, additive);

@@ -36,6 +36,8 @@ namespace GranVia.Gameplay
     ///   rafaga NOMBRE [N] (N fotogramas seguidos: para ver parpadeos)
     ///   retrato [DISTANCIA] [GIRO] [CABECEO] [SALTAR] [ALTURA] (ante un peatón que viene de frente, la mano le toca el pecho)
     ///   foto NOMBRE [ANCHO] [ALTO] (la cámara con los brazos, sin HUD, a ese tamaño)
+    ///   exportar [RADIO] (la calle alrededor de la cámara, para la escena de Blender de Tools/Blender/Capsula)
+    ///   cascadas N [DISTANCIA] (sombras del sol) · camara NOMBRE on|off · seguridad [debugger on|off] [fugas on|off] (para medir A/B)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
     {
@@ -296,6 +298,21 @@ namespace GranVia.Gameplay
                         parts.Length > 3 ? Number(parts[3]) : 0.6f, parts.Length > 4 ? Number(parts[4]) : 0f);
                     break;
 
+                case "tajos": // tajos SEGUNDOS [ALCANCE] : un tajo de guadaña cada 0,4 s delante del jugador (sin esperar), para medir partidas largas
+                    StartCoroutine(Reap(Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 4f));
+                    break;
+
+                case "girar": // girar GRADOS [CABECEO] : el jugador se gira sin moverse (p. ej. 180 para mirar lo que ha dejado atrás)
+                {
+                    var player = FindAnyObjectByType<FirstPersonPlayer>();
+                    player.DebugAim(player.DebugYaw + Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 0f);
+                    break;
+                }
+
+                case "barrer": // barrer SEGUNDOS [GRADOS] [CABECEO] : dispara y barre la mirada de lado a lado, algo hacia abajo, contra la gente (sin esperar)
+                    StartCoroutine(Sweep(Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 35f, parts.Length > 3 ? Number(parts[3]) : 7f));
+                    break;
+
                 case "andar": // andar SEGUNDOS [M/S] : el jugador anda hacia delante sin esperar (sin foco el teclado no llega al juego)
                     StartCoroutine(WalkForward(Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 2.2f));
                     break;
@@ -346,6 +363,10 @@ namespace GranVia.Gameplay
                     Log($"Foto {parts[1]} ({width}x{height})");
                     break;
                 }
+
+                case "exportar": // exportar [RADIO] : la calle alrededor de la cámara para Blender (escena.bin y escena.json, DevSceneExport)
+                    Log(DevSceneExport.Export(Camera.main.transform.position, parts.Length > 1 ? Number(parts[1]) : 120f, folder));
+                    break;
 
                 case "efecto": // efecto sombra [SEGUNDOS] | efecto aura RADIO [INTERVALO] | efecto lento ESCALA | efecto pajaro [N] [DIST] (B7)
                     switch (parts[1])
@@ -414,6 +435,15 @@ namespace GranVia.Gameplay
 
                 case "cuerpos": // Velocidad y separación de los muñecos: para ver si algo sale disparado.
                     ReportBodies();
+                    break;
+
+                case "balas": // balas ATRAVESAR MALDITAS(0|1) : las mejoras de bala sin pasar por el árbol
+                    Arsenal.Instance.Pierce = int.Parse(parts[1], CultureInfo.InvariantCulture);
+                    Arsenal.Instance.CursedRounds = parts.Length > 2 && parts[2] == "1";
+                    break;
+
+                case "comomueren": // comomueren ETIQUETA : muertos con ragdoll, con la animación horneada o esperando (los de bala aparte)
+                    ReportDeathKinds(parts.Length > 1 ? parts[1] : string.Empty);
                     break;
 
                 case "medirmuertes": // Cuánto se mueve el cuerpo al pasar de peatón a muñeco, según el paso en el que muere.
@@ -535,6 +565,60 @@ namespace GranVia.Gameplay
                 case "interruptor":
                     Log(DevProfile.Toggle(parts[1]));
                     break;
+
+                case "cascadas": // cascadas N [DISTANCIA]: sombras del sol en N cascadas (1..4), para medir su coste
+                {
+                    var urp = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+                    urp.shadowCascadeCount = int.Parse(parts[1], CultureInfo.InvariantCulture);
+                    if (parts.Length > 2)
+                    {
+                        urp.shadowDistance = Number(parts[2]);
+                    }
+
+                    Log($"Cascadas {urp.shadowCascadeCount} · distancia {urp.shadowDistance}");
+                    break;
+                }
+
+                case "seguridad": // seguridad [debugger on|off] [fugas on|off]: comprobaciones de jobs del editor
+                {
+                    for (int i = 1; i + 1 < parts.Length; i += 2)
+                    {
+                        bool on = parts[i + 1] == "on";
+                        switch (parts[i])
+                        {
+                            case "debugger":
+                                Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobDebuggerEnabled = on;
+                                break;
+                            case "fugas":
+                                Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SetLeakDetectionMode(on
+                                    ? Unity.Collections.NativeLeakDetectionMode.Enabled
+                                    : Unity.Collections.NativeLeakDetectionMode.Disabled);
+                                break;
+                        }
+                    }
+
+                    Log($"Seguridad: debugger {Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobDebuggerEnabled} · " +
+                        $"fugas {Unity.Collections.LowLevel.Unsafe.UnsafeUtility.GetLeakDetectionMode()}");
+                    break;
+                }
+
+                case "camara": // camara NOMBRE on|off: enciende o apaga una cámara por su nombre (p. ej. «Cámara de brazos»)
+                {
+                    string cameraName = string.Join(" ", parts, 1, parts.Length - 2);
+                    bool on = parts[parts.Length - 1] == "on";
+                    int changed = 0;
+                    foreach (Camera camera in FindObjectsByType<Camera>(FindObjectsInactive.Include))
+                    {
+                        if (camera.name == cameraName)
+                        {
+                            camera.enabled = on;
+                            changed++;
+                        }
+                    }
+
+                    Log($"Cámara {cameraName}: {changed} {(on ? "encendida" : "apagada")}");
+                    break;
+                }
 
                 case "cargada": // Como al cargar una partida con tantos muertos.
                     SoulBank.Instance?.SuspendCounting(1f);
@@ -944,6 +1028,33 @@ namespace GranVia.Gameplay
             return text.ToString();
         }
 
+        /// <summary>Tajos como los de la guadaña (cuerpos partidos, con ragdoll) delante del jugador, uno cada 0,4 s.</summary>
+        private static IEnumerator Sweep(float seconds, float degrees, float pitch)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            float yaw = player.DebugYaw;
+            Arsenal.Instance.DebugFire(seconds);
+            for (float start = Time.time; Time.time < start + seconds;)
+            {
+                player.DebugAim(yaw + degrees * Mathf.Sin((Time.time - start) * 1.3f), pitch);
+                yield return null;
+            }
+        }
+
+        private static IEnumerator Reap(float seconds, float reach)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                Transform eye = Camera.main.transform;
+                Vector3 feet = player.transform.position;
+                Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
+                Vector3 cutNormal = Quaternion.AngleAxis(20f, forward) * Vector3.up;
+                CrowdCommands.KillInArc(feet, forward, reach, 70f, -eye.right, 6.5f, feet.y + 1.1f, cutNormal);
+                yield return new WaitForSeconds(0.4f);
+            }
+        }
+
         /// <summary>Anda hacia delante a paso normal: mueve el CharacterController después del jugador, así su velocidad es la de andar.</summary>
         private static IEnumerator WalkForward(float seconds, float speed)
         {
@@ -964,16 +1075,39 @@ namespace GranVia.Gameplay
                 File.AppendAllText(_progressPath, $"[{Time.realtimeSinceStartup:0.0}] {message}\n");
             }
         }
-#endif
+
+        private void ReportDeathKinds(string label)
+        {
+            Unity.Entities.World world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+            Unity.Entities.EntityManager entityManager = world.EntityManager;
+            using Unity.Entities.EntityQuery query = entityManager.CreateEntityQuery(typeof(CrowdAgent), typeof(AgentDeath));
+            using Unity.Collections.NativeArray<Unity.Entities.Entity> dead = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            var counts = new int[2, 4]; // [bala?, ragdoll | horneada | cedido | esperando]
+            foreach (Unity.Entities.Entity agent in dead)
+            {
+                AgentDeath death = entityManager.GetComponentData<AgentDeath>(agent);
+                int kind = entityManager.HasComponent<AgentRagdolled>(agent) ? 0
+                    : death.Rigid ? (death.Elapsed >= 999f ? 2 : 1)
+                    : 3;
+                counts[death.Shot ? 1 : 0, kind]++;
+            }
+
+            Log($"comomueren {label}: bala ragdoll={counts[1, 0]} horneada={counts[1, 1]} cedido={counts[1, 2]} esperando={counts[1, 3]}"
+                + $" | otros ragdoll={counts[0, 0]} horneada={counts[0, 1]} cedido={counts[0, 2]} esperando={counts[0, 3]}"
+                + $" | horneados de cerca={CrowdCommands.CountNearBakedDeaths(Camera.main.transform.position)}");
+        }
 
         private void ReportBodies()
         {
-            int moving = 0, total = 0;
+            int moving = 0, total = 0, slow = 0, crawling = 0;
             float fastest = 0f, stretched = 0f, highest = 0f;
             foreach (CrowdRagdoll body in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
             {
                 total++;
                 moving += body.IsSimulating ? 1 : 0;
+                float speed = body.MaxSpeed();
+                slow += body.IsSimulating && speed < 0.15f ? 1 : 0;
+                crawling += body.IsSimulating && speed >= 0.15f && speed < 1f ? 1 : 0;
                 fastest = Mathf.Max(fastest, body.MaxSpeed());
                 foreach (Rigidbody part in body.Bodies)
                 {
@@ -983,7 +1117,7 @@ namespace GranVia.Gameplay
                 highest = Mathf.Max(highest, body.Hips.position.y - Camera.main.transform.position.y);
             }
 
-            Log($"cuerpos: {total} muñecos, {moving} en movimiento, máximo {fastest:0.0} m/s, parte más lejana de su cadera {stretched:0.00} m, el más alto {highest:0.0} m sobre la vista");
+            Log($"cuerpos: {total} muñecos, {moving} en movimiento ({slow} ya parados sin congelar, {crawling} temblando a menos de 1 m/s), máximo {fastest:0.0} m/s, parte más lejana de su cadera {stretched:0.00} m, el más alto {highest:0.0} m sobre la vista");
         }
 
         private IEnumerator ReapOne()
@@ -1322,5 +1456,6 @@ namespace GranVia.Gameplay
                 Destroy(ragdoll.gameObject);
             }
         }
+#endif
     }
 }

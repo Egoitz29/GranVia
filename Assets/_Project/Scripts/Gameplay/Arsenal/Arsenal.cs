@@ -289,13 +289,16 @@ namespace GranVia.Gameplay
             _effects.transform.SetParent(transform, false);
             var view = new GameObject("Armas en la mano").AddComponent<WeaponView>();
             view.transform.SetParent(transform, false);
-            if (!_effects.Build(LayerMask.NameToLayer(DeathArmView.ArmsLayerName)) || !view.Build(DeathArmView.Instance, _effects.GlowMaterial))
+            if (!_effects.Build(LayerMask.NameToLayer(DeathArmView.ArmsLayerName)) || !view.Build(DeathArmView.Instance, _effects.ScytheTrailMaterial))
             {
                 _buildFailed = true;
                 return false;
             }
 
             _sounds = new WeaponSounds(gameObject);
+
+            // La tinta (explosiones, tajos) se prepara ya, con la carga: creada al primer disparo daba un tirón de 200 ms.
+            _ = InkFx.Instance;
             _view = view;
             _view.MagazineOut += _sounds.MagazineOut;
             _view.MagazineIn += OnMagazineIn;
@@ -420,7 +423,7 @@ namespace GranVia.Gameplay
                 // sale donde pega la bala (separado un poco de la pared para que no se meta dentro).
                 bool grounded = victims == 0 && hit.normal.y > 0.7f;
                 Vector3 center = victims > 0 ? ray.GetPoint(_hits[0].Distance) : grounded ? hit.point : hit.point + hit.normal * 0.25f;
-                Blast(center, CursedRadius, CursedImpulse, grounded);
+                Blast(center, CursedRadius, CursedImpulse, grounded, shot: true);
             }
 
             CrowdCommands.Scare(eye.position, gun.ScareRadius);
@@ -504,9 +507,10 @@ namespace GranVia.Gameplay
         /// <summary>
         /// Explosión: mata en círculo, lanza los cuerpos (los nuevos y los que ya estaban) y asusta a media calle.
         /// Con <paramref name="grounded"/> a false (una bala en un cuerpo o una pared) el fuego sale en
-        /// <paramref name="center"/> y no hay onda de polvo en el suelo.
+        /// <paramref name="center"/> y no hay onda de polvo en el suelo. Con <paramref name="shot"/> (la onda de una bala)
+        /// los muertos caen siempre como ragdoll, igual que el que recibe el disparo.
         /// </summary>
-        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true)
+        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false)
         {
             Vector3 ground = center;
             foreach (RaycastHit hit in Physics.RaycastAll(center + Vector3.up * 0.3f, Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -518,7 +522,7 @@ namespace GranVia.Gameplay
             }
 
             bool big = radius > 2.5f;
-            CrowdCommands.KillInBlast(ground, radius, impulse, big ? 0.85f : 0.5f);
+            CrowdCommands.KillInBlast(ground, radius, impulse, big ? 0.85f : 0.5f, shot);
             CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f);
             CrowdCommands.Scare(ground, big ? radius * 4f + 12f : 14f);
             _effects.Explosion(grounded ? ground : center, radius, grounded);
