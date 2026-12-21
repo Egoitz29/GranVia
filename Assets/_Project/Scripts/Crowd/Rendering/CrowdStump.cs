@@ -75,6 +75,28 @@ namespace GranVia.Crowd
             _bone.gameObject.SetActive(false);
         }
 
+        /// <summary>
+        /// Deja una copia fija del hueso, tal como está ahora, colgando de <paramref name="parent"/> (que no está
+        /// escalado): para el cadáver (<see cref="CrowdCorpse"/>). Malla y material son compartidos, no suyos.
+        /// </summary>
+        public void CopyTo(CrowdCorpse parent)
+        {
+            if (!_bone.gameObject.activeInHierarchy)
+            {
+                return;
+            }
+
+            var copy = new GameObject("Hueso") { layer = _bone.gameObject.layer };
+            copy.transform.SetParent(parent.transform, false);
+            copy.transform.SetPositionAndRotation(_bone.position, _bone.rotation);
+            copy.transform.localScale = _bone.lossyScale;
+            copy.AddComponent<MeshFilter>().sharedMesh = _boneMesh;
+            var meshRenderer = copy.AddComponent<MeshRenderer>();
+            meshRenderer.sharedMaterial = _bone.GetComponent<MeshRenderer>().sharedMaterial;
+            meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            parent.AddRenderer(meshRenderer);
+        }
+
         /// <summary>El material del cuerpo, pero de un color liso (el del tinte) en vez del atlas de la ropa.</summary>
         private static Material BoneMaterial(Material body, Vector4 tint)
         {

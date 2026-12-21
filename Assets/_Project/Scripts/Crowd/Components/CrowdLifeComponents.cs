@@ -416,6 +416,15 @@ namespace GranVia.Crowd
         /// </summary>
         public float3 CutNormal;
 
+        /// <summary>
+        /// Solo tajo: el plano por el que pasa la hoja (un punto suyo y su normal; normal cero = no se sabe). A cada uno
+        /// se le corta donde ese plano cruza su cuerpo (ver <see cref="AgentDeath.ImpactPoint"/>): apuntando al cuello
+        /// salta la cabeza, al pecho se parte por la cintura y a las rodillas pierde las piernas. Sin plano, a
+        /// <see cref="Height"/> con algo de variación.
+        /// </summary>
+        public float3 BladePoint;
+        public float3 BladeNormal;
+
         /// <summary>Los que mata esta orden mueren sin sangre (ver <see cref="AgentDeath.Bloodless"/>).</summary>
         public bool Bloodless;
 

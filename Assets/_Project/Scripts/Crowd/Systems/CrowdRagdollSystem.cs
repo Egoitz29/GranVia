@@ -26,7 +26,8 @@ namespace GranVia.Crowd
     /// Los que mueren lejos, o cuando no queda ninguno libre, caen rígidos (<see cref="AgentDeath.Rigid"/>):
     /// en una matanza de miles no se quedan de pie haciendo cola ni se pasa minutos simulando física.
     /// Excepción: los cortados por la guadaña (<see cref="AgentDeath.IsCut"/>) siempre caen como ragdoll partido, a
-    /// cualquier distancia y sin tope por frame; si no queda ninguno libre, el pool crece.
+    /// cualquier distancia y sin tope por frame; si no queda ninguno libre, el pool crece. Ya quietos y grises, los
+    /// desmembrados se cambian por un cadáver fijo sin física (<see cref="CrowdCorpse"/>) y devuelven su ragdoll al pool.
     ///
     /// Es un sistema gestionado (GameObjects). Se activa cuando <see cref="CrowdSimulationBootstrap"/>
     /// llama a <see cref="Configure"/>.
@@ -131,6 +132,9 @@ namespace GranVia.Crowd
 
         private float _nextFreezeBatch;
 
+        /// <summary>Cuerpos desmembrados que pasan como mucho a cadáver fijo por frame (ver <see cref="Petrify"/>).</summary>
+        private const int MaxPetrifiedPerFrame = 16;
+
         /// <summary>Profundidad (m) a la que se hunde un cuerpo que no se conserva antes de desaparecer.</summary>
         private const float SinkDepth = 0.6f;
 
@@ -207,6 +211,10 @@ namespace GranVia.Crowd
         private CrowdLookBook _looks;
         private Material _lookMaterial;
         private Transform _poolRoot;
+
+        /// <summary>Cadáveres fijos de los desmembrados (ver <see cref="Petrify"/>), con el peatón de cada uno.</summary>
+        private Transform _corpseRoot;
+        private readonly List<(Entity Agent, CrowdCorpse Corpse)> _corpses = new List<(Entity, CrowdCorpse)>();
         private Entity _modeEntity;
         private EntityQuery _waitingQuery;
         private EntityQuery _settingsQuery;
@@ -243,6 +251,7 @@ namespace GranVia.Crowd
             _looks = looks;
             _lookMaterial = looks?.Colorize(config.RagdollPrefab.BaseMaterial);
             _poolRoot = new GameObject("CrowdRagdollPool").transform;
+            _corpseRoot = new GameObject("CrowdCorpses").transform;
             for (int i = 0; i < math.min(PrewarmCount, config.MaxRagdolls); i++)
             {
                 CreateSlot();
@@ -259,6 +268,14 @@ namespace GranVia.Crowd
             {
                 Object.Destroy(_poolRoot.gameObject);
             }
+
+            if (_corpseRoot != null)
+            {
+                Object.Destroy(_corpseRoot.gameObject); // Cada cadáver destruye sus mallas y materiales.
+            }
+
+            _corpseRoot = null;
+            _corpses.Clear();
 
             if (_modeEntity != Entity.Null && EntityManager.Exists(_modeEntity))
             {
@@ -323,6 +340,7 @@ namespace GranVia.Crowd
             float fadeDuration = math.max(settings.DeathFadeDuration, 0.01f);
             bool freezeBatch = UnityEngine.Time.time >= _nextFreezeBatch;
             bool frozeAny = false;
+            int petrified = 0;
             foreach (Slot slot in _slots)
             {
                 if (slot.State == SlotState.Free)
@@ -338,9 +356,15 @@ namespace GranVia.Crowd
                 }
 
                 // Un cuerpo quieto con su color definitivo ya no necesita nada cada frame: con cientos en el suelo,
-                // volver a teñirlos costaba más de 2 ms del hilo principal.
+                // volver a teñirlos costaba más de 2 ms del hilo principal. Si está desmembrado (no puede pasar a la malla
+                // VAT entera), además se cambia por un cadáver fijo y su ragdoll vuelve al pool.
                 if (slot.State == SlotState.Resting && slot.TintFinal && settings.KeepBodies)
                 {
+                    if (slot.Ragdoll.IsBroken && petrified < MaxPetrifiedPerFrame && Petrify(slot))
+                    {
+                        petrified++;
+                    }
+
                     continue;
                 }
 
@@ -454,6 +478,7 @@ namespace GranVia.Crowd
             }
 
             _nextSweep = UnityEngine.Time.time + SweepInterval;
+            SweepCorpses(cameraPosition);
             int falling = 0;
             foreach (Slot slot in _slots)
             {
@@ -597,6 +622,60 @@ namespace GranVia.Crowd
             death.BodyCenter = 0.5f * (a + b);
             death.BodyHalfAxis = 0.5f * EndExtension * (b - a);
             EntityManager.SetComponentData(slot.Agent, death);
+        }
+
+        /// <summary>
+        /// Un cuerpo desmembrado ya quieto y gris del todo se cambia por un cadáver fijo (<see cref="CrowdCorpse"/>) y su
+        /// ragdoll vuelve al pool. No puede pasar a la malla VAT tumbada como los enteros (<see cref="LeaveBody"/>), y antes
+        /// se quedaba su ragdoll para siempre: tras un rato con la guadaña había cientos y el pool crecía sin límite. El
+        /// cadáver ya no reacciona a balas ni explosiones. El peatón sigue con <see cref="AgentRagdolled"/> y sin dibujarse:
+        /// para los demás sistemas sigue siendo un muerto con ragdoll ya en el suelo. False si aún no se puede (lo que
+        /// llevaba puesto sigue rodando).
+        /// </summary>
+        private bool Petrify(Slot slot)
+        {
+            CrowdCorpse corpse = slot.Ragdoll.Petrify(_corpseRoot);
+            if (corpse == null)
+            {
+                return false;
+            }
+
+            _corpses.Add((slot.Agent, corpse));
+            Release(slot);
+            return true;
+        }
+
+        /// <summary>
+        /// Cadáveres fijos: sin sombra lejos de la cámara (como los cuerpos quietos) y fuera si su peatón ya no existe (al
+        /// regenerar la población).
+        /// </summary>
+        private void SweepCorpses(Vector3 cameraPosition)
+        {
+            for (int i = _corpses.Count - 1; i >= 0; i--)
+            {
+                (Entity agent, CrowdCorpse corpse) = _corpses[i];
+                if (corpse == null || !EntityManager.Exists(agent))
+                {
+                    if (corpse != null)
+                    {
+                        Object.Destroy(corpse.gameObject);
+                    }
+
+                    _corpses[i] = _corpses[_corpses.Count - 1];
+                    _corpses.RemoveAt(_corpses.Count - 1);
+                    continue;
+                }
+
+                float distance = Vector3.Distance(corpse.Center, cameraPosition);
+                if (distance > ShadowlessDistance + DistanceHysteresis)
+                {
+                    corpse.HideShadows(true);
+                }
+                else if (distance < ShadowlessDistance - DistanceHysteresis)
+                {
+                    corpse.HideShadows(false);
+                }
+            }
         }
 
         private void Release(Slot slot)
@@ -786,7 +865,7 @@ namespace GranVia.Crowd
                 }
 
                 bool priority = candidate.Cut || candidate.Shot;
-                if (!priority && falling >= MaxFallingForMassDeaths)
+                if (!priority && !near && falling >= MaxFallingForMassDeaths)
                 {
                     FallWithAnimation(candidate.Agent);
                     continue;
@@ -798,7 +877,7 @@ namespace GranVia.Crowd
                 }
 
                 // De cerca, como los de bala: si hace falta crece el pool o le quita el suyo a un cuerpo en el suelo más lejano.
-                Slot slot = AcquireSlot(cameraPosition, candidate.DistanceSq, candidate.Cut, candidate.Shot || near);
+                Slot slot = AcquireSlot(cameraPosition, candidate.DistanceSq, candidate.Cut, candidate.Shot || near, near);
                 if (slot == null)
                 {
                     if (priority)
@@ -856,8 +935,11 @@ namespace GranVia.Crowd
         /// <see cref="CrowdRenderConfig.MaxRagdolls"/>. Para un muerto de bala (<paramref name="shot"/>), si no hay cuerpo
         /// en el suelo más lejano que él, el pool crece (hasta <see cref="ShotPoolGrowth"/> veces el máximo; pasado eso
         /// le quita el suyo al más lejano aunque esté más cerca, o espera al frame siguiente si todos están cayendo).
+        /// Uno cercano a la cámara (<paramref name="near"/>) también lo tiene siempre, como un cortado: con el pool lleno
+        /// de cuerpos partidos (que no ceden el suyo, y la guadaña deja cientos) se quedaba congelado esperando y acababa
+        /// cayendo con la animación horneada.
         /// </summary>
-        private Slot AcquireSlot(Vector3 cameraPosition, float newDistanceSq, bool cut, bool shot)
+        private Slot AcquireSlot(Vector3 cameraPosition, float newDistanceSq, bool cut, bool shot, bool near)
         {
             Slot farthest = null;
             float farthestDistanceSq = -1f;
@@ -884,9 +966,10 @@ namespace GranVia.Crowd
                 return CreateSlot();
             }
 
-            if (cut && farthest == null)
+            if ((cut || near) && farthest == null)
             {
-                return CreateSlot(); // Un cortado no puede caer entero: mejor un ragdoll de más.
+                // Un cortado no puede caer entero, y de cerca se muere siempre con ragdoll: mejor uno de más.
+                return CreateSlot();
             }
 
             if (shot && (farthest == null || farthestDistanceSq < newDistanceSq)
@@ -982,17 +1065,21 @@ namespace GranVia.Crowd
             if (death.HasImpact)
             {
                 slot.Ragdoll.ApplyImpact(death.ImpactPoint, death.ImpactVelocity);
-                if (math.lengthsq(death.CutNormal) > 0.5f)
+                // Roto según lo que lo mató (ver DismemberPlanner): el tajo corta todo lo que cruza el plano de la hoja por
+                // donde le dio, en limpio; el búmeran, la parte por la que pasó; la granada de cerca lo revienta en trozos
+                // desgarrados. Con la semilla del peatón: la misma muerte acaba siempre igual.
+                uint seed = math.hash(new int2(agent.Index, agent.Version));
+                if (death.IsCut)
                 {
-                    slot.Ragdoll.Split(death.ImpactVelocity); // El tajo de la guadaña: partido por la mitad.
+                    slot.Ragdoll.Dismember(DismemberCause.Slash, death.ImpactPoint, death.CutNormal, death.ImpactVelocity, seed);
                 }
                 else if (death.Gibbed)
                 {
-                    slot.Ragdoll.Shatter(death.ImpactVelocity); // Granada de cerca: en trozos.
+                    slot.Ragdoll.Dismember(DismemberCause.Blast, death.ImpactPoint, Vector3.zero, death.ImpactVelocity, seed);
                 }
                 else if (death.Severed)
                 {
-                    slot.Ragdoll.SeverAt(death.ImpactPoint, death.ImpactVelocity); // El disco: sin el miembro por donde pasó.
+                    slot.Ragdoll.Dismember(DismemberCause.Sever, death.ImpactPoint, Vector3.zero, death.ImpactVelocity, seed);
                 }
             }
 

@@ -272,7 +272,12 @@ namespace GranVia.Gameplay
             // El plano del tajo: el del barrido, inclinado como la hoja (y algo más, para que la raya se lea en diagonal).
             Vector3 sweep = -eye.right;
             Vector3 cutNormal = Quaternion.AngleAxis(_lastTilt * CutTiltGain, forward) * Vector3.up;
-            CrowdCommands.KillInArc(feet, forward, length, halfAngle, sweep, sweepImpulse, feet.y + 1.1f, cutNormal);
+
+            // Por dónde pasa la hoja: por el punto de mira, inclinada como la hoja. A cada uno se le corta donde ese plano
+            // cruza su cuerpo: apuntando al cuello salta la cabeza, al pecho se parte y a las rodillas pierde las piernas.
+            Vector3 bladeNormal = Quaternion.AngleAxis(_lastTilt, eye.forward) * eye.up;
+            CrowdCommands.KillInArc(feet, forward, length, halfAngle, sweep, sweepImpulse, feet.y + 1.1f, cutNormal,
+                eye.position, bladeNormal);
             if (someone)
             {
                 Arsenal.Instance.Sounds.CutBody();
@@ -281,7 +286,7 @@ namespace GranVia.Gameplay
                 // Del corte del más cercano salta tinta hacia donde va la hoja.
                 if (InkFx.Instance != null)
                 {
-                    Vector3 cutPoint = (Vector3)nearest + Vector3.up * 1.1f;
+                    Vector3 cutPoint = BladePoint(eye.position, bladeNormal, nearest);
                     InkFx.Instance.Splash(cutPoint, (sweep + Vector3.up * 0.35f).normalized, 9, new Vector2(2.2f, 4.2f), new Vector2(0.035f, 0.08f), InkFx.Ink, 0.45f);
                     InkFx.Instance.Splash(cutPoint, (-sweep + Vector3.up * 0.6f).normalized, 3, new Vector2(1f, 2f), new Vector2(0.03f, 0.05f), InkFx.Ink, 0.5f);
                 }
@@ -291,6 +296,15 @@ namespace GranVia.Gameplay
             {
                 _echoes.Add((Time.time + echoDelay, feet + forward * (length * 0.55f), Mathf.Max(radius, echoMinRadius)));
             }
+        }
+
+        /// <summary>Donde el plano de la hoja cruza la vertical de un peatón (dentro de su cuerpo).</summary>
+        private static Vector3 BladePoint(Vector3 point, Vector3 normal, Vector3 feet)
+        {
+            float height = Mathf.Abs(normal.y) > 0.2f
+                ? point.y - (normal.x * (feet.x - point.x) + normal.z * (feet.z - point.z)) / normal.y
+                : feet.y + 1.1f;
+            return new Vector3(feet.x, Mathf.Clamp(height, feet.y + 0.25f, feet.y + 1.68f), feet.z);
         }
 
         // ------------------------------------------------------------ Tocar (primera persona con la mano)
