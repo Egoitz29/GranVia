@@ -17,7 +17,7 @@ namespace GranVia.Gameplay
         /// <summary>Arma experimental (tecla 4): solo en el laboratorio (ver <see cref="Lab.LabArsenal"/>).</summary>
         Lab = 4,
 
-        /// <summary>De prueba: se lleva siempre (ver <see cref="Arsenal.ChainsawEnabled"/>).</summary>
+        /// <summary>De prueba: solo en el laboratorio, tecla 5 (ver <see cref="Arsenal.ChainsawEnabled"/>).</summary>
         Chainsaw = 5,
     }
 
@@ -26,7 +26,7 @@ namespace GranVia.Gameplay
     ///
     ///  - 1: la mano; con la siega mejorada, la guadaña (la maneja <see cref="ScytheAttack"/>).
     ///  - 2 pistola, 3 metralleta (o la rueda). R recarga. G lanza una granada con cualquier arma.
-    ///  - 5 motosierra (de prueba, ver <see cref="GranVia.Gameplay.Chainsaw"/>): clic mantenido.
+    ///  - 5 motosierra (solo en el laboratorio, ver <see cref="GranVia.Gameplay.Chainsaw"/>): clic mantenido.
     ///
     /// Las balas atraviesan a varios si se mejora, empujan el cuerpo por donde entran y también mueven a los
     /// que ya están en el suelo. La explosión lanza los cuerpos hacia fuera. Todo disparo asusta a la calle.
@@ -54,8 +54,8 @@ namespace GranVia.Gameplay
             public bool Unlocked;
         }
 
-        /// <summary>Arma de prueba: se lleva siempre, sin pasar por el árbol. En false desaparece del juego.</summary>
-        internal static readonly bool ChainsawEnabled = true;
+        /// <summary>Arma de prueba: solo en el laboratorio (tecla 5), sin pasar por el árbol. En la partida normal no aparece.</summary>
+        internal static bool ChainsawEnabled => Laboratorio.Active;
 
         private const float GrenadeRecharge = 7f;
         private const float GrenadeSpeed = 15f;
