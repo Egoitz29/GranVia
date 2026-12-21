@@ -105,7 +105,7 @@ namespace GranVia.Gameplay
         public static string Toggle(string typeName)
         {
             int changed = 0;
-            foreach (MonoBehaviour behaviour in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include))
+            foreach (MonoBehaviour behaviour in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (behaviour != null && behaviour.GetType().Name == typeName)
                 {

@@ -607,7 +607,7 @@ namespace GranVia.Gameplay
                     string cameraName = string.Join(" ", parts, 1, parts.Length - 2);
                     bool on = parts[parts.Length - 1] == "on";
                     int changed = 0;
-                    foreach (Camera camera in FindObjectsByType<Camera>(FindObjectsInactive.Include))
+                    foreach (Camera camera in FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     {
                         if (camera.name == cameraName)
                         {
@@ -918,7 +918,7 @@ namespace GranVia.Gameplay
 
                 case "suelto": // suelto NOMBRE [N] [DISTANCIA] : la cámara ante el objeto activo N con ese nombre (Gafas, Bombin), p. ej. lo que se le cae a un muerto.
                 {
-                    var loose = Array.FindAll(FindObjectsByType<Rigidbody>(), body => body.name == parts[1]);
+                    var loose = Array.FindAll(FindObjectsByType<Rigidbody>(FindObjectsSortMode.None), body => body.name == parts[1]);
                     int which = parts.Length > 2 ? (int)Number(parts[2]) : 0;
                     Log($"suelto: {loose.Length} {parts[1]}");
                     if (which < loose.Length)
@@ -1373,7 +1373,7 @@ namespace GranVia.Gameplay
         /// </summary>
         private void LookAtSplit(bool upper, float distance, float height, float turn)
         {
-            foreach (CrowdRagdoll ragdoll in FindObjectsByType<CrowdRagdoll>())
+            foreach (CrowdRagdoll ragdoll in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
             {
                 if (!ragdoll.isActiveAndEnabled || !ragdoll.IsSplit)
                 {

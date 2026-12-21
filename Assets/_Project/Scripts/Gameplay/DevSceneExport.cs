@@ -21,7 +21,7 @@ namespace GranVia.Gameplay
     {
         public static string Export(Vector3 center, float radius, string folder)
         {
-            var renderers = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
+            var renderers = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             var chosen = new List<(MeshRenderer renderer, Mesh mesh)>();
             foreach (MeshRenderer renderer in renderers)
             {
