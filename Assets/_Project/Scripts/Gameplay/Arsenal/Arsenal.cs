@@ -19,6 +19,9 @@ namespace GranVia.Gameplay
 
         /// <summary>De prueba: solo en el laboratorio, tecla 5 (ver <see cref="Arsenal.ChainsawEnabled"/>).</summary>
         Chainsaw = 5,
+
+        /// <summary>De prueba: solo en el laboratorio, tecla 6 (ver <see cref="Arsenal.KnifeEnabled"/>).</summary>
+        Knife = 6,
     }
 
     /// <summary>
@@ -27,6 +30,7 @@ namespace GranVia.Gameplay
     ///  - 1: la mano; con la siega mejorada, la guadaña (la maneja <see cref="ScytheAttack"/>).
     ///  - 2 pistola, 3 metralleta (o la rueda). R recarga. G lanza una granada con cualquier arma.
     ///  - 5 motosierra (solo en el laboratorio, ver <see cref="GranVia.Gameplay.Chainsaw"/>): clic mantenido.
+    ///  - 6 cuchillo de caza (solo en el laboratorio, ver <see cref="GranVia.Gameplay.Knife"/>): puñaladas con el clic mantenido.
     ///
     /// Las balas atraviesan a varios si se mejora, empujan el cuerpo por donde entran y también mueven a los
     /// que ya están en el suelo. La explosión lanza los cuerpos hacia fuera. Todo disparo asusta a la calle.
@@ -57,6 +61,9 @@ namespace GranVia.Gameplay
         /// <summary>Arma de prueba: solo en el laboratorio (tecla 5), sin pasar por el árbol. En la partida normal no aparece.</summary>
         internal static bool ChainsawEnabled => Laboratorio.Active;
 
+        /// <summary>Arma de prueba: solo en el laboratorio (tecla 6), sin pasar por el árbol. En la partida normal no aparece.</summary>
+        internal static bool KnifeEnabled => Laboratorio.Active;
+
         private const float GrenadeRecharge = 7f;
         private const float GrenadeSpeed = 15f;
         private const float GrenadeFuse = 1.7f;
@@ -85,6 +92,7 @@ namespace GranVia.Gameplay
         private FirstPersonPlayer _player;
         private ScytheAttack _scythe;
         private Chainsaw _chainsaw;
+        private Knife _knife;
         private bool _buildFailed;
         private bool _statsApplied;
         private float _nextShot;
@@ -103,13 +111,15 @@ namespace GranVia.Gameplay
 
         public bool UsingChainsaw => Current == WeaponId.Chainsaw;
 
+        public bool UsingKnife => Current == WeaponId.Knife;
+
         /// <summary>La guadaña está en la mano (no la mano desnuda, que se saca con 1 aunque ya se tenga la guadaña).</summary>
         public bool WieldsScythe => Current == WeaponId.Scythe && ScytheOwned;
 
         private bool ScytheOwned => _scythe != null && _scythe.HasScythe;
 
         /// <summary>La mano o la guadaña están en uso: manda <see cref="ScytheAttack"/>.</summary>
-        public bool HandFree => !UsingGun && !UsingChainsaw && Current != WeaponId.Lab && (_view == null || !_view.IsThrowing);
+        public bool HandFree => !UsingGun && !UsingChainsaw && !UsingKnife && Current != WeaponId.Lab && (_view == null || !_view.IsThrowing);
 
         public bool HasAnyWeapon => _pistol.Unlocked || _smg.Unlocked || _grenadeCapacity > 0;
         public int Grenades { get; private set; }
@@ -147,6 +157,7 @@ namespace GranVia.Gameplay
             WeaponId.Smg => _smg.Unlocked,
             WeaponId.Lab => Lab.LabArsenal.Available,
             WeaponId.Chainsaw => ChainsawEnabled,
+            WeaponId.Knife => KnifeEnabled,
             _ => true,
         };
 
@@ -246,6 +257,7 @@ namespace GranVia.Gameplay
 
             bool trigger = debugFire || (Mouse.current != null && Mouse.current.leftButton.isPressed);
             _chainsaw.Tick(UsingChainsaw && playing, trigger && !blocked, Time.deltaTime);
+            _knife.Tick(UsingKnife && playing, trigger && !blocked, Time.deltaTime);
             if (blocked)
             {
                 return; // Con el ratón suelto, el clic es para capturarlo.
@@ -352,6 +364,7 @@ namespace GranVia.Gameplay
             _ = InkFx.Instance;
             _view = view;
             _chainsaw = new Chainsaw(this, _player);
+            _knife = new Knife(this, _player);
             _view.MagazineOut += _sounds.MagazineOut;
             _view.MagazineIn += OnMagazineIn;
             _view.BoltBack += _sounds.BoltBack;
@@ -396,6 +409,10 @@ namespace GranVia.Gameplay
             {
                 Select(WeaponId.Chainsaw);
             }
+            else if (keyboard.digit6Key.wasPressedThisFrame)
+            {
+                Select(WeaponId.Knife);
+            }
             else if (keyboard.gKey.wasPressedThisFrame || keyboard.digit4Key.wasPressedThisFrame)
             {
                 ThrowGrenade();
@@ -406,7 +423,7 @@ namespace GranVia.Gameplay
             {
                 // La rueda pasa por la mano (si ya hay guadaña), la guadaña o la mano, la pistola y la metralleta.
                 int first = ScytheOwned ? 0 : 1;
-                int count = 6 - first; // Hasta la motosierra, pasando por la experimental del laboratorio (las que no se tengan se saltan).
+                int count = 7 - first; // Hasta el cuchillo, pasando por la experimental del laboratorio y la motosierra (las que no se tengan se saltan).
                 int step = scroll > 0f ? -1 : 1;
                 int index = Mathf.Max((int)Current, first) - first;
                 for (int i = 0; i < count; i++)

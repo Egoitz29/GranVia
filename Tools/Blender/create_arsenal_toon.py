@@ -4,7 +4,7 @@ Las armas de la Muerte en low poly, con las manos low poly ya empuñándolas.
 Uso:
     blender --background --factory-startup --python Tools/Blender/create_arsenal_toon.py -- <raiz_del_proyecto> [armas...] [carpeta_renders]
 
-    armas: Scythe, Pistol, Smg, Grenade y/o Chainsaw; sin ninguna se hacen todas.
+    armas: Scythe, Pistol, Smg, Grenade, Chainsaw y/o Knife; sin ninguna se hacen todas.
 
 Crea Assets/_Project/Resources/Arsenal/<Arma>/<Arma>Toon.fbx con las mismas piezas, nombres, orígenes y marcas
 que <Arma>.fbx (create_arsenal.py): el código de cada arma las mueve sin saber cuál está puesta. Formas gruesas, caras planas
@@ -28,7 +28,7 @@ COLORS = {  # Parecidos a los de WeaponSurface.cs, para las vistas previas.
     "Steel": (0.052, 0.058, 0.105), "SteelWorn": (0.20, 0.23, 0.34), "Edge": (0.72, 0.78, 0.88), "Wood": (0.23, 0.075, 0.025),
     "Bone": (0.60, 0.48, 0.27), "Cloth": (0.05, 0.033, 0.107), "Wrap": (0.34, 0.023, 0.03), "Brass": (0.84, 0.39, 0.04),
     "Ember": (1.0, 0.12, 0.05), "Hole": (0.008, 0.007, 0.012),
-    "Paint": (0.75, 0.16, 0.02), "Rust": (0.20, 0.06, 0.025), "Rubber": (0.03, 0.03, 0.04), "Tape": (0.42, 0.44, 0.47),
+    "Paint": (0.75, 0.16, 0.02), "Blood": (0.74, 0.075, 0.065), "Rust": (0.20, 0.06, 0.025), "Rubber": (0.03, 0.03, 0.04), "Tape": (0.42, 0.44, 0.47),
 }
 
 
@@ -480,6 +480,71 @@ def build_chainsaw():
     arsenal.marker("Chainsaw_Bite", (0, 0.640, 0.012))
 
 
+# --------------------------------------------------------------------------- cuchillo de caza (arma de prueba)
+
+# Se empuña al revés: el mango va de pie (Z), el pulgar arriba junto al pomo y la hoja sale por debajo del meñique.
+# El filo mira hacia delante (+Y), el lomo hacia atrás, y la punta se curva con un contrafilo. Diseño propio.
+KNIFE_EDGE = [(0.034, -0.080), (0.041, -0.100), (0.045, -0.140), (0.047, -0.190), (0.046, -0.235), (0.041, -0.272), (0.032, -0.303),
+              (0.019, -0.327), (0.004, -0.346)]
+KNIFE_SPINE = [(0.004, -0.346), (0.001, -0.318), (-0.004, -0.290), (-0.010, -0.264), (-0.014, -0.244), (-0.014, -0.068)]
+
+
+# Manchas de sangre por nivel: (separación de la cara de la hoja, guarda o mango; puntos Y, Z).
+KNIFE_BLOOD = [
+    [(0.0040, [(0.006, -0.300), (0.020, -0.296), (0.028, -0.306), (0.016, -0.326), (0.006, -0.336), (0.002, -0.318)])],
+    [(0.0040, [(-0.002, -0.268), (0.014, -0.262), (0.030, -0.272), (0.034, -0.292), (0.022, -0.300), (0.010, -0.298), (0.000, -0.290)]),
+     (0.0040, [(0.036, -0.236), (0.042, -0.240), (0.040, -0.258), (0.035, -0.252)])],
+    [(0.0040, [(0.016, -0.205), (0.030, -0.200), (0.043, -0.214), (0.044, -0.250), (0.036, -0.262), (0.026, -0.246), (0.018, -0.232), (0.022, -0.218)]),
+     (0.0040, [(-0.008, -0.240), (0.004, -0.236), (0.006, -0.256), (-0.004, -0.262), (-0.011, -0.252)])],
+    [(0.0040, [(0.010, -0.150), (0.020, -0.146), (0.022, -0.180), (0.018, -0.196), (0.012, -0.186)]),
+     (0.0040, [(0.030, -0.140), (0.044, -0.142), (0.045, -0.180), (0.038, -0.190), (0.032, -0.170)]),
+     (0.0040, [(-0.012, -0.170), (-0.004, -0.166), (-0.006, -0.205), (-0.012, -0.212)])],
+    [(0.0040, [(0.000, -0.080), (0.030, -0.080), (0.040, -0.104), (0.030, -0.120), (0.018, -0.112), (0.008, -0.126), (-0.002, -0.110)]),
+     (0.0040, [(-0.012, -0.100), (-0.004, -0.098), (-0.005, -0.140), (-0.012, -0.146)])],
+    [(0.0080, [(0.004, -0.071), (0.036, -0.071), (0.044, -0.066), (0.030, -0.060), (0.012, -0.062)]),
+     (0.0150, [(0.004, -0.056), (0.018, -0.056), (0.016, -0.030), (0.010, -0.036), (0.006, -0.046)])],
+]
+
+
+def build_knife():
+    part = ToonPart("Knife")
+    # Hoja ancha: talón recto, filo con barriga que sube a la punta y contrafilo curvo en el lomo.
+    part.profile([(-0.014, -0.068), (0.034, -0.068)] + KNIFE_EDGE + KNIFE_SPINE[1:-1], 0.0052, "SteelWorn", 0.0010)
+    for way in (-1, 1):
+        x = way * 0.0029
+        inner = [(0.026, -0.086), (0.033, -0.104), (0.037, -0.140), (0.038, -0.190), (0.037, -0.233), (0.032, -0.267), (0.024, -0.295), (0.013, -0.318)]
+        stain(part, x, KNIFE_EDGE + inner[::-1], "Edge")                                                             # Filo.
+        stain(part, x, [(-0.010, -0.250), (-0.004, -0.275), (0.001, -0.300), (0.004, -0.334), (-0.003, -0.300), (-0.008, -0.276), (-0.013, -0.252)], "Edge")  # Contrafilo.
+        stain(part, x, [(-0.008, -0.088), (0.003, -0.088), (0.003, -0.205), (-0.0025, -0.218), (-0.008, -0.205)], "Steel")  # Vaceo.
+    # Guarda de acero: sale más hacia el filo, con la punta de atrás doblada hacia el pomo.
+    part.profile([(-0.026, -0.072), (0.046, -0.072), (0.052, -0.066), (0.044, -0.058), (-0.020, -0.058), (-0.032, -0.050), (-0.036, -0.056)],
+                 0.0150, "Steel", 0.0020)
+    # Mango oscuro con cuatro dedos marcados por delante.
+    grip = [(-0.017, -0.058), (0.017, -0.058), (0.020, -0.046), (0.015, -0.032), (0.020, -0.018), (0.015, -0.005), (0.020, 0.009), (0.015, 0.022),
+            (0.019, 0.038), (0.017, 0.054), (-0.015, 0.054), (-0.019, 0.030), (-0.017, 0.000), (-0.019, -0.032)]
+    part.profile(grip, 0.0290, "Rubber", 0.0050)
+    for way in (-1, 1):  # Remaches y un fleje de acero en cada cacha.
+        for z in (-0.034, 0.026):
+            part.lathe((way * 0.0142, 0.0, z), (way, 0, 0), [(0, 0.0045), (0.0018, 0.0045), (0.0026, 0.0030)], "SteelWorn", 6)
+        part.box((way * 0.0138, -0.0165, -0.002), (0.0030, 0.0036, 0.108), "Steel", 0.0)
+    # Pomo: un casquete de acero con su agujero para el cordón.
+    part.profile([(-0.018, 0.054), (0.018, 0.054), (0.020, 0.062), (0.012, 0.074), (-0.012, 0.074), (-0.020, 0.062)], 0.0260, "Steel", 0.0030)
+    part.lathe((-0.0135, 0.0, 0.064), (1, 0, 0), [(0, 0.0042), (0.027, 0.0042)], "Hole", 6)
+    part.finish()
+
+    # La sangre se va acumulando: un nivel por muerte (KnifeRig.cs enciende Knife_Blood1, 2...). Cada nivel algo
+    # más separado de la hoja que el anterior, para que no se peleen donde se pisan.
+    for level, stains in enumerate(KNIFE_BLOOD, 1):
+        blood = ToonPart(f"Knife_Blood{level}")
+        for way in (-1, 1):
+            for x, points in stains:
+                stain(blood, way * (x + 0.0003 * level), points, "Blood")
+        blood.finish()
+
+    arsenal.hand("Knife_HandR", arsenal.frame((0.0, 0.0, 0.0), pitch=0), arsenal.FIST, wrist=(-4, 0, 6))
+    arsenal.marker("Knife_Tip", (0, 0.004, -0.346))
+
+
 # --------------------------------------------------------------------------- comprobación y exportación
 
 def render_previews(folder, weapons):
@@ -496,12 +561,13 @@ def render_previews(folder, weapons):
 
 
 def main():
-    arsenal.GROUPS += ("Chainsaw",)  # Solo existe en low poly.
+    arsenal.GROUPS += ("Chainsaw", "Knife")  # Solo existen en low poly.
     arsenal.VIEWS["Chainsaw"] = [((-1.0, 0.10, 0.42), (0, 0.30, 0.02), 38), ((-0.22, -0.55, 0.42), (0, 0.3, 0.02), 30), ((0.9, 0.75, 0.35), (0, 0.30, 0.02), 38)]
+    arsenal.VIEWS["Knife"] = [((-0.75, 0.05, -0.10), (0, 0.0, -0.13), 40), ((0.7, 0.10, -0.05), (0, 0.0, -0.13), 40), ((-0.25, -0.55, 0.20), (0, 0.0, -0.10), 35)]
     root, weapons, renders = arsenal.parse_args()
-    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw}
+    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw, "Knife": build_knife}
     arm.PartBuilder = hands.ToonBuilder
-    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape"):  # Agujeros y los colores de la motosierra.
+    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape", "Blood"):  # Agujeros, los colores de la motosierra y la sangre del cuchillo.
         arsenal.MATERIALS[name] = (COLORS[name], 0.0, 1.0)
         arsenal.MATERIAL_NAMES.append(name)
     arm.reset_scene()

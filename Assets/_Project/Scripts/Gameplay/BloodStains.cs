@@ -336,6 +336,27 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
+        /// Chorro estrecho (una herida que late): <paramref name="drops"/> gotas hacia <paramref name="direction"/>,
+        /// abiertas según <paramref name="spread"/> (0 = todas juntas) y con su mancha al caer si <paramref name="stain"/>.
+        /// </summary>
+        public void Jet(Vector3 position, Vector3 direction, int drops, Vector2 speed, float spread, Vector2 size, bool stain = true)
+        {
+            if (!bloodEnabled || _drops == null)
+            {
+                return;
+            }
+
+            _raycastsLeft = Mathf.Max(_raycastsLeft, 16);
+            float feet = TryFindGround(position, out RaycastHit ground) ? ground.point.y : position.y - 1.2f;
+            for (int i = 0; i < drops; i++)
+            {
+                var jitter = new Vector3(Random(-1f, 1f), Random(-1f, 1f), Random(-1f, 1f));
+                Vector3 velocity = (direction + jitter * spread).normalized * Random(speed.x, speed.y);
+                AddDrop(position, velocity, Random(size.x, size.y), feet, stain);
+            }
+        }
+
+        /// <summary>
         /// Explosión con gente dentro: un surtidor de sangre en todas direcciones desde el centro. Solo en el aire:
         /// las gotas no dejan mancha al caer. <paramref name="amount"/> 1 = una granada.
         /// </summary>

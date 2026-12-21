@@ -86,6 +86,10 @@ namespace GranVia.Gameplay
                 case "ToonWood":
                     Set(material, Kind.Plain, new Color(0.5f, 0.29f, 0.17f), Color.white, 0f, 0.05f, 0f, 0f);
                     break;
+                case "ToonBlood": // La sangre del cuchillo: los rojos de las gotas y los charcos (Resources/Blood), sin brillo.
+                case "Blood":
+                    Set(material, Kind.Plain, new Color(0.74f, 0.075f, 0.065f), Color.white, 0f, 0.05f, 0f, 0f);
+                    break;
                 case "ToonWrap":
                     Set(material, Kind.Plain, new Color(0.62f, 0.165f, 0.19f), Color.white, 0f, 0.05f, 0f, 0f);
                     break;
