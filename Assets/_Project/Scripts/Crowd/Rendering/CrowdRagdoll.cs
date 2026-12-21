@@ -1152,6 +1152,9 @@ namespace GranVia.Crowd
         /// así que al separarse los trozos no se estira nada (se abren las juntas). Llamar justo después de
         /// <see cref="Activate"/> y <see cref="ApplyImpact"/>.
         /// </summary>
+        /// <summary>Un cuerpo acaba de reventar en trozos (<see cref="Shatter"/>): para la sangre del juego.</summary>
+        public static event System.Action<CrowdRagdoll> Shattered;
+
         public bool Shatter(Vector3 velocity)
         {
             if (_split || _shattered || _severedMask != 0 || _body == null || _body.sharedMesh == null)
@@ -1207,6 +1210,7 @@ namespace GranVia.Crowd
                 body.AddTorque(Random.insideUnitSphere * ShatterSpin, ForceMode.VelocityChange);
             }
 
+            Shattered?.Invoke(this);
             return true;
         }
 

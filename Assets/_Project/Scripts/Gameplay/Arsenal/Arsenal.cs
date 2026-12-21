@@ -579,6 +579,9 @@ namespace GranVia.Gameplay
             }
 
             bool big = radius > 2.5f;
+            // Se mira antes de matar (las muertes se aplican después, en la simulación): ¿había alguien vivo dentro?
+            bool victims = CrowdCommands.TryFindRandomAgentInRadius(ground, radius, (uint)Random.Range(1, int.MaxValue), out _, out _);
+
             // La granada lanza los cuerpos por los aires; la onda de una bala maldita, apenas.
             float gibs = big ? Mathf.Min(GibRadius, radius * 0.6f) : 0f;
             CrowdCommands.KillInBlast(ground, radius, impulse, big ? BlastLift : 0.5f, gibs, shot);
@@ -587,7 +590,11 @@ namespace GranVia.Gameplay
                 // Lo que salta de los reventados: tinta a lo alto y a los lados.
                 InkFx.Instance.Splash(ground + Vector3.up * 1f, Vector3.up, 36, new Vector2(3f, 8f), new Vector2(0.04f, 0.1f), InkFx.Ink, 1f);
             }
-            CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f, big ? BlastLift : 0.75f);
+            int bodies = CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f, big ? BlastLift : 0.75f);
+            if (victims || bodies > 0)
+            {
+                BlastBlood(ground, radius, big, victims);
+            }
             CrowdCommands.Scare(ground, big ? radius * 4f + 12f : 14f);
             _effects.Explosion(grounded ? ground : center, radius, grounded);
             float distance = Vector3.Distance(_view.Eye.position, ground);
@@ -597,6 +604,28 @@ namespace GranVia.Gameplay
             }
 
             _player.AddShake((big ? 1f : 0.12f) * Mathf.Clamp01(1.2f - distance / 35f));
+        }
+
+        /// <summary>
+        /// La sangre de una explosión con gente: el surtidor de gotas y los charcos (<see cref="BloodStains.Burst"/>) y,
+        /// en el aire, una nube de salpicones rojos. Con solo cuerpos ya caídos, bastante menos.
+        /// </summary>
+        private static void BlastBlood(Vector3 ground, float radius, bool big, bool victims)
+        {
+            float amount = (big ? 1f : 0.3f) * (victims ? 1f : 0.35f);
+            if (BloodStains.Instance == null || !BloodStains.Instance.BloodEnabled)
+            {
+                return;
+            }
+
+            BloodStains.Instance.Burst(ground, radius, amount);
+            if (InkFx.Instance != null)
+            {
+                Vector3 chest = ground + Vector3.up * 1.1f;
+                int count = Mathf.RoundToInt(40f * amount);
+                InkFx.Instance.Splash(chest, Vector3.up, count, new Vector2(3f, 9f), new Vector2(0.04f, 0.11f), InkFx.Blood, 1f);
+                InkFx.Instance.Splash(chest, Vector3.up, count / 2, new Vector2(2f, 6f), new Vector2(0.05f, 0.13f), InkFx.BloodDeep, 1f);
+            }
         }
 
         /// <summary>Aprieta el gatillo unos segundos (capturas y pruebas).</summary>
