@@ -17,8 +17,7 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Almas que da cada muerte.</summary>
         SoulsPerDeath = 2,
 
-        /// <summary>Probabilidad (0..1) de golpe crítico al segar.</summary>
-        CritChance = 3,
+        // 3 era CritChance (crítico de la guadaña, quitado): no reutilizar el número.
 
         /// <summary>1 o más = se puede mantener pulsado para segar sin hacer clic cada vez.</summary>
         HoldToReap = 4,
@@ -50,8 +49,7 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Recarga (s) de la sombra lanzable.</summary>
         ShadowCooldown = 13,
 
-        /// <summary>Multiplicador del radio en un golpe crítico (2 = el doble).</summary>
-        CritPower = 14,
+        // 14 era CritPower (crítico de la guadaña, quitado): no reutilizar el número.
 
         /// <summary>1 o más = cada siega se repite medio segundo después en el mismo sitio (eco).</summary>
         ReapEcho = 15,

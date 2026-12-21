@@ -30,9 +30,6 @@ namespace GranVia.Gameplay
         private const float GroundProbeHeight = 3f;
         private const int RingSegments = 64;
 
-        /// <summary>Un crítico deja como mínimo este radio (m), aunque solo se matara a uno.</summary>
-        private const float CritMinRadius = 2f;
-
         /// <summary>Con la siega continua, segundos entre intentos cuando no se acierta a nadie.</summary>
         private const float HoldRetryInterval = 0.1f;
 
@@ -72,14 +69,8 @@ namespace GranVia.Gameplay
         [SerializeField, Min(0f)] private float sweepImpulse = 6.5f;
 
         [Header("Mejoras (las fija UpgradeSystem)")]
-        [Tooltip("Probabilidad de golpe crítico: el golpe abarca critRadiusMultiplier veces el radio (y CritMinRadius × multiplicador / 2 como mínimo).")]
-        [SerializeField, Range(0f, 1f)] private float critChance;
-
         [Tooltip("Mantener pulsado para segar sin parar.")]
         [SerializeField] private bool holdToReap;
-
-        [Tooltip("Un crítico multiplica el radio por esto (la mejora «Tajo devastador» lo sube).")]
-        [SerializeField, Min(1f)] private float critRadiusMultiplier = 2f;
 
         [Tooltip("Eco de la guadaña: cada siega se repite un momento después en el mismo sitio.")]
         [SerializeField] private bool reapEcho;
@@ -92,7 +83,6 @@ namespace GranVia.Gameplay
 
         [Header("Efecto")]
         [SerializeField] private Color ringColor = new Color(0.85f, 0.9f, 1f, 0.9f);
-        [SerializeField] private Color critRingColor = new Color(1f, 0.35f, 0.3f, 0.95f);
         [SerializeField] private Color echoRingColor = new Color(0.45f, 0.36f, 0.62f, 0.85f);
         [SerializeField, Min(0.01f)] private float ringWidth = 0.12f;
         [Tooltip("Segundos que tarda el anillo en expandirse hasta el radio.")]
@@ -127,25 +117,11 @@ namespace GranVia.Gameplay
         /// <summary>La siega ya tiene radio: la Muerte empuña la guadaña.</summary>
         public bool HasScythe => radius > 0f;
 
-        /// <summary>Probabilidad (0..1) de golpe crítico: la siega abarca el doble de radio.</summary>
-        public float CritChance
-        {
-            get => critChance;
-            set => critChance = Mathf.Clamp01(value);
-        }
-
         /// <summary>Mantener pulsado siega cada vez que se recarga, sin hacer clic.</summary>
         public bool HoldToReap
         {
             get => holdToReap;
             set => holdToReap = value;
-        }
-
-        /// <summary>Multiplicador del radio en un crítico (2 = el doble).</summary>
-        public float CritRadiusMultiplier
-        {
-            get => critRadiusMultiplier;
-            set => critRadiusMultiplier = Mathf.Max(1f, value);
         }
 
         /// <summary>Cada siega se repite <c>echoDelay</c> segundos después en el mismo sitio.</summary>
@@ -289,9 +265,8 @@ namespace GranVia.Gameplay
 
             Vector3 feet = _player.transform.position;
             Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
-            bool critical = critChance > 0f && Random.value < critChance;
-            float length = sweepReach + (critical ? radius * critRadiusMultiplier : radius);
-            float halfAngle = critical ? 180f : sweepHalfAngle; // Un crítico da la vuelta entera.
+            float length = sweepReach + radius;
+            float halfAngle = sweepHalfAngle;
             bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out Unity.Mathematics.float3 nearest);
 
             // El plano del tajo: el del barrido, inclinado como la hoja (y algo más, para que la raya se lea en diagonal).
@@ -310,11 +285,6 @@ namespace GranVia.Gameplay
                     InkFx.Instance.Splash(cutPoint, (sweep + Vector3.up * 0.35f).normalized, 9, new Vector2(2.2f, 4.2f), new Vector2(0.035f, 0.08f), InkFx.Ink, 0.45f);
                     InkFx.Instance.Splash(cutPoint, (-sweep + Vector3.up * 0.6f).normalized, 3, new Vector2(1f, 2f), new Vector2(0.03f, 0.05f), InkFx.Ink, 0.5f);
                 }
-            }
-
-            if (critical)
-            {
-                SpawnRing(feet, length, critRingColor);
             }
 
             if (reapEcho)
@@ -429,22 +399,21 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// Aplica el golpe en <paramref name="center"/>: mata a <paramref name="agent"/> y, con radio o
-        /// crítico, a los que le rodean. Devuelve false si no ha matado (fallo sin radio).
+        /// Aplica el golpe en <paramref name="center"/>: mata a <paramref name="agent"/> y, con radio,
+        /// a los que le rodean. Devuelve false si no ha matado (fallo sin radio).
         /// Con <paramref name="touch"/>, a <paramref name="agent"/> se le vuelve gris desde ese punto.
         /// </summary>
         private bool Strike(Entity agent, Vector3 center, Vector3? touch = null)
         {
             bool touched = touch.HasValue && agent != Entity.Null && CrowdCommands.KillWithTouch(agent, touch.Value);
 
-            // Sin la mejora de radio solo cuenta acertar a alguien (y, salvo crítico, solo cae él).
+            // Sin la mejora de radio solo cuenta acertar a alguien (y solo cae él).
             if (KillsSingleTarget && !touched && (agent == Entity.Null || !CrowdCommands.Kill(agent, bloodless: true)))
             {
                 return false;
             }
 
-            bool critical = critChance > 0f && Random.value < critChance;
-            float killRadius = critical ? Mathf.Max(radius * critRadiusMultiplier, CritMinRadius * 0.5f * critRadiusMultiplier) : radius;
+            float killRadius = radius;
             if (killRadius > 0f)
             {
                 CrowdCommands.KillInRadius(center, killRadius, bloodless: true);
@@ -453,7 +422,7 @@ namespace GranVia.Gameplay
             // Matar a uno solo no deja aro en el suelo (ya se ve la tinta en el cuerpo); con radio, el aro marca hasta dónde llega.
             if (killRadius > 0f)
             {
-                SpawnRing(center, killRadius, critical ? critRingColor : ringColor);
+                SpawnRing(center, killRadius, ringColor);
             }
             BeginRecovery(cooldown);
             if (reapEcho)

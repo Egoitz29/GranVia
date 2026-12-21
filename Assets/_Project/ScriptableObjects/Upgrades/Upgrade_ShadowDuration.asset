@@ -32,5 +32,5 @@ MonoBehaviour:
   firstLevelValue: 4
   perLevelValue: 1
   requirements:
-  - upgrade: {fileID: 11400000, guid: 53dff7fb884d48a9b3d91634bcdb7d8b, type: 2}
+  - upgrade: {fileID: 11400000, guid: 63d61260bf0448ae8d055170880bbc0e, type: 2}
     minLevel: 1

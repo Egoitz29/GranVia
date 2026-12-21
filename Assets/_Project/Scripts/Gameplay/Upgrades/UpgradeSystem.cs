@@ -218,9 +218,7 @@ namespace GranVia.Gameplay.Upgrades
             {
                 _scythe.Radius = GetStat(UpgradeStat.ScytheRadius);
                 _scythe.Cooldown = GetStat(UpgradeStat.ScytheCooldown);
-                _scythe.CritChance = GetStat(UpgradeStat.CritChance);
                 _scythe.HoldToReap = GetStat(UpgradeStat.HoldToReap) >= 1f;
-                _scythe.CritRadiusMultiplier = GetStat(UpgradeStat.CritPower);
                 _scythe.ReapEcho = GetStat(UpgradeStat.ReapEcho) >= 1f;
             }
 

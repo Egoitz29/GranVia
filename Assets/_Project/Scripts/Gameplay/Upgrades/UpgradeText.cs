@@ -59,7 +59,6 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeStat.ScytheCooldown => Loc.T($"Recarga {F(value, "0.00")} s", $"Cooldown {F(value, "0.00")} s"),
                 UpgradeStat.SoulsPerDeath => Loc.T($"{Number(value)} {(value == 1f ? "alma" : "almas")} por muerte",
                                                    $"{Number(value)} {(value == 1f ? "soul" : "souls")} per death"),
-                UpgradeStat.CritChance => Loc.T($"Crítico {F(100f * value, "0")} %", $"Critical {F(100f * value, "0")}%"),
                 UpgradeStat.HoldToReap => value >= 1f
                     ? Loc.T("Mantener pulsado: sí", "Hold to reap: yes")
                     : Loc.T("Mantener pulsado: no", "Hold to reap: no"),
@@ -82,7 +81,6 @@ namespace GranVia.Gameplay.Upgrades
                     : Loc.T($"Siega {F(value, "0")} s", $"Reaps for {F(value, "0")} s"),
                 UpgradeStat.ShadowRadius => Loc.T($"Sombra de {F(value, "0")} m", $"{F(value, "0")} m shadow"),
                 UpgradeStat.ShadowCooldown => Loc.T($"Recarga {F(value, "0")} s", $"Cooldown {F(value, "0")} s"),
-                UpgradeStat.CritPower => Loc.T($"Críticos ×{F(value, "0.0")}", $"Criticals ×{F(value, "0.0")}"),
                 UpgradeStat.ReapEcho => value >= 1f
                     ? Loc.T("Cada siega resuena", "Every reap echoes")
                     : Loc.T("Sin eco", "No echo"),
@@ -136,14 +134,6 @@ namespace GranVia.Gameplay.Upgrades
             Line(text, Loc.T("Siega", "Reap"),
                 (radius <= 0f ? Loc.T("un solo peatón", "a single pedestrian") : Loc.T($"radio {F(radius, "0.0")} m", $"radius {F(radius, "0.0")} m"))
                 + Loc.T($" · recarga {F(cooldown, "0.00")} s", $" · cooldown {F(cooldown, "0.00")} s"));
-
-            float crit = upgrades.GetStat(UpgradeStat.CritChance);
-            if (crit > 0f)
-            {
-                string power = F(upgrades.GetStat(UpgradeStat.CritPower), "0.0");
-                Line(text, Loc.T("Crítico", "Critical"),
-                    Loc.T($"{F(100f * crit, "0")} % · radio ×{power}", $"{F(100f * crit, "0")}% · radius ×{power}"));
-            }
 
             if (upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f || upgrades.GetStat(UpgradeStat.ReapEcho) >= 1f)
             {

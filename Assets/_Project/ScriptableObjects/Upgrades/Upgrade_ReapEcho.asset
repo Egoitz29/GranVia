@@ -34,5 +34,3 @@ MonoBehaviour:
   requirements:
   - upgrade: {fileID: 11400000, guid: 185d880f398b40c9b01096cb47ad965c, type: 2}
     minLevel: 1
-  - upgrade: {fileID: 11400000, guid: a9fa7f1adc47733b85a6d8c4b6d44fff, type: 2}
-    minLevel: 2
