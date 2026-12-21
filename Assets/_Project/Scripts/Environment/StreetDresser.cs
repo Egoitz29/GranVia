@@ -97,11 +97,17 @@ namespace GranVia.Environment
                 Spots.Add(("La fuente de la plaza", FountainPosition));
             }
 
+            // En el paseo central, entre las dos filas de árboles (no en la calzada) y lejos de los pasos de cebra.
             float mound = walkable.xMin + 0.15f * walkable.width;
-            if (Place(_kit.horseMonument, mound, -0.25f * walkable.height, 90f) != null)
+            if (StreetLayout.CrossingDistance(mound) < 8f)
             {
-                Occupy(mound, -0.25f * walkable.height, 2.9f);
-                Spot("El monumento al jinete", mound, -0.25f * walkable.height);
+                mound += 12f;
+            }
+
+            if (Place(_kit.horseMonument, mound, 0f, 90f) != null)
+            {
+                Occupy(mound, 0f, 2.9f);
+                Spot("El monumento al jinete", mound, 0f);
             }
 
             // Un cerco de macetas y bancos alrededor de la fuente.
