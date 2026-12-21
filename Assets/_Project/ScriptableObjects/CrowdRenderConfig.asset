@@ -36,5 +36,6 @@ MonoBehaviour:
   nearDetailHysteresis: 3
   lowDetailDistance: 45
   maxRenderDistance: 260
+  freeCameraRenderDistance: 1000
   shadowCasting: 1
   receiveShadows: 1
