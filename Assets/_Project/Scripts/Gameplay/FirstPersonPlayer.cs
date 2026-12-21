@@ -535,6 +535,11 @@ namespace GranVia.Gameplay
                 return Loc.T("[Clic] mantener para cortar   ", "[Click] hold to cut   ");
             }
 
+            if (Arsenal.Instance != null && Arsenal.Instance.UsingKnife)
+            {
+                return Loc.T("[Clic] mantener para apuñalar   ", "[Click] hold to stab   ");
+            }
+
             return Arsenal.Instance != null && Arsenal.Instance.UsingGun ? Loc.T("[Clic] disparar   [R] recargar   ", "[Click] shoot   [R] reload   ") : Loc.T("[Clic] segar   ", "[Click] reap   ");
         }
 

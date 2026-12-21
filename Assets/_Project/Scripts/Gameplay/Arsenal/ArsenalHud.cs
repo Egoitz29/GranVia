@@ -29,8 +29,8 @@ namespace GranVia.Gameplay
             public Vector2 Center;
         }
 
-        // Laboratorio (4), granada, motosierra (5), metralleta (3), pistola (2) y guadaña o mano (1).
-        private readonly Slot[] _slots = new Slot[6];
+        // Laboratorio (4), granada, cuchillo (6), motosierra (5), metralleta (3), pistola (2) y guadaña o mano (1).
+        private readonly Slot[] _slots = new Slot[7];
         private int _slotCount;
 
         private void Awake()
@@ -40,7 +40,7 @@ namespace GranVia.Gameplay
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || GameInput.MenuOpen || GameInput.Cinematic || _arsenal.View == null || (!_arsenal.HasAnyWeapon && !Arsenal.ChainsawEnabled))
+            if (Event.current.type != EventType.Repaint || GameInput.MenuOpen || GameInput.Cinematic || _arsenal.View == null || (!_arsenal.HasAnyWeapon && !Arsenal.ChainsawEnabled && !Arsenal.KnifeEnabled))
             {
                 return;
             }
@@ -121,9 +121,13 @@ namespace GranVia.Gameplay
             else
             {
                 Slot selected = _slots[_slotCount - 1];
-                if (_arsenal.Current == WeaponId.Lab)
+                for (int i = 0; i < _slotCount; i++)
                 {
-                    selected = _slots[0]; // La experimental va la primera (a la derecha del todo).
+                    if (_slots[i].Selected)
+                    {
+                        selected = _slots[i]; // La experimental, el cuchillo o la mano.
+                        break;
+                    }
                 }
 
                 string label = !chainsaw ? selected.Name : _arsenal.Chainsaw.Stalled ? "Calada" : "Motosierra";
@@ -132,7 +136,7 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Las fichas, de derecha a izquierda: granada, motosierra, metralleta, pistola y la mano (o la guadaña).</summary>
+        /// <summary>Las fichas, de derecha a izquierda: granada, cuchillo, motosierra, metralleta, pistola y la mano (o la guadaña).</summary>
         private void BuildSlots(float right, float y)
         {
             float u = HudPainter.Unit;
@@ -147,6 +151,11 @@ namespace GranVia.Gameplay
             if (_arsenal.GrenadeCapacity > 0)
             {
                 Add("G", Loc.T("Granada", "Grenade"), UpgradeGlyph.Grenade, false, _arsenal.Grenades <= 0, ref x, y);
+            }
+
+            if (_arsenal.IsUnlocked(WeaponId.Knife))
+            {
+                Add("6", Loc.T("Cuchillo", "Knife"), UpgradeGlyph.Knife, _arsenal.UsingKnife, false, ref x, y);
             }
 
             if (_arsenal.IsUnlocked(WeaponId.Chainsaw))

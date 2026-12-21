@@ -42,6 +42,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
         CursedBullet = 34,
         Hand = 35,
         Chainsaw = 36,
+        Knife = 37,
     }
 
     /// <summary>
@@ -51,7 +52,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
     /// </summary>
     public static class TreeGlyphs
     {
-        public const int Count = 37;
+        public const int Count = 38;
 
         private const float Pi = (float)Math.PI;
 
@@ -95,6 +96,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 case UpgradeGlyph.CursedBullet: CursedBullet(c); break;
                 case UpgradeGlyph.Hand: Hand(c); break;
                 case UpgradeGlyph.Chainsaw: Chainsaw(c); break;
+                case UpgradeGlyph.Knife: Knife(c); break;
             }
         }
 
@@ -136,6 +138,23 @@ namespace GranVia.Gameplay.Upgrades.Tree
             c.Erase(G.Ring(0.34f, -0.06f, 0.15f, 0.05f));
             c.Paint(G.Ring(0.22f, 0.3f, 0.24f, 0.09f)); // Asas.
             c.Paint(G.Ring(0.74f, -0.04f, 0.2f, 0.1f));
+        }
+
+        private static void Knife(GlyphCanvas c)
+        {
+            // Cuchillo de caza en diagonal, punta abajo a la izquierda: hoja ancha con barriga y contrafilo curvo.
+            c.Push(-0.1f, 0.1f, 1.05f, 45f);
+            c.Paint(G.Poly(-0.13f, -0.2f, 0.13f, -0.2f, 0.15f, -0.5f, 0.12f, -0.72f, 0.04f, -0.9f, -0.02f, -0.76f, -0.13f, -0.62f));
+            c.Erase(G.Line(-0.05f, -0.26f, -0.05f, -0.52f, 0.035f)); // Vaceo.
+            c.Paint(G.Box(0f, -0.15f, 0.25f, 0.05f, 0.03f));        // Guarda.
+            c.Paint(G.Box(0f, 0.2f, 0.11f, 0.3f, 0.06f));          // Mango.
+            for (int i = 0; i < 3; i++)
+            {
+                c.Erase(G.Circle(0.12f, 0.04f + 0.14f * i, 0.04f)); // Dedos.
+            }
+
+            c.Paint(G.Box(0f, 0.54f, 0.13f, 0.06f, 0.04f));        // Pomo.
+            c.Pop();
         }
 
         private static void Grenade(GlyphCanvas c)

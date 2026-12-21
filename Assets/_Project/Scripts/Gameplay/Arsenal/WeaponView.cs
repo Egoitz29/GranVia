@@ -18,7 +18,7 @@ namespace GranVia.Gameplay
     internal sealed class WeaponView : MonoBehaviour
     {
         /// <summary>La pistola va primero: con su boca se sabe si el FBX llega mirando hacia atrás.</summary>
-        private static readonly string[] ModelNames = { "Pistol", "Smg", "Scythe", "Grenade", "Chainsaw" };
+        private static readonly string[] ModelNames = { "Pistol", "Smg", "Scythe", "Grenade", "Chainsaw", "Knife" };
 
         private readonly Dictionary<WeaponId, WeaponRig> _inHand = new Dictionary<WeaponId, WeaponRig>();
         private readonly List<WeaponRig> _rigs = new List<WeaponRig>();
@@ -31,6 +31,7 @@ namespace GranVia.Gameplay
         private GunRig _smg;
         private GrenadeRig _grenade;
         private ChainsawRig _chainsaw;
+        private KnifeRig _knife;
 
         private WeaponId _shown = WeaponId.None;
         private WeaponId _wanted = WeaponId.None;
@@ -91,13 +92,15 @@ namespace GranVia.Gameplay
 
         internal ChainsawRig Chainsaw => _chainsaw;
 
+        internal KnifeRig Knife => _knife;
+
         /// <summary>La cámara que pinta las armas.</summary>
         internal Camera ArmsCamera => _arm.ArmsCamera;
 
         // ------------------------------------------------------------ Preparación
 
-        /// <summary>La motosierra solo existe en low poly.</summary>
-        private static string ModelPath(string weapon) => $"Arsenal/{weapon}/{weapon}{(WeaponSurface.LowPoly || weapon == "Chainsaw" ? "Toon" : "")}";
+        /// <summary>La motosierra y el cuchillo solo existen en low poly.</summary>
+        private static string ModelPath(string weapon) => $"Arsenal/{weapon}/{weapon}{(WeaponSurface.LowPoly || weapon == "Chainsaw" || weapon == "Knife" ? "Toon" : "")}";
 
         /// <summary>El arma con sus manos animadas (Tools/Blender/exportar_animaciones_pistola.py), si la hay: solo en low poly.</summary>
         private static string AnimatedPath(string weapon) => $"Arsenal/{weapon}/{weapon}ToonAnim";
@@ -140,11 +143,13 @@ namespace GranVia.Gameplay
             _scythe = new ScytheRig(this, unpacked["Scythe"].Holder, unpacked["Scythe"].Parts, bladeEmber, trailMaterial, layer);
             _grenade = new GrenadeRig(this, unpacked["Grenade"].Holder, unpacked["Grenade"].Parts);
             _chainsaw = new ChainsawRig(this, unpacked["Chainsaw"].Holder, unpacked["Chainsaw"].Parts);
+            _knife = new KnifeRig(this, unpacked["Knife"].Holder, unpacked["Knife"].Parts);
             _inHand[WeaponId.Scythe] = _scythe;
             _inHand[WeaponId.Pistol] = _pistol;
             _inHand[WeaponId.Smg] = _smg;
             _inHand[WeaponId.Chainsaw] = _chainsaw;
-            _rigs.AddRange(new WeaponRig[] { _scythe, _pistol, _smg, _grenade, _chainsaw });
+            _inHand[WeaponId.Knife] = _knife;
+            _rigs.AddRange(new WeaponRig[] { _scythe, _pistol, _smg, _grenade, _chainsaw, _knife });
             foreach (WeaponRig rig in _rigs)
             {
                 rig.Holder.SetParent(_root, false);
@@ -337,6 +342,7 @@ namespace GranVia.Gameplay
             _pistol.Cancel();
             _smg.Cancel();
             _chainsaw.Cancel();
+            _knife.Cancel();
         }
 
         /// <summary>Una copia de la granada (sin mano ni anilla) para lanzarla al mundo.</summary>
