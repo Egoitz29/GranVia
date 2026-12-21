@@ -1255,7 +1255,7 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            DismemberPlan plan = DismemberPlanner.Plan(_skeleton, cause, point, normal, cause == DismemberCause.Sever ? NearestBody(point) : null);
+            DismemberPlan plan = DismemberPlanner.Plan(_skeleton, cause, point, normal, cause == DismemberCause.Sever ? NearestBody(point) : null, seed);
             return Dismember(plan, cause, velocity, seed);
         }
 
