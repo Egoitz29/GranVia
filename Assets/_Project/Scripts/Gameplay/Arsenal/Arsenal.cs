@@ -112,6 +112,9 @@ namespace GranVia.Gameplay
         /// <summary>Plomo maldito: cada bala que acierta estalla.</summary>
         public bool CursedRounds { get; set; }
 
+        /// <summary>Balas y granadas sin fin (el laboratorio).</summary>
+        public bool InfiniteAmmo { get; set; }
+
         internal WeaponView View => _view;
         internal WeaponEffects Effects => _effects;
         internal WeaponSounds Sounds => _sounds;
@@ -394,7 +397,11 @@ namespace GranVia.Gameplay
 
         private void Fire(Gun gun, bool withEffects)
         {
-            gun.Ammo--;
+            if (!InfiniteAmmo)
+            {
+                gun.Ammo--;
+            }
+
             Transform eye = _view.Eye;
             Vector2 offset = Random.insideUnitCircle * _spread;
             Vector3 direction = eye.rotation * Quaternion.Euler(offset.y, offset.x, 0f) * Vector3.forward;
@@ -472,6 +479,11 @@ namespace GranVia.Gameplay
 
         private void RechargeGrenades()
         {
+            if (InfiniteAmmo)
+            {
+                Grenades = _grenadeCapacity;
+            }
+
             if (Grenades >= _grenadeCapacity)
             {
                 _grenadeTimer = 0f;

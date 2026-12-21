@@ -214,7 +214,7 @@ namespace GranVia.Gameplay
             switch (_phase)
             {
                 case Phase.Playing:
-                    if (CrowdCommands.TryGetPopulation(out CrowdPopulation population) && population.Spawned > 0 && population.Alive == 0)
+                    if (!Laboratorio.Active && CrowdCommands.TryGetPopulation(out CrowdPopulation population) && population.Spawned > 0 && population.Alive == 0)
                     {
                         SetPhase(Phase.Waiting);
                     }

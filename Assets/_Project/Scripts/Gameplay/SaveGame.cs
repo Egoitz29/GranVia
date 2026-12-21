@@ -85,6 +85,7 @@ namespace GranVia.Gameplay
             load &= UnityEditor.EditorPrefs.GetBool(EditorLoadKey, true);
 #endif
             load &= !DevCapture.Active; // Capturas automáticas: la partida guardada no se toca.
+            load &= !Laboratorio.Active; // En el laboratorio tampoco.
             if (load && HasSave)
             {
                 _pending = ReadSave();
@@ -244,7 +245,7 @@ namespace GranVia.Gameplay
         /// <summary>Guarda ahora. Con <paramref name="announce"/> lo dice en pantalla.</summary>
         public void Save(bool announce)
         {
-            if (DevCapture.Active)
+            if (DevCapture.Active || Laboratorio.Active)
             {
                 return; // Capturas automáticas: no se pisa la partida guardada.
             }
@@ -305,7 +306,7 @@ namespace GranVia.Gameplay
         /// <summary>Borra la partida guardada (al empezar otra desde el final, o con Shift+F9).</summary>
         public void DeleteSave()
         {
-            if (DevCapture.Active)
+            if (DevCapture.Active || Laboratorio.Active)
             {
                 return;
             }
