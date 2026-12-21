@@ -89,6 +89,9 @@ namespace GranVia.Crowd
         /// </summary>
         private const float RestDrift = 0.06f;
 
+        /// <summary>Metros bajo cada pieza en los que tiene que haber algo para que el cuerpo cuente como apoyado (ver <see cref="CrowdRagdoll.IsAirborne"/>).</summary>
+        private const float AirClearance = 0.6f;
+
         /// <summary>
         /// Muñecos cayendo que proyectan sombra: los más cercanos a la cámara. Con huesos, cada sombra es cara
         /// y con decenas cayendo a la vez se hundían los fotogramas; quietos en el suelo, todos la tienen.
@@ -405,8 +408,11 @@ namespace GranVia.Crowd
                         slot.Settled = slot.Ragdoll.DriftSinceSample() < RestDrift;
                     }
 
+                    // En lo alto del vuelo (una granada) el cuerpo parece quieto: si tiene una pieza en el aire no se
+                    // congela, salvo que lleve el doble del tiempo máximo (que nada se quede simulando para siempre).
                     if (freezeBatch && (slot.RestTime >= RestConfirmTime || slot.Settled
-                                        || slot.SimulationTime >= _config.RagdollMaxSimulationTime))
+                                        || slot.SimulationTime >= _config.RagdollMaxSimulationTime)
+                        && (slot.SimulationTime >= _config.RagdollMaxSimulationTime * 2f || !slot.Ragdoll.IsAirborne(AirClearance)))
                     {
                         frozeAny = true;
                         if (!slot.Landed)

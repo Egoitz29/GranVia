@@ -357,8 +357,8 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// Explosión con gente dentro: un surtidor de sangre en todas direcciones desde el centro. Solo en el aire:
-        /// las gotas no dejan mancha al caer. <paramref name="amount"/> 1 = una granada.
+        /// Explosión con gente dentro: un surtidor de sangre en todas direcciones desde el centro; cada gota deja su
+        /// mancha donde cae. <paramref name="amount"/> 1 = una granada.
         /// </summary>
         public void Burst(Vector3 center, float radius, float amount)
         {
@@ -379,7 +379,7 @@ namespace GranVia.Gameplay
                 Vector3 start = new Vector3(center.x, feet, center.z) + outward * Random(0f, spread) + Vector3.up * Random(0.5f, 1.6f);
                 Vector3 velocity = outward * Random(2.5f, 10f) + Vector3.up * Random(2f, 9f);
                 float size = i < drops / 8 ? Random(0.07f, 0.11f) : Random(0.025f, 0.06f); // Unos cuantos goterones.
-                AddDrop(start, velocity, size, feet, false);
+                AddDrop(start, velocity, size, feet);
             }
         }
 
@@ -401,8 +401,8 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// Cada trozo que va rápido suelta gotas por detrás, como un reguero en el aire. Solo en el aire: no manchan
-        /// el suelo. Con muchos reventados a la vez se reparte un máximo de gotas por frame.
+        /// Cada trozo que va rápido suelta gotas por detrás, como un reguero en el aire, que manchan el suelo al caer.
+        /// Con muchos reventados a la vez se reparte un máximo de gotas por frame.
         /// </summary>
         private void BleedGibs()
         {
@@ -439,7 +439,7 @@ namespace GranVia.Gameplay
                     // Sale hacia atrás respecto al trozo, con algo de dispersión: queda como una estela de gotas.
                     var scatter = new Vector3(Random(-1f, 1f), Random(-0.5f, 1f), Random(-1f, 1f));
                     Vector3 dropVelocity = velocity * Random(0.55f, 0.85f) + scatter * 1.6f;
-                    AddDrop(piece.worldCenterOfMass, dropVelocity, Random(0.02f, 0.05f) * (0.6f + 0.6f * fade), ground, false);
+                    AddDrop(piece.worldCenterOfMass, dropVelocity, Random(0.02f, 0.05f) * (0.6f + 0.6f * fade), ground);
                     budget--;
                 }
             }

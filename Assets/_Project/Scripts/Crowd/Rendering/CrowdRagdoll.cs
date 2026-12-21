@@ -700,6 +700,41 @@ namespace GranVia.Crowd
             return Mathf.Sqrt(maxSqr);
         }
 
+        private static readonly RaycastHit[] AirHits = new RaycastHit[8];
+
+        /// <summary>
+        /// ¿Alguna pieza está en el aire (nada suyo no, otra cosa: suelo, mueble, otro cuerpo) a menos de
+        /// <paramref name="clearance"/> m por debajo? Lanzado hacia arriba por una granada, en lo más alto del vuelo el
+        /// cuerpo apenas se desplaza entre dos muestras de <see cref="DriftSinceSample"/> y se daba por quieto: se
+        /// congelaba flotando en el cielo.
+        /// </summary>
+        public bool IsAirborne(float clearance)
+        {
+            foreach (Rigidbody piece in bodies)
+            {
+                if (piece == null)
+                {
+                    continue;
+                }
+
+                Vector3 from = piece.worldCenterOfMass;
+                int count = Physics.RaycastNonAlloc(from, Vector3.down, AirHits, clearance, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                bool supported = false;
+                for (int i = 0; i < count && !supported; i++)
+                {
+                    Rigidbody owner = AirHits[i].rigidbody;
+                    supported = owner == null || System.Array.IndexOf(bodies, owner) < 0;
+                }
+
+                if (!supported)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // Dónde estaba cada pieza en la última muestra de DriftSinceSample.
         private Vector3[] _driftSample;
         private bool _driftSampled;
