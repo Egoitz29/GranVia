@@ -841,7 +841,7 @@ namespace GranVia.Crowd
                 // Elapsed > 0: AgentDeathSystem ya lo ha preparado (pose y dirección de caída).
                 // Los cortados, a cualquier distancia: lejos se nota igual que caen enteros.
                 // Los de bala también, a cualquier distancia: esperan su ragdoll (hasta medio segundo, ver AgentDeathSystem).
-                bool cut = death.IsCut;
+                bool cut = death.IsBroken;
                 if (!death.Rigid && death.Elapsed > 0f && (cut || death.Shot || distanceSq < RagdollDistance * RagdollDistance))
                 {
                     Found.Add(new Candidate { Agent = entity, DistanceSq = distanceSq, Cut = cut, Shot = death.Shot, Blasted = death.Blasted });
@@ -868,7 +868,7 @@ namespace GranVia.Crowd
                     return slot;
                 }
 
-                if (slot.State == SlotState.Resting && !slot.Ragdoll.IsSplit)
+                if (slot.State == SlotState.Resting && !slot.Ragdoll.IsBroken)
                 {
                     float distanceSq = (slot.Ragdoll.Hips.position - cameraPosition).sqrMagnitude;
                     if (distanceSq > farthestDistanceSq)
@@ -985,6 +985,10 @@ namespace GranVia.Crowd
                 if (math.lengthsq(death.CutNormal) > 0.5f)
                 {
                     slot.Ragdoll.Split(death.ImpactVelocity); // El tajo de la guadaña: partido por la mitad.
+                }
+                else if (death.Gibbed)
+                {
+                    slot.Ragdoll.Shatter(death.ImpactVelocity); // Granada de cerca: en trozos.
                 }
             }
 

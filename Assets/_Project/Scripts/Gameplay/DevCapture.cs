@@ -257,6 +257,10 @@ namespace GranVia.Gameplay
                     Log($"bandada: cazados {CityLife.HuntKills}");
                     break;
 
+                case "trozos": // trozos METROS : radio de la granada en el que los cuerpos salen en trozos (Arsenal.GibRadius)
+                    Arsenal.Instance.GibRadius = Number(parts[1]);
+                    break;
+
                 case "elevar": // elevar FUERZA : cuánto suben los cuerpos en la explosión de la granada (Arsenal.BlastLift)
                     Arsenal.Instance.BlastLift = Number(parts[1]);
                     break;

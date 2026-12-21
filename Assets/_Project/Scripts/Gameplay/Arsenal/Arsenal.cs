@@ -115,6 +115,9 @@ namespace GranVia.Gameplay
         /// <summary>Cuánto suben los cuerpos en la explosión de la granada (fuerza hacia arriba por cada m/s de empuje).</summary>
         public float BlastLift { get; set; } = 1.4f;
 
+        /// <summary>Metros desde el centro de la granada en los que los cuerpos salen en trozos (0 = ninguno).</summary>
+        public float GibRadius { get; set; } = 2.5f;
+
         /// <summary>Plomo maldito: cada bala que acierta estalla.</summary>
         public bool CursedRounds { get; set; }
 
@@ -577,7 +580,13 @@ namespace GranVia.Gameplay
 
             bool big = radius > 2.5f;
             // La granada lanza los cuerpos por los aires; la onda de una bala maldita, apenas.
-            CrowdCommands.KillInBlast(ground, radius, impulse, big ? BlastLift : 0.5f, shot);
+            float gibs = big ? Mathf.Min(GibRadius, radius * 0.6f) : 0f;
+            CrowdCommands.KillInBlast(ground, radius, impulse, big ? BlastLift : 0.5f, gibs, shot);
+            if (gibs > 0f && InkFx.Instance != null)
+            {
+                // Lo que salta de los reventados: tinta a lo alto y a los lados.
+                InkFx.Instance.Splash(ground + Vector3.up * 1f, Vector3.up, 36, new Vector2(3f, 8f), new Vector2(0.04f, 0.1f), InkFx.Ink, 1f);
+            }
             CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f, big ? BlastLift : 0.75f);
             CrowdCommands.Scare(ground, big ? radius * 4f + 12f : 14f);
             _effects.Explosion(grounded ? ground : center, radius, grounded);

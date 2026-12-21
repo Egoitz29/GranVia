@@ -105,6 +105,15 @@ namespace GranVia.Crowd
         public readonly bool IsCut => HasImpact && math.lengthsq(CutNormal) > 0.5f;
 
         /// <summary>
+        /// Lo reventó una granada de cerca: el muñeco se suelta por todas sus articulaciones y sale en trozos. Como el
+        /// cortado, siempre cae como ragdoll (ver <see cref="CrowdKillCommand.GibRadius"/>).
+        /// </summary>
+        public bool Gibbed;
+
+        /// <summary>Tiene que caer como ragdoll roto (partido o en trozos), nunca con la animación horneada.</summary>
+        public readonly bool IsBroken => IsCut || Gibbed;
+
+        /// <summary>
         /// Lo mató una bala: muerte de una en una, apuntada, que siempre tiene que caer como ragdoll, a cualquier distancia:
         /// tiene prioridad y espera hasta medio segundo a tenerlo antes de caer con la animación horneada
         /// (ver <see cref="CrowdRagdollSystem"/>).
@@ -391,6 +400,9 @@ namespace GranVia.Crowd
 
         /// <summary>Altura (m) del golpe en el mundo, para saber en qué parte del cuerpo da.</summary>
         public float Height;
+
+        /// <summary>Solo área: los que están a menos de estos metros del centro salen en trozos (ver <see cref="AgentDeath.Gibbed"/>).</summary>
+        public float GibRadius;
 
         /// <summary>
         /// Solo tajo: normal del plano del barrido (unitaria; cero = sin corte). A cada uno se le inclina un poco

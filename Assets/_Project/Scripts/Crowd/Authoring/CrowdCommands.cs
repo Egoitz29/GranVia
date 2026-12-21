@@ -219,9 +219,14 @@ namespace GranVia.Crowd
         /// caen como ragdoll mientras no haya demasiados cayendo (ver <see cref="AgentDeath.Blasted"/>).
         /// </summary>
         public static bool KillInBlast(float3 center, float radius, float speed, float lift, bool shot = false, World world = null)
+            => KillInBlast(center, radius, speed, lift, 0f, shot, world);
+
+        /// <summary>Como la otra, y los que están a menos de <paramref name="gibRadius"/> del centro salen en trozos.</summary>
+        public static bool KillInBlast(float3 center, float radius, float speed, float lift, float gibRadius, bool shot = false, World world = null)
         {
             return radius > 0f && Enqueue(world, new CrowdKillCommand
             {
+                GibRadius = gibRadius,
                 Mode = CrowdKillMode.Area,
                 Center = center.xz,
                 Radius = radius,

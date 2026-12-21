@@ -246,6 +246,7 @@ namespace GranVia.Crowd
             death.ImpactVelocity = new float3(planar.x, command.Lift * random.NextFloat(0.8f, 1.3f), planar.y) * strength;
             float height = command.Height;
             death.CutNormal = float3.zero;
+            death.Gibbed = command.Mode == CrowdKillMode.Area && distance < command.GibRadius;
             if (command.Mode == CrowdKillMode.Arc && math.lengthsq(command.CutNormal) > 0.5f)
             {
                 // El tajo: a cada uno a una altura y con una inclinación algo distintas (unos 8°), del vientre al pecho.
@@ -449,7 +450,7 @@ namespace GranVia.Crowd
                 bool near = HasViewpoint
                             && math.distancesq(transform.Position, Viewpoint) < CrowdRagdollSystem.RagdollDistance * CrowdRagdollSystem.RagdollDistance;
                 float patience = near ? NearRagdollPatience : death.Shot ? ShotRagdollPatience : RagdollPatience;
-                if (death.Elapsed < patience || death.IsCut)
+                if (death.Elapsed < patience || death.IsBroken)
                 {
                     return;
                 }

@@ -381,6 +381,7 @@ namespace GranVia.Crowd
             root.localScale = Vector3.one * (heightScale * Mathf.Max(agentScale, 0.01f));
             RestoreBindPose();
             Unsplit(); // En pose T y desactivado: la cintura vuelve a unirse con sus anclajes de siempre.
+            Unshatter(); // Igual con las demás articulaciones, si salió en trozos.
             SetKinematic(true);
             gameObject.SetActive(true);
             FitBounds();
@@ -1123,6 +1124,274 @@ namespace GranVia.Crowd
                     CopyToStill(i, _properties);
                 }
             }
+        }
+
+        // ------------------------------------------------------------ Granada: en trozos
+
+        /// <summary>Cada malla de cuerpo repartida en trozos rígidos (uno por hueso con física). Se hace la primera vez.</summary>
+        private static readonly Dictionary<Mesh, Mesh> ShardMeshes = new Dictionary<Mesh, Mesh>();
+
+        /// <summary>Copia de cada material sin descartar las caras de atrás: por las juntas abiertas se ve el interior.</summary>
+        private static readonly Dictionary<Material, Material> ShardMaterials = new Dictionary<Material, Material>();
+
+        /// <summary>Lo que dispersa los trozos (m/s) además del golpe, y cuánto giran (rad/s).</summary>
+        private const float ShatterScatter = 3.5f;
+        private const float ShatterSpin = 14f;
+
+        private readonly List<(GameObject Bone, WaistJoint Copy)> _brokenJoints = new List<(GameObject, WaistJoint)>();
+        private Mesh _shardSource;
+        private Material _shardWholeMaterial;
+        private bool _shattered;
+
+        /// <summary>Partido por la guadaña o reventado en trozos: no puede volver a ser un peatón entero.</summary>
+        public bool IsBroken => _split || _shattered;
+
+        /// <summary>
+        /// Granada de cerca: se sueltan todas las articulaciones y cada hueso con física (cabeza, torso, brazos, antebrazos,
+        /// muslos, piernas…) sale por su lado. La malla pasa a una copia en la que cada triángulo va entero con un solo hueso,
+        /// así que al separarse los trozos no se estira nada (se abren las juntas). Llamar justo después de
+        /// <see cref="Activate"/> y <see cref="ApplyImpact"/>.
+        /// </summary>
+        public bool Shatter(Vector3 velocity)
+        {
+            if (_split || _shattered || _body == null || _body.sharedMesh == null)
+            {
+                return false;
+            }
+
+            Mesh shards = Shards(_body.sharedMesh, _body.bones, bodies);
+            if (shards == null)
+            {
+                return false;
+            }
+
+            _shattered = true;
+            _shardSource = _body.sharedMesh;
+            _shardWholeMaterial = _body.sharedMaterial;
+            _body.sharedMesh = shards;
+            _body.sharedMaterial = ShardMaterial(_shardWholeMaterial);
+            // Los trozos se alejan mucho de la cadera: caja de dibujo grande para que no desaparezcan según se mire.
+            Vector3 scale = hips.lossyScale;
+            float size = 60f / Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 1e-4f);
+            _body.localBounds = new Bounds(Vector3.zero, Vector3.one * size);
+
+            foreach (Rigidbody body in bodies)
+            {
+                if (body == null || !body.TryGetComponent(out CharacterJoint joint))
+                {
+                    continue;
+                }
+
+                if (joint == _waist)
+                {
+                    _waist = null; // Unsplit la vuelve a poner con su copia.
+                }
+                else
+                {
+                    _brokenJoints.Add((body.gameObject, new WaistJoint(joint)));
+                }
+
+                Destroy(joint);
+            }
+
+            float speed = velocity.magnitude;
+            foreach (Rigidbody body in bodies)
+            {
+                if (body == null || body.isKinematic)
+                {
+                    continue;
+                }
+
+                Vector3 scatter = Random.insideUnitSphere * (ShatterScatter + 0.2f * speed) + Vector3.up * Random.Range(1f, 4f);
+                body.AddForce(scatter, ForceMode.VelocityChange);
+                body.AddTorque(Random.insideUnitSphere * ShatterSpin, ForceMode.VelocityChange);
+            }
+
+            return true;
+        }
+
+        /// <summary>Vuelve a estar entero (al reutilizar el muñeco). Con el objeto desactivado y en pose T.</summary>
+        private void Unshatter()
+        {
+            foreach ((GameObject bone, WaistJoint copy) in _brokenJoints)
+            {
+                if (bone != null && !bone.TryGetComponent(out CharacterJoint _))
+                {
+                    copy.AddTo(bone);
+                }
+            }
+
+            _brokenJoints.Clear();
+            if (!_shattered)
+            {
+                return;
+            }
+
+            _shattered = false;
+            _body.sharedMaterial = _shardWholeMaterial;
+            if (_shardSource != null && ShardMeshes.TryGetValue(_shardSource, out Mesh shards) && _body.sharedMesh == shards)
+            {
+                _body.sharedMesh = _shardSource; // Si nadie la ha vestido con otra (Dress), la de siempre.
+            }
+        }
+
+        private static Material ShardMaterial(Material whole)
+        {
+            if (!ShardMaterials.TryGetValue(whole, out Material open) || open == null)
+            {
+                open = new Material(whole) { name = whole.name + " (en trozos)" };
+                open.SetFloat(CullId, 0f);
+                ShardMaterials[whole] = open;
+            }
+
+            return open;
+        }
+
+        /// <summary>
+        /// La malla en trozos: cada triángulo, entero con el hueso con física que más lo mueve (cada hueso cuenta como el
+        /// antepasado más cercano que tiene Rigidbody), con sus vértices copiados y pegados solo a ese hueso. Null si la
+        /// malla no se puede leer.
+        /// </summary>
+        private static Mesh Shards(Mesh source, Transform[] bones, Rigidbody[] bodies)
+        {
+            if (ShardMeshes.TryGetValue(source, out Mesh cached) && cached != null)
+            {
+                return cached;
+            }
+
+            BoneWeight[] weights = source.isReadable ? source.boneWeights : null;
+            if (weights == null || weights.Length != source.vertexCount || source.bindposes.Length != bones.Length)
+            {
+                return null;
+            }
+
+            var piece = new int[bones.Length];
+            for (int b = 0; b < bones.Length; b++)
+            {
+                piece[b] = b;
+                for (Transform t = bones[b]; t != null; t = t.parent)
+                {
+                    int index = t.TryGetComponent(out Rigidbody rigid) && System.Array.IndexOf(bodies, rigid) >= 0 ? System.Array.IndexOf(bones, t) : -1;
+                    if (index >= 0)
+                    {
+                        piece[b] = index;
+                        break;
+                    }
+                }
+            }
+
+            Vector3[] vertices = source.vertices;
+            Vector3[] normals = source.normals;
+            Vector4[] tangents = source.tangents;
+            Color32[] colors = source.colors32;
+            var uvs = new List<Vector4>[8];
+            for (int c = 0; c < uvs.Length; c++)
+            {
+                if (source.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0 + c))
+                {
+                    uvs[c] = new List<Vector4>();
+                    source.GetUVs(c, uvs[c]);
+                }
+            }
+
+            var outVertices = new List<Vector3>();
+            var outNormals = new List<Vector3>();
+            var outTangents = new List<Vector4>();
+            var outColors = new List<Color32>();
+            var outUvs = new List<Vector4>[8];
+            for (int c = 0; c < uvs.Length; c++)
+            {
+                outUvs[c] = uvs[c] != null ? new List<Vector4>() : null;
+            }
+
+            var outWeights = new List<BoneWeight>();
+            var remap = new Dictionary<long, int>();
+            var score = new float[bones.Length];
+            var subMeshes = new List<int>[source.subMeshCount];
+            for (int s = 0; s < source.subMeshCount; s++)
+            {
+                int[] triangles = source.GetTriangles(s);
+                var outTriangles = new List<int>(triangles.Length);
+                for (int t = 0; t + 2 < triangles.Length; t += 3)
+                {
+                    System.Array.Clear(score, 0, score.Length);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        BoneWeight w = weights[triangles[t + k]];
+                        score[piece[w.boneIndex0]] += w.weight0;
+                        score[piece[w.boneIndex1]] += w.weight1;
+                        score[piece[w.boneIndex2]] += w.weight2;
+                        score[piece[w.boneIndex3]] += w.weight3;
+                    }
+
+                    int owner = 0;
+                    for (int b = 1; b < score.Length; b++)
+                    {
+                        if (score[b] > score[owner])
+                        {
+                            owner = b;
+                        }
+                    }
+
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int v = triangles[t + k];
+                        long key = ((long)v << 16) | (uint)owner;
+                        if (!remap.TryGetValue(key, out int copy))
+                        {
+                            copy = outVertices.Count;
+                            remap[key] = copy;
+                            outVertices.Add(vertices[v]);
+                            if (normals.Length == vertices.Length) outNormals.Add(normals[v]);
+                            if (tangents.Length == vertices.Length) outTangents.Add(tangents[v]);
+                            if (colors.Length == vertices.Length) outColors.Add(colors[v]);
+                            for (int c = 0; c < uvs.Length; c++)
+                            {
+                                if (uvs[c] != null)
+                                {
+                                    outUvs[c].Add(uvs[c][v]);
+                                }
+                            }
+
+                            outWeights.Add(new BoneWeight { boneIndex0 = owner, weight0 = 1f });
+                        }
+
+                        outTriangles.Add(copy);
+                    }
+                }
+
+                subMeshes[s] = outTriangles;
+            }
+
+            var mesh = new Mesh { name = source.name + " (en trozos)" };
+            if (outVertices.Count > 65000)
+            {
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            }
+
+            mesh.SetVertices(outVertices);
+            if (outNormals.Count == outVertices.Count) mesh.SetNormals(outNormals);
+            if (outTangents.Count == outVertices.Count) mesh.SetTangents(outTangents);
+            if (outColors.Count == outVertices.Count) mesh.SetColors(outColors);
+            for (int c = 0; c < outUvs.Length; c++)
+            {
+                if (outUvs[c] != null)
+                {
+                    mesh.SetUVs(c, outUvs[c]);
+                }
+            }
+
+            mesh.bindposes = source.bindposes;
+            mesh.boneWeights = outWeights.ToArray();
+            mesh.subMeshCount = subMeshes.Length;
+            for (int s = 0; s < subMeshes.Length; s++)
+            {
+                mesh.SetTriangles(subMeshes[s], s, false);
+            }
+
+            mesh.bounds = source.bounds;
+            ShardMeshes[source] = mesh;
+            return mesh;
         }
 
         // ------------------------------------------------------------ Tajo: partido en dos

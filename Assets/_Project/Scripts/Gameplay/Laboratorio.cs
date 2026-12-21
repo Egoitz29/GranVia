@@ -247,6 +247,7 @@ namespace GranVia.Gameplay
                 GUILayout.Label($"Granada, cuánto suben: {Arsenal.Instance.BlastLift:0.0}", GUILayout.Width(220f));
                 Arsenal.Instance.BlastLift = GUILayout.HorizontalSlider(Arsenal.Instance.BlastLift, 0.3f, 3f);
                 GUILayout.EndHorizontal();
+                Arsenal.Instance.GibRadius = HuntSlider("Granada, radio en trozos (m)", Arsenal.Instance.GibRadius, 0f, 6f);
             }
 
             GUILayout.Space(4f);
