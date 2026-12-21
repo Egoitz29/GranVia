@@ -28,6 +28,9 @@ namespace GranVia.Gameplay
         private static readonly Color SmokeViolet = InkFx.Hex(0x6A5A86);
         private static readonly Color SmokeLight = InkFx.Hex(0xA898C8);
 
+        /// <summary>Las chispas de la granada en el aire, al latir al final de la mecha: lila casi blanco.</summary>
+        private static readonly Color SparkLilac = InkFx.Hex(0xE6DAFF);
+
         private readonly LineRenderer[] _tracers = new LineRenderer[TracerCount];
         private readonly float[] _tracerAge = new float[TracerCount];
         private readonly MeshRenderer[] _scorches = new MeshRenderer[ScorchCount];
@@ -107,7 +110,7 @@ namespace GranVia.Gameplay
 
             _inkTrailMaterial = InkFx.Painted("Estela de tinta", InkFx.Stroke);
             _inkTrailMaterial.SetFloat("_Edge", 1f);
-            _inkTrailMaterial.SetColor("_EdgeColor", InkFx.Ember);
+            _inkTrailMaterial.SetColor("_EdgeColor", InkFx.ShadowViolet); // Filo violeta, como la tinta de la Muerte.
             _inkTrailMaterial.SetFloat("_EdgeWidth", 0.05f);
             _inkTrailMaterial.SetFloat("_EdgeGlow", 2.2f);
 
@@ -421,14 +424,14 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// La granada en el aire: una brasa que chisporrotea y una bocanada de humo de tinta violácea de vez en cuando.
-        /// <paramref name="urgency"/> (0..1) es cuánto se ha consumido la mecha: al final la brasa late más fuerte.
+        /// La granada en el aire: chispas violetas que chisporrotean y una bocanada de humo de tinta violácea de vez en cuando.
+        /// <paramref name="urgency"/> (0..1) es cuánto se ha consumido la mecha: al final las chispas laten más fuerte y más claras.
         /// </summary>
         public void Ember(Vector3 position, float urgency)
         {
             _emberCount++;
             float beat = urgency > 0.6f ? 0.5f + 0.5f * Mathf.Sin(Time.time * Mathf.Lerp(10f, 28f, urgency)) : 0f;
-            Emit(_sparks, position, Random.insideUnitSphere * 0.4f, Random.Range(0.03f, 0.05f) * (1f + beat * 1.5f), 0.2f, Color.Lerp(InkFx.Ember, InkFx.Gold, beat));
+            Emit(_sparks, position, Random.insideUnitSphere * 0.4f, Random.Range(0.03f, 0.05f) * (1f + beat * 1.5f), 0.2f, Color.Lerp(InkFx.ShadowViolet, SparkLilac, beat));
             if (_emberCount % 2 == 0)
             {
                 Emit(_smoke, position, Random.insideUnitSphere * 0.15f + Vector3.up * 0.2f, Random.Range(0.1f, 0.15f), Random.Range(0.45f, 0.65f), Color.Lerp(SmokeInk, SmokeViolet, Random.value * 0.6f), true);
