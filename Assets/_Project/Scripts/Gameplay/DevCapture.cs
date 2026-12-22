@@ -304,6 +304,10 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "bumeranvista": // bumeranvista [GIRO] [FOTOS] [ETIQUETA] [SEGUNDOS] : la lanza mientras el jugador gira a GIRO grados/s (con SEGUNDOS, solo ese rato, a los 0,3 s de lanzarla); dice cuánto rato se la ve en pantalla y hace FOTOS repartidas (ETIQUETA_N)
+                    yield return BoomerangView(parts.Length > 1 ? Number(parts[1]) : 0f, parts.Length > 2 ? (int)Number(parts[2]) : 0, parts.Length > 3 ? parts[3] : "bumeran", parts.Length > 4 ? Number(parts[4]) : 0f, folder);
+                    break;
+
                 case "brillos": // brillos N [RADIO] [guadana] : el corte del búmeran (o el de la guadaña) a N peatones cercanos, a alturas repartidas; dice qué cuerpos se encienden enteros con el destello del corte y pone la cámara ante el peor (o ante uno sin tapa)
                     yield return CheckCutGlow((int)Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 14f, parts.Length > 3 && parts[3] == "guadana");
                     break;
@@ -1839,6 +1843,49 @@ namespace GranVia.Gameplay
             Time.timeScale = scale;
             bool alive = CrowdCommands.TryGetLivingAgentPosition(agent, out feet);
             Log($"cuchillo: empieza a {distance:0.00} m, la hoja entra a {last:0.00} m ({(alive ? "sigue vivo" : "muerto")})");
+        }
+
+        /// <summary>Un lanzamiento de la guadaña búmeran mirando a otro lado: comprueba que no se la pierde de vista.</summary>
+        private IEnumerator BoomerangView(float turn, int photos, string label, float turnTime, string folder)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            Transform eye = Arsenal.Instance.View.Eye;
+            Vector3 direction = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
+            GameObject model = Arsenal.Instance.View.CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds);
+            int before = Lab.ScytheBoomerangFlight.TotalCuts;
+            var flight = Lab.ScytheBoomerangFlight.Launch(model, tip, heel, bounds, eye.position + direction * 0.8f - Vector3.up * 0.15f,
+                direction * Lab.ScytheBoomerang.Speed, eye, Arsenal.Instance.Sounds, 1f, Lab.ScytheBoomerang.Range, null);
+            float start = Time.time, seen = 0f, total = 0f, hidden = 0f, longest = 0f, farthest = 0f, step = 0f;
+            int taken = 0;
+            while (flight != null && Time.time - start < 12f)
+            {
+                Cursor.lockState = CursorLockMode.None; // Con el ratón suelto no se mira: que nadie mueva la cámara a mitad de la prueba.
+                yield return new WaitForEndOfFrame();
+                if (flight == null)
+                {
+                    break;
+                }
+
+                Vector3 at = flight.transform.position;
+                Vector3 screen = Camera.main.WorldToViewportPoint(at);
+                bool visible = screen.z > 0f && screen.x > 0f && screen.x < 1f && screen.y > 0f && screen.y < 1f;
+                total += Time.deltaTime;
+                seen += visible ? Time.deltaTime : 0f;
+                hidden = visible ? 0f : hidden + Time.deltaTime;
+                longest = Mathf.Max(longest, hidden);
+                farthest = Mathf.Max(farthest, Vector3.Distance(at, eye.position));
+                if (taken < photos && Time.time - start >= step)
+                {
+                    step += 2.2f / photos;
+                    RenderCamera(Camera.main, 960, 540, Path.Combine(folder, $"{label}_{++taken}.png"));
+                }
+
+                float age = Time.time - start;
+                player.Turn(turnTime <= 0f || (age > 0.3f && age < 0.3f + turnTime) ? turn * Time.deltaTime : 0f);
+            }
+
+            Log($"bumeranvista {label}: giro {turn:0} grados/s, vuelo {total:0.0} s, a la vista {100f * seen / Mathf.Max(total, 0.01f):0} %, lo más que se pierde {longest:0.00} s, "
+                + $"llega a {farthest:0.0} m, cortes {Lab.ScytheBoomerangFlight.TotalCuts - before}");
         }
 
         /// <summary>Puñaladas seguidas entre la gente: comprueba que a todo el que muere se le ve.</summary>
