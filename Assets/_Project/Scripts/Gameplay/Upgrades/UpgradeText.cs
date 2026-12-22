@@ -55,7 +55,7 @@ namespace GranVia.Gameplay.Upgrades
             {
                 UpgradeStat.ScytheRadius => value <= 0f
                     ? Loc.T("Un solo peatón", "A single pedestrian")
-                    : Loc.T($"Radio {F(value, "0.0")} m", $"Radius {F(value, "0.0")} m"),
+                    : Loc.T($"Radio {F(value, "0.0")} m", $"Radius {F(value, "0.0")} m") + SwingVictims(value),
                 UpgradeStat.ScytheCooldown => Loc.T($"Recarga {F(value, "0.00")} s", $"Cooldown {F(value, "0.00")} s"),
                 UpgradeStat.SoulsPerDeath => Loc.T($"{Number(value)} {(value == 1f ? "alma" : "almas")} por muerte",
                                                    $"{Number(value)} {(value == 1f ? "soul" : "souls")} per death"),
@@ -132,6 +132,13 @@ namespace GranVia.Gameplay.Upgrades
             };
         }
 
+        /// <summary>« · hasta 5 por tajo»: el tope de la guadaña con ese radio (nada si no tiene).</summary>
+        private static string SwingVictims(float radius)
+        {
+            int victims = ScytheAttack.Instance != null ? ScytheAttack.Instance.MaxVictims(radius) : 0;
+            return victims <= 0 ? string.Empty : Loc.T($" · hasta {victims} por tajo", $" · up to {victims} per swing");
+        }
+
         /// <summary>Cantidad con decimales solo si hacen falta (1, 1,3, 12,5, 1.234).</summary>
         public static string Number(float value)
         {
@@ -150,7 +157,7 @@ namespace GranVia.Gameplay.Upgrades
             float radius = upgrades.GetStat(UpgradeStat.ScytheRadius);
             float cooldown = upgrades.GetStat(UpgradeStat.ScytheCooldown);
             Line(text, Loc.T("Siega", "Reap"),
-                (radius <= 0f ? Loc.T("un solo peatón", "a single pedestrian") : Loc.T($"radio {F(radius, "0.0")} m", $"radius {F(radius, "0.0")} m"))
+                (radius <= 0f ? Loc.T("un solo peatón", "a single pedestrian") : Loc.T($"radio {F(radius, "0.0")} m", $"radius {F(radius, "0.0")} m") + SwingVictims(radius))
                 + Loc.T($" · recarga {F(cooldown, "0.00")} s", $" · cooldown {F(cooldown, "0.00")} s"));
 
             bool boomerang = upgrades.GetStat(UpgradeStat.ScytheBoomerang) >= 1f;

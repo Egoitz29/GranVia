@@ -111,9 +111,35 @@ namespace GranVia.Crowd
                     var commands = commandBuffer.ToNativeArray(state.WorldUpdateAllocator);
                     commandBuffer.Clear();
 
+                    // Las que llevan tope necesitan antes una pasada para saber quiénes son los más a mano.
+                    int maxVictims = 0;
+                    foreach (CrowdKillCommand command in commands)
+                    {
+                        maxVictims = math.max(maxVictims, command.Mode == CrowdKillMode.Random ? 0 : command.Count);
+                    }
+
+                    NativeArray<float> best = CollectionHelper.CreateNativeArray<float>(
+                        commands.Length * maxVictims, state.WorldUpdateAllocator, NativeArrayOptions.UninitializedMemory);
+                    if (maxVictims > 0)
+                    {
+                        for (int i = 0; i < best.Length; i++)
+                        {
+                            best[i] = float.MaxValue;
+                        }
+
+                        state.Dependency = new RankVictimsJob
+                        {
+                            Commands = commands,
+                            Best = best,
+                            Stride = maxVictims,
+                        }.Schedule(_killQuery, state.Dependency);
+                    }
+
                     state.Dependency = new ApplyKillCommandsJob
                     {
                         Commands = commands,
+                        Best = best,
+                        Stride = maxVictims,
                         AliveCount = alive,
                         Seed = settings.RandomSeed ^ math.hash(new double2(SystemAPI.Time.ElapsedTime, 0.0)),
                     }.ScheduleParallel(_killQuery, state.Dependency);
@@ -156,6 +182,56 @@ namespace GranVia.Crowd
         }
     }
 
+    /// <summary>
+    /// Para las órdenes con tope (<see cref="CrowdKillCommand.Count"/> en área o sector): apunta lo a mano que quedan sus
+    /// mejores víctimas, de menor a mayor. La última de la lista es la nota de corte de <see cref="ApplyKillCommandsJob"/>.
+    /// </summary>
+    [BurstCompile]
+    [WithAll(typeof(CrowdAgent))]
+    [WithPresent(typeof(AgentDeath))]
+    [WithNone(typeof(AgentUntouchable))]
+    public partial struct RankVictimsJob : IJobEntity
+    {
+        [ReadOnly] public NativeArray<CrowdKillCommand> Commands;
+
+        /// <summary><see cref="Stride"/> huecos por orden; los que no se llenan se quedan en float.MaxValue.</summary>
+        public NativeArray<float> Best;
+        public int Stride;
+
+        private void Execute(EnabledRefRO<AgentDeath> isDying, in LocalTransform transform)
+        {
+            if (isDying.ValueRO)
+            {
+                return;
+            }
+
+            for (int i = 0; i < Commands.Length; i++)
+            {
+                CrowdKillCommand command = Commands[i];
+                if (command.Mode == CrowdKillMode.Random || command.Count <= 0
+                    || !command.Reaches(transform.Position.xz, out float score))
+                {
+                    continue;
+                }
+
+                // Inserción en orden: la lista es corta (unos pocos por golpe).
+                int start = i * Stride;
+                int slot = start + command.Count - 1;
+                if (score >= Best[slot])
+                {
+                    continue;
+                }
+
+                for (; slot > start && Best[slot - 1] > score; slot--)
+                {
+                    Best[slot] = Best[slot - 1];
+                }
+
+                Best[slot] = score;
+            }
+        }
+    }
+
     /// <summary>Marca como muertos a los vivos afectados por alguna orden.</summary>
     [BurstCompile]
     [WithAll(typeof(CrowdAgent))]
@@ -164,6 +240,10 @@ namespace GranVia.Crowd
     public partial struct ApplyKillCommandsJob : IJobEntity
     {
         [ReadOnly] public NativeArray<CrowdKillCommand> Commands;
+
+        /// <summary>Las mejores víctimas de cada orden con tope (ver <see cref="RankVictimsJob"/>).</summary>
+        [ReadOnly] public NativeArray<float> Best;
+        public int Stride;
         public int AliveCount;
         public uint Seed;
 
@@ -194,17 +274,10 @@ namespace GranVia.Crowd
                         break;
                     }
                     case CrowdKillMode.Area:
-                        killed = math.distancesq(position, command.Center) <= command.Radius * command.Radius;
-                        break;
                     case CrowdKillMode.Arc:
-                    {
-                        float2 offset = position - command.Center;
-                        float distance = math.length(offset);
-                        // Pegado a la Muerte cae siempre, aunque quede algo de lado.
-                        killed = distance <= command.Radius
-                                 && (distance < 0.7f || math.dot(offset / distance, command.Direction) >= command.MinCos);
+                        killed = command.Reaches(position, out float score)
+                                 && (command.Count <= 0 || score <= Best[i * Stride + command.Count - 1]);
                         break;
-                    }
                 }
 
                 if (killed && command.Impulse > 0f)

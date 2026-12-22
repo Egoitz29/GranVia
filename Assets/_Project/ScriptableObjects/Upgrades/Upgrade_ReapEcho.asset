@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: reap_echo
   displayName: "Eco de la guadaña"
-  description: "Cada siega vuelve a caer sola en el mismo sitio un instante después: la gente que llega a ocupar el hueco cae también."
+  description: "Cada siega vuelve a caer sola en el mismo sitio un instante después y se lleva a otros tantos: la gente que llega a ocupar el hueco cae también."
   icon: {fileID: 0}
   branch: 0
   nodePosition: {x: 0.5, y: 3.27}
@@ -22,7 +22,7 @@ MonoBehaviour:
   keystone: 1
   flavor: "La muerte siempre llama dos veces."
   displayNameEn: "Echo of the Scythe"
-  descriptionEn: "Every reap strikes the same spot again a moment later: whoever steps into the gap falls too."
+  descriptionEn: "Every reap strikes the same spot again a moment later and takes as many again: whoever steps into the gap falls too."
   flavorEn: "Death always knocks twice."
   baseCost: 2500
   costGrowth: 1

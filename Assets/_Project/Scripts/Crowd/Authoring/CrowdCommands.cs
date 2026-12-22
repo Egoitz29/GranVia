@@ -21,15 +21,17 @@ namespace GranVia.Crowd
 
         /// <summary>
         /// Mata a todos los peatones vivos a menos de <paramref name="radius"/> metros de <paramref name="center"/> (plano XZ).
-        /// Con <paramref name="bloodless"/> mueren sin salpicar ni dejar mancha.
+        /// Con <paramref name="bloodless"/> mueren sin salpicar ni dejar mancha. Con <paramref name="maxVictims"/> mayor que 0,
+        /// solo los más cercanos al centro, hasta ese tope.
         /// </summary>
-        public static bool KillInRadius(float3 center, float radius, bool bloodless = false, World world = null)
+        public static bool KillInRadius(float3 center, float radius, bool bloodless = false, World world = null, int maxVictims = 0)
         {
             return radius > 0f && Enqueue(world, new CrowdKillCommand
             {
                 Mode = CrowdKillMode.Area,
                 Center = center.xz,
                 Radius = radius,
+                Count = maxVictims,
                 Bloodless = bloodless,
             });
         }
@@ -290,13 +292,15 @@ namespace GranVia.Crowd
         /// <summary>
         /// Como el otro, y a cada uno le corta donde le cruza el plano de la hoja (<paramref name="bladePoint"/>,
         /// <paramref name="bladeNormal"/>): el punto de impacto decide qué se corta (ver <see cref="CrowdKillCommand.BladeNormal"/>).
+        /// Con <paramref name="maxVictims"/> mayor que 0, solo los más cercanos y centrados, hasta ese tope.
         /// </summary>
         public static bool KillInArc(float3 origin, float3 forward, float reach, float halfAngleDegrees, float3 sweep, float speed, float height,
-            float3 cutNormal, float3 bladePoint, float3 bladeNormal, World world = null)
+            float3 cutNormal, float3 bladePoint, float3 bladeNormal, World world = null, int maxVictims = 0)
         {
             return reach > 0f && Enqueue(world, new CrowdKillCommand
             {
                 Mode = CrowdKillMode.Arc,
+                Count = maxVictims,
                 Center = origin.xz,
                 Radius = reach,
                 Direction = math.normalizesafe(forward.xz, new float2(0f, 1f)),
@@ -526,11 +530,13 @@ namespace GranVia.Crowd
         /// El peatón vivo más cercano a <paramref name="origin"/> (plano XZ) que está a menos de
         /// <paramref name="maxDistance"/> y dentro de un cono de <paramref name="maxAngleDegrees"/> grados
         /// alrededor de <paramref name="forward"/>. Ayuda a apuntar cuando el rayo no acierta por poco.
+        /// Con <paramref name="centered"/> no es el más cercano sin más, sino el primero al que alcanzaría un tajo con tope
+        /// (ver <see cref="CrowdKillCommand.Score"/>).
         /// Recorre a todos los vivos en el hilo principal: pensado para un clic, no para cada frame.
         /// </summary>
         public static bool TryFindAgentInCone(
             float3 origin, float3 forward, float maxDistance, float maxAngleDegrees,
-            out Entity agent, out float3 position, World world = null)
+            out Entity agent, out float3 position, World world = null, bool centered = false)
         {
             agent = Entity.Null;
             position = default;
@@ -553,19 +559,26 @@ namespace GranVia.Crowd
             using NativeArray<Entity> entities = aliveQuery.ToEntityArray(Allocator.Temp);
             using NativeArray<LocalTransform> transforms = aliveQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
 
-            float bestDistanceSq = maxDistance * maxDistance;
+            float maxDistanceSq = maxDistance * maxDistance;
+            float bestScore = float.MaxValue;
             for (int i = 0; i < entities.Length; i++)
             {
                 float3 feet = transforms[i].Position;
                 float2 offset = feet.xz - origin.xz;
                 float distanceSq = math.lengthsq(offset);
-                if (distanceSq >= bestDistanceSq || distanceSq < 1e-6f
-                    || math.dot(offset * math.rsqrt(distanceSq), direction) < minCos)
+                if (distanceSq >= maxDistanceSq || distanceSq < 1e-6f)
                 {
                     continue;
                 }
 
-                bestDistanceSq = distanceSq;
+                float cos = math.dot(offset * math.rsqrt(distanceSq), direction);
+                float score = centered ? CrowdKillCommand.Score(math.sqrt(distanceSq), cos) : distanceSq;
+                if (cos < minCos || score >= bestScore)
+                {
+                    continue;
+                }
+
+                bestScore = score;
                 agent = entities[i];
                 position = feet;
             }

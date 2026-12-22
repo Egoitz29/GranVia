@@ -370,6 +370,14 @@ namespace GranVia.Gameplay
                         parts.Length > 3 ? Number(parts[3]) : 0.25f);
                     break;
 
+                case "topetajo": // topetajo VICTIMAS [POR_METRO] : cambia el tope de muertos por tajo de la guadaña (0 = sin tope)
+                    ScytheAttack.Instance.SetVictimCap((int)Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 0f);
+                    break;
+
+                case "contartajos": // contartajos ETIQUETA N [RADIO] : N tajos de verdad, cada uno donde hay más gente: a cuántos alcanza, cuántos mata (tajo y eco) y si huyen los demás
+                    yield return CountSwings(parts[1], (int)Number(parts[2]), parts.Length > 3 ? Number(parts[3]) : -1f);
+                    break;
+
                 case "tajos": // tajos SEGUNDOS [ALCANCE] : un tajo de guadaña cada 0,4 s delante del jugador (sin esperar), para medir partidas largas
                     StartCoroutine(Reap(Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 4f));
                     break;
@@ -1161,6 +1169,139 @@ namespace GranVia.Gameplay
                 yield return new WaitForSeconds(0.4f);
             }
         }
+
+        /// <summary>
+        /// Tajos de verdad (<see cref="ScytheAttack.StartSwing"/>) donde más gente hay. En cada uno apunta a los que estaban a
+        /// su alcance justo antes, cuántos han muerto y si eran los más a mano, y qué hacen los demás un segundo después.
+        /// </summary>
+        private IEnumerator CountSwings(string label, int swings, float radius)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            ScytheAttack scythe = ScytheAttack.Instance;
+            if (radius >= 0f)
+            {
+                scythe.Radius = radius;
+            }
+
+            Unity.Entities.EntityManager entities = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            using Unity.Entities.EntityQuery alive = entities.CreateEntityQuery(new Unity.Entities.EntityQueryBuilder(Unity.Collections.Allocator.Temp)
+                .WithAll<CrowdAgent, AgentFear>().WithDisabled<AgentDeath>().WithNone<AgentUntouchable>());
+            float reach = 1.9f + scythe.Radius; // Como sweepReach y sweepHalfAngle.
+            int cap = scythe.MaxVictims(scythe.Radius);
+            var inside = new List<(Unity.Entities.Entity agent, float score, float distance)>();
+            int totalInside = 0, totalKilled = 0, totalEcho = 0, mostKilled = 0, mostEcho = 0, best = 0, spared = 0, scared = 0;
+            float farther = 0f;
+            var living = new List<(Unity.Entities.Entity agent, Vector3 feet)>();
+            var detail = new StringBuilder();
+            for (int n = 0; n < swings; n++)
+            {
+                // El sitio con más gente: el peatón con más vecinos, de una muestra.
+                Vector3 spot = Vector3.zero;
+                ReadLiving(alive, living);
+                int most = -1;
+                for (int i = n; i < living.Count; i += Mathf.Max(1, living.Count / 150))
+                {
+                    int neighbours = 0;
+                    for (int j = 0; j < living.Count; j++)
+                    {
+                        neighbours += (living[i].feet - living[j].feet).sqrMagnitude < 6.25f ? 1 : 0;
+                    }
+
+                    if (neighbours > most)
+                    {
+                        most = neighbours;
+                        spot = living[i].feet;
+                    }
+                }
+
+                player.DebugPlace(spot.x, spot.z - 1.7f, 0f, 0f);
+                yield return new WaitForSeconds(0.15f);
+                scythe.StartSwing(Arsenal.Instance.View);
+
+                // Hasta que cae alguien, se apunta en cada frame quién está a su alcance.
+                int killed = 0;
+                Vector3 feet = player.transform.position;
+                for (float end = Time.time + 1f; Time.time < end && killed == 0;)
+                {
+                    inside.Clear();
+                    feet = player.transform.position;
+                    Vector3 ahead = Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up).normalized;
+                    var arc = new CrowdKillCommand
+                    {
+                        Mode = CrowdKillMode.Arc,
+                        Center = new Unity.Mathematics.float2(feet.x, feet.z),
+                        Direction = new Unity.Mathematics.float2(ahead.x, ahead.z),
+                        Radius = reach,
+                        MinCos = Mathf.Cos(72f * Mathf.Deg2Rad),
+                    };
+                    ReadLiving(alive, living);
+                    foreach ((Unity.Entities.Entity agent, Vector3 at) in living)
+                    {
+                        if (arc.Reaches(new Unity.Mathematics.float2(at.x, at.z), out float score))
+                        {
+                            inside.Add((agent, score, new Vector2(at.x - feet.x, at.z - feet.z).magnitude));
+                        }
+                    }
+
+                    yield return null;
+                    foreach (var one in inside)
+                    {
+                        killed += IsDead(entities, one.agent) ? 1 : 0;
+                    }
+                }
+
+                inside.Sort((a, b) => a.score.CompareTo(b.score));
+                for (int i = 0; i < inside.Count && i < killed; i++)
+                {
+                    best += IsDead(entities, inside[i].agent) ? 1 : 0;
+                }
+
+                yield return null;
+                yield return null;
+                int left = alive.CalculateEntityCount();
+                yield return new WaitForSeconds(0.9f);
+                int echo = Mathf.Max(0, left - alive.CalculateEntityCount());
+                foreach (var one in inside)
+                {
+                    if (!CrowdCommands.TryGetLivingAgentPosition(one.agent, out Unity.Mathematics.float3 now))
+                    {
+                        continue;
+                    }
+
+                    spared++;
+                    scared += entities.GetComponentData<AgentFear>(one.agent).Value > 0.2f ? 1 : 0;
+                    farther += new Vector2(now.x - feet.x, now.z - feet.z).magnitude - one.distance;
+                }
+
+                totalInside += inside.Count;
+                totalKilled += killed;
+                totalEcho += echo;
+                mostKilled = Mathf.Max(mostKilled, killed);
+                mostEcho = Mathf.Max(mostEcho, echo);
+                detail.Append($" {inside.Count}>{killed}+{echo}");
+            }
+
+            float count = Mathf.Max(1, swings);
+            Log($"contartajos {label}: radio {scythe.Radius:0.0} m, tope {cap}, {swings} tajos · al alcance {totalInside / count:0.0}"
+                + $" · muertos por tajo {totalKilled / count:0.0} (máximo {mostKilled}), eco {totalEcho / count:0.0} (máximo {mostEcho})"
+                + $" · eran los más a mano {best}/{totalKilled} · se libran {spared}: asustados {scared}, se alejan {farther / Mathf.Max(1, spared):0.0} m en 1 s ·{detail}");
+        }
+
+        private static void ReadLiving(Unity.Entities.EntityQuery alive, List<(Unity.Entities.Entity agent, Vector3 feet)> living)
+        {
+            living.Clear();
+            using var agents = alive.ToEntityArray(Unity.Collections.Allocator.Temp);
+            foreach (Unity.Entities.Entity agent in agents)
+            {
+                if (CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+                {
+                    living.Add((agent, feet));
+                }
+            }
+        }
+
+        private static bool IsDead(Unity.Entities.EntityManager entities, Unity.Entities.Entity agent)
+            => entities.Exists(agent) && entities.IsComponentEnabled<AgentDeath>(agent);
 
         /// <summary>Anda hacia delante a paso normal: mueve el CharacterController después del jugador, así su velocidad es la de andar.</summary>
         private static IEnumerator WalkForward(float seconds, float speed)
