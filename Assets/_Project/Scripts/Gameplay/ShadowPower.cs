@@ -207,10 +207,9 @@ namespace GranVia.Gameplay
                 return false;
             }
 
-            // A los pies: la tinta salta y se cierra un ensō pequeño.
+            // A los pies: una bocanada de humo y se cierra un ensō pequeño.
             Vector3 at = feet;
             InkFx ink = InkFx.Instance;
-            ink.Splash(at + Vector3.up * 0.15f, Vector3.up, 9, new Vector2(1.6f, 3.4f), new Vector2(0.05f, 0.11f), InkFx.Ink, 0.7f);
             ink.Smoke(at + Vector3.up * 0.3f, 2, 0.2f, new Vector2(0.45f, 0.7f), new Vector2(0.6f, 0.9f), Vector3.up * 0.6f, smokeColor);
             ink.Enso(at, 0.15f, 0.7f, 0.15f, glowColor, 0.14f, 0.06f, 0.4f);
             return true;

@@ -764,11 +764,6 @@ namespace GranVia.Gameplay
             // La granada lanza los cuerpos por los aires; la onda de una bala maldita, apenas.
             float gibs = big ? Mathf.Min(GibRadius, radius * 0.6f) : 0f;
             CrowdCommands.KillInBlast(ground, radius, impulse, big ? BlastLift : 0.5f, gibs, shot);
-            if (gibs > 0f && InkFx.Instance != null)
-            {
-                // Lo que salta de los reventados: tinta a lo alto y a los lados.
-                InkFx.Instance.Splash(ground + Vector3.up * 1f, Vector3.up, 36, new Vector2(3f, 8f), new Vector2(0.04f, 0.1f), InkFx.Ink, 1f);
-            }
             int bodies = CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f, big ? BlastLift : 0.75f);
             if (victims || bodies > 0)
             {

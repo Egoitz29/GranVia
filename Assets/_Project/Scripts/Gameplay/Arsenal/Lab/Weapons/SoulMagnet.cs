@@ -68,7 +68,7 @@ namespace GranVia.Gameplay.Lab
                 yield return null;
             }
 
-            InkBurst(center + Vector3.up * 0.5f, 24);
+            InkPuff(center + Vector3.up * 0.5f);
             Blast(center, _finalBlast, 14f);
             Shake(0.6f);
         }

@@ -170,16 +170,10 @@ namespace GranVia.Gameplay.Lab
         /// <summary>Un rayo de tinta violeta entre dos puntos, que se apaga en <paramref name="life"/> segundos.</summary>
         protected static void Bolt(Vector3 from, Vector3 to, float life = 0.35f, float width = 0.07f) => LabBolt.Spawn(from, to, InkFx.ShadowViolet, life, width);
 
-        /// <summary>Salpicadura de tinta y una bocanada de humo violeta.</summary>
-        protected static void InkBurst(Vector3 point, int drops = 8)
+        /// <summary>Una bocanada de humo violeta (sin gotas de tinta: parecían salir del muerto).</summary>
+        protected static void InkPuff(Vector3 point)
         {
-            if (InkFx.Instance == null)
-            {
-                return;
-            }
-
-            InkFx.Instance.Splash(point, Vector3.up, drops, new Vector2(1.2f, 3f), new Vector2(0.03f, 0.07f), InkFx.Ink, 0.9f);
-            InkFx.Instance.Smoke(point, 3, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.5f, 0.9f), Vector3.up * 0.6f, InkFx.Hex(0x6A5A86));
+            InkFx.Instance?.Smoke(point, 3, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.5f, 0.9f), Vector3.up * 0.6f, InkFx.Hex(0x6A5A86));
         }
 
         /// <summary>Un aro de tinta en el suelo que se dibuja, se queda y se apaga.</summary>

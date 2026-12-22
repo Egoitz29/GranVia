@@ -265,11 +265,7 @@ namespace GranVia.Gameplay
 
             HuntKills++;
             _killPulse = 1f;
-            if (InkFx.Instance != null)
-            {
-                InkFx.Instance.Splash(point, Vector3.up, 10, new Vector2(1.4f, 3.4f), new Vector2(0.03f, 0.07f), InkFx.Ink, 0.9f);
-                InkFx.Instance.Smoke(point, 3, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.5f, 0.9f), Vector3.up * 0.6f, InkFx.Hex(0x6A5A86));
-            }
+            InkFx.Instance?.Smoke(point, 3, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.5f, 0.9f), Vector3.up * 0.6f, InkFx.Hex(0x6A5A86));
         }
 
         private static Vector3 Bezier(Vector3 a, Vector3 b, Vector3 c, float t)

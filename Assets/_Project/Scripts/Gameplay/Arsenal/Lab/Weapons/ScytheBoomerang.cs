@@ -562,13 +562,8 @@ namespace GranVia.Gameplay.Lab
                     TotalCuts++;
                     Arsenal.Instance?.View?.Scythe?.Stain(); // Se mancha volando, y así vuelve a la mano.
                     _hitStop = Mathf.Max(_hitStop, 0.03f);
-                    if (InkFx.Instance != null)
-                    {
-                        // Chorro hacia donde va la hoja, un abanico a los lados y chispas violetas del filo.
-                        InkFx.Instance.Splash(point, direction + Vector3.up * 0.6f, 16, new Vector2(2.5f, 6f), new Vector2(0.03f, 0.08f), InkFx.Ink, 0.7f);
-                        InkFx.Instance.Splash(point, across * (UnityEngine.Random.value < 0.5f ? -1f : 1f) + Vector3.up * 0.3f, 8, new Vector2(1.5f, 4f), new Vector2(0.03f, 0.06f), InkFx.InkBrown, 0.9f);
-                        InkFx.Instance.Splash(point, -direction, 6, new Vector2(2f, 4f), new Vector2(0.015f, 0.03f), InkFx.ShadowViolet * 1.8f, 0.6f);
-                    }
+                    // Chispas violetas del filo.
+                    InkFx.Instance?.Splash(point, -direction, 6, new Vector2(2f, 4f), new Vector2(0.015f, 0.03f), InkFx.ShadowViolet * 1.8f, 0.6f);
 
                     if (Time.time >= _nextCutSound)
                     {
@@ -594,10 +589,7 @@ namespace GranVia.Gameplay.Lab
                 }
 
                 Vector3 point = _overlap[i].ClosestPoint(center);
-                if (CrowdCommands.HitBody(body, point, direction * 1.5f + Vector3.up * 1.2f))
-                {
-                    InkFx.Instance?.Splash(point, direction + Vector3.up, 8, new Vector2(2f, 4f), new Vector2(0.03f, 0.06f), InkFx.Ink, 0.8f);
-                }
+                CrowdCommands.HitBody(body, point, direction * 1.5f + Vector3.up * 1.2f);
             }
         }
 

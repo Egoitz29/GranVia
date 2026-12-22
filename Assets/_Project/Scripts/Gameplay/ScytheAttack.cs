@@ -302,7 +302,7 @@ namespace GranVia.Gameplay
             Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
             float length = sweepReach + radius;
             float halfAngle = sweepHalfAngle;
-            bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out Unity.Mathematics.float3 nearest, centered: true);
+            bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out _, centered: true);
 
             // El plano del tajo: el del barrido, inclinado como la hoja (y algo más, para que la raya se lea en diagonal).
             Vector3 sweep = -eye.right;
@@ -318,14 +318,6 @@ namespace GranVia.Gameplay
                 Arsenal.Instance.Sounds.CutBody();
                 Arsenal.Instance.View.Scythe.Stain(CountInArc(feet, forward, length, halfAngle, MaxVictims(radius))); // Una mancha más por cada muerto.
                 _player.AddRecoil(0.25f, -0.8f);
-
-                // Del corte del más cercano salta tinta hacia donde va la hoja.
-                if (InkFx.Instance != null)
-                {
-                    Vector3 cutPoint = BladePoint(eye.position, bladeNormal, nearest);
-                    InkFx.Instance.Splash(cutPoint, (sweep + Vector3.up * 0.35f).normalized, 9, new Vector2(2.2f, 4.2f), new Vector2(0.035f, 0.08f), InkFx.Ink, 0.45f);
-                    InkFx.Instance.Splash(cutPoint, (-sweep + Vector3.up * 0.6f).normalized, 3, new Vector2(1f, 2f), new Vector2(0.03f, 0.05f), InkFx.Ink, 0.5f);
-                }
             }
 
             if (reapEcho)
@@ -351,15 +343,6 @@ namespace GranVia.Gameplay
             }
 
             return maxVictims > 0 ? Mathf.Min(count, maxVictims) : count;
-        }
-
-        /// <summary>Donde el plano de la hoja cruza la vertical de un peatón (dentro de su cuerpo).</summary>
-        private static Vector3 BladePoint(Vector3 point, Vector3 normal, Vector3 feet)
-        {
-            float height = Mathf.Abs(normal.y) > 0.2f
-                ? point.y - (normal.x * (feet.x - point.x) + normal.z * (feet.z - point.z)) / normal.y
-                : feet.y + 1.1f;
-            return new Vector3(feet.x, Mathf.Clamp(height, feet.y + 0.25f, feet.y + 1.68f), feet.z);
         }
 
         // ------------------------------------------------------------ Tocar (primera persona con la mano)
