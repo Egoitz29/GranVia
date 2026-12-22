@@ -75,6 +75,21 @@ namespace GranVia.Crowd
         public int Outfits;
         public int FormalOutfits;
         public uint Seed;
+
+        /// <summary>
+        /// La silueta del primer personaje especial, o -1 si no hay. Los <see cref="SpecialCount"/> especiales son las
+        /// últimas siluetas y sale uno de cada; el primero lleva <see cref="AgentSpecial"/>.
+        /// </summary>
+        public int Special;
+
+        /// <summary>Cuántos personajes especiales hay.</summary>
+        public int SpecialCount;
+
+        /// <summary>La fila de colores del primero (van detrás de las <see cref="Outfits"/>, uno por fila).</summary>
+        public int SpecialOutfit;
+
+        /// <summary>Bit k: el especial k nace intocable (<see cref="AgentUntouchable"/>).</summary>
+        public int UntouchableSpecials;
     }
 
     /// <summary>Datos de la zancada del modelo animado.</summary>

@@ -48,13 +48,12 @@ Material:
     - _Fade: 1
     - _Look: 0
     - _LookRows: 0
-    - _Surface: 0
     - _VatDeathClipCount: 3
     - _VatFrameCount: 31
     - _VatGestureFrames: 32
     - _VatGestureStart: 311
     - _VatRowsPerFrame: 1
-    - _VatTextureWidth: 1401
+    - _VatTextureWidth: 1526
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _Cut: {r: 0, g: 0, b: 0, a: 0}

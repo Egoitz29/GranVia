@@ -13,12 +13,12 @@
   .titulo.fila { display: flex; justify-content: center; align-items: center; gap: 22px; }
   .titulo.fila .souls { margin-top: 0; }
   .capsula img { position: absolute; }
-  .tinta { position: absolute; inset: 0; }
+  .tinta, .marco { position: absolute; inset: 0; }
   .titulo { position: absolute; width: 420px; text-align: center; transform-origin: 0 0; }
   .gazillion { font: 86px/1 "New Rocker"; color: #EDD9A8; letter-spacing: 1px;
     -webkit-text-stroke: 5px #171112; paint-order: stroke fill;
     text-shadow: 0 5px 0 #171112, 0 10px 18px rgba(0,0,0,.7); }
-  .souls { display: inline-block; margin-top: 18px; padding: 4px 34px 14px;
+  .souls { display: inline-block; margin-top: 18px; padding: 13px 34px 5px; /* Así la palabra queda centrada en el recuadro (la fuente la sube). */
     transform: rotate(-4deg); border: 4px solid #AD8AFF; border-radius: 10px;
     background: rgba(23,17,18,.88);
     box-shadow: 0 0 0 3px #171112, inset 0 0 0 3px #171112, inset 0 0 0 5px #7A5BC4, 0 0 26px rgba(173,138,255,.55); }
@@ -29,23 +29,32 @@
 </head>
 <body>
 <script>
-  // Toma del juego: tomas/toma_a.png, 3840×2160. crop = [x, y, ancho] del recorte en la toma.
+  // Toma del juego: tomas/toma_dia_politico.png (el personaje especial en medio del mapa, la mano le toca el pecho y muere, con
+  // el político a su lado; a su derecha todos reventados en trozos), 3840×2160. La sacan las órdenes «efecto lento 0.15»,
+  // «oscuridad 0» (de día, aunque muera media ciudad), «tintaventaja 0.025», «arrasar 3 12.5 45 400 0.7», «acompanar 1 0.5 0.6»
+  // y «retratoespecial 1.9 -11 16 0 1.25 0.3» de DevCapture (fotograma 3). Otra prueba, medio vivo y medio muerto con la cabeza
+  // del líder volando («cabeza», «apartar», «mitad»), quedó en toma_mitad.png.
+  // Sin «arrasar» sale toma_especial.png (la de antes);
+  // el fondo de biblioteca usa la misma muerte centrada (toma_especial_centro.png, giro 0).
+  // Las tomas anteriores (toma_a/b/c) siguen en tomas/. crop = [x, y, ancho] del recorte en la toma.
+  const TOMA = 'tomas/toma_dia_politico.png';
   // titulo = [izquierda, arriba, escala] del bloque de título (420 px de ancho a escala 1).
   const LEFT = 'linear-gradient(90deg, rgba(23,17,18,.93) 0%, rgba(23,17,18,.82) 28%, rgba(23,17,18,.35) 46%, rgba(23,17,18,0) 58%),'
              + 'radial-gradient(ellipse 75% 90% at 70% 55%, rgba(23,17,18,0) 55%, rgba(23,17,18,.55) 100%)';
   const TOP = 'linear-gradient(180deg, rgba(23,17,18,.92) 0%, rgba(23,17,18,.8) 24%, rgba(23,17,18,.3) 40%, rgba(23,17,18,0) 50%),'
             + 'radial-gradient(ellipse 90% 70% at 50% 70%, rgba(23,17,18,0) 55%, rgba(23,17,18,.55) 100%)';
   const CAPSULAS = {
+    // marco: línea violeta fina en el borde (las cápsulas de la tienda).
     // Reglas de Steam: el logo ocupa al menos 1/3 de la cabecera, la principal y la vertical, y casi toda la pequeña.
-    header:   { w: 920,  h: 430, crop: [440, 758, 3000],  titulo: [-20, 52, 1.28],  tinta: LEFT },
-    small:    { w: 462,  h: 174, crop: [1000, 900, 2840], titulo: [0, 36, 0.62],     tinta: LEFT + ', linear-gradient(rgba(23,17,18,.45), rgba(23,17,18,.45))', fila: true },
-    main:     { w: 1232, h: 706, crop: [240, 326, 3200],  titulo: [-20, 118, 1.85], tinta: LEFT },
-    vertical: { w: 748,  h: 896, crop: [1730, -265, 1803], titulo: [27, 20, 1.65],  tinta: TOP },
+    header:   { w: 920,  h: 430, crop: [0, 690, 3100],  titulo: [-20, 52, 1.28],  tinta: LEFT, marco: true },
+    small:    { w: 462,  h: 174, crop: [-520, 590, 4000], titulo: [4, 11, 0.6], tinta: LEFT, marco: true }, // Como la principal, en pequeño.
+    main:     { w: 1232, h: 706, crop: [-180, 326, 3200],  titulo: [-20, 118, 1.85], tinta: LEFT, marco: true },
+    vertical: { w: 748,  h: 896, crop: [1250, -520, 2200], titulo: [27, 20, 1.65],  tinta: TOP, marco: true },
     // Biblioteca
-    library_capsule: { w: 600, h: 900, crop: [1910, -150, 1440], titulo: [-4, 22, 1.45], tinta: TOP },
-    library_header:  { w: 920, h: 430, crop: [440, 758, 3000], titulo: [-20, 52, 1.28], tinta: LEFT },
-    // Fondo de biblioteca: sin texto; el peatón (toma_b) queda en la zona segura centrada.
-    library_hero:    { w: 3840, h: 1240, crop: [0, 570, 3840], toma: 'tomas/toma_c.png' },
+    library_capsule: { w: 600, h: 900, crop: [1450, -560, 1800], titulo: [-4, 22, 1.45], tinta: TOP },
+    library_header:  { w: 920, h: 430, crop: [0, 690, 3100], titulo: [-20, 52, 1.28], tinta: LEFT },
+    // Fondo de biblioteca: sin texto; el personaje queda en la zona segura centrada.
+    library_hero:    { w: 3840, h: 1240, crop: [0, 650, 3840], toma: 'tomas/toma_especial_centro.png' },
     // Logo: PNG transparente, solo el logotipo.
     library_logo:    { w: 1280, h: 720, titulo: [94, 32, 2.6], transparente: true },
     // Iconos (comunidad): el logo solo. El de la app es JPG (sin alfa), sobre tinta.
@@ -62,12 +71,21 @@
     let html = '';
     if (c.crop) {
       const s = c.w / c.crop[2];
-      html += `<img src="${c.toma || 'tomas/toma_a.png'}" style="width:${3840 * s}px;height:${2160 * s}px;left:${-c.crop[0] * s}px;top:${-c.crop[1] * s}px${c.crop[1] < 0 ? ';-webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 160px)' : ''}">`;
+      // Si el recorte empieza antes del borde de la toma, ese borde se funde con el fondo en vez de cortar en seco.
+      const masks = [];
+      if (c.crop[1] < 0) masks.push('linear-gradient(to bottom, transparent 0, #000 160px)');
+      if (c.crop[0] < 0) masks.push('linear-gradient(to right, transparent 0, #000 120px)');
+      const mask = masks.length ? `;-webkit-mask-image:${masks.join(',')};-webkit-mask-composite:source-in` : '';
+      html += `<img src="${c.toma || TOMA}" style="width:${3840 * s}px;height:${2160 * s}px;left:${-c.crop[0] * s}px;top:${-c.crop[1] * s}px${mask}">`;
     }
     if (c.tinta) html += `<div class="tinta" style="background:${c.tinta}"></div>`;
     if (c.titulo) html +=
       `<div class="titulo${c.fila ? ' fila' : ''}" style="left:${c.titulo[0]}px;top:${c.titulo[1]}px;transform:scale(${c.titulo[2]})${c.fila ? ';width:' + c.w / c.titulo[2] + 'px' : ''}">` +
       `<div class="gazillion">Gazillion</div><div class="souls"><span>Souls</span></div></div>`;
+    if (c.marco) {
+      // Marco fino: un filo oscuro de 1 px y una línea violeta de 3 px, sin brillo, para que no reste imagen.
+      html += `<div class="marco" style="box-shadow:inset 0 0 0 1px #171112, inset 0 0 0 4px #AD8AFF"></div>`;
+    }
     el.innerHTML = html;
     document.body.appendChild(el);
   }

@@ -39,11 +39,13 @@ namespace GranVia.Crowd
             _aliveQuery = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent>()
                 .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>()
                 .Build(ref state);
 
             _killQuery = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform>()
                 .WithPresentRW<AgentDeath>()
+                .WithNone<AgentUntouchable>()
                 .Build(ref state);
 
             _dyingQuery = new EntityQueryBuilder(Allocator.Temp)
@@ -158,6 +160,7 @@ namespace GranVia.Crowd
     [BurstCompile]
     [WithAll(typeof(CrowdAgent))]
     [WithPresent(typeof(AgentDeath))]
+    [WithNone(typeof(AgentUntouchable))] // Ni las explosiones le alcanzan (el político y el líder).
     public partial struct ApplyKillCommandsJob : IJobEntity
     {
         [ReadOnly] public NativeArray<CrowdKillCommand> Commands;

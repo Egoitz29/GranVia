@@ -46,7 +46,12 @@ namespace GranVia.Crowd
             NativeArray<Entity> agents = state.EntityManager.Instantiate(request.Prototype, request.Count, Allocator.Temp);
             if (SystemAPI.TryGetSingleton(out CrowdLookSet looks))
             {
-                Dress(ref state, agents, looks);
+                // El magnate cuenta como un habitante más; los intocables (el político), no.
+                int untouchable = Dress(ref state, agents, looks);
+                if (untouchable > 0 && SystemAPI.TryGetSingletonRW(out RefRW<CrowdPopulation> counted))
+                {
+                    counted.ValueRW = new CrowdPopulation { Spawned = spawned - untouchable, Alive = spawned - untouchable };
+                }
             }
 
             agents.Dispose();
@@ -56,21 +61,45 @@ namespace GranVia.Crowd
         /// Reparte siluetas y colores. Las siluetas van por tramos seguidos: quienes comparten malla quedan juntos en
         /// memoria y se dibujan de una vez. No se nota en la calle, porque el sitio de cada uno se sortea aparte.
         /// </summary>
-        private static void Dress(ref SystemState state, NativeArray<Entity> agents, in CrowdLookSet looks)
+        /// <returns>Cuántos han nacido intocables (no cuentan como habitantes).</returns>
+        private static int Dress(ref SystemState state, NativeArray<Entity> agents, in CrowdLookSet looks)
         {
             var random = new Random(math.hash(new uint2(looks.Seed, 0x165667B1u)) | 1u);
+
+            // Los personajes especiales son los últimos agentes y las últimas siluetas, uno de cada; los demás se reparten
+            // el resto. Si hay muy poca gente, no sale ninguno.
+            int specials = looks.Special >= 0 && agents.Length > looks.SpecialCount ? looks.SpecialCount : 0;
+            int regular = agents.Length - specials;
+            int silhouettes = specials > 0 ? looks.Special : looks.Silhouettes;
+            int untouchable = 0;
             for (int i = 0; i < agents.Length; i++)
             {
-                int silhouette = (int)((long)i * looks.Silhouettes / agents.Length);
-                int outfit = silhouette < looks.FormalSilhouettes
+                int k = i - regular; // Qué especial es (o negativo si no lo es).
+                bool isSpecial = k >= 0;
+                int silhouette = isSpecial ? looks.Special + k : (int)((long)i * silhouettes / regular);
+                int outfit = isSpecial ? looks.SpecialOutfit + k
+                    : silhouette < looks.FormalSilhouettes
                     ? random.NextInt(0, looks.FormalOutfits)
                     : random.NextInt(math.min(looks.FormalOutfits, looks.Outfits - 1), looks.Outfits);
+                if (k == 0)
+                {
+                    state.EntityManager.AddComponent<AgentSpecial>(agents[i]);
+                }
+
+                if (isSpecial && (looks.UntouchableSpecials & (1 << k)) != 0)
+                {
+                    state.EntityManager.AddComponent<AgentUntouchable>(agents[i]);
+                    untouchable++;
+                }
+
                 state.EntityManager.SetComponentData(agents[i], new AgentSilhouette { Index = silhouette });
                 state.EntityManager.SetComponentData(agents[i], new AgentLook { Value = outfit });
                 state.EntityManager.SetComponentData(agents[i], MaterialMeshInfo.FromRenderMeshArrayIndices(
                     CrowdAgentPrototypeFactory.MidIndex,
                     CrowdAgentPrototypeFactory.MeshIndex(CrowdAgentPrototypeFactory.MidIndex, silhouette, looks.Silhouettes)));
             }
+
+            return untouchable;
         }
     }
 }

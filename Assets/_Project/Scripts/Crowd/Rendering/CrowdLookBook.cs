@@ -40,6 +40,15 @@ namespace GranVia.Crowd
         private readonly int _outfits;
         private readonly int _formalOutfits;
         private readonly uint _seed;
+
+        /// <summary>La silueta del primer personaje especial (los especiales van al final de <see cref="_recipes"/>), o -1.</summary>
+        private readonly int _special = -1;
+
+        /// <summary>Cuántos personajes especiales hay (las últimas siluetas y las últimas filas de color).</summary>
+        private readonly int _specialCount;
+
+        /// <summary>Bit k: el especial k es intocable (<see cref="AgentUntouchable"/>).</summary>
+        private readonly int _untouchableMask;
         private Mesh[] _fallen;
         private readonly Dictionary<int, CrowdLoosePiece> _loose = new Dictionary<int, CrowdLoosePiece>();
         private Source _skinned;
@@ -55,7 +64,20 @@ namespace GranVia.Crowd
                 _recipes = CrowdLookRecipes.Create(_wardrobe, config.Silhouettes, _seed, config.LookOdds);
                 _outfits = math.max(config.Outfits, 2);
                 _formalOutfits = _outfits / 2;
-                _colors = CrowdLookPalette.Create(_outfits, _formalOutfits, _seed);
+                List<CrowdLookRecipe> specials = CrowdLookRecipes.CreateSpecials(_wardrobe);
+                if (specials.Count > 0)
+                {
+                    _special = _recipes.Count;
+                    _specialCount = specials.Count;
+                    for (int k = 0; k < specials.Count; k++)
+                    {
+                        _untouchableMask |= specials[k].Untouchable ? 1 << k : 0;
+                    }
+
+                    _recipes.AddRange(specials);
+                }
+
+                _colors = CrowdLookPalette.Create(_outfits, _formalOutfits, _seed, specials.ConvertAll(recipe => recipe.Colors));
             }
             else
             {
@@ -71,10 +93,14 @@ namespace GranVia.Crowd
         public CrowdLookSet ToLookSet() => new CrowdLookSet
         {
             Silhouettes = _recipes.Count,
-            FormalSilhouettes = _recipes.FindAll(recipe => recipe.Formal).Count,
+            FormalSilhouettes = _recipes.FindAll(recipe => recipe.Formal && recipe.Colors == null).Count,
             Outfits = _outfits,
             FormalOutfits = _formalOutfits,
             Seed = _seed,
+            Special = _special,
+            SpecialCount = _specialCount,
+            SpecialOutfit = _outfits,
+            UntouchableSpecials = _untouchableMask,
         };
 
         /// <summary>Las siluetas en un nivel de detalle, a partir de la malla con todas las piezas.</summary>
@@ -96,7 +122,7 @@ namespace GranVia.Crowd
         {
             var copy = new Material(material) { name = material.name + " (gente)", hideFlags = HideFlags.DontSave };
             copy.SetTexture(BaseMapId, _colors);
-            copy.SetFloat(LookRowsId, _outfits);
+            copy.SetFloat(LookRowsId, _colors.height); // Con la fila del personaje especial, si la hay.
             _owned.Add(copy);
             return copy;
         }

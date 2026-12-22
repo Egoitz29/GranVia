@@ -17,15 +17,19 @@ MonoBehaviour:
   - Barba_Manillar
   - Barba_Perilla
   - Barba_Poblada
+  - Boca_Morro
   - Boca_Seria
   - Boca_Sonrisa
   - Boca_Susto
+  - Cara_Papada
   - Cejas_Enfadadas
+  - Cejas_Pobladas
   - Cejas_Preocupadas
   - Cejas_Rectas
   - Coronilla_Pelo
   - Cuerpo_Base
   - Extra_Bufanda
+  - Extra_Corbata
   - Extra_Mochila
   - Gafas_Redondas
   - Gafas_Sol
@@ -36,13 +40,17 @@ MonoBehaviour:
   - Ojos_Pestanas
   - Ojos_Susto
   - Ojos_Tranquilos
+  - Orejas_Grandes
   - Pelo_Afro
+  - Pelo_Barrido
   - Pelo_Coleta
   - Pelo_Corto
   - Pelo_Cresta
   - Pelo_Flequillo
   - Pelo_Melena
   - Pelo_Mono
+  - Pelo_Rapado
+  - Pelo_Raya
   - Pelo_Tupe
   - Piernas_Corto
   - Piernas_Medias
@@ -61,6 +69,7 @@ MonoBehaviour:
   - Torso_Cuadros
   - Torso_Falda
   - Torso_Jersey
+  - Torso_Mao
   - Torso_Marinera
   - Torso_Polo
   - Torso_Sudadera
@@ -107,6 +116,14 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
   - {fileID: 4300000, guid: eb35339ad89617042b2fa1eca119702c, type: 2}
   - {fileID: 4300000, guid: 0a728ac4591695a4ab66fea47568534e, type: 2}
   - {fileID: 4300000, guid: f77f62a6305242b4d9d07b3cdb1469e2, type: 2}
@@ -114,6 +131,7 @@ MonoBehaviour:
   - {fileID: 4300000, guid: d8f0e8a229f6a6244bed83bff1d249ca, type: 2}
   - {fileID: 4300000, guid: aa25c0079f78d0144a531137d185add2, type: 2}
   - {fileID: 4300000, guid: b21723fc178f8c747a8db2674d2bbe0c, type: 2}
+  - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}

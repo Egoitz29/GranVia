@@ -54,6 +54,7 @@ namespace GranVia.Crowd
                 .WithAll<CrowdAgent, LocalTransform>()
                 .WithAllRW<AgentTint>()
                 .WithPresentRW<AgentDeath, AgentMark>()
+                .WithNone<AgentUntouchable>()
                 .Build(ref state);
 
             // Solo los marcados (AgentMark activado), vivos o muertos: el job mira la muerte él mismo.
@@ -61,6 +62,7 @@ namespace GranVia.Crowd
                 .WithAll<CrowdAgent>()
                 .WithAllRW<AgentMark>()
                 .WithPresentRW<AgentDeath>()
+                .WithNone<AgentUntouchable>()
                 .Build(ref state);
 
             _contagionQuery = new EntityQueryBuilder(Allocator.Temp)

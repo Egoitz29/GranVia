@@ -48,7 +48,6 @@ Material:
     - _Fade: 1
     - _Look: 0
     - _LookRows: 0
-    - _Surface: 0
     - _VatDeathClipCount: 3
     - _VatFrameCount: 31
     - _VatGestureFrames: 32

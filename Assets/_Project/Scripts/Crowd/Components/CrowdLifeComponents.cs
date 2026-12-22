@@ -202,6 +202,24 @@ namespace GranVia.Crowd
     }
 
     /// <summary>
+    /// Intocable: nada de la Muerte le afecta (toque, cortes, disparos, explosiones, contagio). Ni siquiera cuenta como
+    /// habitante: no entra en la población, así que la partida se acaba sin él. En el juego solo lo llevan el político de
+    /// <see cref="CrowdLookRecipes.Politician"/> y el líder de <see cref="CrowdLookRecipes.Leader"/>, desde que nacen: el magnate de
+    /// <see cref="CrowdLookRecipes.Special"/> conserva su aspecto, pero es un peatón más.
+    /// </summary>
+    public struct AgentUntouchable : IComponentData
+    {
+    }
+
+    /// <summary>
+    /// Solo una marca para encontrarlo: la lleva el personaje especial de <see cref="CrowdLookRecipes.Special"/>
+    /// (la pone <see cref="CrowdSpawnSystem"/>). No le protege de nada; la usa la tecla I de depuración.
+    /// </summary>
+    public struct AgentSpecial : IComponentData
+    {
+    }
+
+    /// <summary>
     /// Marca de la muerte (contagio, T7). Activable: desactivada = sano. Un marcado se vuelve gris,
     /// sigue andando y, cuando se le acaba <see cref="TimeLeft"/>, cae muerto (y contagia a su vez,
     /// según <see cref="CrowdContagionSettings.MaxGeneration"/>).
