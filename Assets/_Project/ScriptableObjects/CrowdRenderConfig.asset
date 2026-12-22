@@ -22,7 +22,7 @@ MonoBehaviour:
   variety: 1
   silhouettes: 64
   outfits: 512
-  lookSeed: 1
+  lookSeed: 1661
   hatChance: 0.5
   beardChance: 0.45
   glassesChance: 0.2

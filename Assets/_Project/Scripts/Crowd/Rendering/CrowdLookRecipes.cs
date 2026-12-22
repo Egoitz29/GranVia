@@ -40,7 +40,8 @@ namespace GranVia.Crowd
 
     /// <summary>
     /// Qué se combina con qué. Aquí se decide cómo es la gente: una pieza nueva de Blender solo tiene que añadirse a su
-    /// lista. Las que no existan en el ropero se ignoran, así que nunca rompe nada.
+    /// lista (y, si abriga o es de verano, a <see cref="WinterWear"/> o <see cref="SummerWear"/>). Las que no existan en el
+    /// ropero se ignoran, así que nunca rompe nada.
     /// </summary>
     public static class CrowdLookRecipes
     {
@@ -54,9 +55,29 @@ namespace GranVia.Crowd
         private static readonly string[] AnyHair = { "Corto", "Corto", "Corto", "Tupe", "Calvo", "Corona", "Afro", "Cresta", "Melena", "Flequillo", "Coleta", "Mono" };
         private static readonly string[] HairUnderHat = { "Corto", "Corto", "Melena", "Flequillo", "Coleta" };
         private static readonly string[] FormalHats = { "Bombin", "Bombin", "Chistera", "Panama", "Boina" };
-        private static readonly string[] CasualHats = { "Gorra", "Gorra", "Gorro", "Boina", "Panama" };
+        private static readonly string[] CasualHats = { "Gorra", "Gorra", "Gorro", "Gorro", "Boina", "Panama" };
         private static readonly string[] DressHats = { "Pamela", "Pamela", "Boina", "Panama", "Gorro" };
+        private static readonly string[] CoatHats = { "Bombin", "Bombin", "Chistera", "Boina", "Gorro", "Gorro" };
         private static readonly string[] Beards = { "Bigote", "Manillar", "Perilla", "Poblada" };
+
+        /// <summary>
+        /// Prendas de abrigo: nunca salen con una de <see cref="SummerWear"/>. Lo que no está en ninguna de las dos listas
+        /// (traje, sudadera, gorra, botas...) es de entretiempo y va con todo.
+        /// </summary>
+        private static readonly HashSet<string> WinterWear = new HashSet<string>
+        {
+            "Torso_Abrigo", "Torso_Jersey", "Extra_Bufanda", "Sombrero_Gorro",
+        };
+
+        /// <summary>Prendas de verano: la manga corta, las bermudas y los sombreros de paja.</summary>
+        private static readonly HashSet<string> SummerWear = new HashSet<string>
+        {
+            "Torso_Camisa", "Torso_Camiseta", "Torso_Polo", "Torso_Vestido", "Torso_VestidoRayas", "Piernas_Corto",
+            "Sombrero_Panama", "Sombrero_Pamela",
+        };
+
+        /// <summary>De manga larga y sin nada en el cuello que la bufanda tape (capucha, cuello vuelto, corbata).</summary>
+        private static readonly string[] ScarfOutfits = { "Abrigo", "Falda", "Cuadros", "Marinera" };
 
         /// <summary>El señor del bombín de siempre: el único que hay con la variedad apagada.</summary>
         private static readonly string[] Classic =
@@ -152,13 +173,26 @@ namespace GranVia.Crowd
             bool formal = outfit == "Traje" || outfit == "Abrigo" || outfit == "Falda";
             var names = new List<string> { "Cuerpo_Base", "Torso_" + outfit };
 
+            // Lo primero, el complemento: con bufanda, las demás prendas se eligen a juego. La mochila no pega con el traje.
+            if (random.NextFloat() < odds.Accessory)
+            {
+                if (ScarfOutfits.Contains(outfit))
+                {
+                    names.Add("Extra_Bufanda");
+                }
+                else if (!formal)
+                {
+                    names.Add("Extra_Mochila");
+                }
+            }
+
             // Piernas y calzado, según lo de arriba.
             string legs = dress ? "Medias"
                 : outfit == "Traje" ? "Pantalon"
                 : outfit == "Abrigo" ? Pick(ref random, "Pantalon", "Pantalon", "Medias")
                 : outfit == "Camiseta" ? Pick(ref random, "Corto", "Pitillo", "Pantalon")
                 : outfit == "Sudadera" ? Pick(ref random, "Pitillo", "Pitillo", "Corto")
-                : outfit == "Marinera" ? Pick(ref random, "Pitillo", "Pantalon", "Corto")
+                : outfit == "Marinera" ? Pick(ref random, Matching(names, "Piernas_", "Pitillo", "Pantalon", "Corto"))
                 : outfit == "Polo" ? Pick(ref random, "Pantalon", "Pantalon", "Pitillo", "Corto")
                 : Pick(ref random, "Pantalon", "Pitillo");
             names.Add("Piernas_" + legs);
@@ -172,7 +206,8 @@ namespace GranVia.Crowd
             if (random.NextFloat() < odds.Hat)
             {
                 hair = longHair ? Pick(ref random, LongHair.Where(HairUnderHat.Contains).ToArray()) : Pick(ref random, HairUnderHat);
-                names.Add("Sombrero_" + Pick(ref random, dress ? DressHats : formal ? FormalHats : CasualHats));
+                names.Add("Sombrero_" + Pick(ref random, Matching(names, "Sombrero_",
+                    dress ? DressHats : outfit == "Abrigo" ? CoatHats : formal ? FormalHats : CasualHats)));
             }
             else
             {
@@ -206,19 +241,6 @@ namespace GranVia.Crowd
                 names.Add("Gafas_" + Pick(ref random, "Redondas", "Sol"));
             }
 
-            // La bufanda taparía la capucha y el cuello vuelto; la mochila no pega con el traje.
-            if (random.NextFloat() < odds.Accessory)
-            {
-                if (outfit == "Abrigo" || outfit == "Camisa" || outfit == "Falda" || outfit == "Cuadros")
-                {
-                    names.Add("Extra_Bufanda");
-                }
-                else if (!formal)
-                {
-                    names.Add("Extra_Mochila");
-                }
-            }
-
             return Finish(wardrobe, names, formal);
         }
 
@@ -239,6 +261,14 @@ namespace GranVia.Crowd
 
         private static int[] Indices(CrowdWardrobe wardrobe, IEnumerable<string> names) =>
             names.Select(wardrobe.FindPiece).Where(piece => piece >= 0).Distinct().OrderBy(piece => piece).ToArray();
+
+        /// <summary>Las opciones que no chocan con lo que ya lleva puesto: ni verano con abrigo ni al revés.</summary>
+        private static string[] Matching(List<string> worn, string slot, params string[] options)
+        {
+            bool winter = worn.Any(WinterWear.Contains);
+            bool summer = worn.Any(SummerWear.Contains);
+            return options.Where(option => !(winter && SummerWear.Contains(slot + option)) && !(summer && WinterWear.Contains(slot + option))).ToArray();
+        }
 
         private static string Pick(ref Random random, params string[] options) => options[random.NextInt(options.Length)];
     }
