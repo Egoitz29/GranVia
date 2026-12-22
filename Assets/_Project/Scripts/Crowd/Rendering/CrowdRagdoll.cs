@@ -352,7 +352,7 @@ namespace GranVia.Crowd
             HideShadowsFar(false);
             ShowStill(false);
             enabled = true;
-            SetFarPhysics(false); // Freeze le quita la interpolación; el sistema se la vuelve a quitar si cae lejos.
+            SetFarPhysics(false); // Hold le quita la interpolación; el sistema se la vuelve a quitar si cae lejos.
 
             // Las articulaciones guardan sus anclajes y su pose de referencia al activarse el objeto.
             // Por eso se activa ya con la escala definitiva y en pose T: si se escalara después,
@@ -518,13 +518,16 @@ namespace GranVia.Crowd
         /// Física más barata mientras cae lejos de la cámara: sin interpolación (el salto entre pasos de física no se ve a
         /// esa distancia, y Unity guarda e interpola la pose de cada hueso en cada frame) y con la mitad de iteraciones del
         /// solver (las articulaciones ceden un poco más con los golpes fuertes, pero de lejos no se distingue). Con decenas de
-        /// cuerpos cayendo a la vez, al disparar balas malditas, es lo que más pesa.
+        /// cuerpos cayendo a la vez, al disparar balas malditas, es lo que más pesa. Con <paramref name="crowded"/> (muchos
+        /// cayendo a la vez, ver <see cref="CrowdRagdollSystem"/>) los de cerca siguen interpolados, para que no vayan a
+        /// tirones, pero con las iteraciones de lejos: entre tantos no se distingue.
         /// </summary>
-        public void SetFarPhysics(bool far)
+        public void SetFarPhysics(bool far, bool crowded = false)
         {
-            // Freeze quita la interpolación por su cuenta: se mira el hueso, no lo último que se pidió aquí.
+            // Hold quita la interpolación por su cuenta: se mira el hueso, no lo último que se pidió aquí.
             RigidbodyInterpolation mode = far ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
-            int iterations = far ? FarSolverIterations : NearSolverIterations;
+            bool cheap = far || crowded;
+            int iterations = cheap ? FarSolverIterations : NearSolverIterations;
             if (bodies.Length == 0 || (bodies[0].interpolation == mode && bodies[0].solverIterations == iterations))
             {
                 return;
@@ -533,10 +536,13 @@ namespace GranVia.Crowd
             foreach (Rigidbody body in bodies)
             {
                 body.interpolation = mode;
-                body.solverIterations = far ? FarSolverIterations : NearSolverIterations;
-                body.solverVelocityIterations = far ? FarSolverVelocityIterations : NearSolverVelocityIterations;
+                body.solverIterations = iterations;
+                body.solverVelocityIterations = cheap ? FarSolverVelocityIterations : NearSolverVelocityIterations;
             }
         }
+
+        /// <summary>Va sin interpolar (cae lejos, ver <see cref="SetFarPhysics"/>).</summary>
+        public bool HasFarPhysics => bodies.Length > 0 && bodies[0].interpolation == RigidbodyInterpolation.None;
 
         private bool _dormant;
         private readonly List<Collider> _dormantColliders = new List<Collider>();
@@ -761,8 +767,11 @@ namespace GranVia.Crowd
             return position * share;
         }
 
-        /// <summary>Congela el cuerpo donde ha caído: deja de gastar física pero sigue viéndose.</summary>
-        public void Freeze()
+        /// <summary>
+        /// Para el cuerpo donde ha caído: deja de gastar física, pero se sigue dibujando con sus huesos hasta que se
+        /// cambie por su copia fija (<see cref="Freeze"/>).
+        /// </summary>
+        public void Hold()
         {
             SetKinematic(true);
 
@@ -774,18 +783,23 @@ namespace GranVia.Crowd
             }
 
             IsSimulating = false;
+        }
+
+        /// <summary>Cambia el cuerpo ya parado (<see cref="Hold"/>) por una copia fija de su malla, que se dibuja sin calcular huesos.</summary>
+        public void Freeze()
+        {
             ShowStill(true);
             enabled = _wearsHat || _wearsGlasses; // Sin nada que llevar puesto, LateUpdate no tiene nada que hacer.
         }
 
         /// <summary>Vuelve a soltar a la física un cuerpo que estaba quieto (le han dado otro golpe).</summary>
-        public void Unfreeze()
+        public void Unfreeze(bool crowded = false)
         {
             SetDormant(false);
             HideShadowsFar(false);
             enabled = true;
             ShowStill(false);
-            SetFarPhysics(false); // Freeze le quitó la interpolación; si está lejos, el sistema se la vuelve a quitar.
+            SetFarPhysics(false, crowded); // Hold le quitó la interpolación; si está lejos, el sistema se la vuelve a quitar.
             SetKinematic(false);
             foreach (Rigidbody body in bodies)
             {
