@@ -54,7 +54,7 @@ Material:
     - _VatGestureFrames: 32
     - _VatGestureStart: 311
     - _VatRowsPerFrame: 1
-    - _VatTextureWidth: 432
+    - _VatTextureWidth: 447
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _Cut: {r: 0, g: 0, b: 0, a: 0}

@@ -29,9 +29,11 @@ namespace GranVia.EditorTools.Animation
 
             Mesh mesh = wardrobe.SkinnedMesh;
             BoneWeight[] blends = AssignBlends(mesh);
-            List<Matrix4x4[]> frames = SampleBlends(settings, profile, wardrobe, mesh.bindposes, blends);
-
             string folder = Path.GetDirectoryName(AssetDatabase.GetAssetPath(profile)).Replace('\\', '/');
+
+            // Las acciones de la gente van detrás de los gestos, con unas columnas más para los objetos que llevan.
+            CrowdPropBaker props = CrowdPropBaker.Load(Path.GetDirectoryName(AssetDatabase.GetAssetPath(settings.model)).Replace('\\', '/'));
+            List<Matrix4x4[]> frames = SampleBlends(settings, profile, wardrobe, mesh.bindposes, blends, props, out int sharedFrames);
             string name = settings.model.name + "_Cameo";
             Texture2D texture = CrowdVatBaker.SaveAsset(CreateTexture(frames, name + "_Bones"), $"{folder}/{name}_Bones.asset");
 
@@ -45,11 +47,12 @@ namespace GranVia.EditorTools.Animation
             material = CrowdVatBaker.SaveAsset(material, $"{folder}/{material.name}.mat");
 
             wardrobe.EditorAssignBoneMaterial(material);
+            wardrobe.EditorAssignProps(props?.Save(folder, settings.model.name, material, blends.Length));
             EditorUtility.SetDirty(mesh);
             EditorUtility.SetDirty(wardrobe);
             AssetDatabase.SaveAssets();
             Debug.Log($"Cameos: {blends.Length} mezclas de huesos en {frames.Count} fotogramas ({texture.width}x{texture.height}). " +
-                      $"Diferencia máxima con la gente normal: {MaxError(profile, wardrobe, frames) * 1000f:0.00} mm.");
+                      $"Diferencia máxima con la gente normal: {MaxError(profile, wardrobe, frames, sharedFrames) * 1000f:0.00} mm.");
         }
 
         /// <summary>Las mezclas de huesos distintas de la malla; deja en su UV2 cuál es la de cada vértice.</summary>
@@ -95,7 +98,7 @@ namespace GranVia.EditorTools.Animation
 
         /// <summary>La matriz de cada mezcla en cada fotograma, en el mismo orden y con el mismo ajuste que las texturas VAT.</summary>
         private static List<Matrix4x4[]> SampleBlends(CrowdVatBakeSettings settings, CrowdAnimationProfile profile, CrowdWardrobe wardrobe,
-            Matrix4x4[] bindposes, BoneWeight[] blends)
+            Matrix4x4[] bindposes, BoneWeight[] blends, CrowdPropBaker props, out int sharedFrames)
         {
             float scale = profile.ModelScale;
             Vector3 cycleDrift = profile.ModelDrift * scale;
@@ -138,6 +141,14 @@ namespace GranVia.EditorTools.Animation
                 {
                     Sample(gestures[g], CrowdVatBaker.GestureFrames, g != (int)CrowdGesture.SitDown, _ => cycleDrift * AgentAnimationPhase.Stance);
                 }
+
+                sharedFrames = frames.Count;
+                for (int a = 0; props != null && a < props.Clips.Count; a++)
+                {
+                    Sample(props.Clips[a], CrowdVatBaker.GestureFrames, true, _ => cycleDrift * AgentAnimationPhase.Stance);
+                }
+
+                props?.AppendTo(frames, sharedFrames, Matrix4x4.Translate(-cycleDrift * AgentAnimationPhase.Stance) * fit);
             }
             finally
             {
@@ -192,7 +203,7 @@ namespace GranVia.EditorTools.Animation
         }
 
         /// <summary>Comprobación: las piezas que comparten con la gente deben caer donde las pone la textura VAT de cerca.</summary>
-        private static float MaxError(CrowdAnimationProfile profile, CrowdWardrobe wardrobe, List<Matrix4x4[]> frames)
+        private static float MaxError(CrowdAnimationProfile profile, CrowdWardrobe wardrobe, List<Matrix4x4[]> frames, int sharedFrames)
         {
             Mesh near = profile.NearMesh;
             Mesh skinned = wardrobe.SkinnedMesh;
@@ -209,7 +220,7 @@ namespace GranVia.EditorTools.Animation
                 for (int i = 0; i < a.Length && a.Length == b.Length; i += 7)
                 {
                     int track = (int)tracks[a[i]].x;
-                    for (int f = 0; f < frames.Count; f += 23)
+                    for (int f = 0; f < sharedFrames; f += 23)
                     {
                         Color stored = texture.GetPixel(track % texture.width, f * rows + track / texture.width);
                         Vector3 mine = frames[f][(int)blends[b[i]].x].MultiplyPoint3x4(rest[b[i]]);

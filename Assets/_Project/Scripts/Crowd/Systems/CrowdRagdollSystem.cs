@@ -272,6 +272,7 @@ namespace GranVia.Crowd
         private CrowdRenderConfig _config;
         private CrowdLookBook _looks;
         private Material _lookMaterial;
+        private CrowdDroppedProps _dropped;
         private Transform _poolRoot;
 
         /// <summary>Cadáveres fijos de los desmembrados (ver <see cref="Petrify"/>), con el peatón de cada uno.</summary>
@@ -316,6 +317,7 @@ namespace GranVia.Crowd
             _lookMaterial = looks?.Colorize(config.RagdollPrefab.BaseMaterial);
             _poolRoot = new GameObject("CrowdRagdollPool").transform;
             _corpseRoot = new GameObject("CrowdCorpses").transform;
+            _dropped = looks?.Props != null ? new CrowdDroppedProps(looks.Props, config.RagdollPrefab.BaseMaterial, _poolRoot) : null;
             for (int i = 0; i < math.min(PrewarmCount, config.MaxRagdolls); i++)
             {
                 CreateSlot();
@@ -338,6 +340,8 @@ namespace GranVia.Crowd
                 Object.Destroy(_corpseRoot.gameObject); // Cada cadáver destruye sus mallas y materiales.
             }
 
+            _dropped?.Dispose();
+            _dropped = null;
             _corpseRoot = null;
             _corpses.Clear();
 
@@ -390,6 +394,7 @@ namespace GranVia.Crowd
             Vector3 cameraPosition = camera != null ? camera.transform.position : Vector3.zero;
 
             using (MarkerUpdateSlots.Auto()) UpdateSlots(settings, deltaTime);
+            _dropped?.Update(EntityManager);
             ShadeNearestFalling(cameraPosition);
             SweepRestingByDistance(cameraPosition);
             using (MarkerNewDeaths.Auto())
@@ -1256,6 +1261,14 @@ namespace GranVia.Crowd
                     push,
                     new Color(tint.x, tint.y, tint.z, tint.w));
             }
+
+            if (_dropped != null && half <= 0 && EntityManager.HasComponent<AgentAction>(agent))
+            {
+                _dropped.Drop(agent, EntityManager.GetComponentData<AgentAction>(agent).Variant, death.WalkPhase,
+                    Matrix4x4.TRS(feet, math.normalizesafe(death.StartRotation), Vector3.one * transform.Scale),
+                    (Vector3)(push + (death.HasImpact ? death.ImpactVelocity * 0.4f : float3.zero)));
+            }
+
             if (death.HasImpact)
             {
                 slot.Ragdoll.ApplyImpact(death.ImpactPoint, death.ImpactVelocity);

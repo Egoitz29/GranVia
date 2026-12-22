@@ -62,6 +62,12 @@ namespace GranVia.Crowd
         /// <summary>Material de los cameos, con huesos en vez de VAT, o null si no hay.</summary>
         public Material CameoMaterial => FirstCameo < _recipes.Count ? _wardrobe.BoneMaterial : null;
 
+        /// <summary>Los objetos de las acciones, o null si la gente no hace ninguna.</summary>
+        public CrowdPropSet Props => _wardrobe.Props;
+
+        /// <summary>El material con huesos: el de los cameos y el de quien hace alguna acción cerca de la cámara.</summary>
+        public Material BoneMaterial => CameoMaterial != null || Props != null ? _wardrobe.BoneMaterial : null;
+
         /// <summary>El nombre de una silueta si es un cameo, o null.</summary>
         public string CameoName(int silhouette) => _recipes[silhouette].Cameo;
 
@@ -114,7 +120,46 @@ namespace GranVia.Crowd
             SpecialOutfit = _outfits,
             UntouchableSpecials = _untouchableMask,
             FirstCameo = FirstCameo,
+            HasActions = Props != null,
+            CameoActions = CameoActions(),
         };
+
+        private Unity.Collections.FixedList512Bytes<CrowdAction> CameoActions()
+        {
+            var actions = new Unity.Collections.FixedList512Bytes<CrowdAction>();
+            for (int i = FirstCameo; i < _recipes.Count && actions.Length < actions.Capacity; i++)
+            {
+                actions.Add(AgentActionSystem.CameoAction(_recipes[i].Cameo));
+            }
+
+            return actions;
+        }
+
+        /// <summary>
+        /// Las siluetas con huesos, para quien hace una acción cerca de la cámara (sus animaciones solo están en la textura
+        /// de huesos). Las de los cameos son las de siempre.
+        /// </summary>
+        public Mesh[] BuildActionLevel(Bounds bounds)
+        {
+            _skinned ??= new Source(_wardrobe.SkinnedMesh, true);
+            var meshes = new Mesh[_recipes.Count];
+            for (int i = 0; i < meshes.Length; i++)
+            {
+                if (i >= FirstCameo)
+                {
+                    meshes[i] = CameoMesh(i, bounds);
+                    continue;
+                }
+
+                meshes[i] = _skinned.CombineBoneAnimated(_recipes[i].Living, $"Acciones {i}");
+                Bounds grown = bounds;
+                grown.Expand(0.8f); // Los brazos en alto y los objetos se salen de lo que ocupa quien anda.
+                meshes[i].bounds = grown;
+                _owned.Add(meshes[i]);
+            }
+
+            return meshes;
+        }
 
         /// <summary>Las siluetas en un nivel de detalle, a partir de la malla con todas las piezas.</summary>
         public Mesh[] BuildLevel(Mesh allPieces)

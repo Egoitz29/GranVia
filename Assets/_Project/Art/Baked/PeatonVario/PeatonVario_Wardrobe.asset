@@ -477,3 +477,4 @@ MonoBehaviour:
   - mixamorig:RightHandThumb2
   - mixamorig:RightHandThumb3
   boneMaterial: {fileID: 2100000, guid: 52c796ef8d13eb34d9905b58cb7f3649, type: 2}
+  props: {fileID: 11400000, guid: d7f14a6d2094d6149a23632d15694684, type: 2}

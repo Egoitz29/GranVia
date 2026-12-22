@@ -95,7 +95,7 @@ namespace GranVia.Crowd
             _world.GetExistingSystemManaged<CrowdBloodEventSystem>()?.Configure(renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile : null);
 
             // Malla detallada cerca de la cámara (si el perfil VAT la tiene).
-            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig, _looks?.SilhouetteCount ?? 1, _looks?.FirstCameo ?? int.MaxValue);
+            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig, _looks?.SilhouetteCount ?? 1, _looks?.FirstCameo ?? int.MaxValue, _looks?.Props);
 
             _appliedSimulationVersion = simulationConfig.Version;
             _appliedFlowVersion = flowConfig.Version;
@@ -119,6 +119,14 @@ namespace GranVia.Crowd
             for (int i = 0; i < CrowdGestures.Count; i++)
             {
                 gestures.Durations.Add(math.max(profile.GestureDuration((CrowdGesture)i), 0.1f));
+            }
+
+            if (renderConfig.UsesWardrobe && profile.Wardrobe.Props != null)
+            {
+                foreach (float duration in CrowdActionTable.Durations)
+                {
+                    gestures.Durations.Add(math.max(duration, 0.1f));
+                }
             }
 
             entityManager.AddComponentData(_stateEntity, new CrowdPlaces { Value = _places });

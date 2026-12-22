@@ -54,12 +54,16 @@ namespace GranVia.Crowd
         private int3 _levelIndices; // Nivel del RenderMeshArray para cerca, media y lejos (el de media si falta).
         private int _silhouettes = 1;
         private int _firstCameo = int.MaxValue;
+        private int _cameoMaterial;
+        private float _actionDistance;
+        private int _heldCount;
+        private FixedList512Bytes<int2> _held; // Por acción, su primera malla de objetos y cuántas tiene.
         private EntityQuery _query;
 
         protected override void OnCreate()
         {
             _query = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform, AgentSilhouette>()
+                .WithAll<CrowdAgent, LocalTransform, AgentSilhouette, AgentAction>()
                 .WithAllRW<MaterialMeshInfo>()
                 .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState)
                 .Build(this);
@@ -67,7 +71,7 @@ namespace GranVia.Crowd
 
         /// <param name="silhouettes">Siluetas distintas por nivel (ver <see cref="CrowdLookBook"/>).</param>
         /// <param name="firstCameo">Desde esta silueta son cameos: su malla y su material no cambian con la distancia.</param>
-        public void Configure(CrowdRenderConfig config, int silhouettes = 1, int firstCameo = int.MaxValue)
+        public void Configure(CrowdRenderConfig config, int silhouettes = 1, int firstCameo = int.MaxValue, CrowdPropSet props = null)
         {
             _firstCameo = firstCameo;
             _active = false;
@@ -78,6 +82,15 @@ namespace GranVia.Crowd
             }
 
             CrowdAgentPrototypeFactory.GetLevelIndices(config, out int nearIndex, out int lowIndex);
+            _cameoMaterial = CrowdAgentPrototypeFactory.CameoIndex(config);
+            _actionDistance = props != null ? config.ActionDistance : -1f;
+            _held = default;
+            _heldCount = props != null ? props.Held.Length : 0;
+            for (int i = 0; props != null && i < CrowdActionTable.Count; i++)
+            {
+                _held.Add(new int2(props.Range(i).x, props.Range(i).y));
+            }
+
             _maxRenderDistance = config.MaxRenderDistance;
             _freeCameraRenderDistance = config.FreeCameraRenderDistance;
             _hysteresis = config.NearDetailHysteresis;
@@ -130,6 +143,11 @@ namespace GranVia.Crowd
                 LevelIndices = _levelIndices,
                 Silhouettes = _silhouettes,
                 FirstCameo = _firstCameo,
+                ActionHandle = GetComponentTypeHandle<AgentAction>(true),
+                CameoMaterial = _cameoMaterial,
+                ActionDistance = _actionDistance,
+                Held = _held,
+                HeldCount = _heldCount,
             }.ScheduleParallel(_query, Dependency);
         }
 
@@ -145,6 +163,11 @@ namespace GranVia.Crowd
             public int3 LevelIndices;
             public int Silhouettes;
             public int FirstCameo;
+            [ReadOnly] public ComponentTypeHandle<AgentAction> ActionHandle;
+            public int CameoMaterial;
+            public float ActionDistance;
+            public FixedList512Bytes<int2> Held;
+            public int HeldCount;
 
             public unsafe void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
             {
@@ -154,6 +177,7 @@ namespace GranVia.Crowd
                 MaterialMeshInfo* stored = chunk.GetComponentDataPtrRO(ref MeshInfoHandle);
                 NativeArray<MaterialMeshInfo> meshInfos = default;
                 NativeArray<LocalTransform> transforms = chunk.GetNativeArray(ref TransformHandle);
+                NativeArray<AgentAction> actions = chunk.GetNativeArray(ref ActionHandle);
                 NativeArray<AgentSilhouette> silhouettes = chunk.GetNativeArray(ref SilhouetteHandle);
 
                 // Cada nivel tiene su material, así que el material dice en qué nivel está.
@@ -166,14 +190,16 @@ namespace GranVia.Crowd
                     bool visible = chunk.IsComponentEnabled(ref MeshInfoHandle, i);
                     MaterialMeshInfo meshInfo = stored[i];
                     bool cameo = silhouettes[i].Index >= FirstCameo;
+                    bool shownActing = meshInfo.HasMaterialMeshIndexRange;
+                    float distance = math.distance(transforms[i].Position, CameraPosition);
                     int current = !visible ? HiddenLevel
+                        : shownActing ? (distance > Boundaries.x + Hysteresis ? MidLevel : NearLevel)
                         : cameo ? LowLevel // Solo importa si se ve o no.
                         : meshInfo.Material == near && near != mid ? NearLevel
                         : meshInfo.Material == low && low != mid ? LowLevel
                         : MidLevel;
 
                     // Para alejarse de nivel hay que pasar el límite más el margen; para acercarse basta el límite.
-                    float distance = math.distance(transforms[i].Position, CameraPosition);
                     int wanted = NearLevel;
                     for (int b = 0; b < 3; b++)
                     {
@@ -184,7 +210,10 @@ namespace GranVia.Crowd
                         }
                     }
 
-                    if (wanted == current)
+                    // Quien hace algo cerca de la cámara va con huesos y con su objeto.
+                    AgentAction action = actions[i];
+                    bool acting = action.Current != CrowdAction.None && distance < ActionDistance + (shownActing ? Hysteresis : 0f);
+                    if (wanted == current && !acting && !shownActing)
                     {
                         continue;
                     }
@@ -200,27 +229,34 @@ namespace GranVia.Crowd
                         chunk.SetComponentEnabled(ref MeshInfoHandle, i, true);
                     }
 
-                    if (cameo)
+                    MaterialMeshInfo target;
+                    if (acting)
                     {
-                        continue;
+                        int2 range = Held[(int)action.Current - CrowdActionTable.First];
+                        target = CrowdAgentPrototypeFactory.ActionDraw(
+                            silhouettes[i].Index, range.y > 0 ? range.x + action.Variant % range.y : -1, HeldCount);
+                    }
+                    else
+                    {
+                        int level = cameo ? CrowdAgentPrototypeFactory.MidIndex : LevelIndices[wanted];
+                        target = MaterialMeshInfo.FromRenderMeshArrayIndices(
+                            cameo ? CameoMaterial : level, CrowdAgentPrototypeFactory.MeshIndex(level, silhouettes[i].Index, Silhouettes));
                     }
 
-                    int level = LevelIndices[wanted];
-                    MaterialMeshInfo target = MaterialMeshInfo.FromRenderMeshArrayIndices(
-                        level, CrowdAgentPrototypeFactory.MeshIndex(level, silhouettes[i].Index, Silhouettes));
-                    if (meshInfo.Mesh != target.Mesh || meshInfo.Material != target.Material)
+                    if (!Same(meshInfo, target))
                     {
                         if (!meshInfos.IsCreated)
                         {
                             meshInfos = chunk.GetNativeArray(ref MeshInfoHandle);
                         }
 
-                        meshInfo.Material = target.Material;
-                        meshInfo.Mesh = target.Mesh;
-                        meshInfos[i] = meshInfo;
+                        meshInfos[i] = target;
                     }
                 }
             }
+
+            private static unsafe bool Same(MaterialMeshInfo a, MaterialMeshInfo b) =>
+                Unity.Collections.LowLevel.Unsafe.UnsafeUtility.MemCmp(&a, &b, sizeof(MaterialMeshInfo)) == 0;
         }
     }
 }

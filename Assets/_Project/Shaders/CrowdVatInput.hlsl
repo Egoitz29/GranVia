@@ -557,6 +557,23 @@ float3x4 CrowdBoneMatrix(float2 vatCoordinates, uint frame)
 }
 #endif
 
+#include "CrowdActions.hlsl"
+
+// Las acciones (mirar el móvil, hacerse un selfie...) solo están en la textura de huesos, que es la de cerca. Con las
+// otras se ve lo más parecido: andar con el mismo paso, mirar de pie o estar sentado.
+float CrowdShownPhase()
+{
+#ifndef _CROWD_BONES
+    float action = -_AnimPhase - 2.0;
+    if (action >= CROWD_FIRST_ACTION)
+    {
+        return action < CROWD_FIRST_STANDING_ACTION ? frac(action)
+            : -(2.0 + (action < CROWD_FIRST_SEATED_ACTION ? 5.0 : 1.0) + frac(action)); // CrowdGesture.StandLook y SitLook.
+    }
+#endif
+    return _AnimPhase;
+}
+
 // Reemplaza la posición y la normal de reposo por las del fotograma actual,
 // interpolando entre los dos fotogramas más cercanos. _AnimPhase va de 0 a 1 por ciclo.
 // Con _SKINNED (ragdolls) la malla ya llega deformada por sus huesos: no se toca.
@@ -569,11 +586,12 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
     uint frame0;
     uint frame1;
     float blend;
-    if (_AnimPhase >= 1.0 && _VatDeathClipCount >= 1.0)
+    float phase = CrowdShownPhase();
+    if (phase >= 1.0 && _VatDeathClipCount >= 1.0)
     {
         // Muerte: _AnimPhase = 1 + 2 * clip + progreso (0..1). Se reproduce una sola vez y
         // se queda en el último fotograma (tumbado).
-        float deathValue = _AnimPhase - 1.0;
+        float deathValue = phase - 1.0;
         uint deathClipIndex = (uint)min(floor(deathValue * 0.5), _VatDeathClipCount - 1.0);
         float progress = saturate(deathValue - 2.0 * deathClipIndex);
         float4 selector = float4(deathClipIndex == 0, deathClipIndex == 1, deathClipIndex == 2, deathClipIndex == 3);
@@ -585,24 +603,25 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
         frame1 = frame0 + 1;
         blend = saturate(deathPosition - deathFrame);
     }
-    else if (_AnimPhase < -1.5 && _VatGestureFrames >= 1.0)
+    else if (phase < -1.5 && _VatGestureFrames >= 1.0)
     {
         // Gesto (sentarse, charlar...): _AnimPhase = -(2 + gesto + progreso). Todos duran los mismos fotogramas.
-        float gestureValue = -_AnimPhase - 2.0;
+        float gestureValue = -phase - 2.0;
         float gesture = floor(gestureValue);
         uint gestureFrames = (uint)_VatGestureFrames;
         uint gestureStart = (uint)_VatGestureStart + (uint)gesture * gestureFrames;
         float gesturePosition = (gestureValue - gesture) * gestureFrames;
         uint gestureFrame = (uint)gesturePosition % gestureFrames;
         frame0 = gestureStart + gestureFrame;
-        frame1 = gestureStart + (gestureFrame + 1) % gestureFrames;
+        // Los que no acaban como empiezan (subir el café, por ejemplo) se quedan en su último fotograma.
+        frame1 = gestureStart + (CROWD_ENDS_ELSEWHERE(gesture) ? min(gestureFrame + 1, gestureFrames - 1) : (gestureFrame + 1) % gestureFrames);
         blend = frac(gesturePosition);
     }
     else
     {
         // Andar: ciclo en bucle.
         uint frameCount = (uint)max(_VatFrameCount, 1.0);
-        float framePosition = frac(_AnimPhase) * frameCount;
+        float framePosition = frac(phase) * frameCount;
         frame0 = (uint)framePosition % frameCount;
         frame1 = (frame0 + 1) % frameCount;
         blend = frac(framePosition);

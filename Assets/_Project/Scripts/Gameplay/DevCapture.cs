@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using GranVia.Crowd;
 using GranVia.Gameplay.Upgrades;
@@ -700,6 +701,35 @@ namespace GranVia.Gameplay
 
                         yield return new WaitForEndOfFrame();
                         RenderCamera(Camera.main, 300, 480, Path.Combine(folder, $"cameo_{cameo:000}.png"));
+                    }
+
+                    break;
+
+                case "acciones": // acciones : cuánta gente hace cada cosa ahora mismo (AgentAction)
+                    CountActions();
+                    break;
+
+                case "veraccion": // veraccion NOMBRE [N] [DISTANCIA] [ALTURA] [GIRO] : la cámara ante la persona N que ya la esté haciendo por su cuenta
+                    ViewAction(parts);
+                    break;
+
+                case "fotoacciones": // fotoacciones PRIMERA CUANTAS [DISTANCIA] [GIRO] [PROGRESO] : pone a alguien a hacer cada acción y le hace una foto (accion_NN)
+                    for (int i = 0; i < (int)Number(parts[2]); i++)
+                    {
+                        int act = (int)Number(parts[1]) + i;
+                        float at = parts.Length > 5 ? Number(parts[5]) : 0.45f;
+                        if (!StageAction(act, at, parts.Length > 3 ? Number(parts[3]) : 2.4f, parts.Length > 4 ? Number(parts[4]) : 25f))
+                        {
+                            continue;
+                        }
+
+                        for (int wait = 0; wait < 4; wait++)
+                        {
+                            yield return null;
+                        }
+
+                        yield return new WaitForEndOfFrame();
+                        RenderCamera(Camera.main, 400, 560, Path.Combine(folder, $"accion_{act:00}.png"));
                     }
 
                     break;
@@ -1774,6 +1804,107 @@ namespace GranVia.Gameplay
 
             CrowdCommands.TryGetPopulation(out CrowdPopulation population);
             Log($"cameos: {total} distintos entre {population.Spawned} personas; los que no salen justo una vez: {(wrong.Count == 0 ? "ninguno" : string.Join(", ", wrong))}");
+        }
+
+        private void ViewAction(string[] parts)
+        {
+            var wanted = (CrowdAction)Enum.Parse(typeof(CrowdAction), parts[1], true);
+            int skip = parts.Length > 2 ? (int)Number(parts[2]) : 0;
+            Unity.Entities.EntityManager entities = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            using Unity.Entities.EntityQuery query = entities.CreateEntityQuery(typeof(CrowdAgent), typeof(AgentAction));
+            using Unity.Collections.NativeArray<Unity.Entities.Entity> agents = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            foreach (Unity.Entities.Entity agent in agents)
+            {
+                if (entities.GetComponentData<AgentAction>(agent).Current != wanted
+                    || !CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet) || skip-- > 0)
+                {
+                    continue;
+                }
+
+                Vector3 eye = (Vector3)feet + Vector3.up * (parts.Length > 4 ? Number(parts[4]) : 2.4f)
+                    + Quaternion.Euler(0f, parts.Length > 5 ? Number(parts[5]) : 25f, 0f) * CrowdCommands.GetAgentForward(agent) * (parts.Length > 3 ? Number(parts[3]) : 3f);
+                Vector3 look = ((Vector3)feet + Vector3.up - eye).normalized;
+                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                Log($"veraccion: {wanted} en {feet}");
+                return;
+            }
+
+            Log($"veraccion: nadie hace {wanted}");
+        }
+
+        private void CountActions()
+        {
+            Unity.Entities.EntityManager entities = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            using Unity.Entities.EntityQuery query = entities.CreateEntityQuery(typeof(CrowdAgent), typeof(AgentAction));
+            using Unity.Collections.NativeArray<AgentAction> actions = query.ToComponentDataArray<AgentAction>(Unity.Collections.Allocator.Temp);
+            var count = new SortedDictionary<CrowdAction, int>();
+            foreach (AgentAction action in actions)
+            {
+                count.TryGetValue(action.Current, out int before);
+                count[action.Current] = before + 1;
+            }
+
+            Log("acciones: " + string.Join(", ", count.Select(pair => $"{pair.Key} {pair.Value}")));
+        }
+
+        /// <summary>Alguien de la calle se pone a hacer una acción, por donde va <paramref name="at"/> (0..1), y la cámara le mira.</summary>
+        private bool StageAction(int number, float at, float distance, float yawOffset)
+        {
+            Unity.Entities.EntityManager entities = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            using Unity.Entities.EntityQuery query = entities.CreateEntityQuery(typeof(CrowdAgent), typeof(AgentAction));
+            using Unity.Collections.NativeArray<Unity.Entities.Entity> agents = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            var positions = new Vector3[agents.Length];
+            for (int i = 0; i < agents.Length; i++)
+            {
+                positions[i] = CrowdCommands.TryGetLivingAgentPosition(agents[i], out Unity.Mathematics.float3 spot) ? spot : Vector3.one * 1e6f;
+            }
+
+            for (int i = 0; i < 400; i++)
+            {
+                int index = (number * 1009 + 13 + i * 37) % agents.Length;
+                Unity.Entities.Entity agent = agents[index];
+                AgentAction action = entities.GetComponentData<AgentAction>(agent);
+                if (action.Habit != CrowdAction.None || action.Current != CrowdAction.None || action.IsStopping
+                    || entities.GetComponentData<AgentActivity>(agent).Stage != ActivityStage.None
+                    || !CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+                {
+                    continue;
+                }
+
+                // Que no haya nadie entre la cámara y él, ni la cámara dentro de otro.
+                Vector3 view = Quaternion.Euler(0f, yawOffset, 0f) * CrowdCommands.GetAgentForward(agent) * distance;
+                bool blocked = false;
+                for (int j = 0; j < positions.Length && !blocked; j++)
+                {
+                    Vector3 offset = positions[j] - positions[index];
+                    float along = Mathf.Clamp01(Vector3.Dot(offset, view) / view.sqrMagnitude);
+                    blocked = j != index && (offset - view * along).sqrMagnitude < 0.55f;
+                }
+
+                if (blocked)
+                {
+                    continue;
+                }
+
+                var act = (CrowdAction)(CrowdActionTable.First + number);
+                action.Current = act;
+                action.Habit = action.IsStanding ? CrowdAction.None : act;
+                action.Time = at;
+                action.Variant = (byte)(number * 7);
+                action.Repeats = 9;
+                entities.SetComponentData(agent, action);
+                entities.SetComponentData(agent, new AgentAnimationPhase { Value = AgentAnimationPhase.Action(act, at) });
+                Vector3 forward = CrowdCommands.GetAgentForward(agent);
+                Vector3 target = (Vector3)feet + Vector3.up * 0.95f;
+                Vector3 eye = (Vector3)feet + Quaternion.Euler(0f, yawOffset, 0f) * forward * distance + Vector3.up * 1.35f;
+                Vector3 look = (target - eye).normalized;
+                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                Log($"accion {number}: {act}");
+                return true;
+            }
+
+            Log($"accion {number}: nadie libre");
+            return false;
         }
 
         private bool ViewCameo(int cameo, float distance, float height, float yawOffset)

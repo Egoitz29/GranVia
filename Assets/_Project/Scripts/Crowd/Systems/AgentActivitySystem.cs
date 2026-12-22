@@ -100,6 +100,7 @@ namespace GranVia.Crowd
                 HeightField = environment.HeightField,
                 Settings = settings,
                 Durations = gestures.Durations,
+                HasActions = gestures.HasActions,
                 Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth, environment.HeightField.Value.LargestObstacle),
                 Open = open,
                 Frame = _frame,
@@ -231,7 +232,8 @@ namespace GranVia.Crowd
         public NativeQueue<AgentActivitySystem.PlaceClaim>.ParallelWriter Claims;
         [ReadOnly] public BlobAssetReference<WalkableHeightField> HeightField;
         public CrowdSimulationSettings Settings;
-        public FixedList32Bytes<float> Durations;
+        public FixedList512Bytes<float> Durations;
+        public bool HasActions;
         public CrowdLanes Lanes;
         public bool Open;
         public uint Frame;
@@ -246,12 +248,14 @@ namespace GranVia.Crowd
             ref AgentAnimationPhase phase,
             ref AgentRandom random,
             in AgentLocomotion locomotion,
-            in AgentFear fear)
+            in AgentFear fear,
+            in AgentAction action)
         {
             if (activity.Stage == ActivityStage.None)
             {
                 activity.Time = math.max(0f, activity.Time - DeltaTime);
-                if (Open)
+                // Quien va con algo en la mano, o está a otra cosa, sigue su camino.
+                if (Open && action.Habit == CrowdAction.None && !action.IsStanding && !action.IsStopping)
                 {
                     LookForPlace(entity, activity, navigation, velocity.Value, transform.Position.xz, fear.Value, ref random.Value);
                 }
@@ -339,7 +343,7 @@ namespace GranVia.Crowd
                     if (finished)
                     {
                         activity.Time = 0f;
-                        activity.Gesture = PickGesture(place, ref random.Value);
+                        activity.Gesture = PickGesture(activity.Place, ref random.Value);
                     }
 
                     phase.Value = AgentAnimationPhase.Gesture(activity.Gesture, activity.Time);
@@ -434,7 +438,7 @@ namespace GranVia.Crowd
             velocity.Value = float2.zero;
             activity.Time += DeltaTime;
             Turn(place.Facing, ref transform);
-            float current = math.frac(math.max(phase.Value, 0f));
+            float current = AgentAnimationPhase.WalkPhase(phase.Value);
             float left = math.frac(AgentAnimationPhase.Stance - current + 1f);
             float step = StanceSpeed * DeltaTime;
             bool still = left <= step || left > 0.9999f;
@@ -464,9 +468,24 @@ namespace GranVia.Crowd
         private void StartUsing(in StreetPlace place, ref AgentActivity activity, ref Random random)
         {
             Enter(ActivityStage.Using, ref activity);
-            activity.Gesture = PickGesture(place, ref random);
+            activity.Gesture = PickGesture(activity.Place, ref random);
             float2 stay = StayFor(place.Kind);
-            activity.Left = random.NextFloat(stay.x, stay.y);
+            activity.Left = random.NextFloat(stay.x, stay.y) * (IsPerformer(activity.Place) ? 2f : 1f);
+        }
+
+        private bool IsPerformer(int place) => HasActions && Set.Value.Performer[Set.Value.Places[place].Group] == place;
+
+        /// <summary>El espectáculo de un corrillo: siempre el mismo.</summary>
+        private static CrowdAction ShowOf(int group)
+        {
+            switch (math.hash(new int2(group, 191)) % 9)
+            {
+                case 0: case 1: case 2: return CrowdAction.Guitar;
+                case 3: case 4: return CrowdAction.Juggle;
+                case 5: case 6: return CrowdAction.Statue;
+                case 7: return CrowdAction.Dance;
+                default: return CrowdAction.Preach;
+            }
         }
 
         /// <summary>Segundos que se queda la gente en cada tipo de sitio (mínimo y máximo).</summary>
@@ -486,10 +505,16 @@ namespace GranVia.Crowd
         }
 
         /// <summary>Con compañía se charla; solo, se mira alrededor. En la terraza, además, se bebe.</summary>
-        private CrowdGesture PickGesture(in StreetPlace place, ref Random random)
+        private CrowdGesture PickGesture(int index, ref Random random)
         {
+            StreetPlace place = Set.Value.Places[index];
             bool accompanied = Company[place.Group] > 1;
             float luck = random.NextFloat();
+            if (HasActions && PickAction(index, place, accompanied, ref random, out CrowdAction action))
+            {
+                return (CrowdGesture)(int)action;
+            }
+
             switch (place.Kind)
             {
                 case StreetPlaceKind.Terrace:
@@ -503,6 +528,50 @@ namespace GranVia.Crowd
                 default:
                     return accompanied && luck < 0.3f ? CrowdGesture.StandTalk : CrowdGesture.StandLook;
             }
+        }
+
+        /// <summary>Lo que se hace en un sitio además de los gestos de siempre: actuar, aplaudir, leer el periódico, hacer fotos...</summary>
+        private bool PickAction(int index, in StreetPlace place, bool accompanied, ref Random random, out CrowdAction action)
+        {
+            float luck = random.NextFloat();
+            action = CrowdAction.None;
+            int performer = Set.Value.Performer[place.Group];
+            if (performer == index)
+            {
+                action = ShowOf(place.Group);
+            }
+            else if (performer >= 0 && States[performer].Status == AgentActivitySystem.PlaceStatus.Taken)
+            {
+                action = luck < 0.45f ? CrowdAction.Clap
+                    : luck < 0.6f ? CrowdAction.Film
+                    : luck < 0.72f ? CrowdAction.Photo
+                    : luck < 0.86f ? CrowdAction.CrossArms
+                    : CrowdAction.None;
+            }
+            else if (place.Kind == StreetPlaceKind.Bench)
+            {
+                action = accompanied ? CrowdAction.None
+                    : luck < 0.4f ? CrowdAction.Newspaper
+                    : luck < 0.65f ? CrowdAction.Doze
+                    : CrowdAction.None;
+            }
+            else if (place.Kind == StreetPlaceKind.Look)
+            {
+                action = luck < 0.12f ? CrowdAction.Photo
+                    : luck < 0.22f ? CrowdAction.Selfie
+                    : luck < 0.32f ? CrowdAction.CrossArms
+                    : luck < 0.38f ? CrowdAction.CheckWatch
+                    : luck < 0.46f ? CrowdAction.Map
+                    : luck < 0.5f ? CrowdAction.Stretch
+                    : accompanied && luck < 0.58f ? CrowdAction.Point
+                    : CrowdAction.None;
+            }
+            else if (place.Kind == StreetPlaceKind.Chat)
+            {
+                action = luck < 0.1f ? CrowdAction.CrossArms : luck < 0.15f ? CrowdAction.Point : CrowdAction.None;
+            }
+
+            return action != CrowdAction.None;
         }
 
         /// <summary>El clip de sentarse no se repite: su último fotograma (de 32) es estar sentado.</summary>

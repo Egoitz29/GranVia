@@ -62,6 +62,22 @@ namespace GranVia.EditorTools.Animation
             return true;
         }
 
+        /// <summary>
+        /// Los clips de los gestos y, detrás, los de las acciones: el muñeco sale de la pose que tenía. Se puede poner sin
+        /// volver a generar el muñeco.
+        /// </summary>
+        public static void AssignGestures(string character, string folder)
+        {
+            _character = character;
+            var prefab = AssetDatabase.LoadAssetAtPath<CrowdRagdoll>(PrefabPath);
+            if (prefab != null)
+            {
+                prefab.EditorAssignGestures(CrowdVatBakerWindow.FindGestureClipsInFolder(folder).Concat(CrowdPropBaker.FindClips(folder)).ToArray());
+                EditorUtility.SetDirty(prefab);
+                AssetDatabase.SaveAssets();
+            }
+        }
+
         public static void Build(string character)
         {
             _character = character;
