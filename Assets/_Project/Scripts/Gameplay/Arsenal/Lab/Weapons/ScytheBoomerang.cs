@@ -104,9 +104,9 @@ namespace GranVia.Gameplay.Lab
                 target = Eye.position + Eye.forward * Mathf.Max(along, 1f);
             }
 
-            GameObject model = Arsenal.View.CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds);
+            GameObject model = Arsenal.View.CloneScythe(out Bounds bounds);
             Vector3 direction = (target - start).normalized;
-            _flight = ScytheBoomerangFlight.Launch(model, tip, heel, bounds, start, direction * Speed, Eye, Arsenal.Sounds, curveSide, Range, Caught);
+            _flight = ScytheBoomerangFlight.Launch(model, bounds, start, direction * Speed, Eye, Arsenal.Sounds, curveSide, Range, Caught);
             Arsenal.View.ShowNow(WeaponId.None); // Las manos se quedan vacías en el acto.
             Arsenal.Sounds.SwingBlade();
             Recoil(0.35f, 0.6f);
@@ -229,7 +229,7 @@ namespace GranVia.Gameplay.Lab
         private float _nextWhoosh;
 
         /// <param name="model">La copia de la guadaña (ver <see cref="WeaponView.CloneScythe"/>), en espacio del soporte.</param>
-        public static ScytheBoomerangFlight Launch(GameObject model, Vector3 tip, Vector3 heel, Bounds bounds,
+        public static ScytheBoomerangFlight Launch(GameObject model, Bounds bounds,
             Vector3 position, Vector3 velocity, Transform hand, WeaponSounds sounds, float curveSide, float reach, Action caught)
         {
             var root = new GameObject("Guadaña búmeran");
@@ -253,7 +253,7 @@ namespace GranVia.Gameplay.Lab
             flight._side = -right.normalized * flight._curveSide;
             flight._reach = reach;
             flight._width = Mathf.Min(reach * ScytheBoomerang.Curve, 9f);
-            flight.Build(model, tip, heel, bounds);
+            flight.Build(model, bounds);
             return flight;
         }
 
@@ -284,7 +284,7 @@ namespace GranVia.Gameplay.Lab
         /// Raíz (vuelo) → giro (sobre su eje Y) → la guadaña tumbada: el mástil (Y del soporte) pasa a estar en
         /// horizontal y gira alrededor del centro de la pieza, como una hélice.
         /// </summary>
-        private void Build(GameObject model, Vector3 tip, Vector3 heel, Bounds bounds)
+        private void Build(GameObject model, Bounds bounds)
         {
             _spinner = new GameObject("Giro").transform;
             _spinner.SetParent(transform, false);
@@ -297,46 +297,6 @@ namespace GranVia.Gameplay.Lab
 
             Vector3 extents = bounds.extents;
             _radius = Mathf.Sqrt(extents.x * extents.x + extents.y * extents.y) * ScytheBoomerang.FlightScale;
-
-            WeaponEffects effects = Arsenal.Instance != null ? Arsenal.Instance.Effects : null;
-            if (effects == null || effects.InkTrailMaterial == null)
-            {
-                return;
-            }
-
-            // La punta y el talón de la hoja dejan estelas violetas que, al girar, dibujan un remolino de filos;
-            // el regatón del mástil, una fina de tinta.
-            AddTrail(Marker(model.transform, tip), effects.InkTrailMaterial, 0.14f, 0.09f, InkFx.ShadowViolet * 2.2f, InkFx.ShadowViolet, 0.95f);
-            AddTrail(Marker(model.transform, heel), effects.InkTrailMaterial, 0.1f, 0.06f, InkFx.ShadowViolet * 1.5f, InkFx.Hex(0x2A2236), 0.8f);
-            AddTrail(Marker(model.transform, new Vector3(0f, bounds.min.y, 0f)), effects.InkTrailMaterial, 0.1f, 0.05f, InkFx.Ink, InkFx.Hex(0x2A2236), 0.7f);
-
-            // Y una estela gorda de tinta por donde pasa el centro.
-            AddTrail(gameObject, effects.InkTrailMaterial, 0.18f, 0.7f, InkFx.Ink, InkFx.Hex(0x2A2236), 0.6f);
-        }
-
-        private static GameObject Marker(Transform parent, Vector3 localPosition)
-        {
-            var marker = new GameObject("Estela");
-            marker.transform.SetParent(parent, false);
-            marker.transform.localPosition = localPosition;
-            return marker;
-        }
-
-        private static void AddTrail(GameObject owner, Material material, float time, float width, Color head, Color tail, float alpha)
-        {
-            var trail = owner.AddComponent<TrailRenderer>();
-            trail.sharedMaterial = material;
-            trail.time = time;
-            trail.minVertexDistance = 0.04f;
-            trail.widthMultiplier = width;
-            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0.05f));
-            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            trail.receiveShadows = false;
-            var gradient = new Gradient();
-            gradient.SetKeys(
-                new[] { new GradientColorKey(head, 0f), new GradientColorKey(tail, 1f) },
-                new[] { new GradientAlphaKey(alpha, 0f), new GradientAlphaKey(0f, 1f) });
-            trail.colorGradient = gradient;
         }
 
         // ------------------------------------------------------------ Vuelo

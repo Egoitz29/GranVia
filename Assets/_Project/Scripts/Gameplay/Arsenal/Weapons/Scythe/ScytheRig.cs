@@ -132,10 +132,9 @@ namespace GranVia.Gameplay
 
         /// <summary>
         /// Una copia de la guadaña sin las manos, en la capa normal, para lanzarla al mundo. Su espacio local es el del
-        /// soporte (el mástil a lo largo de Y), así que <paramref name="tip"/> y <paramref name="heel"/> (punta y talón
-        /// de la hoja) y <paramref name="bounds"/> vienen en ese espacio.
+        /// soporte (el mástil a lo largo de Y), y <paramref name="bounds"/> viene en ese espacio.
         /// </summary>
-        public GameObject CloneForThrow(out Vector3 tip, out Vector3 heel, out Bounds bounds)
+        public GameObject CloneForThrow(out Bounds bounds)
         {
             var copy = new GameObject("Guadaña lanzada");
             bool any = false;
@@ -193,8 +192,6 @@ namespace GranVia.Gameplay
                 }
             }
 
-            tip = _motion.trailTip;
-            heel = _motion.trailBack;
             return copy;
         }
 
