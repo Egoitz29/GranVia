@@ -1430,8 +1430,8 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// Como <see cref="ChainsawChop"/>, pero apuntando a donde da cada corte y con el tajo que toca: vertical (de lleno,
-        /// lo parte), lado (vertical rozando su hombro izquierdo: el brazo), diagonal, cintura, cabeza y piernas (el
+        /// Como <see cref="ChainsawChop"/>, pero apuntando a donde da cada corte y con el tajo que toca: vertical (lo parte
+        /// en dos), lado (vertical junto a su hombro izquierdo: también), diagonal, cintura, cabeza y piernas (el
         /// horizontal a esa altura). Combo: tres clics seguidos apuntando al pecho, el tajo que salga.
         /// </summary>
         private IEnumerator ChainsawCut(string kind, float distance, int skip, int frames, string folder)

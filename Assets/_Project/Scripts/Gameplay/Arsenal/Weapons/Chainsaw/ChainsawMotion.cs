@@ -45,7 +45,7 @@ namespace GranVia.Gameplay
         public float triggerAngle = 16f;
 
         [Header("Tajos (uno por clic; ver ChainsawSwing)")]
-        [Tooltip("De arriba abajo: de lleno parte en dos; rozando un lado, se lleva el brazo.")]
+        [Tooltip("De arriba abajo: siempre parte en dos.")]
         public ChainsawSwing vertical = new ChainsawSwing
         {
             duration = 0.62f,
