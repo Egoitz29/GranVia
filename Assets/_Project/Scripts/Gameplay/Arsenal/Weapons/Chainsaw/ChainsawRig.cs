@@ -65,7 +65,7 @@ namespace GranVia.Gameplay
         /// 0 limpia; cada nivel enciende unas manchas más (hasta <see cref="BloodLevels"/>). Con la sangre del juego quitada
         /// (<see cref="BloodStains.BloodEnabled"/>) no se ve ninguna.
         /// </summary>
-        public int BloodLevel
+        public override int BloodLevel
         {
             get => _bloodLevel;
             set

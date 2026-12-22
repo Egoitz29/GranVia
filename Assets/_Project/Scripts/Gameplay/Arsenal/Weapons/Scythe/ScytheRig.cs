@@ -54,13 +54,22 @@ namespace GranVia.Gameplay
         /// 0 limpia; cada nivel enciende una mancha más (hasta <see cref="BloodLevels"/>). Vale también para la que
         /// está volando: es la misma guadaña.
         /// </summary>
-        public int BloodLevel
+        public override int BloodLevel
         {
             get => _bloodLevel;
             set
             {
                 _bloodLevel = Mathf.Clamp(value, 0, BloodLevels);
                 ShowBlood();
+            }
+        }
+
+        /// <summary>Volando está a la vista: no se limpia en el aire, sino al volver a sacarla.</summary>
+        public override void CleanBlood()
+        {
+            if (_thrownBlood[0] == null)
+            {
+                base.CleanBlood();
             }
         }
 

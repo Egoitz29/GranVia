@@ -518,8 +518,21 @@ namespace GranVia.Gameplay
             }
 
             SetHolder(_shown, false);
+            CleanBlood();
             _shown = _wanted;
             SetHolder(_shown, true);
+        }
+
+        /// <summary>
+        /// Al cambiar de arma se va la sangre de todas, justo cuando la de antes ya está guardada y la nueva aún no ha salido:
+        /// no se ve. La guadaña que se lanza y vuelve a las manos pasa por <see cref="ShowNow"/>, no por aquí, y la conserva.
+        /// </summary>
+        private void CleanBlood()
+        {
+            foreach (WeaponRig rig in _rigs)
+            {
+                rig.CleanBlood();
+            }
         }
 
         private void SetHolder(WeaponId weapon, bool active)

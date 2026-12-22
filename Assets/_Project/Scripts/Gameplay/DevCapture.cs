@@ -244,6 +244,13 @@ namespace GranVia.Gameplay
                     yield return new WaitForSeconds(parts.Length > 2 ? float.Parse(parts[2], CultureInfo.InvariantCulture) : 0.8f);
                     break;
 
+                case "manchadas": // manchadas : la sangre que lleva cada arma (para ponerla, «manchar»)
+                {
+                    WeaponView view = Arsenal.Instance.View;
+                    Log($"manchadas: guadaña {view.Scythe.BloodLevel}, motosierra {view.Chainsaw.BloodLevel}, cuchillo {view.Knife.BloodLevel}");
+                    break;
+                }
+
                 case "disparar": // disparar SEGUNDOS (sin esperar a que acabe)
                     Arsenal.Instance.DebugFire(float.Parse(parts[1], CultureInfo.InvariantCulture));
                     break;
