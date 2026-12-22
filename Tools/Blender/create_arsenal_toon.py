@@ -4,7 +4,7 @@ Las armas de la Muerte en low poly, con las manos low poly ya empuñándolas.
 Uso:
     blender --background --factory-startup --python Tools/Blender/create_arsenal_toon.py -- <raiz_del_proyecto> [armas...] [carpeta_renders]
 
-    armas: Scythe, Pistol, Smg, Grenade, Chainsaw, Knife, Minigun, Launcher y/o Plague; sin ninguna se hacen todas.
+    armas: Scythe, ScytheBlood (solo sus manchas de sangre, en Scythe/ScytheBlood.fbx), Pistol, Smg, Grenade, Chainsaw, Knife, Minigun, Launcher y/o Plague; sin ninguna se hacen todas.
     --sin-exportar: solo las vistas previas (para ver un diseño sin meterlo en el proyecto).
 
 Crea Assets/_Project/Resources/Arsenal/<Arma>/<Arma>Toon.fbx con las mismas piezas, nombres, orígenes y marcas
@@ -102,14 +102,18 @@ class ToonPart(arsenal.Part):
 
 # --------------------------------------------------------------------------- guadaña
 
+def shaft(z):
+    grip = min(1.0, max(0.0, 1 - max(0.0, abs(z) - 0.10) / 0.08) + max(0.0, 1 - max(0.0, abs(z - 0.36) - 0.10) / 0.08))
+    bend = (0.030 * math.sin((z + 0.27) * 3.0 + 1.6) + 0.012 * math.sin((z + 0.27) * 10)) * (1 - grip)
+    return Vector((bend, 0.4 * bend, z))
+
+
+def blade_root():
+    return shaft(1.10) + Vector((-0.012, 0, 0.005))
+
+
 def build_scythe():
     part = ToonPart("Scythe")
-
-    def shaft(z):
-        grip = min(1.0, max(0.0, 1 - max(0.0, abs(z) - 0.10) / 0.08) + max(0.0, 1 - max(0.0, abs(z - 0.36) - 0.10) / 0.08))
-        bend = (0.030 * math.sin((z + 0.27) * 3.0 + 1.6) + 0.012 * math.sin((z + 0.27) * 10)) * (1 - grip)
-        return Vector((bend, 0.4 * bend, z))
-
     marks = (-0.27, -0.19, -0.10, 0.10, 0.18, 0.26, 0.46, 0.55, 0.64, 0.74, 0.84, 0.95, 1.10)
     part.sweep([(shaft(z), 0.0165 if z in (-0.10, 0.10, 0.26, 0.46) else 0.0185 + 0.0022 * (i % 2)) for i, z in enumerate(marks)], "Wood", 6)
     for z in (0.60, 0.80):  # Muñones de rama.
@@ -129,10 +133,140 @@ def build_scythe():
     for way in (-1, 1):  # Cuernos.
         part.sweep([(top + Vector((way * 0.026, -0.010, 0.030)), 0.013), (top + Vector((way * 0.060, -0.018, 0.048)), 0.0105), (top + Vector((way * 0.074, -0.026, 0.080)), 0.0065),
                     (top + Vector((way * 0.064, -0.034, 0.112)), 0.0008)], "Bone", 5)
-    build_blade(part, top + Vector((-0.012, 0, 0.005)))
+    build_blade(part, blade_root())
     part.finish()
     arsenal.hand("Scythe_HandR", arsenal.frame((0, 0, 0), yaw=8), arsenal.FIST, wrist=(-14, 0, 12))
     arsenal.hand("Scythe_HandL", arsenal.frame((0, 0, 0), yaw=-10), arsenal.FIST, left=True, wrist=(-10, 0, 24))
+
+
+def build_scythe_blood():
+    """
+    La sangre se va acumulando como en el cuchillo: un nivel por muerte (ScytheRig.cs enciende Scythe_Blood1, 2...).
+    Va en su propio FBX, ScytheBlood.fbx: el de la guadaña lleva las manos posadas a mano con rig_flat_gun_hands.py y
+    volver a exportarlo desde aquí las pisaría.
+    """
+    root = blade_root()
+    for level, stains in enumerate(SCYTHE_BLOOD, 1):
+        blood = ToonPart(f"Scythe_Blood{level}")
+        for place, points in stains:
+            if place == "blade":
+                for way in (-1, 1):
+                    blade_stain(blood, root, way, 0.0014 + 0.0002 * level, points)
+            else:
+                shaft_stain(blood, 0.0022 + 0.0002 * level, points)
+        blood.finish()
+
+
+BLADE_ROWS = 10  # Tramos rectos de la hoja.
+
+
+def blade_width(t):
+    return 0.158 * (1 - t) ** 0.62 * (0.72 + 0.28 * min(1, t * 6)) + 0.001
+
+
+def blade_notch(row):
+    return 0.010 * (1 - row / BLADE_ROWS) if row in (4, 7) else 0.0  # Dos mellas.
+
+
+# Manchas de sangre por nivel. En la hoja, (a lo largo: 0 el talón, 1 la punta; a lo ancho: 0 el lomo, 1 el filo) y salen
+# en las dos caras. En el mástil, (grados alrededor, altura).
+SCYTHE_BLOOD = [
+    [("blade", [(1.000, 0.30), (0.965, 0.10), (0.930, 0.42), (0.895, 0.36), (0.870, 0.74), (0.845, 1.03), (0.930, 1.03), (1.000, 1.00)])],
+    [("blade", [(0.835, 1.03), (0.842, 0.62), (0.815, 0.40), (0.790, 0.70), (0.765, 0.58), (0.735, 0.86), (0.700, 1.03)])],
+    [("blade", [(0.640, 1.03), (0.625, 0.72), (0.600, 0.80), (0.575, 0.46), (0.548, 0.76), (0.520, 0.70), (0.490, 1.03)]),
+     ("blade", [(0.910, 0.12), (0.885, 0.05), (0.850, 0.14), (0.862, 0.30), (0.890, 0.26)])],
+    [("blade", [(0.440, 1.03), (0.425, 0.78), (0.395, 0.66), (0.372, 0.84), (0.345, 0.74), (0.318, 0.90), (0.290, 1.03)]),
+     ("blade", [(0.700, 0.52), (0.672, 0.40), (0.655, 0.58), (0.670, 0.74), (0.692, 0.70)])],
+    [("blade", [(0.800, 0.06), (0.755, 0.03), (0.700, 0.12), (0.715, 0.30), (0.742, 0.24), (0.752, 0.48), (0.775, 0.44), (0.788, 0.22)]),
+     ("blade", [(0.482, 0.52), (0.458, 0.44), (0.442, 0.60), (0.455, 0.80), (0.474, 0.72)])],
+    [("shaft", [(-150, 0.932), (150, 0.932), (150, 0.900), (110, 0.888), (75, 0.904), (40, 0.862), (5, 0.880), (-30, 0.896), (-60, 0.846), (-95, 0.880), (-125, 0.898)]),
+     ("blade", [(0.255, 1.03), (0.240, 0.76), (0.215, 0.84), (0.190, 0.62), (0.165, 0.86), (0.140, 1.03)])],
+    [("blade", [(0.652, 0.24), (0.632, 0.10), (0.594, 0.06), (0.574, 0.20), (0.584, 0.40), (0.600, 0.34), (0.614, 0.52), (0.634, 0.46)]),
+     ("blade", [(0.700, 1.03), (0.690, 0.88), (0.665, 0.92), (0.640, 1.03)])],
+    [("blade", [(0.440, 0.36), (0.426, 0.18), (0.386, 0.14), (0.366, 0.30), (0.376, 0.50), (0.394, 0.42), (0.408, 0.60), (0.428, 0.54)]),
+     ("blade", [(0.490, 1.03), (0.480, 0.88), (0.460, 0.92), (0.440, 1.03)])],
+    [("blade", [(0.230, 0.38), (0.216, 0.20), (0.176, 0.14), (0.157, 0.30), (0.164, 0.52), (0.184, 0.44), (0.200, 0.62), (0.221, 0.56)]),
+     ("shaft", [(60, 0.826), (110, 0.834), (125, 0.796), (105, 0.748), (90, 0.782), (70, 0.774)])],
+    [("blade", [(0.110, 1.03), (0.098, 0.70), (0.070, 0.78), (0.050, 0.48), (0.028, 0.66), (0.020, 1.03)]),
+     ("shaft", [(-110, 0.822), (-60, 0.834), (-40, 0.790), (-62, 0.716), (-78, 0.764), (-98, 0.752)]),
+     ("shaft", [(150, 0.735), (190, 0.728), (185, 0.690), (165, 0.672), (155, 0.700)])],
+]
+
+
+def wrapped_stain(points, cuts, place):
+    """
+    Mancha del cuchillo (lámina irregular con canto), pero ceñida a una superficie que no es plana: el dibujo se parte por
+    los cortes (eje, valor) donde la superficie se dobla y place(a, b, fuera) lo pone encima (fuera=False, en la superficie).
+    """
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new((a, b, 0)) for a, b in points])
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    for axis, value in cuts:
+        normal = (1, 0, 0) if axis == 0 else (0, 1, 0)
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-6, plane_co=Vector(normal) * value, plane_no=normal)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    rim = [e for e in bm.edges if len(e.link_faces) == 1]
+    under = {}
+    for edge in rim:
+        for v in edge.verts:
+            if v not in under:
+                under[v] = bm.verts.new(v.co)
+    walls = [bm.faces.new((edge.verts[0], edge.verts[1], under[edge.verts[1]], under[edge.verts[0]])) for edge in rim]
+    low = set(under.values())
+    for v in bm.verts:
+        v.co = place(v.co.x, v.co.y, v not in low)
+    bmesh.ops.triangulate(bm, faces=walls)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def outward(bm, reference):
+    """Con la lámina abierta por debajo, recalcular las normales puede dejarla del revés: que mire hacia fuera."""
+    if sum(f.normal.dot(reference(f.calc_center_median())) * f.calc_area() for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    return bm
+
+
+def blade_stain(part, root, way, lift, points):
+    radius = arsenal.BLADE_RADIUS
+    first = math.radians(arsenal.BLADE_START)
+    center = root + Vector((-radius * math.cos(first), 0, -radius * math.sin(first)))
+
+    def row_point(row, u):
+        """La cara de la hoja en una de sus filas (ver build_blade)."""
+        t = row / BLADE_ROWS
+        fat, w = 0.0115 * (1 - 0.75 * t), blade_width(t)
+        if u <= 0.22:
+            y = fat * (0.55 + 0.45 * u / 0.22)
+        elif u <= 0.60:
+            y = fat * (1 - 0.38 * (u - 0.22) / 0.38)
+        else:
+            y = fat * 0.62 * max(0.0, 1 - (u - 0.60) / 0.40)
+        depth = w * u if u <= 0.60 else w * 0.60 + (w * 0.40 - blade_notch(row)) * (u - 0.60) / 0.40
+        angle = math.radians(arsenal.BLADE_START + arsenal.BLADE_SWEEP * t)
+        return center + Vector(((radius - depth) * math.cos(angle), way * y, (radius - depth) * math.sin(angle)))
+
+    def place(t, u, out):
+        row = min(BLADE_ROWS - 1, int(t * BLADE_ROWS + 1e-6))
+        point = row_point(row, u).lerp(row_point(row + 1, u), t * BLADE_ROWS - row)
+        return point + Vector((0, way * lift if out else 0, 0))
+
+    cuts = [(0, i / BLADE_ROWS) for i in range(1, BLADE_ROWS)] + [(1, 0.22), (1, 0.60)]
+    bm = wrapped_stain(points, cuts, place)
+    part._merge(outward(bm, lambda _: Vector((0, way, 0))), "Blood")
+
+
+def shaft_stain(part, lift, points):
+    def place(degrees, z, out):
+        angle, r = math.radians(degrees), 0.0205 + (lift if out else -0.004)
+        return shaft(z) + Vector((r * math.cos(angle), r * math.sin(angle), 0))
+
+    bm = wrapped_stain(points, [(0, a) for a in range(-150, 211, 30)] + [(1, z) for z in (0.74, 0.84)], place)
+
+    def away(point):
+        axis = shaft(point.z)
+        return Vector((point.x - axis.x, point.y - axis.y, 0))
+    part._merge(outward(bm, away), "Blood")
 
 
 def build_blade(part, root):
@@ -145,10 +279,7 @@ def build_blade(part, root):
         angle = math.radians(arsenal.BLADE_START + sweep * t)
         return center + Vector(((radius - depth) * math.cos(angle), y, (radius - depth) * math.sin(angle)))
 
-    def width(t):
-        return 0.158 * (1 - t) ** 0.62 * (0.72 + 0.28 * min(1, t * 6)) + 0.001
-
-    count = 10
+    width, count = blade_width, BLADE_ROWS
     for material, low, high in (("Steel", 0.0, 0.60), ("Edge", 0.60, 1.0)):
         bm = bmesh.new()
         rows = []
@@ -159,8 +290,7 @@ def build_blade(part, root):
             if low == 0:  # Lomo plano, cara abombada hasta donde empieza el filo.
                 ring = [at(t, 0, fat * 0.55), at(t, w * 0.22, fat), at(t, w * high, fat * 0.62), at(t, w * high, -fat * 0.62), at(t, w * 0.22, -fat), at(t, 0, -fat * 0.55)]
             else:
-                notch = 0.010 * (1 - t) if i in (4, 7) else 0.0  # Dos mellas.
-                ring = [at(t, w * low, fat * 0.62), at(t, w - notch, 0), at(t, w * low, -fat * 0.62)]
+                ring = [at(t, w * low, fat * 0.62), at(t, w - blade_notch(i), 0), at(t, w * low, -fat * 0.62)]
             rows.append([bm.verts.new(p) for p in ring])
         sides = len(rows[0])
         for a, b in zip(rows, rows[1:]):
@@ -843,11 +973,26 @@ def render_previews(folder, weapons):
     arsenal.render_previews(folder, weapons)
 
 
+def export_scythe_blood(root):
+    """Como arsenal.export_weapons, pero solo las manchas y junto a la guadaña; luego se quitan para que no vayan en su FBX."""
+    stains = [o for o in bpy.data.objects if o.name.startswith("Scythe_Blood")]
+    bpy.ops.object.select_all(action='DESELECT')
+    for obj in stains:
+        obj.select_set(True)
+    bpy.ops.export_scene.fbx(
+        filepath=os.path.join(root, "Assets", "_Project", "Resources", "Arsenal", "Scythe", "ScytheBlood.fbx"), use_selection=True,
+        object_types={'MESH'}, apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Z', axis_up='Y', bake_anim=False,
+        use_mesh_modifiers=True, mesh_smooth_type='FACE', colors_type='LINEAR')
+    for obj in stains:
+        bpy.data.objects.remove(obj)
+    print("ARSENAL exportado Scythe/ScytheBlood.fbx")
+
+
 def main():
     preview_only = "--sin-exportar" in sys.argv  # Solo las vistas previas: no escribe nada en el proyecto.
     if preview_only:
         sys.argv.remove("--sin-exportar")
-    arsenal.GROUPS += ("Chainsaw", "Knife", "Minigun", "Launcher", "Plague")  # Solo existen en low poly.
+    arsenal.GROUPS += ("ScytheBlood", "Chainsaw", "Knife", "Minigun", "Launcher", "Plague")  # Solo existen en low poly.
     arsenal.VIEWS["Chainsaw"] = [((-1.0, 0.10, 0.42), (0, 0.30, 0.02), 38), ((-0.22, -0.55, 0.42), (0, 0.3, 0.02), 30), ((0.9, 0.75, 0.35), (0, 0.30, 0.02), 38)]
     arsenal.VIEWS["Knife"] = [((-0.75, 0.05, -0.10), (0, 0.0, -0.13), 40), ((0.7, 0.10, -0.05), (0, 0.0, -0.13), 40), ((-0.25, -0.55, 0.20), (0, 0.0, -0.10), 35)]
     arsenal.VIEWS["Minigun"] = [((-1.15, 0.20, 0.42), (0, 0.30, 0.06), 36), ((-0.24, -0.58, 0.40), (0, 0.32, 0.08), 30), ((0.95, 0.95, 0.38), (0, 0.30, 0.06), 36),
@@ -858,10 +1003,10 @@ def main():
     arsenal.VIEWS["Plague"] = [((-0.9, 0.10, 0.25), (0, 0.05, 0.08), 38), ((-0.20, -0.44, 0.26), (-0.20, 1.0, 0.26), 24), ((-0.05, -0.55, 0.45), (0, 0.10, 0.20), 40),
                                ((0.35, 0.18, 0.06), (0, 0.0, 0.0), 40)]
     root, weapons, renders = arsenal.parse_args()
-    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw, "Knife": build_knife, "Minigun": build_minigun, "Launcher": build_launcher,
+    builders = {"Scythe": build_scythe, "ScytheBlood": build_scythe_blood, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw, "Knife": build_knife, "Minigun": build_minigun, "Launcher": build_launcher,
                 "Plague": build_plague}
     arm.PartBuilder = hands.ToonBuilder
-    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape", "Blood", "VioletWrap", "Rune"):  # Agujeros, los colores de la motosierra, la sangre del cuchillo y el violeta de la plaga.
+    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape", "Blood", "VioletWrap", "Rune"):  # Agujeros, los colores de la motosierra, la sangre del cuchillo y la guadaña y el violeta de la plaga.
         arsenal.MATERIALS[name] = (COLORS[name], 0.0, 1.0)
         arsenal.MATERIAL_NAMES.append(name)
     arm.reset_scene()
@@ -876,7 +1021,9 @@ def main():
     if renders:
         render_previews(renders, weapons)
     if not preview_only:
-        arsenal.export_weapons(root, weapons, suffix="Toon", smooth='FACE')
+        if "ScytheBlood" in weapons:
+            export_scythe_blood(root)
+        arsenal.export_weapons(root, [w for w in weapons if w != "ScytheBlood"], suffix="Toon", smooth='FACE')
 
 
 if __name__ == "__main__":

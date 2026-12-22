@@ -560,6 +560,7 @@ namespace GranVia.Gameplay.Lab
                 {
                     _cuts++;
                     TotalCuts++;
+                    Arsenal.Instance?.View?.Scythe?.Stain(); // Se mancha volando, y así vuelve a la mano.
                     _hitStop = Mathf.Max(_hitStop, 0.03f);
                     if (InkFx.Instance != null)
                     {

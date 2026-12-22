@@ -316,6 +316,7 @@ namespace GranVia.Gameplay
             if (someone)
             {
                 Arsenal.Instance.Sounds.CutBody();
+                Arsenal.Instance.View.Scythe.Stain(CountInArc(feet, forward, length, halfAngle, MaxVictims(radius))); // Una mancha más por cada muerto.
                 _player.AddRecoil(0.25f, -0.8f);
 
                 // Del corte del más cercano salta tinta hacia donde va la hoja.
@@ -331,6 +332,25 @@ namespace GranVia.Gameplay
             {
                 _echoes.Add((Time.time + echoDelay, feet + forward * (length * 0.55f), Mathf.Max(radius, echoMinRadius)));
             }
+        }
+
+        private readonly List<Vector4> _near = new List<Vector4>();
+
+        /// <summary>Cuántos siega el tajo: los vivos del sector, hasta su tope (la orden de matar no lo dice, va a la cola de la multitud).</summary>
+        private int CountInArc(Vector3 feet, Vector3 forward, float length, float halfAngle, int maxVictims)
+        {
+            int count = 0;
+            CrowdCommands.CollectLivingInRadius(feet, length, _near);
+            foreach (Vector4 agent in _near)
+            {
+                var offset = new Vector3(agent.x - feet.x, 0f, agent.z - feet.z);
+                if (offset.magnitude < 0.7f || Vector3.Angle(forward, offset) <= halfAngle)
+                {
+                    count++;
+                }
+            }
+
+            return maxVictims > 0 ? Mathf.Min(count, maxVictims) : count;
         }
 
         /// <summary>Donde el plano de la hoja cruza la vertical de un peatón (dentro de su cuerpo).</summary>

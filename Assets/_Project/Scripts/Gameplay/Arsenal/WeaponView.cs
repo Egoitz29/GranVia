@@ -99,6 +99,8 @@ namespace GranVia.Gameplay
 
         internal KnifeRig Knife => _knife;
 
+        internal ScytheRig Scythe => _scythe;
+
         internal MinigunRig Minigun => _minigun;
 
         internal LauncherRig Launcher => _launcher;
@@ -144,6 +146,7 @@ namespace GranVia.Gameplay
                 unpacked[weapon] = Unpack(weapon, prefabs[weapon], layer);
             }
 
+            AddScytheBlood(unpacked["Scythe"], layer);
             _madeMaterials.TryGetValue("BladeEmber", out Material bladeEmber);
             var pistol = UnpackAnimated("Pistol", layer, out AnimationClip pistolClip) ?? unpacked["Pistol"];
             if (pistolClip != null)
@@ -213,6 +216,28 @@ namespace GranVia.Gameplay
 
             Destroy(model);
             return (holder, parts);
+        }
+
+        /// <summary>
+        /// Las manchas de la guadaña vienen en su propio FBX (el de la guadaña lleva las manos posadas a mano): se
+        /// cuelgan con sus piezas. Son de la hoja low poly; sin ellas, la guadaña no se mancha.
+        /// </summary>
+        private void AddScytheBlood((Transform Holder, Dictionary<string, WeaponPart> Parts) scythe, int layer)
+        {
+            var prefab = Resources.Load<GameObject>("Arsenal/Scythe/ScytheBlood");
+            if (prefab == null || !WeaponSurface.LowPoly)
+            {
+                return;
+            }
+
+            (Transform holder, Dictionary<string, WeaponPart> stains) = Unpack("ScytheBlood", prefab, layer);
+            foreach (KeyValuePair<string, WeaponPart> stain in stains)
+            {
+                stain.Value.Transform.SetParent(scythe.Holder, false);
+                scythe.Parts[stain.Key] = stain.Value;
+            }
+
+            Destroy(holder.gameObject);
         }
 
         /// <summary>

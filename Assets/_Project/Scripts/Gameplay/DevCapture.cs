@@ -318,6 +318,33 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "manchar": // manchar N : la guadaña con N niveles de sangre (0 = limpia)
+                    Arsenal.Instance.View.Scythe.BloodLevel = (int)Number(parts[1]);
+                    break;
+
+                case "sangrehoja": // sangrehoja [on|off] : quita o pone la sangre del juego y dice cuánta lleva la hoja de la guadaña
+                    if (parts.Length > 1)
+                    {
+                        BloodStains.Instance.BloodEnabled = parts[1] == "on";
+                    }
+
+                    Log($"sangrehoja: nivel {Arsenal.Instance.View.Scythe.BloodLevel}, sangre {BloodStains.Instance.BloodEnabled}");
+                    break;
+
+                case "vervuelo": // vervuelo [DISTANCIA] : la cámara libre mira desde arriba la guadaña que está volando (con «efecto lento 0», quieta)
+                {
+                    var flight = FindAnyObjectByType<Lab.ScytheBoomerangFlight>();
+                    if (flight == null)
+                    {
+                        Log("vervuelo: no hay ninguna guadaña en el aire");
+                        break;
+                    }
+
+                    Vector3 eye = flight.transform.position + new Vector3(-0.64f, 0.77f, 0f) * (parts.Length > 1 ? Number(parts[1]) : 2f);
+                    FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, 90f, 50f);
+                    break;
+                }
+
                 case "plaga": // plaga [mucha|poca|paredes] [DISTANCIA] [ALTURA] : (laboratorio) saca el báculo de la plaga encadenada; con mucha o poca, se pone ante alguien con mucha o poca gente al lado y dispara (sin esperar); con ALTURA, la cámara sube a mirarlo desde ahí. Con paredes, cuenta las parejas de vecinos a las que un obstáculo no deja encadenar. Dice cómo fue la cadena anterior.
                     yield return PlagueShot(parts.Length > 1 ? parts[1] : string.Empty, parts.Length > 2 ? Number(parts[2]) : 7f, parts.Length > 3 ? Number(parts[3]) : 0f);
                     break;
