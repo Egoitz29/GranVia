@@ -5,17 +5,15 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// La minigun (arma de prueba, tecla 7; no está en el árbol de mejoras). Con el clic mantenido los cañones cogen
-    /// velocidad y, ya a tope, escupe balas sin parar (las mismas que la pistola y la metralleta, ver
-    /// <see cref="Arsenal.ShootBullet"/>): cuanto más larga la ráfaga, más se abren. Disparando frena al jugador. Al
+    /// velocidad y, en cuanto giran algo (<see cref="MinigunMotion.fireSpin"/>), empieza a escupir balas cada vez más
+    /// deprisa hasta el triple largo que la metralleta (las mismas balas, ver <see cref="Arsenal.ShootBullet"/>, más
+    /// fuertes y atravesando a uno más): cuanto más larga la ráfaga, más se abren. Disparando frena al jugador. Al
     /// soltar, los cañones siguen girando un rato: volver a apretar enseguida dispara antes. Una caja de
     /// <see cref="MinigunMotion.magazine"/> balas; R o la caja vacía la cambian. La maneja <see cref="Arsenal"/>; cómo se
     /// ve lo lleva <see cref="MinigunRig"/>; los números, <see cref="MinigunMotion"/>.
     /// </summary>
     internal sealed class Minigun
     {
-        /// <summary>Los cañones disparan a partir de esta velocidad (fracción de la máxima).</summary>
-        private const float FireSpin = 0.97f;
-
         private readonly Arsenal _arsenal;
         private readonly FirstPersonPlayer _player;
         private readonly MinigunSound _sound;
@@ -74,7 +72,7 @@ namespace GranVia.Gameplay
 
             bool spinning = ready && trigger;
             _spin = Mathf.MoveTowards(_spin, spinning ? 1f : 0f, deltaTime / (spinning ? m.spinUp : inHand ? m.spinDown : 0.3f));
-            bool firing = spinning && _spin >= FireSpin && Ammo > 0;
+            bool firing = spinning && _spin >= m.fireSpin && Ammo > 0;
             _burst = firing ? _burst + deltaTime : Mathf.MoveTowards(_burst, 0f, deltaTime * 3f);
             _firing = Mathf.MoveTowards(_firing, firing ? 1f : 0f, deltaTime * 12f);
             Spread = Mathf.Lerp(m.spreadMin, m.spreadMax, Mathf.Clamp01(_burst / m.spreadTime));
@@ -82,7 +80,9 @@ namespace GranVia.Gameplay
             if (firing)
             {
                 // Con pocos FPS no pierde cadencia: puede salir más de una bala por fotograma.
-                float interval = 1f / m.fireRate;
+                // Al empezar dispara más despacio y acelera con los cañones.
+                float speed = Mathf.Lerp(m.startRate, 1f, Mathf.InverseLerp(m.fireSpin, 1f, _spin));
+                float interval = 1f / (m.fireRate * speed);
                 _nextShot = Mathf.Max(_nextShot, Time.time - deltaTime);
                 for (int shots = 0; Time.time >= _nextShot && Ammo > 0 && shots < 4; shots++)
                 {
@@ -139,12 +139,12 @@ namespace GranVia.Gameplay
             Transform eye = view.Eye;
             Vector2 offset = Random.insideUnitCircle * Spread;
             Vector3 direction = eye.rotation * Quaternion.Euler(offset.y, offset.x, 0f) * Vector3.forward;
-            Vector3 end = _arsenal.ShootBullet(new Ray(eye.position, direction), m.range, m.impact);
+            Vector3 end = _arsenal.ShootBullet(new Ray(eye.position, direction), m.range, m.impact, m.pierce);
 
             Vector3 muzzle = rig.Muzzle;
-            if (_shotCount % 2 == 0)
+            if (_shotCount % 3 != 0)
             {
-                _arsenal.Effects.Tracer(muzzle, end); // Una de cada dos: con todas, una cortina.
+                _arsenal.Effects.Tracer(muzzle, end); // Dos de cada tres: con todas, una cortina.
             }
 
             _arsenal.Effects.Casing(rig.Ejector, eye.right * 0.5f - eye.forward * 0.2f, -eye.up * 0.5f);
@@ -152,7 +152,7 @@ namespace GranVia.Gameplay
             _player.AddRecoil(m.cameraKick, Random.Range(-0.6f, 0.6f) * m.cameraKick);
             if (withEffects)
             {
-                _arsenal.Effects.Muzzle(muzzle, eye.forward, 0.2f, eye);
+                _arsenal.Effects.Muzzle(muzzle, eye.forward, m.flashSize, eye);
                 _sound.Shot();
             }
         }

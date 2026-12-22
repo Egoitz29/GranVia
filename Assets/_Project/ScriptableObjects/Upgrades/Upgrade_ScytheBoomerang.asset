@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_ScytheBoomerang
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: scythe_boomerang
+  displayName: "Guadaña errante"
+  description: "Con la guadaña en la mano, Q la lanza girando como un búmeran: corta a todos los que cruza, a la ida y a la vuelta. Q o clic con ella fuera: que vuelva."
+  icon: {fileID: 0}
+  branch: 0
+  nodePosition: {x: -0.94, y: 2.08}
+  glyph: 23
+  keystone: 0
+  flavor: "Siempre vuelve a las manos de su dueña."
+  displayNameEn: "Wandering Scythe"
+  descriptionEn: "With the scythe in hand, Q throws it spinning like a boomerang: it cuts everyone it crosses, going and coming back. Q or click while it is out: call it back."
+  flavorEn: "It always returns to its mistress's hands."
+  baseCost: 1200
+  costGrowth: 1
+  maxLevel: 1
+  stat: 31
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 0
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 63d61260bf0448ae8d055170880bbc0e, type: 2}
+    minLevel: 1

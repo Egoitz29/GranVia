@@ -5,6 +5,7 @@ using GranVia.Gameplay.Upgrades.Tree;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace GranVia.Gameplay.Lab
 {
@@ -27,6 +28,13 @@ namespace GranVia.Gameplay.Lab
         internal static float FlightScale = 1.6f;
         internal static float SwingTime = 0.3f;
 
+        private static ScytheBoomerang _instance;
+
+        public ScytheBoomerang() => _instance = this;
+
+        /// <summary>La guadaña está volando o a punto de soltarse: la guadaña no siega mientras tanto.</summary>
+        internal static bool Busy => _instance != null && (_instance._flight != null || Time.time < _instance._windingUntil);
+
         private ScytheBoomerangFlight _flight;
         private float _windingUntil; // Dando el tajo: aún no la ha soltado (por tiempo: si se cancela el tajo, no se queda trabada).
 
@@ -39,9 +47,19 @@ namespace GranVia.Gameplay.Lab
         /// <summary>La guadaña en las manos mientras no vuela; volando, las manos vacías.</summary>
         public override WeaponId Shows => _flight == null ? WeaponId.Scythe : WeaponId.None;
 
-        public override void OnPress() => Throw(1f);
+        public override void OnPress() => ThrowFromSlot(1f);
 
-        public override void OnAltPress() => Throw(-1f);
+        public override void OnAltPress() => ThrowFromSlot(-1f);
+
+        private void ThrowFromSlot(float curveSide)
+        {
+            if (_flight == null)
+            {
+                _fromScythe = false;
+            }
+
+            Throw(curveSide);
+        }
 
         private void Throw(float curveSide)
         {
@@ -113,8 +131,47 @@ namespace GranVia.Gameplay.Lab
             Arsenal.Sounds.BoltHome(); // Un clac seco al cogerla.
         }
 
-        /// <summary>Esta arma está en la mano (ranura 4 y elegida en el laboratorio).</summary>
-        private bool IsHeld() => Arsenal.Current == WeaponId.Lab && LabArsenal.Instance != null && LabArsenal.Instance.Current == this;
+        /// <summary>La guadaña que se lleva en la mano está volando (las manos se ven vacías).</summary>
+        internal static bool InFlight => _instance != null && _instance._flight != null && _instance._fromScythe;
+
+        /// <summary>
+        /// La habilidad de la guadaña (comprada en el árbol): con la guadaña en la mano, Q la lanza con curva a la izquierda
+        /// y, con ella fuera, Q o clic la hacen volver. Lo llama <see cref="Arsenal"/> cada frame con la guadaña en la mano.
+        /// </summary>
+        internal static void DriveFromScythe(bool canAct)
+        {
+            ScytheBoomerang weapon = _instance;
+            Keyboard keyboard = Keyboard.current;
+            Mouse mouse = Mouse.current;
+            if (weapon == null || keyboard == null)
+            {
+                return;
+            }
+
+            bool throwKey = keyboard.qKey.wasPressedThisFrame;
+            if (weapon._flight != null)
+            {
+                if (throwKey || (mouse != null && mouse.leftButton.wasPressedThisFrame))
+                {
+                    weapon._flight.Recall();
+                }
+
+                return;
+            }
+
+            if (throwKey && canAct)
+            {
+                weapon._fromScythe = true;
+                weapon.Throw(1f);
+            }
+        }
+
+        private bool _fromScythe;
+
+        /// <summary>Esta arma está en la mano: en la ranura 4 del laboratorio o, lanzada con Q, la guadaña.</summary>
+        private bool IsHeld() => _fromScythe
+            ? Arsenal.WieldsScythe
+            : Arsenal.Current == WeaponId.Lab && LabArsenal.Instance != null && LabArsenal.Instance.Current == this;
 
         public override void Settings()
         {

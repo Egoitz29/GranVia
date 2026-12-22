@@ -40,6 +40,9 @@ namespace GranVia.Gameplay.Lab
         /// <summary>Una línea que explica qué hace (en el panel F1).</summary>
         public virtual string Description => string.Empty;
 
+        /// <summary>Comprada en el árbol: sale en la ranura 4 también fuera del laboratorio.</summary>
+        public virtual bool Owned => false;
+
         public virtual void OnPress() { }
 
         public virtual void OnHold() { }

@@ -20,6 +20,7 @@ namespace GranVia.Gameplay.Lab
         public override UpgradeGlyph Glyph => UpgradeGlyph.Soul;
         public override float Interval => 1.2f;
         public override bool Hand => true;
+        public override bool Owned => Arsenal != null && Arsenal.SoulMagnetOwned;
 
         public override void OnPress()
         {

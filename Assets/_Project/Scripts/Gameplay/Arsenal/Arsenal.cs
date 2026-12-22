@@ -14,19 +14,19 @@ namespace GranVia.Gameplay
         Pistol = 2,
         Smg = 3,
 
-        /// <summary>Arma experimental (tecla 4): solo en el laboratorio (ver <see cref="Lab.LabArsenal"/>).</summary>
+        /// <summary>Ranura 4: las armas experimentales en el laboratorio; en la partida, las que se compren en el árbol (el imán de almas) (ver <see cref="Lab.LabArsenal"/>).</summary>
         Lab = 4,
 
-        /// <summary>De prueba: solo en el laboratorio, tecla 5 (ver <see cref="Arsenal.ChainsawEnabled"/>).</summary>
+        /// <summary>Tecla 5: se compra en el árbol (en el laboratorio, siempre) (ver <see cref="Arsenal.ChainsawEnabled"/>).</summary>
         Chainsaw = 5,
 
-        /// <summary>De prueba: solo en el laboratorio, tecla 6 (ver <see cref="Arsenal.KnifeEnabled"/>).</summary>
+        /// <summary>Tecla 6: se compra en el árbol (en el laboratorio, siempre) (ver <see cref="Arsenal.KnifeEnabled"/>).</summary>
         Knife = 6,
 
-        /// <summary>De prueba: solo en el laboratorio, tecla 7 (ver <see cref="Arsenal.MinigunEnabled"/>).</summary>
+        /// <summary>Tecla 7: se compra en el árbol (en el laboratorio, siempre) (ver <see cref="Arsenal.MinigunEnabled"/>).</summary>
         Minigun = 7,
 
-        /// <summary>De prueba: solo en el laboratorio, tecla 8 (ver <see cref="Arsenal.LauncherEnabled"/>).</summary>
+        /// <summary>Tecla 8: se compra en el árbol (en el laboratorio, siempre) (ver <see cref="Arsenal.LauncherEnabled"/>).</summary>
         Launcher = 8,
     }
 
@@ -35,14 +35,17 @@ namespace GranVia.Gameplay
     ///
     ///  - 1: la mano; con la siega mejorada, la guadaña (la maneja <see cref="ScytheAttack"/>).
     ///  - 2 pistola, 3 metralleta (o la rueda). R recarga. G lanza una granada con cualquier arma.
-    ///  - 5 motosierra (solo en el laboratorio, ver <see cref="GranVia.Gameplay.Chainsaw"/>): clic mantenido.
-    ///  - 6 cuchillo de caza (solo en el laboratorio, ver <see cref="GranVia.Gameplay.Knife"/>): puñaladas con el clic mantenido.
-    ///  - 7 minigun (solo en el laboratorio, ver <see cref="GranVia.Gameplay.Minigun"/>): clic mantenido, los cañones giran y dispara.
-    ///  - 8 lanzagranadas (solo en el laboratorio, ver <see cref="GrenadeLauncher"/>): cada clic, una granada que estalla al chocar.
+    ///  - 5 motosierra (se compra en el árbol, ver <see cref="GranVia.Gameplay.Chainsaw"/>): clic mantenido.
+    ///  - 6 cuchillo de caza (se compra en el árbol, ver <see cref="GranVia.Gameplay.Knife"/>): puñaladas con el clic mantenido.
+    ///  - 7 minigun (se compra en el árbol, ver <see cref="GranVia.Gameplay.Minigun"/>): clic mantenido, los cañones giran y dispara.
+    ///  - 8 lanzagranadas (se compra en el árbol, ver <see cref="GrenadeLauncher"/>): cada clic, una granada que estalla al chocar.
+    ///  - 4 imán de almas (se compra en el árbol; es un arma de <see cref="Lab.LabArsenal"/>).
+    ///  - Q con la guadaña en la mano: la lanza como un búmeran, si se ha comprado (ver <see cref="Lab.ScytheBoomerang"/>).
     ///
     /// Las balas atraviesan a varios si se mejora, empujan el cuerpo por donde entran y también mueven a los
     /// que ya están en el suelo. La explosión lanza los cuerpos hacia fuera. Todo disparo asusta a la calle.
-    /// Las armas se consiguen en la rama Arsenal del árbol; los valores los pone UpgradeSystem.
+    /// Las armas se consiguen en el árbol (ramas Arsenal, Carnicería y Cosecha); los valores los pone UpgradeSystem.
+    /// En el laboratorio las de prueba están todas sin comprarlas.
     /// </summary>
     [DefaultExecutionOrder(-9)]
     public sealed class Arsenal : MonoBehaviour
@@ -66,19 +69,33 @@ namespace GranVia.Gameplay
             public bool Unlocked;
         }
 
+        /// <summary>Las armas que dan las mejoras (ver <see cref="ApplyUnlocks"/>).</summary>
+        public struct Unlocks
+        {
+            public bool Pistol;
+            public bool Smg;
+            public int Grenades;
+            public bool Knife;
+            public bool Chainsaw;
+            public bool Minigun;
+            public bool Launcher;
+            public bool SoulMagnet;
+            public bool ScytheBoomerang;
+        }
+
         /// <summary>
-        /// Arma de prueba: solo en el laboratorio (tecla 5), sin pasar por el árbol. En la partida normal no aparece (salvo en
-        /// las capturas automáticas, <see cref="DevCapture"/>, para probarla en la calle).
+        /// La motosierra sin comprarla: en el laboratorio (tecla 5) y en las capturas automáticas (<see cref="DevCapture"/>),
+        /// para probarla en la calle. En la partida se compra en el árbol.
         /// </summary>
         internal static bool ChainsawEnabled => Laboratorio.Active || DevCapture.Active;
 
-        /// <summary>Arma de prueba: solo en el laboratorio (tecla 6), sin pasar por el árbol. En la partida normal no aparece.</summary>
+        /// <summary>El cuchillo sin comprarlo: en el laboratorio (tecla 6). En la partida se compra en el árbol.</summary>
         internal static bool KnifeEnabled => Laboratorio.Active;
 
-        /// <summary>Arma de prueba: solo en el laboratorio (tecla 7), sin pasar por el árbol. En la partida normal no aparece.</summary>
+        /// <summary>La minigun sin comprarla: en el laboratorio (tecla 7). En la partida se compra en el árbol.</summary>
         internal static bool MinigunEnabled => Laboratorio.Active;
 
-        /// <summary>Arma de prueba: solo en el laboratorio (tecla 8), sin pasar por el árbol. En la partida normal no aparece (salvo en las capturas automáticas).</summary>
+        /// <summary>El lanzagranadas sin comprarlo: en el laboratorio (tecla 8) y en las capturas automáticas. En la partida se compra en el árbol.</summary>
         internal static bool LauncherEnabled => Laboratorio.Active || DevCapture.Active;
 
         private const float GrenadeRecharge = 7f;
@@ -120,6 +137,10 @@ namespace GranVia.Gameplay
         private float _grenadeTimer;
         private float _debugFireUntil;
         private int _grenadeCapacity;
+        private bool _knifeOwned;
+        private bool _chainsawOwned;
+        private bool _minigunOwned;
+        private bool _launcherOwned;
 
         public static Arsenal Instance { get; private set; }
 
@@ -142,9 +163,17 @@ namespace GranVia.Gameplay
         private bool ScytheOwned => _scythe != null && _scythe.HasScythe;
 
         /// <summary>La mano o la guadaña están en uso: manda <see cref="ScytheAttack"/>.</summary>
-        public bool HandFree => !UsingGun && !UsingChainsaw && !UsingKnife && !UsingMinigun && !UsingLauncher && Current != WeaponId.Lab && (_view == null || !_view.IsThrowing);
+        public bool HandFree => !UsingGun && !UsingChainsaw && !UsingKnife && !UsingMinigun && !UsingLauncher && Current != WeaponId.Lab
+                                && (_view == null || !_view.IsThrowing) && !(WieldsScythe && Lab.ScytheBoomerang.Busy);
 
-        public bool HasAnyWeapon => _pistol.Unlocked || _smg.Unlocked || _grenadeCapacity > 0;
+        public bool HasAnyWeapon => _pistol.Unlocked || _smg.Unlocked || _grenadeCapacity > 0 || _knifeOwned || _chainsawOwned || _minigunOwned
+                                    || _launcherOwned || SoulMagnetOwned;
+
+        /// <summary>Comprado el imán de almas: sale en la ranura 4 (ver <see cref="Lab.SoulMagnet"/>).</summary>
+        public bool SoulMagnetOwned { get; private set; }
+
+        /// <summary>Comprada la guadaña búmeran: con la guadaña en la mano, Q la lanza (ver <see cref="Lab.ScytheBoomerang"/>).</summary>
+        public bool ScytheBoomerangOwned { get; private set; }
         public int Grenades { get; private set; }
         public int GrenadeCapacity => _grenadeCapacity;
         public float GrenadeProgress => Grenades >= _grenadeCapacity ? 1f : Mathf.Clamp01(_grenadeTimer / GrenadeRecharge);
@@ -180,10 +209,10 @@ namespace GranVia.Gameplay
             WeaponId.Pistol => _pistol.Unlocked,
             WeaponId.Smg => _smg.Unlocked,
             WeaponId.Lab => Lab.LabArsenal.Available,
-            WeaponId.Chainsaw => ChainsawEnabled,
-            WeaponId.Knife => KnifeEnabled,
-            WeaponId.Minigun => MinigunEnabled,
-            WeaponId.Launcher => LauncherEnabled,
+            WeaponId.Chainsaw => ChainsawEnabled || _chainsawOwned,
+            WeaponId.Knife => KnifeEnabled || _knifeOwned,
+            WeaponId.Minigun => MinigunEnabled || _minigunOwned,
+            WeaponId.Launcher => LauncherEnabled || _launcherOwned,
             _ => true,
         };
 
@@ -222,10 +251,43 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>Lo que dan las mejoras. Al conseguir un arma nueva se saca sola.</summary>
-        public void ApplyUnlocks(bool pistol, bool smg, int grenades)
+        public void ApplyUnlocks(Unlocks unlocks)
         {
+            bool pistol = unlocks.Pistol;
+            bool smg = unlocks.Smg;
+            int grenades = unlocks.Grenades;
             bool newPistol = pistol && !_pistol.Unlocked;
             bool newSmg = smg && !_smg.Unlocked;
+
+            // La que se acaba de comprar se saca sola (si no estaba ya, gratis, en el laboratorio).
+            WeaponId bought = WeaponId.None;
+            if (unlocks.Knife && !_knifeOwned && !KnifeEnabled)
+            {
+                bought = WeaponId.Knife;
+            }
+
+            if (unlocks.Chainsaw && !_chainsawOwned && !ChainsawEnabled)
+            {
+                bought = WeaponId.Chainsaw;
+            }
+
+            if (unlocks.Minigun && !_minigunOwned && !MinigunEnabled)
+            {
+                bought = WeaponId.Minigun;
+            }
+
+            if (unlocks.Launcher && !_launcherOwned && !LauncherEnabled)
+            {
+                bought = WeaponId.Launcher;
+            }
+
+            bool newMagnet = unlocks.SoulMagnet && !SoulMagnetOwned && !Laboratorio.Active;
+            _knifeOwned = unlocks.Knife;
+            _chainsawOwned = unlocks.Chainsaw;
+            _minigunOwned = unlocks.Minigun;
+            _launcherOwned = unlocks.Launcher;
+            SoulMagnetOwned = unlocks.SoulMagnet;
+            ScytheBoomerangOwned = unlocks.ScytheBoomerang;
             _pistol.Unlocked = pistol;
             _smg.Unlocked = smg;
             if (grenades > _grenadeCapacity)
@@ -243,6 +305,14 @@ namespace GranVia.Gameplay
             else if (_statsApplied && (newPistol || newSmg))
             {
                 Current = newSmg ? WeaponId.Smg : WeaponId.Pistol;
+            }
+            else if (_statsApplied && bought != WeaponId.None)
+            {
+                Current = bought;
+            }
+            else if (_statsApplied && newMagnet && Lab.LabArsenal.Instance != null && Lab.LabArsenal.Instance.Pick<Lab.SoulMagnet>())
+            {
+                Current = WeaponId.Lab;
             }
 
             if (newPistol)
@@ -299,6 +369,12 @@ namespace GranVia.Gameplay
             if (Current == WeaponId.Lab)
             {
                 Lab.LabArsenal.Instance?.Drive(_view.CanAct);
+                return;
+            }
+
+            if (WieldsScythe && ScytheBoomerangOwned)
+            {
+                Lab.ScytheBoomerang.DriveFromScythe(_view.CanAct);
                 return;
             }
 
@@ -364,7 +440,7 @@ namespace GranVia.Gameplay
                 return lab == null ? WeaponId.None : lab.Shows;
             }
 
-            return Current == WeaponId.Scythe && !ScytheOwned ? WeaponId.None : Current;
+            return Current == WeaponId.Scythe && (!ScytheOwned || Lab.ScytheBoomerang.InFlight) ? WeaponId.None : Current;
         }
 
         private bool TryBuild()
@@ -543,16 +619,18 @@ namespace GranVia.Gameplay
         /// <summary>
         /// Una bala por el rayo: mata a los que atraviesa (perdiendo fuerza con cada cuerpo), sacude lo sólido donde se
         /// para y, con plomo maldito, estalla. Devuelve donde acaba (para la trazadora). La usan las armas de fuego y la minigun.
+        /// <paramref name="extraPierce"/>: cuerpos de más que atraviesa, además de los de <see cref="Pierce"/>.
         /// </summary>
-        internal Vector3 ShootBullet(Ray ray, float range, float impact)
+        internal Vector3 ShootBullet(Ray ray, float range, float impact, int extraPierce = 0)
         {
+            int pierce = Pierce + extraPierce;
             Vector3 direction = ray.direction;
             bool solid = Physics.Raycast(ray, out RaycastHit hit, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             float reach = solid ? hit.distance : range;
             CrowdCommands.PickAgentsAlongRay(ray, reach, _hits);
 
             // La bala va perdiendo fuerza con cada cuerpo que atraviesa.
-            int victims = Mathf.Min(_hits.Count, 1 + Pierce);
+            int victims = Mathf.Min(_hits.Count, 1 + pierce);
             float strength = impact;
             for (int i = 0; i < victims; i++)
             {
@@ -566,7 +644,7 @@ namespace GranVia.Gameplay
                 strength *= 0.82f;
             }
 
-            bool stopped = victims > Pierce; // Se queda en el último cuerpo.
+            bool stopped = victims > pierce; // Se queda en el último cuerpo.
             Vector3 end = stopped ? ray.GetPoint(_hits[victims - 1].Distance) : ray.GetPoint(reach);
             if (!stopped && solid)
             {

@@ -83,6 +83,24 @@ namespace GranVia.Gameplay.Upgrades
 
         /// <summary>1 o más = cada bala que acierta estalla.</summary>
         CursedRounds = 25,
+
+        /// <summary>1 o más = se tiene el cuchillo de caza (tecla 6).</summary>
+        Knife = 26,
+
+        /// <summary>1 o más = se tiene la motosierra (tecla 5).</summary>
+        Chainsaw = 27,
+
+        /// <summary>1 o más = se tiene la minigun (tecla 7).</summary>
+        Minigun = 28,
+
+        /// <summary>1 o más = se tiene el lanzagranadas (tecla 8).</summary>
+        Launcher = 29,
+
+        /// <summary>1 o más = se tiene el imán de almas (tecla 4).</summary>
+        SoulMagnet = 30,
+
+        /// <summary>1 o más = la guadaña se puede lanzar como un búmeran (tecla Q con ella en la mano).</summary>
+        ScytheBoomerang = 31,
     }
 
     /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>

@@ -538,7 +538,7 @@ namespace GranVia.Gameplay.Upgrades
             {
                 UpgradeBranch.Siega => new Color(0.95f, 0.9f, 0.8f),
                 UpgradeBranch.Sombra => new Color(0.68f, 0.54f, 1f),
-                UpgradeBranch.Marca => new Color(0.64f, 0.86f, 0.46f),
+                UpgradeBranch.Carniceria => new Color(0.9f, 0.27f, 0.36f),
                 UpgradeBranch.Cosecha => new Color(1f, 0.76f, 0.36f),
                 UpgradeBranch.Aura => new Color(0.44f, 0.86f, 0.9f),
                 UpgradeBranch.Arsenal => new Color(1f, 0.46f, 0.34f),

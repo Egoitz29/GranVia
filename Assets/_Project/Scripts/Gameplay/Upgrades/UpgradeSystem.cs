@@ -250,8 +250,18 @@ namespace GranVia.Gameplay.Upgrades
 
             if (Arsenal.Instance != null)
             {
-                Arsenal.Instance.ApplyUnlocks(
-                    GetStat(UpgradeStat.Pistol) >= 1f, GetStat(UpgradeStat.Smg) >= 1f, Mathf.RoundToInt(GetStat(UpgradeStat.Grenades)));
+                Arsenal.Instance.ApplyUnlocks(new Arsenal.Unlocks
+                {
+                    Pistol = GetStat(UpgradeStat.Pistol) >= 1f,
+                    Smg = GetStat(UpgradeStat.Smg) >= 1f,
+                    Grenades = Mathf.RoundToInt(GetStat(UpgradeStat.Grenades)),
+                    Knife = GetStat(UpgradeStat.Knife) >= 1f,
+                    Chainsaw = GetStat(UpgradeStat.Chainsaw) >= 1f,
+                    Minigun = GetStat(UpgradeStat.Minigun) >= 1f,
+                    Launcher = GetStat(UpgradeStat.Launcher) >= 1f,
+                    SoulMagnet = GetStat(UpgradeStat.SoulMagnet) >= 1f,
+                    ScytheBoomerang = GetStat(UpgradeStat.ScytheBoomerang) >= 1f,
+                });
                 Arsenal.Instance.Pierce = Mathf.RoundToInt(GetStat(UpgradeStat.BulletPierce));
                 Arsenal.Instance.ReloadScale = GetStat(UpgradeStat.ReloadScale);
                 Arsenal.Instance.BlastRadius = GetStat(UpgradeStat.BlastRadius);

@@ -38,7 +38,7 @@ namespace GranVia.Gameplay.Upgrades
             {
                 UpgradeBranch.Siega => Loc.T("Siega", "Reaping"),
                 UpgradeBranch.Sombra => Loc.T("Sombra", "Shadow"),
-                UpgradeBranch.Marca => Loc.T("Marca", "Mark"),
+                UpgradeBranch.Carniceria => Loc.T("Carnicería", "Butchery"),
                 UpgradeBranch.Cosecha => Loc.T("Cosecha", "Harvest"),
                 UpgradeBranch.Aura => "Aura",
                 UpgradeBranch.Arsenal => "Arsenal",
@@ -110,6 +110,24 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeStat.CursedRounds => value >= 1f
                     ? Loc.T("Cada bala estalla", "Every bullet explodes")
                     : Loc.T("Balas corrientes", "Ordinary bullets"),
+                UpgradeStat.Knife => value >= 1f
+                    ? Loc.T("Cuchillo: tecla 6", "Knife: key 6")
+                    : Loc.T("Sin cuchillo", "No knife"),
+                UpgradeStat.Chainsaw => value >= 1f
+                    ? Loc.T("Motosierra: tecla 5", "Chainsaw: key 5")
+                    : Loc.T("Sin motosierra", "No chainsaw"),
+                UpgradeStat.Minigun => value >= 1f
+                    ? Loc.T("Minigun: tecla 7", "Minigun: key 7")
+                    : Loc.T("Sin minigun", "No minigun"),
+                UpgradeStat.Launcher => value >= 1f
+                    ? Loc.T("Lanzagranadas: tecla 8", "Grenade launcher: key 8")
+                    : Loc.T("Sin lanzagranadas", "No grenade launcher"),
+                UpgradeStat.SoulMagnet => value >= 1f
+                    ? Loc.T("Imán de almas: tecla 4", "Soul magnet: key 4")
+                    : Loc.T("Sin imán", "No magnet"),
+                UpgradeStat.ScytheBoomerang => value >= 1f
+                    ? Loc.T("Guadaña en mano: Q la lanza", "Scythe in hand: Q throws it")
+                    : Loc.T("La guadaña no se suelta", "The scythe stays in your hands"),
                 _ => F(value, "0.##"),
             };
         }
@@ -135,12 +153,18 @@ namespace GranVia.Gameplay.Upgrades
                 (radius <= 0f ? Loc.T("un solo peatón", "a single pedestrian") : Loc.T($"radio {F(radius, "0.0")} m", $"radius {F(radius, "0.0")} m"))
                 + Loc.T($" · recarga {F(cooldown, "0.00")} s", $" · cooldown {F(cooldown, "0.00")} s"));
 
-            if (upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f || upgrades.GetStat(UpgradeStat.ReapEcho) >= 1f)
+            bool boomerang = upgrades.GetStat(UpgradeStat.ScytheBoomerang) >= 1f;
+            if (upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f || upgrades.GetStat(UpgradeStat.ReapEcho) >= 1f || boomerang)
             {
                 string extras = upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f ? Loc.T("siega continua", "nonstop reaping") : string.Empty;
                 if (upgrades.GetStat(UpgradeStat.ReapEcho) >= 1f)
                 {
                     extras += (extras.Length > 0 ? " · " : string.Empty) + Loc.T("eco", "echo");
+                }
+
+                if (boomerang)
+                {
+                    extras += (extras.Length > 0 ? " · " : string.Empty) + Loc.T("búmeran (Q)", "boomerang (Q)");
                 }
 
                 Line(text, Loc.T("Guadaña", "Scythe"), extras);
@@ -174,6 +198,11 @@ namespace GranVia.Gameplay.Upgrades
 
             string guns = upgrades.GetStat(UpgradeStat.Pistol) >= 1f ? Loc.T("pistola", "pistol") : string.Empty;
             guns += upgrades.GetStat(UpgradeStat.Smg) >= 1f ? Loc.T(" · metralleta", " · submachine gun") : string.Empty;
+            guns += upgrades.GetStat(UpgradeStat.Minigun) >= 1f ? " · minigun" : string.Empty;
+            guns += upgrades.GetStat(UpgradeStat.Launcher) >= 1f ? Loc.T(" · lanzagranadas", " · grenade launcher") : string.Empty;
+            guns += upgrades.GetStat(UpgradeStat.Knife) >= 1f ? Loc.T(" · cuchillo", " · knife") : string.Empty;
+            guns += upgrades.GetStat(UpgradeStat.Chainsaw) >= 1f ? Loc.T(" · motosierra", " · chainsaw") : string.Empty;
+            guns += upgrades.GetStat(UpgradeStat.SoulMagnet) >= 1f ? Loc.T(" · imán de almas", " · soul magnet") : string.Empty;
             float grenades = upgrades.GetStat(UpgradeStat.Grenades);
             guns += grenades >= 1f
                 ? $" · {F(grenades, "0")} {(grenades < 1.5f ? Loc.T("granada", "grenade") : Loc.T("granadas", "grenades"))}"

@@ -52,8 +52,7 @@ namespace GranVia.Gameplay
 
         private void Awake()
         {
-            Instance = this;
-            gameObject.AddComponent<LabArsenal>();
+            Instance = this; // LabArsenal se crea solo (también existe fuera del laboratorio).
         }
 
         private void OnDestroy()
