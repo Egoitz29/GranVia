@@ -38,6 +38,10 @@ Shader "GranVia/City/Facade"
         #define M_CLOCK 9
         #define M_NEON 10
         #define M_GOLD 11
+        #define M_SCREEN 12
+        #define M_LATTICE 13
+        #define M_CURTAIN 14
+        #define M_HEDGE 15
 
         // Paleta (sRGB → lineal; el compilador lo resuelve con las constantes).
         #define PAL(hex) SRGBToLinear(float3(((hex) >> 16 & 0xFF) / 255.0, ((hex) >> 8 & 0xFF) / 255.0, ((hex) & 0xFF) / 255.0))
@@ -58,6 +62,14 @@ Shader "GranVia/City/Facade"
         #define C_VENTANA PAL(0xFFD08A)
         #define C_TINTA PAL(0x171112)
         #define C_BRASA PAL(0xFF4D1F)
+        #define C_FAROLA PAL(0xFFB86B)
+        #define C_NEON_ROSA PAL(0xFF5C8A)
+        #define C_NEON_CIAN PAL(0x5CE1FF)
+        #define C_HOJA PAL(0x6E9A4B)
+        #define C_HOJA_CLARA PAL(0x8DB359)
+        #define C_OTONO PAL(0xC9773E)
+        #define C_HUESO PAL(0xDECFAD)
+        #define C_GRANITO PAL(0xA9A39A)
 
         int FacadeMaterial(CityVaryings input) { return (int)round(input.color.a * 15.0); }
 
@@ -73,6 +85,15 @@ Shader "GranVia/City/Facade"
             int material = FacadeMaterial(input);
             float2 uv = input.uv; // Metros a lo largo; 0..1 en altura.
             float w = max(fwidth(uv.x), 1e-4);
+            float2 uvDx = ddx(uv), uvDy = ddy(uv);
+            if (material == M_NEON)
+            {
+                // Neón de azotea: solo las letras (alfa del atlas). La pantalla LED (uv1.y = 2) es opaca.
+                if (input.uv1.y > 1.5) return 1;
+                float a = SAMPLE_TEXTURE2D_GRAD(_Signs, sampler_Signs, uv, uvDx, uvDy).a;
+                return saturate((a - 0.5) * 4.0 + 0.5);
+            }
+
             if (material == M_AWNING)
             {
                 if (input.uv1.x < 0.5) return 1;
@@ -80,6 +101,21 @@ Shader "GranVia/City/Facade"
                 float x = frac(uv.x / 0.5) * 2.0 - 1.0;
                 float edge = 0.55 * x * x;
                 return saturate((uv.y - edge) / max(fwidth(uv.y), 1e-4) + 0.5);
+            }
+
+            if (material == M_LATTICE)
+            {
+                if (input.uv1.z > 0.5) return 1; // Vigas y plataformas: macizas, pero se encienden como la celosía.
+                // Celosía de la Torre Eiffel: marco de cada celda y sus dos diagonales, gruesos (uv en metros).
+                float2 q = uv / max(input.uv1.y, 0.2);
+                float2 px = fwidth(q) + 1e-4;
+                float2 f = frac(q) - 0.5;
+                float2 edge = 0.5 - abs(f);
+                float frame = max(saturate((0.075 - edge.x) / px.x + 0.5), saturate((0.075 - edge.y) / px.y + 0.5));
+                float pd = max(px.x, px.y);
+                float diagonal = max(Band((f.x - f.y) * 0.7071, 0.05, pd), Band((f.x + f.y) * 0.7071, 0.05, pd));
+                float nearLattice = saturate(0.16 / pd - 0.5); // De lejos, un velo: se sigue leyendo la silueta.
+                return saturate(lerp(0.62, max(frame, diagonal), nearLattice));
             }
 
             if (material != M_RAIL) return 1;
@@ -153,6 +189,187 @@ Shader "GranVia/City/Facade"
             return float4(c, lamp);
         }
 
+        // ---------------------------------------------------------------- Pantallas de Times Square
+        // Anuncios hechos con lo que ya hay: los carteles y neones del atlas de rótulos y formas planas de la
+        // paleta (soles con rayos, franjas, cintas de letras). Cada pantalla cambia de anuncio cada 9 s con un
+        // barrido; al morir la ciudad se van apagando, fallan y acaban enseñando calaveras.
+
+        float ScreenHash(float a, float b) { return CityHash(float2(a * 0.731 + b * 0.117, b * 0.293 + a * 0.071)); }
+
+        float3 ScreenPalette(float h)
+        {
+            int i = (int)floor(frac(h) * 8.0);
+            return i == 0 ? C_TOLDO_ROJO : i == 1 ? C_CARTEL_AMARILLO : i == 2 ? C_CARTEL_AZUL : i == 3 ? C_NEON_ROSA
+                 : i == 4 ? C_NEON_CIAN : i == 5 ? C_TOLDO_VERDE : i == 6 ? C_OCRE : C_CORNISA;
+        }
+
+        static float _ScreenLod;
+        float3 SampleSigns(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_Signs, sampler_Signs, uv, _ScreenLod).rgb; }
+
+        // Cartel vertical (1:2) del atlas: los ocho de la fila de 1024..1536 px. Los de calavera son el 3 y el 6.
+        float3 Poster(float2 uv, float index)
+        {
+            float2 inner = lerp(float2(0.02, 0.01), float2(0.98, 0.99), saturate(uv));
+            return SampleSigns(float2((index + inner.x) / 8.0, 0.25 + 0.25 * inner.y));
+        }
+
+        // Pseudotexto de cinta: letras de 5 × 7 puntos sacadas del hash.
+        float TickerGlyphs(float2 p, float seed)
+        {
+            float2 cell = floor(p);
+            float2 dot7 = floor(frac(p) * float2(6.0, 9.0)) - float2(0.0, 1.0);
+            if (dot7.x > 4.0 || dot7.y < 0.0 || dot7.y > 6.0) return 0;
+            float letter = floor(ScreenHash(cell.x, seed) * 26.0);
+            if (ScreenHash(cell.x * 0.37, seed + 3.0) < 0.16) return 0; // Espacio entre palabras.
+            return step(0.48, ScreenHash(letter * 7.0 + dot7.x, dot7.y + 11.0));
+        }
+
+        float3 ScreenProgram(int program, float2 uv, float2 size, float seed, float t)
+        {
+            float aspect = size.x / max(size.y, 0.01);
+            float3 a = ScreenPalette(seed * 3.1);
+            float3 b = ScreenPalette(seed * 5.7 + 0.37);
+            if (program == 0)
+            {
+                // Uno o varios carteles del atlas, uno junto a otro, con un vaivén lento.
+                float n = max(1.0, round(aspect * 2.0));
+                float slot = floor(uv.x * n);
+                float2 local = float2(frac(uv.x * n), uv.y);
+                local = (local - 0.5) * (0.96 - 0.03 * sin(t * 0.4 + slot)) + 0.5;
+                return Poster(local, floor(ScreenHash(slot + 1.0, seed) * 8.0));
+            }
+
+            if (program == 1)
+            {
+                // Sol de anuncio: degradado, rayos que giran y un disco con franjas que sube y baja.
+                float2 q = (uv - 0.5) * float2(aspect, 1.0);
+                float2 c = q - float2(0.0, 0.06 * sin(t * 1.7));
+                float r = length(c);
+                float angle = atan2(c.y, c.x) + t * 0.25;
+                float rays = step(0.5, frac(angle * 2.546));
+                float3 col = lerp(a, a * 0.7, rays * 0.55) * lerp(0.8, 1.0, uv.y);
+                float disc = step(r, 0.3);
+                float stripes = step(0.62, frac((c.y + 0.3) * 6.0)) * step(c.y, -0.02);
+                col = lerp(col, lerp(b, a * 0.4, stripes), disc);
+                float ring = step(abs(r - 0.36), 0.02);
+                return lerp(col, C_CORNISA, ring);
+            }
+
+            if (program == 2)
+            {
+                // Cinta de noticias: dos líneas de letras que corren, sobre un fondo oscuro con franjas.
+                float rows = max(2.0, round(size.y / max(size.x / 14.0, 0.6)));
+                float row = floor(uv.y * rows);
+                float speed = (fmod(row, 2.0) < 0.5 ? 1.0 : -0.6) * (3.0 + 2.0 * ScreenHash(row, seed));
+                float2 p = float2(uv.x * aspect * rows * 1.6 + t * speed, frac(uv.y * rows));
+                float glyph = TickerGlyphs(p, seed + row * 13.0);
+                float band = step(0.9, frac(uv.y * rows)) + step(frac(uv.y * rows), 0.06);
+                float3 ink = row < 0.5 ? C_CARTEL_AMARILLO : ScreenPalette(seed * 9.0 + row * 0.13);
+                float3 col = lerp(C_CARTEL_AZUL * 0.25, C_TINTA, 0.5);
+                col = lerp(col, a * 0.6, band);
+                return lerp(col, ink, glyph);
+            }
+
+            if (program == 3)
+            {
+                // Franjas de colores en diagonal que avanzan y una banda con el nombre en grande (letras de la cinta).
+                float diagonal = uv.x * aspect + uv.y * 0.6 - t * 0.35;
+                float3 col = ScreenPalette(floor(diagonal * 7.0) * 0.137 + seed);
+                float band = step(abs(uv.y - 0.5), 0.19);
+                float glyph = TickerGlyphs(float2(uv.x * aspect * 4.5 + 20.0, saturate((uv.y - 0.31) / 0.38) * 0.999), seed * 7.0 + 5.0);
+                col = lerp(col, C_CORNISA, band);
+                return lerp(col, C_TINTA, glyph * band);
+            }
+
+            // Neones y rótulos del atlas en grande: los rótulos de tienda (4:1) o la cinta de neón del tambor.
+            if (aspect > 2.6 && ScreenHash(seed, 4.0) > 0.4)
+            {
+                float n = max(1.0, round(aspect / 4.0));
+                float cell = floor(ScreenHash(floor(uv.x * n), seed) * 32.0);
+                float2 local = float2(frac(uv.x * n), uv.y);
+                float column = fmod(cell, 4.0), line_ = floor(cell / 4.0);
+                local = lerp(0.02, 0.98, local);
+                return SampleSigns(float2((column + local.x) * 0.25, 1.0 - (line_ + 1.0 - local.y) * 0.0625));
+            }
+
+            float2 wide = float2(frac(uv.x - t * 0.03), uv.y);
+            return SampleSigns(float2(wide.x * 0.5, 0.01 + wide.y * 0.115));
+        }
+
+        // Color de la pantalla en este punto (sin luz): x 0..1 a lo ancho, y 0..1 a lo alto.
+        float3 ScreenColor(float2 uv, float2 size, float seed, float hint, float t)
+        {
+            float period = 9.0;
+            float clock = t + seed * 41.0;
+            float slot = floor(clock / period);
+            float local = clock - slot * period;
+            float pick = ScreenHash(slot, seed * 17.0);
+            int program = hint > 0.5 ? (int)hint - 1 : (int)floor(pick * 5.0);
+
+            // Al morir la ciudad, cada vez más pantallas enseñan una calavera.
+            float dead = 1.0 - _CityAlive;
+            bool skull = ScreenHash(slot + 7.0, seed) < dead * 0.9 - 0.15;
+            float3 c;
+            if (skull)
+            {
+                float n = max(1.0, round(size.x / max(size.y, 0.01) * 2.0));
+                c = Poster(float2(frac(uv.x * n), uv.y), ScreenHash(floor(uv.x * n), slot) < 0.5 ? 3.0 : 6.0);
+            }
+            else
+            {
+                c = ScreenProgram(program, uv, size, seed, local);
+            }
+
+            // Barrido al cambiar: una cortina de color que cruza la pantalla.
+            float wipe = saturate(local / 0.45);
+            float curtain = step(abs(uv.x - wipe), 0.06) * step(local, 0.45);
+            return lerp(c * step(uv.x, wipe + 0.06), ScreenPalette(seed * 2.3 + slot * 0.1), curtain);
+        }
+
+        // ---------------------------------------------------------------- Muro cortina de los rascacielos
+
+        float3 CurtainShade(CityVaryings input, float3 N, float3 V, float3 tint, inout SurfaceData surface)
+        {
+            float2 meters = input.uv;
+            float seed = input.uv1.x;
+            float2 bay = max(input.uv1.yz, float2(0.5, 1.0));
+            bool masonry = input.uv1.w > 0.5;
+            float2 cellId = floor(meters / bay);
+            float2 local = frac(meters / bay) * bay; // Metros dentro de la celda.
+            float2 px = fwidth(meters) + 1e-4;
+            float h = CityHash(cellId + seed * 31.0);
+            float hFloor = CityHash(float2(cellId.y, seed * 7.0));
+
+            // Hueco de la ventana dentro de la celda (en la obra, un hueco; en el cristal, casi todo).
+            float2 open = masonry ? float2(0.26, 0.85) : float2(0.05, 0.62);
+            float2 openTop = masonry ? float2(bay.x - 0.26, bay.y - 0.75) : float2(bay.x - 0.05, bay.y - 0.12);
+            float2 inside = saturate((local - open) / px + 0.5) * saturate((openTop - local) / px + 0.5);
+            float glassMask = inside.x * inside.y;
+            float far = saturate(max(px.x / bay.x, px.y / bay.y) * 3.0 - 0.6); // Lejos, la rejilla se funde.
+
+            // Lo que no es cristal: obra (con una imposta cada pocas plantas) o montantes y antepechos.
+            float3 frame = masonry ? tint * lerp(0.92, 1.0, CityHash(cellId.yy + seed)) : tint * 0.55 + C_PIZARRA * 0.2;
+            if (masonry && fmod(cellId.y, 6.0) < 0.5 && local.y < 0.35) frame = lerp(frame, C_CORNISA, 0.55);
+
+            // El cristal: el cielo reflejado (cada paño con su desvío) y, de noche, oficinas encendidas.
+            float3 R = reflect(-V, N);
+            R.y += (h - 0.5) * 0.12;
+            float fresnel = 0.12 + 0.88 * pow(1 - saturate(dot(V, N)), 3);
+            float dayLight = saturate(dot(_CitySkyHorizon.rgb, 0.333) * 1.5);
+            float3 sky = CitySkyReflection(normalize(R));
+            float3 glassTint = masonry ? C_PIZARRA * 0.4 : lerp(C_CRISTAL, tint, 0.45) * 0.45;
+            float3 glass = glassTint * (0.25 + 0.55 * dayLight) + sky * fresnel * (masonry ? 0.35 : 0.75);
+            float turnOn = saturate((_CityNight - 0.5 * frac(h * 5.3)) * 5.0);
+            float lit = step(h, 0.62) * step(frac(h * 91.7 + seed), _CityAlive * 0.98) * turnOn * step(0.12, hFloor);
+            float3 office = lerp(C_VENTANA, C_CORNISA, step(0.5, frac(h * 13.0))) * (masonry ? 1.0 : 0.85);
+            glass += office * lit * _WindowGlow * 0.9;
+
+            float mask = lerp(glassMask, masonry ? 0.32 : 0.8, far);
+            surface.albedo = lerp(frame, C_TINTA, mask);
+            surface.smoothness = lerp(masonry ? 0.15 : 0.45, 0.9, mask);
+            return glass * mask;
+        }
+
         float4 FacadeShade(CityVaryings input)
         {
             int material = FacadeMaterial(input);
@@ -188,6 +405,9 @@ Shader "GranVia/City/Facade"
                 surface.albedo = tint * lerp(0.9, 1.0, rise);
                 // En la cara de arriba de cornisas y alféizares, un poco más de luz: se lee el canto.
                 surface.albedo *= N.y > 0.6 ? 1.05 : 1.0;
+                // Monumentos (uv1.w = 1): focos cálidos de noche, más fuertes abajo, donde están los proyectores.
+                float flood = input.uv1.w * smoothstep(0.2, 0.7, _CityNight) * saturate(_CityAlive * 2.0 + 0.15);
+                surface.emission = surface.albedo * C_FAROLA * flood * (0.55 - 0.3 * saturate(input.positionWS.y / 55.0));
             }
             else if (material == M_IRON || material == M_RAIL)
             {
@@ -237,9 +457,39 @@ Shader "GranVia/City/Facade"
                 {
                     // Cuando queda poca gente, el neón falla.
                     float flicker = lerp(step(0.35, frac(sin(floor(_Time.y * 11.0 + input.uv1.x * 50.0)) * 437.5)), 1, saturate(_CityAlive * 2.5 - 0.2));
-                    surface.albedo = C_TINTA + c * 0.12;
-                    surface.smoothness = 0.4;
-                    surface.emission = c * c * (0.18 + 4.5 * _CityNight * on * flicker);
+                    float mode = input.uv1.y; // 0: letras por delante, 1: su espalda de chapa, 2: pantalla LED.
+                    if (mode > 1.5)
+                    {
+                        // Pantalla de la torre: rejilla de diodos redondos (256x128 en un panel 2:1, 4x2 texels cada uno; su región del
+                        // atlas va de 0 a 0.5 en u y de 0 a 0.125 en v). Cada diodo toma el color del centro de su
+                        // celda; de lejos, cuando la celda baja de un par de píxeles, se funde con la imagen continua
+                        // para no hacer moiré. Brilla también de día y una onda lenta recorre las franjas.
+                        const float2 ledCells = float2(256.0 / 0.5, 128.0 / 0.125);
+                        float2 cell = input.uv * ledCells;
+                        float cellPx = max(length(fwidth(cell)), 1e-4); // Celdas por píxel.
+                        float near = saturate(1.6 - cellPx * 2.0);
+                        float3 cq = SAMPLE_TEXTURE2D_LOD(_Signs, sampler_Signs, (floor(cell) + 0.5) / ledCells, 0).rgb;
+                        c = lerp(c, cq, near);
+                        float d = length(frac(cell) - 0.5);
+                        float diode = 1.0 - smoothstep(0.36 - cellPx, 0.36 + cellPx, d);
+                        // El disco cubre ~40 % de la celda: se compensa para que de cerca y de lejos brille igual.
+                        float led = lerp(1.0, diode * 2.4, near);
+                        float wave = 0.82 + 0.18 * sin(_Time.y * 1.7 - input.uv.x * 38.0);
+                        surface.albedo = c * 0.3 * lerp(1.0, 0.35 + diode, near);
+                        surface.smoothness = 0.6;
+                        surface.emission = c * led * (0.03 + on * flicker * wave * (0.75 + 2.6 * _CityNight));
+                    }
+                    else if (mode > 0.5)
+                    {
+                        surface.albedo = tint;
+                        surface.smoothness = 0.4;
+                    }
+                    else
+                    {
+                        surface.albedo = c * 0.6;
+                        surface.smoothness = 0.4;
+                        surface.emission = c * c * (0.18 + 4.5 * _CityNight * on * flicker);
+                    }
                 }
             }
             else if (material == M_CLOCK)
@@ -263,6 +513,61 @@ Shader "GranVia/City/Facade"
                 surface.albedo = lerp(face, C_TINTA, ink);
                 surface.smoothness = 0.4;
                 surface.emission = face * (1 - ink) * (0.2 + 2.4 * _CityNight);
+            }
+            else if (material == M_SCREEN)
+            {
+                // Pantalla de LED: se ve de día y deslumbra de noche. Se apaga con su vecino (la semilla).
+                float seed = input.uv1.x;
+                float2 size = max(input.uv1.yz, float2(0.1, 0.1));
+                float2 uv = input.uv;
+                _ScreenLod = clamp(log2(max(fwidth(uv.x), fwidth(uv.y)) * 400.0 + 1e-5), 0.0, 7.0);
+                float alive = _CityAlive;
+                float on = step(frac(seed * 7.13), alive * 1.08);
+                // Cuando queda poca gente, la imagen se rompe en franjas que se desplazan.
+                float glitch = (1 - smoothstep(0.08, 0.35, alive)) * step(0.7, CityHash(float2(floor(uv.y * 14.0), floor(_Time.y * 6.0) + seed * 9.0)));
+                uv.x = frac(uv.x + glitch * 0.13);
+                float3 c = ScreenColor(uv, size, seed, input.uv1.w, _Time.y);
+                // Puntos del LED, que solo se ven de cerca.
+                float2 dots = frac(input.uv * size / 0.06) - 0.5;
+                float nearDots = saturate(1.5 - max(fwidth(input.uv.x) * size.x, fwidth(input.uv.y) * size.y) * 25.0);
+                c *= lerp(1.0, 0.55 + 0.45 * step(length(dots), 0.42), nearDots);
+                float flicker = lerp(step(0.3, frac(sin(floor(_Time.y * 13.0) + seed * 50.0) * 437.5)), 1, saturate(alive * 3.0));
+                float3 V2 = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                float fresnelScreen = 0.04 + 0.6 * pow(1 - saturate(dot(V2, N)), 5);
+                surface.albedo = C_TINTA;
+                surface.smoothness = 0.85;
+                surface.emission = c * c * (0.95 + 2.4 * _CityNight) * on * flicker
+                    + CitySkyReflection(reflect(-V2, N)) * fresnelScreen * 0.4;
+            }
+            else if (material == M_LATTICE)
+            {
+                // Hierro de la torre: de noche se enciende en oro y, a ratos, centellea.
+                surface.albedo = tint * rise;
+                surface.smoothness = 0.35;
+                surface.metallic = 0.25;
+                float lights = input.uv1.w * saturate(_CityAlive * 2.5 + 0.12) * smoothstep(0.15, 0.6, _CityNight); // Como los focos: se apaga de las últimas.
+                float2 cell = floor(input.uv / max(input.uv1.y, 0.2) * 2.0);
+                float sparkleTime = step(frac(_Time.y / 50.0), 0.24);
+                float sparkle = step(0.965, CityHash(cell + floor(_Time.y * 9.0) * 0.37 + input.uv1.x * 13.0)) * sparkleTime;
+                surface.emission = lerp(C_FAROLA, C_VENTANA, 0.35) * lights * (1.25 + 0.6 * saturate(input.positionWS.y / 220.0))
+                    + C_CORNISA * sparkle * lights * 7.0;
+            }
+            else if (material == M_CURTAIN)
+            {
+                float3 V2 = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                surface.emission = CurtainShade(input, N, V2, tint * lerp(0.9, 1.0, rise), surface);
+            }
+            else if (material == M_HEDGE)
+            {
+                // Seto: matas en bultos limpios, más claras arriba; al morir la ciudad se secan.
+                float3 p = input.positionWS * 1.6;
+                float clumps = CityNoise(p.xz + p.y * 0.7) * 0.6 + CityNoise(p.zy * 1.7 + 5.0) * 0.4;
+                float tiers = step(0.5, clumps);
+                float3 leaf = tint * lerp(0.82, 1.08, tiers) * lerp(0.85, 1.05, saturate(N.y));
+                float dry = saturate((1 - _CityAlive) * 1.4 - 0.3);
+                surface.albedo = lerp(leaf, dot(leaf, float3(0.35, 0.5, 0.15)) * 2.0 * C_OTONO, dry * 0.8);
+                surface.smoothness = 0.1;
+                normalWS = normalize(N + 0.22 * (float3(CityNoise(p.yz * 2.0), CityNoise(p.xz * 2.0 + 7.0), CityNoise(p.xy * 2.0 + 3.0)) - 0.5));
             }
             else // Ventana o escaparate.
             {

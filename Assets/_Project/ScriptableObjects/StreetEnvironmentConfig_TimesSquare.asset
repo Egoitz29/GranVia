@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b29ad123c2b75b41a95360d260b887d, type: 3}
+  m_Name: StreetEnvironmentConfig_TimesSquare
+  m_EditorClassIdentifier: GranVia.Environment::GranVia.Environment.StreetEnvironmentConfig
+  theme: 2
+  signs: {fileID: 2800000, guid: 2b3337da9aca416be2ac2260b45b3c85, type: 3}
+  streetLength: 800
+  streetWidth: 100
+  surroundingMargin: 60
+  longitudinalRise: 0.5
+  elevationFeatures: []
+  groundMeshResolution: 2
+  generateBuildings: 1
+  buildingHeightRange: {x: 18, y: 34}
+  buildingBlockLengthRange: {x: 14, y: 32}
+  buildingDepth: 20
+  buildingSetback: 1
+  sideStreetPositions:
+  - 0.2
+  - 0.4
+  - 0.6
+  - 0.8
+  sideStreetWidth: 18
+  buildingRandomSeed: 1904
+  heightFieldCellSize: 0.5
+  walkableLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  bakeRayHeight: 200
+  groundMaterial: {fileID: 2100000, guid: dcd9911706bda5f40b270dd4bf143458, type: 2}
+  buildingMaterial: {fileID: 2100000, guid: 72727be44411664488e137849e75818a, type: 2}

@@ -51,6 +51,14 @@ namespace GranVia.Environment
             float south = walkable.yMin - _config.BuildingSetback;
             float start = _layout.Street.xMin - StreetLayout.EndLength;
             float end = _layout.Street.xMax + StreetLayout.EndLength;
+            bool paris = _layout.Theme == StreetTheme.CamposEliseos;
+            if (paris)
+            {
+                // Las casas empiezan donde acaban los jardines y terminan al abrirse la plaza de la Estrella.
+                start = ParisPlan.GardenEnd(_layout.Street);
+                end = ParisPlan.ArcX(_layout.Street) - EtoileRadius * Mathf.Cos(EtoileFirst * Mathf.Deg2Rad);
+            }
+
 
             // Tramos entre calles laterales.
             float cursor = start;
@@ -58,8 +66,8 @@ namespace GranVia.Environment
             {
                 bool last = i == _layout.SideStreets.Count;
                 float stop = last ? end : _layout.SideStreets[i] - _layout.SideHalfWidth;
-                Row(cursor, stop, north, Vector3.back, i > 0, !last);
-                Row(cursor, stop, south, Vector3.forward, i > 0, !last);
+                Row(cursor, stop, north, Vector3.back, i > 0 || paris, !last || paris);
+                Row(cursor, stop, south, Vector3.forward, i > 0 || paris, !last || paris);
                 if (!last)
                 {
                     cursor = _layout.SideStreets[i] + _layout.SideHalfWidth;
@@ -70,6 +78,12 @@ namespace GranVia.Environment
             {
                 SideStreet(x, north, 1f);
                 SideStreet(x, south, -1f);
+            }
+
+            if (paris)
+            {
+                Etoile();
+                return _meshes;
             }
 
             StreetEnd(end, Vector3.left, true);
@@ -219,7 +233,74 @@ namespace GranVia.Environment
                 spec.Roof = RoofStyle.Terrace;
             }
 
+            if (_layout.Theme == StreetTheme.CamposEliseos)
+            {
+                Parisian(ref spec, style);
+            }
+
             return spec;
+        }
+
+        // ---------------------------------------------------------------- Campos Elíseos
+
+        /// <summary>Radio de la fachada de la plaza de la Estrella (desde el centro del Arco).</summary>
+        private const float EtoileRadius = 66f;
+
+        /// <summary>Ángulo (desde el eje de la avenida, hacia -X) donde empieza la primera casa de la plaza.</summary>
+        private const float EtoileFirst = 62f;
+
+        // Piedra de París: crema, blanco de cornisa y algo de arena; molduras claras.
+        private static readonly Color[] ParisWalls =
+        {
+            CityPalette.Crema, CityPalette.Cornisa, CityPalette.Crema, CityPalette.Arena, CityPalette.Cornisa,
+            Color.Lerp(CityPalette.Crema, CityPalette.Arena, 0.5f),
+        };
+
+        /// <summary>Inmueble haussmanniano: misma altura de cornisa en toda la avenida, balcones corridos y mansarda.</summary>
+        private void Parisian(ref BuildingSpec spec, System.Random style)
+        {
+            spec.Haussmann = true;
+            spec.Floors = style.NextDouble() < 0.8 ? 6 : 5;
+            spec.Roof = RoofStyle.Mansard;
+            spec.Balconies = 3;
+            spec.Miradores = 0;
+            spec.Pilasters = style.NextDouble() < 0.12;
+            spec.Crest = style.NextDouble() < 0.22;
+            spec.Neon = -1;
+            spec.Wall = ParisWalls[style.Next(ParisWalls.Length)];
+            spec.Trim = spec.Wall == CityPalette.Cornisa ? CityPalette.Crema : CityPalette.Cornisa;
+        }
+
+        /// <summary>
+        /// La plaza de la Estrella: casas iguales en corro alrededor del Arco, mirándolo, con huecos para las avenidas
+        /// que salen de ella. Detrás del Arco queda abierta (por ahí se pone el sol).
+        /// </summary>
+        private void Etoile()
+        {
+            Vector3 center = new Vector3(ParisPlan.ArcX(_layout.Street), 0f, _layout.AxisZ);
+            const float step = 20f;
+            const float span = 17.5f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (float angle = EtoileFirst + 0.5f * span; angle < 152f; angle += step)
+                {
+                    float radians = angle * Mathf.Deg2Rad;
+                    // Ángulo medido desde -X: 0 mira a la avenida; el lado decide si va al norte o al sur.
+                    var outward = new Vector3(-Mathf.Cos(radians), 0f, side * Mathf.Sin(radians));
+                    Vector3 front = center + outward * EtoileRadius;
+                    float width = 2f * EtoileRadius * Mathf.Sin(0.5f * span * Mathf.Deg2Rad);
+                    BuildingSpec spec = RandomSpec(width, 18f);
+                    spec.Normal = -outward;
+                    spec.Floors = 6;
+                    spec.Wall = CityPalette.Crema;
+                    spec.Trim = CityPalette.Cornisa;
+                    spec.Crest = false;
+                    spec.Pilasters = true; // Los «hôtels des Maréchaux»: todos iguales, con pilastras.
+                    front.y = Baseline(front.x - 3f, front.x + 3f, front.z - 3f, front.z + 3f);
+                    Centered(ref spec, front);
+                    Place(spec);
+                }
+            }
         }
 
         private static void Centered(ref BuildingSpec spec, Vector3 frontCenter)

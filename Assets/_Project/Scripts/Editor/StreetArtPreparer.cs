@@ -140,7 +140,7 @@ namespace GranVia.EditorTools
                     importer.alphaIsTransparency = false;
                     importer.mipMapsPreserveCoverage = false;
                     importer.alphaTestReferenceValue = 0.42f;
-                    importer.wrapMode = name == "Signs_Color" ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+                    importer.wrapMode = name.StartsWith("Signs_Color") ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
                     importer.SaveAndReimport();
                 }
             }

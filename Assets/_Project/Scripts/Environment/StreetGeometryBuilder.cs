@@ -72,11 +72,14 @@ namespace GranVia.Environment
         {
             // Filas a lo ancho: cada bordillo son dos filas en el mismo z, una por lado.
             var rows = new List<(float z, float probe)>();
-            float[] kerbs =
-            {
-                layout.AxisZ - StreetLayout.RoadHalfWidth, layout.AxisZ - StreetLayout.PromenadeHalfWidth,
-                layout.AxisZ + StreetLayout.PromenadeHalfWidth, layout.AxisZ + StreetLayout.RoadHalfWidth,
-            };
+            // Sin paseo central (Campos Elíseos), la calzada va de bordillo a bordillo: solo dos.
+            float[] kerbs = layout.Promenade > 0f
+                ? new[]
+                {
+                    layout.AxisZ - layout.Road, layout.AxisZ - layout.Promenade,
+                    layout.AxisZ + layout.Promenade, layout.AxisZ + layout.Road,
+                }
+                : new[] { layout.AxisZ - layout.Road, layout.AxisZ + layout.Road };
             float from = area.yMin;
             for (int k = 0; k <= kerbs.Length; k++)
             {

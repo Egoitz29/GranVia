@@ -103,6 +103,17 @@ namespace GranVia.Gameplay
                 "El carrito del café" => "The coffee cart",
                 "La parada del autobús" => "The bus stop",
                 "La boca del metro" => "The metro entrance",
+                "La fuente del jardín" => "The garden fountain",
+                "La estatua del jardín" => "The garden statue",
+                "El Arco del Triunfo" => "The Arc de Triomphe",
+                "La Torre Eiffel" => "The Eiffel Tower",
+                "La columna de carteles" => "The poster column",
+                "El carrito de crepes" => "The crêpe cart",
+                "La escalinata roja" => "The red steps",
+                "La torre de la bola" => "The ball tower",
+                "El carrito de perritos" => "The hot dog cart",
+                "El taxi amarillo" => "The yellow cab",
+                "La chimenea de vapor" => "The steam stack",
                 _ => spanish,
             };
         }

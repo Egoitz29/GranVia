@@ -1,4 +1,10 @@
-﻿param($Out = "$PSScriptRoot\..\..\..\Assets\_Project\Art\City\Textures\Signs_Color.png")
+﻿param($Lang = 'es', $Out = $null)
+# Idioma de los textos: es (Gran Vía, Signs_Color.png), en (Times Square, Signs_Color_EN.png) o fr (Campos Elíseos,
+# Signs_Color_FR.png). Mismo dibujo y mismas celdas en los tres: solo cambian las palabras.
+if (-not $Out) {
+  $suffix = @{ es = ''; en = '_EN'; fr = '_FR' }[$Lang]
+  $Out = "$PSScriptRoot\..\..\..\Assets\_Project\Art\City\Textures\Signs_Color$suffix.png"
+}
 # Atlas de rótulos 2048x2048 con la paleta de Docs/GuiaDeEstilo.md: placas de color plano, borde grueso, letra
 # gorda con sombra de tinta y adornos simples. Nada de degradados fotográficos ni texturas.
 #   Arriba (0..1023): 32 rótulos de 512x128 (4 columnas x 8 filas).
@@ -6,7 +12,7 @@
 #   Fila 1792..2047: pantalla LED de la torre del reloj (1024x256, estirada a 2:1 en el panel).
 # Toda la letra se dibuja como trazado (GraphicsPath): así lleva interletraje, contorno, sombra dura y dorado a dos
 # tintas, y se escala para llenar su caja. Solo fuentes que trae Windows.
-# Uso: powershell -NoProfile -File Tools/Blender/City/rotulos.ps1   (escribe Art/City/Textures/Signs_Color.png)
+# Uso: powershell -NoProfile -File Tools/Blender/City/rotulos.ps1 [-Lang es|en|fr]   (escribe Art/City/Textures/Signs_Color*.png)
 Add-Type -AssemblyName System.Drawing
 $b = New-Object Drawing.Bitmap 2048, 2048, ([Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $g = [Drawing.Graphics]::FromImage($b)
@@ -105,6 +111,29 @@ $L = @(
  'Churros/MARTÍNEZ|Arial Black|0|0.04|amarillo|ladrillo_o|rojo|placa', 'Discos/Silencio|Segoe UI Black|0|0.02|fundicion|amarillo|amarillo|deco', 'Lotería/LA PARCA|Bahnschrift SemiBold Condensed|0|0.1|azul|amarillo|amarillo|deco', 'Juguetes/Eterna Infancia|Georgia|3|0|rojo|crudo|amarillo|cinta',
  'GALERÍAS PERPETUAS|Sitka Banner Semibold|0|0.05|tinta|crema|laton|oro', 'Pensión/Cinco Minutos|Georgia|1|0.02|crema|ladrillo_o|ladrillo|placa', 'Vinos y Velas|Segoe Script|1|0|ladrillo_o|crudo|laton|toldo', 'Mercería/Hilo Fino|Sitka Banner Semibold|0|0.04|forja_luz|cornisa|crema|placa',
  'Taberna/del Olvido|Palatino Linotype|3|0|madera_o|amarillo|laton|cinta', 'Telas/SUDARIO|Bahnschrift SemiBold Condensed|0|0.14|cornisa|fundicion|pizarra|deco', 'Perfumería/Flor Última|Gabriola|1|0|ocre|cornisa|cornisa|toldo', 'ESTANCO 13|Impact|0|0.08|ladrillo|amarillo|amarillo|deco')
+
+# Los mismos rótulos en inglés (Nueva York) y en francés (París): el mismo chiste de la muerte en cada idioma.
+$ShopWords = @{
+  en = @('LAST CALL CAFÉ', 'Watchmaker/The Final Hour', 'Books/Epilogue', 'Florist/Everlasting',
+    'HOTEL REPOSE', 'Hatter/The Skull', 'Optician/Light at the End', 'Shoes/The Last Step',
+    'CINEMA FINIS', 'REQUIEM BAR', 'Deli/The Great Beyond', 'Barber/Full Stop',
+    'Travel/One Way Only', 'Bakery/Sweet Dreams', 'Antiques/Memento', 'Theater/FINAL ACT',
+    'Insurance/Perpetual Life', 'Tailor/Clean Cut', 'Pharmacy/Saint Blaise', 'Lingerie/Last Sigh',
+    'Hot Dogs/MURPHY''S', 'Records/Silence', 'Lottery/THE REAPER', 'Toys/Forever Young',
+    'PERPETUAL GALLERIES', 'Motel/Five Minutes', 'Wine & Candles', 'Notions/Thin Thread',
+    'Tavern/of Oblivion', 'Fabrics/SHROUD', 'Perfumery/Last Bloom', 'SMOKE SHOP 13')
+  fr = @('CAFÉ LE DERNIER', 'Horlogerie/La Dernière Heure', 'Librairie/Épilogue', 'Fleuriste/Immortelle',
+    'HÔTEL DU REPOS', 'Chapellerie/Le Crâne', 'Opticien/Lumière au Bout', 'Chaussures/Dernier Pas',
+    'CINÉMA FINIS', 'BAR REQUIEM', 'Épicerie/L''Au-Delà', 'Coiffeur/Point Final',
+    'Voyages/Aller Simple', 'Pâtisserie/Doux Sommeil', 'Antiquités/Memento', 'Théâtre/DERNIER ACTE',
+    'Assurances/La Perpétuelle', 'Tailleur/Belle Coupe', 'Pharmacie/Saint-Blaise', 'Lingerie/Soupir',
+    'Crêpes/MARTIN', 'Disques/Silence', 'Loterie/LA FAUCHEUSE', 'Jouets/Enfance Éternelle',
+    'GALERIES PERPÉTUELLES', 'Pension/Cinq Minutes', 'Vins et Bougies', 'Mercerie/Fil Fin',
+    'Taverne/de l''Oubli', 'Tissus/LINCEUL', 'Parfumerie/Dernière Fleur', 'TABAC 13')
+}
+if ($Lang -ne 'es') {
+  for ($i = 0; $i -lt 32; $i++) { $q = $L[$i].Split('|'); $q[0] = $ShopWords[$Lang][$i]; $L[$i] = $q -join '|' }
+}
 
 function Fan([double]$cx, [double]$cy, [double]$dir, $col) {
   # Abanico déco: cinco varillas que se abren hacia fuera del rótulo.
@@ -209,6 +238,20 @@ $Posters = @('HOY|el último día|de las rebajas|rojo|cornisa|amarillo', 'GRAN F
   'VERANO ETERNO|Benidorm|desde 49|azul|cornisa|amarillo', 'LOTERÍA|Le puede|tocar a usted|verde|crudo|amarillo',
   'CAFÉ POSTRERO|Para los que|llegan tarde|madera_o|crema|ocre', '¿HA PENSADO|en el|mañana?|crema|fundicion|rojo',
   'CALAVERAS|sombreros|de toda la vida|fundicion|crema|rojo', 'GRAN VÍA|una calle|con alma|ladrillo_o|cornisa|laton')
+$PosterWords = @{
+  en = @('TODAY|the last day|of the sale', 'GRAND SHOW|"Nobody gets|out alive"', 'ENDLESS SUMMER|Coney Island|since 1949',
+    'LOTTERY|It could|be you', 'LAST CALL|For those who|come too late', 'HAVE YOU|thought about|tomorrow?',
+    'SKULLS|hats for|a lifetime', 'TIMES SQUARE|the crossroads|of the world')
+  fr = @('AUJOURD''HUI|le dernier jour|des soldes', 'GRAND SPECTACLE|«Personne n''en|sort vivant»', 'ÉTÉ ÉTERNEL|Deauville|depuis 1949',
+    'LOTERIE|Ça peut|être vous', 'LE DERNIER|Pour ceux qui|arrivent tard', 'AVEZ-VOUS|pensé|à demain ?',
+    'CRÂNES|chapeaux|pour la vie', 'CHAMPS-ÉLYSÉES|la plus belle|avenue')
+}
+if ($Lang -ne 'es') {
+  for ($i = 0; $i -lt 8; $i++) {
+    $q = $Posters[$i].Split('|'); $w = $PosterWords[$Lang][$i].Split('|')
+    $Posters[$i] = (@($w[0], $w[1], $w[2]) + $q[3..5]) -join '|'
+  }
+}
 for ($i = 0; $i -lt 8; $i++) {
   $p = $Posters[$i].Split('|'); $x = $i * 256; $y = 1024
   $bg = $Pal[$p[3]]; $fg = $Pal[$p[4]]; $ac = $Pal[$p[5]]; $dark = Dark $bg
@@ -250,6 +293,13 @@ for ($i = 0; $i -lt 8; $i++) {
 # texto | fuente | estilo | interletraje | color
 $N = @('HOTEL REPOSO|Sitka Banner Semibold|0|0.12|neon_rosa', 'TÓNICA LETEO|Bahnschrift SemiBold Condensed|0|0.1|ventana',
   'CINE FINIS|Segoe UI Black|0|0.04|neon_cian', 'Almas Grandes|Segoe Script|1|0|neon_rosa')
+$NeonWords = @{
+  en = @('HOTEL REPOSE', 'LETHE TONIC', 'CINEMA FINIS', 'Big Souls')
+  fr = @('HÔTEL DU REPOS', 'TONIC LÉTHÉ', 'CINÉMA FINIS', 'Grandes Âmes')
+}
+if ($Lang -ne 'es') {
+  for ($i = 0; $i -lt 4; $i++) { $q = $N[$i].Split('|'); $q[0] = $NeonWords[$Lang][$i]; $N[$i] = $q -join '|' }
+}
 for ($i = 0; $i -lt 4; $i++) {
   $p = $N[$i].Split('|'); $x = $i * 512; $y = 1536; $col = Hex $Pal[$p[4]]
   # Transparente pero con el color del tubo: el filtrado no oscurece el borde de la letra.
@@ -292,7 +342,8 @@ $g.TranslateTransform(256, 128); $g.RotateTransform(-10)
 $g.FillRectangle((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(150, 23, 17, 18))), -400, -46, 800, 92)
 $g.FillRectangle((Brush $Pal.cornisa), -400, -51, 800, 6); $g.FillRectangle((Brush $Pal.cornisa), -400, 45, 800, 6)
 # La marca en cursiva negrita de cartel clásico, centrada y escalada a lo ancho de la banda.
-$path = Place (TextPath 'Schweppes' 'Georgia' 3 0) 0 0 460 100
+$brand = @{ es = 'Schweppes'; en = 'Lethe Cola'; fr = 'Léthé Tonic' }[$Lang] # Fuera de Madrid, una marca inventada.
+$path = Place (TextPath $brand 'Georgia' 3 0) 0 0 460 100
 # Sombra de tinta, ribete crema y relleno engordado: trazos de más de un diodo para que se lea en la rejilla.
 $shadow = Moved $path 3 4
 $g.DrawPath((PenOf $Pal.tinta 6), $shadow); $g.FillPath((Brush $Pal.tinta), $shadow)

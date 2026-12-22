@@ -497,6 +497,11 @@ namespace GranVia.Gameplay
 
         private void PourWater(Vector3 eye)
         {
+            if (!_street.Dresser.HasFountain)
+            {
+                return;
+            }
+
             Vector3 fountain = _street.Dresser.FountainPosition;
             if (Vector3.Distance(eye, fountain) > 160f)
             {

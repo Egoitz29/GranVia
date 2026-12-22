@@ -9,7 +9,7 @@ namespace GranVia.Environment
     /// marquesinas, bocas de metro, la fuente de la plaza y el monumento ecuestre. El reparto es siempre
     /// el mismo para la misma semilla. Apunta lo que ocupa cada pieza para que la gente lo rodee.
     /// </summary>
-    public sealed class StreetDresser
+    public sealed partial class StreetDresser
     {
         private const float TreeLine = 8.1f;
         private const float SidewalkLine = 31.9f;
@@ -23,9 +23,11 @@ namespace GranVia.Environment
         private readonly List<Vector3> _lamps = new List<Vector3>();
         private readonly List<Vector3> _trees = new List<Vector3>();
         private readonly List<Collider> _colliders = new List<Collider>();
+        private readonly CityPieces _pieces;
 
-        public StreetDresser(StreetKit kit, StreetLayout layout, Transform root, int seed)
+        public StreetDresser(StreetKit kit, StreetLayout layout, Transform root, int seed, CityPieces pieces = null)
         {
+            _pieces = pieces;
             _kit = kit;
             _layout = layout;
             _root = root;
@@ -47,7 +49,20 @@ namespace GranVia.Environment
         public IReadOnlyList<Vector3> Trees => _trees;
 
         /// <summary>Centro de la fuente, a ras de suelo.</summary>
-        public Vector3 FountainPosition { get; private set; }
+        public Vector3 FountainPosition
+        {
+            get => _fountain;
+            private set
+            {
+                _fountain = value;
+                HasFountain = true;
+            }
+        }
+
+        /// <summary>¿Hay fuente? (En Times Square no.)</summary>
+        public bool HasFountain { get; private set; }
+
+        private Vector3 _fountain;
 
         /// <summary>Sitios con nombre, para los encargos de la Lista.</summary>
         public List<(string name, Vector3 position)> Spots { get; } = new List<(string, Vector3)>();
@@ -57,6 +72,22 @@ namespace GranVia.Environment
 
         public void Dress()
         {
+            if (_layout.Theme == StreetTheme.CamposEliseos)
+            {
+                DressParis();
+                Sightseeing();
+                Gatherings();
+                return;
+            }
+
+            if (_layout.Theme == StreetTheme.TimesSquare)
+            {
+                DressTimesSquare();
+                Sightseeing();
+                Gatherings();
+                return;
+            }
+
             Monuments();
             Landmarks();
             Promenade();
@@ -417,6 +448,18 @@ namespace GranVia.Environment
                 {
                     Around(position, 2.3f, 4);
                 }
+                else if (name.Contains("columna"))
+                {
+                    Around(position, 1.9f, 4);
+                }
+                else if (name.Contains("estatua"))
+                {
+                    Around(position, 7.3f, 10); // Por fuera de su cuadro de setos.
+                }
+                else if (name.Contains("escalinata"))
+                {
+                    Around(position, 6.5f, 10);
+                }
             }
 
             for (int side = -1; side <= 1; side += 2)
@@ -473,7 +516,7 @@ namespace GranVia.Environment
         {
             const float Spacing = 13f;
             Rect walkable = _layout.Walkable;
-            foreach (float band in new[] { -40f, -35.5f, 0f, 35.5f, 40f })
+            foreach (float band in GatheringBands())
             {
                 for (float x = walkable.xMin + 14f; x < walkable.xMax - 14f; x += Spacing)
                 {
@@ -481,7 +524,7 @@ namespace GranVia.Environment
                     float cz = band + Mathf.Lerp(-1.8f, 1.8f, (float)_placeRandom.NextDouble());
                     int people = 2 + _placeRandom.Next(3);
                     float turn = 2f * Mathf.PI * (float)_placeRandom.NextDouble();
-                    if (_placeRandom.NextDouble() < 0.45 || StreetLayout.CrossingDistance(cx) < 6f || !Free(cx, cz, 1.1f))
+                    if (_placeRandom.NextDouble() < 0.45 || _layout.CrossingDistanceAt(cx) < 6f || !Free(cx, cz, 1.1f))
                     {
                         continue;
                     }
@@ -503,6 +546,20 @@ namespace GranVia.Environment
                         _obstacles.Add(new Vector3(cx, _layout.AxisZ + cz, radius + GatheringEdge));
                     }
                 }
+            }
+        }
+
+        /// <summary>Distancias al eje donde se forman corrillos: el paseo (si lo hay) y las aceras, nunca la calzada.</summary>
+        private float[] GatheringBands()
+        {
+            switch (_layout.Theme)
+            {
+                case StreetTheme.CamposEliseos:
+                    return new[] { -40f, -35.5f, -25.2f, 25.2f, 35.5f, 40f };
+                case StreetTheme.TimesSquare:
+                    return new[] { -40f, -35.5f, -8f, 0f, 8f, 35.5f, 40f };
+                default:
+                    return new[] { -40f, -35.5f, 0f, 35.5f, 40f };
             }
         }
 

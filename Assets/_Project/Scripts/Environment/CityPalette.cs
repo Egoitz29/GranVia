@@ -38,6 +38,18 @@ namespace GranVia.Environment
         public static readonly Color ToldoCrudo = Hex(0xEFE3C8);
         public static readonly Color Cristal = Hex(0x8FB8C9);
 
+        // Otras ciudades (al final de su fila, como manda la guía).
+        public static readonly Color BronceEiffel = Hex(0x7A5B45);
+        public static readonly Color Hoja = Hex(0x6E9A4B);
+        public static readonly Color HojaOscura = Hex(0x4E7A3C);
+        public static readonly Color HojaClara = Hex(0x8DB359);
+        public static readonly Color CartelAzul = Hex(0x2F5E9E);
+        public static readonly Color CartelAmarillo = Hex(0xF0C04A);
+        public static readonly Color Asfalto = Hex(0x4B4A55);
+        public static readonly Color Tinta = Hex(0x171112);
+        public static readonly Color NeonRosa = Hex(0xFF5C8A);
+        public static readonly Color NeonCian = Hex(0x5CE1FF);
+
         /// <summary>Color sRGB desde 0xRRGGBB.</summary>
         public static Color Hex(int rgb)
         {

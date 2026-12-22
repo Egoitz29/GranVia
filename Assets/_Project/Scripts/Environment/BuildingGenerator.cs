@@ -43,6 +43,12 @@ namespace GranVia.Environment
 
         /// <summary>Neón de la azotea (0..3), o -1.</summary>
         public int Neon;
+
+        /// <summary>
+        /// Inmueble haussmanniano (Campos Elíseos): entresuelo, balcones corridos en la segunda y en la última planta,
+        /// barandilla de forja en cada ventana, mansarda de zinc y chimeneas de medianera con sus macetas de barro.
+        /// </summary>
+        public bool Haussmann;
     }
 
     /// <summary>
@@ -165,8 +171,10 @@ namespace GranVia.Environment
             for (int floor = 0; floor < spec.Floors; floor++)
             {
                 float v0 = GroundFloorHeight + floor * FloorHeight;
-                bool noble = floor == 0 || floor == spec.Floors - 1;
+                // En París la planta noble es la segunda (la primera es el entresuelo, de ventanas bajas).
+                bool noble = spec.Haussmann ? floor == 1 || floor == spec.Floors - 1 : floor == 0 || floor == spec.Floors - 1;
                 bool continuous = spec.Balconies == 3 && noble;
+                bool entresol = spec.Haussmann && floor == 0;
                 for (int b = 0; b < bays; b++)
                 {
                     float u0 = b * bay;
@@ -179,14 +187,36 @@ namespace GranVia.Environment
                         continue;
                     }
 
-                    bool balcony = !continuous && (spec.Balconies == 2 || (spec.Balconies == 1 && (b + floor) % 2 == 0) || (spec.Balconies == 3 && b % 3 == 1));
-                    bool tall = balcony || continuous;
-                    float sill = tall ? 0.22f : 0.85f;
+                    bool balcony = !continuous && !spec.Haussmann
+                        && (spec.Balconies == 2 || (spec.Balconies == 1 && (b + floor) % 2 == 0) || (spec.Balconies == 3 && b % 3 == 1));
+                    bool tall = balcony || continuous || (spec.Haussmann && !entresol);
+                    float sill = entresol ? 0.55f : tall ? 0.22f : 0.85f;
+                    float head = entresol ? 2.45f : 2.8f;
                     WindowCell(mesh, face, u0, u0 + bay, v0, v0 + FloorHeight, middle - 0.5f * windowWidth, middle + 0.5f * windowWidth,
-                        v0 + sill, v0 + 2.8f, spec, random, detailed, frame, pediments && noble);
+                        v0 + sill, v0 + head, spec, random, detailed, frame, pediments && noble);
                     if (detailed && balcony)
                     {
                         Balcony(mesh, face, middle - 1.1f, middle + 1.1f, v0 + 0.06f, 0.7f, spec.Trim, iron, true);
+                    }
+
+                    if (detailed && spec.Haussmann && !continuous && !entresol)
+                    {
+                        // Barandilla de forja delante de la ventana de suelo a techo (el «garde-corps» de París).
+                        float a = middle - 0.5f * windowWidth - 0.08f;
+                        float c = middle + 0.5f * windowWidth + 0.08f;
+                        RailPanel(mesh, face.At(a, v0 + sill, 0.16f), face.At(c, v0 + sill, 0.16f), 0.95f, face.Normal, iron, false);
+                    }
+
+                    if (detailed && entresol)
+                    {
+                        // Entresuelo almohadillado: llagas horizontales gruesas en los machones, entre las ventanas.
+                        float a = middle - 0.5f * windowWidth - 0.32f;
+                        float c = middle + 0.5f * windowWidth + 0.32f;
+                        for (float v = v0 + 0.3f; v < v0 + FloorHeight - 0.4f; v += 0.55f)
+                        {
+                            mesh.Box(face, u0, a, v, v + 0.4f, 0f, 0.06f, FacadeMaterial.Stone, spec.Wall, false);
+                            mesh.Box(face, c, u0 + bay, v, v + 0.4f, 0f, 0.06f, FacadeMaterial.Stone, spec.Wall, false);
+                        }
                     }
                 }
 
@@ -620,6 +650,11 @@ namespace GranVia.Environment
             float w = spec.Width;
             float d = spec.Depth;
             Color roofTint = random.NextDouble() < 0.7 ? CityPalette.Pizarra : CityPalette.Zinc;
+            if (spec.Haussmann)
+            {
+                roofTint = Color.Lerp(CityPalette.Zinc, CityPalette.Pizarra, 0.35f * (float)random.NextDouble()); // Zinc de París.
+            }
+
 
             if (spec.Roof == RoofStyle.Mansard)
             {
@@ -697,9 +732,45 @@ namespace GranVia.Environment
                 }
             }
 
+            if (detailed && spec.Haussmann)
+            {
+                PartyChimneys(mesh, front, spec, deck);
+            }
+
             if (spec.Neon >= 0)
             {
                 Neon(mesh, front, w, deck, spec.Neon, (float)random.NextDouble() * 0.5f);
+            }
+        }
+
+        /// <summary>
+        /// Chimeneas de medianera de París: un murete de ladrillo revocado a lo largo de cada costado cerrado, con una
+        /// fila de macetas de barro encima. Es lo que dibuja el perfil de los tejados de zinc.
+        /// </summary>
+        private static void PartyChimneys(CityMesh mesh, in CityFace front, in BuildingSpec spec, float deck)
+        {
+            float length = Mathf.Max(4f, spec.Depth - 7f);
+            for (int side = 0; side < 2; side++)
+            {
+                bool open = side == 0 ? spec.LeftOpen : spec.RightOpen;
+                if (open)
+                {
+                    continue;
+                }
+
+                float u0 = side == 0 ? 0.3f : spec.Width - 1.5f;
+                var face = new CityFace(front.At(u0, deck - 0.6f, -3f), front.Normal);
+                const float height = 2.3f;
+                mesh.Box(face, 0f, 1.2f, 0f, height, -length, 0f, FacadeMaterial.Wall, Color.Lerp(spec.Wall, CityPalette.Terracota, 0.25f));
+                mesh.Panel(new CityFace(face.At(1.2f, 0f, -length), -face.Normal), 0f, 1.2f, 0f, height, 0f, FacadeMaterial.Wall, Color.Lerp(spec.Wall, CityPalette.Terracota, 0.25f));
+                mesh.Box(face, -0.1f, 1.3f, height, height + 0.18f, -length - 0.1f, 0.1f, FacadeMaterial.Stone, spec.Trim);
+                int pots = Mathf.Max(2, Mathf.RoundToInt(length / 0.7f));
+                for (int i = 0; i < pots; i++)
+                {
+                    float o = -Mathf.Lerp(0.35f, length - 0.35f, (i + 0.5f) / pots);
+                    var pot = new[] { new Vector2(0.17f, 0f), new Vector2(0.15f, 0.42f), new Vector2(0.19f, 0.48f), new Vector2(0.19f, 0.56f), new Vector2(0.1f, 0.56f) };
+                    mesh.Revolve(face.At(0.6f, height + 0.18f, o), pot, 6, FacadeMaterial.Wall, CityPalette.Terracota, true);
+                }
             }
         }
 

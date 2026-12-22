@@ -28,6 +28,19 @@ namespace GranVia.Environment
         public Vector2 rampLength;
     }
 
+    /// <summary>Qué ciudad es: decide el trazado, los edificios, el suelo y el mobiliario.</summary>
+    public enum StreetTheme
+    {
+        /// <summary>La Gran Vía de Madrid, la del juego.</summary>
+        GranVia = 0,
+
+        /// <summary>Los Campos Elíseos: el Arco del Triunfo al fondo (+X) y jardines hacia la Torre Eiffel (-X).</summary>
+        CamposEliseos = 1,
+
+        /// <summary>Times Square: rascacielos, pantallas y la torre de la bola al fondo (+X).</summary>
+        TimesSquare = 2,
+    }
+
     /// <summary>
     /// Parámetros del entorno procedural: una avenida larga y ancha, con relieve, fachadas
     /// a ambos lados y, si se quiere, huecos para calles laterales.
@@ -35,6 +48,13 @@ namespace GranVia.Environment
     [CreateAssetMenu(fileName = "StreetEnvironmentConfig", menuName = "Gran Vía/Street Environment Config")]
     public sealed class StreetEnvironmentConfig : ScriptableObject
     {
+        [Header("Ciudad")]
+        [Tooltip("Qué mapa es. Gran Vía es el de siempre; los otros cambian trazado, edificios, suelo y mobiliario.")]
+        [SerializeField] private StreetTheme theme = StreetTheme.GranVia;
+
+        [Tooltip("Atlas de rótulos y pantallas en el idioma del mapa. Vacío: el de la Gran Vía, en español.")]
+        [SerializeField] private Texture2D signs;
+
         [Header("Área transitable")]
         [Tooltip("Longitud de la calle (eje X) en metros.")]
         [SerializeField, Min(10f)] private float streetLength = 800f;
@@ -79,6 +99,8 @@ namespace GranVia.Environment
         [SerializeField] private Material groundMaterial;
         [SerializeField] private Material buildingMaterial;
 
+        public StreetTheme Theme => theme;
+        public Texture2D Signs => signs;
         public float StreetLength => streetLength;
         public float StreetWidth => streetWidth;
         public float SurroundingMargin => surroundingMargin;
