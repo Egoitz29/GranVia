@@ -204,6 +204,12 @@ namespace GranVia.Gameplay
                 mark.transform.localScale = new Vector3(1f / bone.lossyScale.x, 1f / bone.lossyScale.y, 1f / bone.lossyScale.z) * (pending.Kill ? 1f : 0.8f);
             }
 
+            if (pending.Kill)
+            {
+                // La tinta de la Muerte empieza en la herida, no en el punto del golpe (que queda por delante del pecho).
+                ragdoll.AnchorInk(bone, decal != null ? surface : bestPoint);
+            }
+
             MatchBodyInk();
             if (_wounds.Count >= MaxWounds)
             {

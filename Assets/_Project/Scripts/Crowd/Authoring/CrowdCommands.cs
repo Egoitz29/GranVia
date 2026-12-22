@@ -426,22 +426,6 @@ namespace GranVia.Crowd
             }
         }
 
-        /// <summary>Empuja los cuerpos caídos (muñecos) que haya cerca de una explosión. Devuelve cuántos.</summary>
-        public static int BlastBodies(Vector3 center, float radius, float speed, float lift = 0.75f, World world = null)
-        {
-            world ??= World.DefaultGameObjectInjectionWorld;
-            CrowdRagdollSystem system = world != null && world.IsCreated ? world.GetExistingSystemManaged<CrowdRagdollSystem>() : null;
-            return system != null ? system.Blast(center, radius, speed, lift) : 0;
-        }
-
-        /// <summary>Golpea un cuerpo caído: despierta su física si estaba quieto y lo empuja en ese punto.</summary>
-        public static bool HitBody(CrowdRagdoll body, Vector3 point, Vector3 velocity, World world = null)
-        {
-            world ??= World.DefaultGameObjectInjectionWorld;
-            CrowdRagdollSystem system = world != null && world.IsCreated ? world.GetExistingSystemManaged<CrowdRagdollSystem>() : null;
-            return system != null && system.Hit(body, point, velocity);
-        }
-
         /// <summary>
         /// Pruebas: muertos que cayeron con la animación horneada a menos de <see cref="CrowdRagdollSystem.RagdollDistance"/>
         /// de <paramref name="camera"/>. Por la ley del juego (de cerca, siempre ragdoll) debería ser cero.

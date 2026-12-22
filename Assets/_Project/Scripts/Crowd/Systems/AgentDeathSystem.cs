@@ -146,7 +146,7 @@ namespace GranVia.Crowd
                 FadeDuration = math.max(settings.DeathFadeDuration, 0.01f),
                 FallDuration = math.max(settings.DeathFallDuration, 0.01f),
                 KeepBodies = settings.KeepBodies,
-                DeathTint = settings.DeathTint,
+                DeadTint = settings.DeadTint,
                 Seed = settings.RandomSeed,
                 Commands = commandsWriter,
                 RagdollMode = !_ragdollModeQuery.IsEmptyIgnoreFilter,
@@ -305,7 +305,7 @@ namespace GranVia.Crowd
         public float FadeDuration;
         public float FallDuration;
         public bool KeepBodies;
-        public float4 DeathTint;
+        public float4 DeadTint;
         public uint Seed;
         public EntityCommandBuffer.ParallelWriter Commands;
 
@@ -447,11 +447,17 @@ namespace GranVia.Crowd
             {
                 float4 grey = Greys[entity].Value;
                 grey.w = AgentGrey.Grow(grey.w, DeltaTime);
-                greying = grey.w < AgentGrey.MaxRadius;
+                greying = grey.w < AgentGrey.SettleRadius;
+                if (greying && grey.w >= AgentGrey.MaxRadius)
+                {
+                    // Ya cubierto entero: lleva el gris del todo y el shader funde la tinta hacia él (ver AgentGrey.SettleDuration).
+                    tint.Value = DeadTint;
+                }
+
                 if (!greying)
                 {
                     grey.w = 0f;
-                    tint.Value = DeathTint;
+                    tint.Value = DeadTint;
                     if (Cuts.HasComponent(entity))
                     {
                         Cuts[entity] = default;
@@ -524,13 +530,13 @@ namespace GranVia.Crowd
             if (KeepBodies)
             {
                 // Se apaga y, si estaba a medio desvanecer al morir, vuelve a verse entero.
-                tint.Value = greying ? tint.Value : math.lerp(tint.Value, DeathTint, fadeProgress);
+                tint.Value = greying ? tint.Value : math.lerp(tint.Value, DeadTint, fadeProgress);
                 fade.Value = math.lerp(death.StartFade, 1f, fadeProgress);
                 return;
             }
 
             float darken = math.saturate(fadeProgress / DarkenFraction);
-            tint.Value = greying ? tint.Value : math.lerp(tint.Value, DeathTint, darken);
+            tint.Value = greying ? tint.Value : math.lerp(tint.Value, DeadTint, darken);
             float vanish = math.saturate((fadeProgress - DarkenFraction) / (1f - DarkenFraction));
             fade.Value = death.StartFade * (1f - vanish);
 

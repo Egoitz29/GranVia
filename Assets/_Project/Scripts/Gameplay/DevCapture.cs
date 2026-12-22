@@ -334,6 +334,22 @@ namespace GranVia.Gameplay
                         parts.Length > 4 ? Number(parts[4]) : 0.3f, parts.Length > 5 ? Number(parts[5]) : 0f);
                     break;
 
+                case "verherida": // verherida [DISTANCIA] : la cámara libre mira de frente la última puñalada (la herida y de dónde sale la tinta)
+                {
+                    GameObject mark = GameObject.Find("Puñalada");
+                    if (mark == null)
+                    {
+                        Log("verherida: no hay ninguna puñalada");
+                        break;
+                    }
+
+                    Vector3 target = mark.transform.position;
+                    Vector3 eye = target + mark.transform.forward * (parts.Length > 1 ? Number(parts[1]) : 0.6f) + Vector3.up * 0.15f;
+                    Vector3 look = (target - eye).normalized;
+                    FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                    break;
+                }
+
                 case "vercorte": // vercorte arriba|abajo [DISTANCIA] [ALTURA] [GIRO] : la cámara mira una mitad del último partido por la guadaña
                     LookAtSplit(parts.Length > 1 && parts[1] == "arriba", parts.Length > 2 ? Number(parts[2]) : 0.9f,
                         parts.Length > 3 ? Number(parts[3]) : 0.6f, parts.Length > 4 ? Number(parts[4]) : 0f);

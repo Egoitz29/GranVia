@@ -12,14 +12,14 @@ namespace GranVia.Gameplay
     {
         [Header("Postura")]
         [Tooltip("Parada: baja y algo ladeada, pesa.")]
-        public Vector3 restPosition = new Vector3(0.20f, -0.275f, 0.47f);
+        public Vector3 restPosition = new Vector3(0.24f, -0.40f, 0.48f);
 
-        public Vector3 restRotation = new Vector3(-3f, -4f, 3f);
+        public Vector3 restRotation = new Vector3(-3f, -14f, 6f);
 
         [Tooltip("Girando o disparando: se sube y se pone recta, apuntando.")]
-        public Vector3 firePosition = new Vector3(0.19f, -0.255f, 0.49f);
+        public Vector3 firePosition = new Vector3(0.22f, -0.37f, 0.51f);
 
-        public Vector3 fireRotation = new Vector3(-1f, -3f, 0f);
+        public Vector3 fireRotation = new Vector3(-1f, -7f, 2f);
 
         [Header("Cañones")]
         [Tooltip("Vueltas por segundo a toda velocidad.")]

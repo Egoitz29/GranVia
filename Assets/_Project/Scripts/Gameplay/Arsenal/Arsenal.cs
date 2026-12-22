@@ -72,11 +72,11 @@ namespace GranVia.Gameplay
         /// </summary>
         internal static bool ChainsawEnabled => Laboratorio.Active || DevCapture.Active;
 
-        /// <summary>Arma de prueba: solo en el laboratorio (tecla 6), sin pasar por el árbol. En la partida normal no aparece.</summary>
-        internal static bool KnifeEnabled => Laboratorio.Active;
+        /// <summary>Arma de prueba: solo en el laboratorio (tecla 6), sin pasar por el árbol. En la partida normal no aparece (salvo en las capturas automáticas).</summary>
+        internal static bool KnifeEnabled => Laboratorio.Active || DevCapture.Active;
 
-        /// <summary>Arma de prueba: solo en el laboratorio (tecla 7), sin pasar por el árbol. En la partida normal no aparece.</summary>
-        internal static bool MinigunEnabled => Laboratorio.Active;
+        /// <summary>Arma de prueba: solo en el laboratorio (tecla 7), sin pasar por el árbol. En la partida normal no aparece (salvo en las capturas automáticas).</summary>
+        internal static bool MinigunEnabled => Laboratorio.Active || DevCapture.Active;
 
         /// <summary>Arma de prueba: solo en el laboratorio (tecla 8), sin pasar por el árbol. En la partida normal no aparece (salvo en las capturas automáticas).</summary>
         internal static bool LauncherEnabled => Laboratorio.Active || DevCapture.Active;
@@ -585,13 +585,13 @@ namespace GranVia.Gameplay
             return end;
         }
 
-        /// <summary>La bala llega a algo sólido: un cuerpo caído (que se sacude) o piedra.</summary>
+        /// <summary>La bala llega a algo sólido: un muerto que aún cae (sangra, pero no se mueve: a los muertos no los empuja nada) o piedra.</summary>
         internal void HitSolid(RaycastHit hit, Vector3 direction, float impact)
         {
             if (hit.rigidbody != null)
             {
                 var body = hit.rigidbody.GetComponentInParent<CrowdRagdoll>();
-                if (body != null && CrowdCommands.HitBody(body, hit.point, (direction + Vector3.up * 0.25f) * (impact * 0.7f)))
+                if (body != null)
                 {
                     BloodStains.Instance?.Spray(hit.point, direction, 0.6f);
                     _hitMarker = Mathf.Max(_hitMarker, 0.4f);
@@ -684,10 +684,9 @@ namespace GranVia.Gameplay
                 // Lo que salta de los reventados: tinta a lo alto y a los lados.
                 InkFx.Instance.Splash(ground + Vector3.up * 1f, Vector3.up, 36, new Vector2(3f, 8f), new Vector2(0.04f, 0.1f), InkFx.Ink, 1f);
             }
-            int bodies = CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f, big ? BlastLift : 0.75f);
-            if (victims || bodies > 0)
+            if (victims)
             {
-                BlastBlood(ground, radius, big, victims);
+                BlastBlood(ground, radius, big);
             }
             CrowdCommands.Scare(ground, big ? radius * 4f + 12f : 14f);
             _effects.Explosion(grounded ? ground : center, radius, grounded);
@@ -702,11 +701,11 @@ namespace GranVia.Gameplay
 
         /// <summary>
         /// La sangre de una explosión con gente: el surtidor de gotas y los charcos (<see cref="BloodStains.Burst"/>) y,
-        /// en el aire, una nube de salpicones rojos. Con solo cuerpos ya caídos, bastante menos.
+        /// en el aire, una nube de salpicones rojos.
         /// </summary>
-        private static void BlastBlood(Vector3 ground, float radius, bool big, bool victims)
+        private static void BlastBlood(Vector3 ground, float radius, bool big)
         {
-            float amount = (big ? 1f : 0.3f) * (victims ? 1f : 0.35f);
+            float amount = big ? 1f : 0.3f;
             if (BloodStains.Instance == null || !BloodStains.Instance.BloodEnabled)
             {
                 return;

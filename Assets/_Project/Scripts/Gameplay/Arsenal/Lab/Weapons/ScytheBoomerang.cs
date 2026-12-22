@@ -141,8 +141,6 @@ namespace GranVia.Gameplay.Lab
         /// <summary>Cortes de todas las guadañas lanzadas desde que empezó la partida (para las capturas de prueba).</summary>
         internal static int TotalCuts;
 
-        private readonly HashSet<CrowdRagdoll> _hitBodies = new HashSet<CrowdRagdoll>();
-        private readonly Collider[] _overlap = new Collider[16];
         private readonly List<(Entity agent, float3 point, float along)> _swept = new List<(Entity agent, float3 point, float along)>();
 
         private Transform _hand;
@@ -364,7 +362,6 @@ namespace GranVia.Gameplay.Lab
 
             // Corta solo hasta donde llega de verdad: si choca, hasta la pared.
             Cut(from, blocked ? from + direction * hit.distance : to, direction, solid);
-            CutBodies(from, direction);
 
             if (blocked)
             {
@@ -519,26 +516,6 @@ namespace GranVia.Gameplay.Lab
                     }
 
                     ShakeNear(point, 0.05f);
-                }
-            }
-        }
-
-        /// <summary>Los cuerpos ya caídos que roza la hoja dan un respingo y se quedan donde estaban (una vez cada uno por lanzamiento).</summary>
-        private void CutBodies(Vector3 center, Vector3 direction)
-        {
-            int count = Physics.OverlapSphereNonAlloc(center, _radius, _overlap, 1 << CrowdRagdoll.BodyLayer, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < count; i++)
-            {
-                CrowdRagdoll body = _overlap[i].GetComponentInParent<CrowdRagdoll>();
-                if (body == null || !_hitBodies.Add(body))
-                {
-                    continue;
-                }
-
-                Vector3 point = _overlap[i].ClosestPoint(center);
-                if (CrowdCommands.HitBody(body, point, direction * 1.5f + Vector3.up * 1.2f))
-                {
-                    InkFx.Instance?.Splash(point, direction + Vector3.up, 8, new Vector2(2f, 4f), new Vector2(0.03f, 0.06f), InkFx.Ink, 0.8f);
                 }
             }
         }

@@ -76,6 +76,12 @@ namespace GranVia.Crowd
         public bool KeepBodies;
         public float4 DeathTint;
 
+        /// <summary>
+        /// Gris de los muertos ya del todo (lineal). Es más oscuro que <see cref="DeathTint"/>, que es el de la tinta
+        /// mientras se abre: al acabar la mancha se funde de uno a otro (ver <see cref="AgentGrey.SettleDuration"/>).
+        /// </summary>
+        public float4 DeadTint;
+
         // Pasar por encima de los muertos
         public float CorpseThickness;
         public float CorpseStepHeight;

@@ -185,7 +185,7 @@ namespace GranVia.Gameplay
                 return false;
             }
 
-            _arsenal.HitSolid(hit, direction, 4f); // Mueve el cuerpo caído (y sangra); contra la piedra, chispas.
+            _arsenal.HitSolid(hit, direction, 4f); // El muerto que aún cae sangra; contra la piedra, chispas.
             if (body)
             {
                 StabWounds.Open(hit.point, direction, false);

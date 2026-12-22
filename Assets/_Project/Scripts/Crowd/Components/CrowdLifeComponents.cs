@@ -340,6 +340,24 @@ namespace GranVia.Crowd
         /// <summary>Radio (m) con el que ya cubre a cualquiera, tumbado o de pie. El shader lo repite.</summary>
         public const float MaxRadius = 1.9f;
 
+        /// <summary>
+        /// Segundos que tarda, con todo ya cubierto, en pasar del gris claro de la tinta al más oscuro de los muertos
+        /// (<see cref="CrowdSimulationSettings.DeadTint"/>). Antes era un salto de golpe. La mancha sigue creciendo ese
+        /// rato más allá de <see cref="MaxRadius"/>, hasta <see cref="SettleRadius"/>: el cuerpo ya lleva el gris del
+        /// todo y el shader va soltando la tinta. El shader repite estos números.
+        /// </summary>
+        public const float SettleDuration = 0.8f;
+
+        /// <summary>Radio con el que acaba el fundido (ver <see cref="SettleDuration"/>); a partir de ahí, gris definitivo.</summary>
+        public const float SettleRadius = MaxRadius + Speed * SettleDuration;
+
+        /// <summary>Cuánto del fundido final lleva este radio (0 al cubrirle entero, 1 al acabar), suavizado.</summary>
+        public static float Settle(float radius)
+        {
+            float t = Unity.Mathematics.math.saturate((radius - MaxRadius) / (SettleRadius - MaxRadius));
+            return t * t * (3f - 2f * t);
+        }
+
         /// <summary>El radio <paramref name="deltaTime"/> segundos después: rápido al principio, frenando.</summary>
         public static float Grow(float radius, float deltaTime)
         {

@@ -24,7 +24,7 @@ namespace GranVia.Crowd
         private static readonly int CutId = Shader.PropertyToID("_Cut");
         private const string CapsKeyword = "_CROWD_CAPS";
         private static readonly int CullId = Shader.PropertyToID("_Cull");
-        private static readonly int DeathTintId = Shader.PropertyToID("_CrowdDeathTint");
+        private static readonly int DeadTintId = Shader.PropertyToID("_CrowdDeadTint");
 
         [Tooltip("Animator del personaje. Solo se usa para poner la pose inicial; después lo mueve la física.")]
         [SerializeField] private Animator animator;
@@ -118,8 +118,8 @@ namespace GranVia.Crowd
             public void Tint(Color bodyTint, Vector4 bodyGrey, out Color tint, out Vector4 grey, out Vector4 cut)
             {
                 float t = Mathf.Clamp01((Time.time - _start) / LooseGreyTime);
-                Color deathTint = Shader.GetGlobalVector(DeathTintId);
-                tint = Color.LerpUnclamped(_startTint, deathTint, t * t * (3f - 2f * t));
+                Color deadTint = Shader.GetGlobalVector(DeadTintId); // El gris del todo: la tinta se funde hacia él al acabar.
+                tint = Color.LerpUnclamped(_startTint, deadTint, t * t * (3f - 2f * t));
                 if (bodyGrey.w > 0f)
                 {
                     _radius = bodyGrey.w; // Sigue abriéndose al ritmo del cuerpo.
@@ -165,6 +165,29 @@ namespace GranVia.Crowd
         public Transform Hips => hips;
         public Rigidbody Chest => chest;
         public bool IsSimulating { get; private set; }
+
+        private Transform _inkBone;
+        private Vector3 _inkLocal;
+
+        /// <summary>
+        /// La tinta de la Muerte sale de aquí (un punto en el mundo, pegado a <paramref name="bone"/>): la puñalada lo pone
+        /// donde ha calcado la herida, para que la mancha empiece justo en ella y no en el punto del golpe, que queda
+        /// por delante del pecho. <see cref="CrowdRagdollSystem"/> lo recoge con <see cref="TakeInkAnchor"/>.
+        /// </summary>
+        public void AnchorInk(Transform bone, Vector3 point)
+        {
+            _inkBone = bone;
+            _inkLocal = bone != null ? bone.InverseTransformPoint(point) : Vector3.zero;
+        }
+
+        /// <summary>El origen de la tinta que ha dejado <see cref="AnchorInk"/>, una sola vez.</summary>
+        public bool TakeInkAnchor(out Transform bone, out Vector3 local)
+        {
+            bone = _inkBone;
+            local = _inkLocal;
+            _inkBone = null;
+            return bone != null;
+        }
 
 #if UNITY_EDITOR
         public void EditorAssignGestures(AnimationClip[] clips) => gestureClips = clips;
@@ -348,6 +371,7 @@ namespace GranVia.Crowd
             Vector3 velocity, Vector3 push, Color linearTint)
         {
             Initialize();
+            _inkBone = null; // Lo de una puñalada anterior no vale para este muerto.
             SetDormant(false);
             HideShadowsFar(false);
             ShowStill(false);
@@ -382,7 +406,7 @@ namespace GranVia.Crowd
 
             if (clip != null)
             {
-                SamplePose(clip, progress * clip.length);
+                ApplyPose(clip, progress);
                 if (hips != null)
                 {
                     // La malla de la multitud anda en el sitio y con el pivote entre los pies: se quita lo mismo aquí,
@@ -471,7 +495,7 @@ namespace GranVia.Crowd
         /// <summary>
         /// Cuerpo quieto y lejos: sin sombra. Tumbado, su sombra queda casi debajo de él y de lejos no se distingue, pero
         /// cada uno contaba en el dibujado de las sombras. Solo se llama con el cuerpo congelado (ver <see cref="Freeze"/>);
-        /// al soltarlo o reutilizarlo vuelve a tener la suya.
+        /// al reutilizarlo vuelve a tener la suya.
         /// </summary>
         public void HideShadowsFar(bool hide)
         {
@@ -542,11 +566,10 @@ namespace GranVia.Crowd
         private readonly List<Collider> _dormantColliders = new List<Collider>();
 
         /// <summary>
-        /// Cuerpo quieto y muy lejos: sin colliders, así PhysX no lo tiene en cuenta. Solo se apagan los de piezas
-        /// cinemáticas (los huesos congelados, lo que lleva puesto): un sombrero caído sigue siendo físico y, sin collider,
-        /// atravesaría el suelo. Las explosiones lo encuentran por su posición y lo despiertan (<see cref="Unfreeze"/>).
+        /// Cuerpo quieto: sin colliders, así PhysX no lo tiene en cuenta y nada lo toca. Solo se apagan los de los huesos:
+        /// el sombrero y las gafas pueden caerse después (ver <see cref="LateUpdate"/>) y, sin collider, atravesarían el suelo.
         /// </summary>
-        public void SetDormant(bool dormant)
+        private void SetDormant(bool dormant)
         {
             if (dormant == _dormant)
             {
@@ -558,7 +581,9 @@ namespace GranVia.Crowd
             {
                 foreach (Collider piece in GetComponentsInChildren<Collider>())
                 {
-                    if (piece.enabled && (piece.attachedRigidbody == null || piece.attachedRigidbody.isKinematic))
+                    Rigidbody owner = piece.attachedRigidbody;
+                    bool loose = owner != null && (owner == hat || owner == _glasses);
+                    if (piece.enabled && !loose)
                     {
                         _dormantColliders.Add(piece);
                         piece.enabled = false;
@@ -614,7 +639,7 @@ namespace GranVia.Crowd
 
             if (_still && !_wearsHat && !_wearsGlasses)
             {
-                enabled = false; // Congelado y sin nada puesto: hasta que lo despierten (Unfreeze) o se reutilice (Activate).
+                enabled = false; // Congelado y sin nada puesto: hasta que se reutilice (Activate).
             }
         }
 
@@ -761,10 +786,11 @@ namespace GranVia.Crowd
             return position * share;
         }
 
-        /// <summary>Congela el cuerpo donde ha caído: deja de gastar física pero sigue viéndose.</summary>
+        /// <summary>Congela el cuerpo donde ha caído, hasta que se reutilice: sin física ni colliders, pero sigue viéndose.</summary>
         public void Freeze()
         {
             SetKinematic(true);
+            SetDormant(true);
 
             // Quieto no hace falta interpolar: si no, Unity guarda e interpola la pose de cada hueso en cada frame, y con
             // cientos de cuerpos en el suelo eso se llevaba varios ms del hilo principal.
@@ -776,24 +802,6 @@ namespace GranVia.Crowd
             IsSimulating = false;
             ShowStill(true);
             enabled = _wearsHat || _wearsGlasses; // Sin nada que llevar puesto, LateUpdate no tiene nada que hacer.
-        }
-
-        /// <summary>Vuelve a soltar a la física un cuerpo que estaba quieto (le han dado otro golpe).</summary>
-        public void Unfreeze()
-        {
-            SetDormant(false);
-            HideShadowsFar(false);
-            enabled = true;
-            ShowStill(false);
-            SetFarPhysics(false); // Freeze le quitó la interpolación; si está lejos, el sistema se la vuelve a quitar.
-            SetKinematic(false);
-            foreach (Rigidbody body in bodies)
-            {
-                body.WakeUp();
-            }
-
-            IsSimulating = true;
-            _driftSampled = false;
         }
 
         /// <summary>Alcance (m) del golpe alrededor del punto: más lejos, el cuerpo solo se deja arrastrar.</summary>
@@ -934,7 +942,15 @@ namespace GranVia.Crowd
                 material.SetFloat(LookId, block.GetFloat(LookId));
             }
 
-            CopyVector(block, material, BaseColorId);
+            if (block.HasVector(BaseColorId))
+            {
+                // El bloque lleva el color ya en lineal; un material, en cambio, pasa sus colores de gamma a lineal al
+                // dibujar. Sin el .gamma la copia quieta salía más oscura que el cuerpo con huesos y, al congelarse o al
+                // acabar la tinta, el gris pegaba un salto.
+                Color linear = block.GetVector(BaseColorId);
+                material.SetColor(BaseColorId, linear.gamma);
+            }
+
             CopyVector(block, material, GreyId);
             CopyVector(block, material, CutId);
         }
@@ -1260,6 +1276,28 @@ namespace GranVia.Crowd
 
             DismemberPlan plan = DismemberPlanner.Plan(_skeleton, cause, point, normal, cause == DismemberCause.Sever ? NearestBody(point) : null, seed);
             return Dismember(plan, cause, velocity, seed);
+        }
+
+        /// <summary>
+        /// Como <see cref="Dismember(DismemberCause, Vector3, Vector3, Vector3, uint)"/>, pero solo decide el plan y apunta
+        /// su malla cortada (<see cref="CrowdCutMesh.Request"/>) sin romperlo: se rompe luego con
+        /// <see cref="Dismember(DismemberPlan, DismemberCause, Vector3, uint)"/>, tras <see cref="CrowdCutMesh.BuildRequested"/>.
+        /// Vacío si no se puede romper.
+        /// </summary>
+        public DismemberPlan PlanDismember(DismemberCause cause, Vector3 point, Vector3 normal, uint seed)
+        {
+            if (!_plan.IsEmpty || _body == null || _body.sharedMesh == null || _skeleton == null)
+            {
+                return default;
+            }
+
+            DismemberPlan plan = DismemberPlanner.Plan(_skeleton, cause, point, normal, cause == DismemberCause.Sever ? NearestBody(point) : null, seed);
+            if (!plan.IsEmpty)
+            {
+                CrowdCutMesh.Request(_body.sharedMesh, _body.bones, _skeleton, plan, _forwardInMesh);
+            }
+
+            return plan;
         }
 
         /// <summary>Lo rompe con un plan ya decidido.</summary>
@@ -1798,6 +1836,44 @@ namespace GranVia.Crowd
 
                 body.isKinematic = true;
             }
+        }
+
+        /// <summary>Muestras de cada clip que se guardan (más una, el final): de sobra para un cuerpo que se desploma.</summary>
+        private const int PoseSamples = 64;
+
+        /// <summary>
+        /// Poses ya muestreadas, por clip, muestra y número de huesos (todos los muñecos salen del mismo prefab). Muestrear
+        /// con el Animator creaba un PlayableGraph por muerto: con una granada que tumba a veinte, se notaba el parón.
+        /// </summary>
+        private static readonly Dictionary<(AnimationClip, int, int), (Vector3[] Positions, Quaternion[] Rotations)> Poses =
+            new Dictionary<(AnimationClip, int, int), (Vector3[], Quaternion[])>();
+
+        /// <summary>
+        /// Pone los huesos (que ya están en pose T) en la pose del clip en <paramref name="progress"/> (0..1), con la
+        /// muestra guardada más cercana. La primera vez la muestrea con <see cref="SamplePose"/> y la guarda.
+        /// </summary>
+        private void ApplyPose(AnimationClip clip, float progress)
+        {
+            int sample = Mathf.Clamp(Mathf.RoundToInt(progress * PoseSamples), 0, PoseSamples);
+            var key = (clip, sample, _bones.Length);
+            if (Poses.TryGetValue(key, out (Vector3[] Positions, Quaternion[] Rotations) pose))
+            {
+                for (int i = 0; i < _bones.Length; i++)
+                {
+                    _bones[i].SetLocalPositionAndRotation(pose.Positions[i], pose.Rotations[i]);
+                }
+
+                return;
+            }
+
+            SamplePose(clip, sample / (float)PoseSamples * clip.length);
+            pose = (new Vector3[_bones.Length], new Quaternion[_bones.Length]);
+            for (int i = 0; i < _bones.Length; i++)
+            {
+                _bones[i].GetLocalPositionAndRotation(out pose.Positions[i], out pose.Rotations[i]);
+            }
+
+            Poses[key] = pose;
         }
 
         /// <summary>Pone los huesos en la pose del clip en el instante dado (sin controlador de animación).</summary>

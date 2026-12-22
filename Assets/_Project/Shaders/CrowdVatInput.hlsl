@@ -164,6 +164,14 @@ static const half3 CrowdCutGlintColor = half3(0.85, 0.69, 0.40) * 3.0; // InkFx.
 static bool CrowdInkFromCuts = false;
 static float CrowdInkCutDistance = 0;
 
+// Cuánta tinta queda: 1 mientras se abre; al cubrirle entero (AgentGrey.MaxRadius = 1,9 m) se suelta en
+// AgentGrey.SettleDuration (0,8 s, hasta 2,14 m) hacia el gris del todo, que ya lleva en _BaseColor.
+half CrowdGreyKeep(float radius)
+{
+    float t = saturate((radius - 1.9) / 0.24);
+    return 1.0 - t * t * (3.0 - 2.0 * t);
+}
+
 // Fija CrowdGreyAmount, CrowdInkAmount y CrowdCutGlint, y devuelve cuánto brilla aquí el filo (0..1).
 half CrowdGreyTouch(float3 positionWS)
 {
@@ -180,7 +188,7 @@ half CrowdGreyTouch(float3 positionWS)
     {
         // Sin mancha: todo el cuerpo pasa a la vez al gris (el radio solo marca el tiempo: hasta 0,8 m, ~1,2 s) y,
         // al acabar, un pulso violeta lo recorre entero: sube rápido y se apaga despacio.
-        CrowdGreyAmount = smoothstep(0.0, 1.0, saturate(radius / 0.8));
+        CrowdGreyAmount = smoothstep(0.0, 1.0, saturate(radius / 0.8)) * CrowdGreyKeep(radius);
         float pulse = saturate((radius - 0.62) / 0.6);
         half glow = smoothstep(0.0, 0.2, pulse) * (1.0 - smoothstep(0.2, 1.0, pulse));
         // Un poco de grano de tinta para que el brillo no sea plano.
@@ -216,7 +224,7 @@ half CrowdGreyTouch(float3 positionWS)
     half rim = inside * CrowdCrisp(front + rimWidth, pixel);
 
     // Sin banda de tinta fresca: detrás del filo violeta va directamente el gris de los muertos.
-    CrowdGreyAmount = inside;
+    CrowdGreyAmount = inside * CrowdGreyKeep(radius);
     CrowdInkAmount = inside * rim;
     return rim;
 }
@@ -225,10 +233,16 @@ half CrowdGreyTouch(float3 positionWS)
 
 // Color del atlas del peatón. _BaseColor (AgentTint) es blanco en los vivos; al marcar o morir se
 // vuelve gris: la ropa pierde el color y se apaga.
-half3 CrowdAlbedo(float2 uv)
+// El tinte que lleva de verdad este píxel: el suyo o, donde ya llegó la tinta, el gris de los muertos.
+half3 CrowdTintNow()
 {
     half3 deathTint = _CrowdDeathTint.a > 0 ? _CrowdDeathTint.rgb : half3(0.27, 0.27, 0.31);
-    half3 tint = lerp(_BaseColor.rgb, deathTint, CrowdGreyAmount);
+    return lerp(_BaseColor.rgb, deathTint, CrowdGreyAmount);
+}
+
+half3 CrowdAlbedo(float2 uv)
+{
+    half3 tint = CrowdTintNow();
     half3 color = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
     half alive = saturate(dot(tint, half3(0.2126, 0.7152, 0.0722)));
     half grey = dot(color, half3(0.2126, 0.7152, 0.0722));
@@ -440,7 +454,7 @@ half3 CrowdMoonRim(float3 positionWS, half3 normalWS)
     float3 toCamera = _WorldSpaceCameraPos - positionWS;
     float distance = length(toCamera);
     half rim = pow(1.0 - saturate(dot(normalWS, toCamera / max(distance, 1e-3))), 3.0);
-    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.6);
+    half alive = saturate(dot(CrowdTintNow(), half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.6);
     half above = saturate(normalWS.y * 0.5 + 0.6); // Viene del cielo.
     return half3(0.11, 0.17, 0.31) * rim * above * alive * _CityNight * saturate(1.0 - distance / 140.0);
 }
@@ -457,7 +471,7 @@ inline void InitializeSimpleLitSurfaceData(float2 uv, out SurfaceData outSurface
 #ifdef _CROWD_DETAIL
     // Brillo propio de cada material (B = pulido, A = fuerza), normalizado: el cuero concentra el reflejo y la tela lo reparte.
     half2 gloss = SAMPLE_TEXTURE2D(_DetailMap, sampler_DetailMap, uv).ba;
-    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.3);
+    half alive = saturate(dot(CrowdTintNow(), half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.3);
     half4 specularSmoothness = half4((gloss.y * (0.25 + gloss.x * gloss.x * 2.2) * alive).xxx, gloss.x * 0.85);
 #else
     half4 specularSmoothness = SampleSpecularSmoothness(uv, outSurfaceData.alpha, _SpecColor, TEXTURE2D_ARGS(_SpecGlossMap, sampler_SpecGlossMap));
@@ -506,7 +520,7 @@ half3 CrowdSkyRim(float2 uv, float3 positionWS, half3 normalWS)
     half2 gloss = SAMPLE_TEXTURE2D(_DetailMap, sampler_DetailMap, uv).ba;
     half3 view = (half3)normalize(_WorldSpaceCameraPos - positionWS);
     half rim = pow(1.0 - saturate(dot(normalWS, view)), 4.0);
-    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.3);
+    half alive = saturate(dot(CrowdTintNow(), half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.3);
     return SampleSH(reflect(-view, normalWS)) * gloss.y * (0.04 + 0.6 * rim) * alive;
 }
 #endif

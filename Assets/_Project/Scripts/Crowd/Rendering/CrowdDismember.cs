@@ -554,11 +554,305 @@ namespace GranVia.Crowd
             return built;
         }
 
+        // ------------------------------------------------------------ Varios a la vez
+
+        private static readonly List<(Mesh Source, BoneData Bones, DismemberPlan Plan, Vector3 Forward)> Requests =
+            new List<(Mesh, BoneData, DismemberPlan, Vector3)>();
+
+        /// <summary>
+        /// Apunta una malla cortada que hará falta en este frame (ver <see cref="BuildRequested"/>). Si ya está hecha, nada.
+        /// </summary>
+        public static void Request(Mesh source, Transform[] bones, CrowdSkeleton skeleton, DismemberPlan plan, Vector3 forwardInMesh)
+        {
+            if (source == null || plan.IsEmpty
+                || (Cache.TryGetValue((source, plan.Joints, plan.Style), out CutMesh cached) && cached != null && cached.Mesh != null))
+            {
+                return;
+            }
+
+            foreach ((Mesh s, BoneData _, DismemberPlan p, Vector3 _) in Requests)
+            {
+                if (s == source && p.Joints == plan.Joints && p.Style == plan.Style)
+                {
+                    return;
+                }
+            }
+
+            Requests.Add((source, Bones(bones, skeleton), plan, forwardInMesh));
+        }
+
+        private static readonly Unity.Profiling.ProfilerMarker MarkerSource = new Unity.Profiling.ProfilerMarker("CutMesh.Source");
+        private static readonly Unity.Profiling.ProfilerMarker MarkerCompute = new Unity.Profiling.ProfilerMarker("CutMesh.Compute");
+        private static readonly Unity.Profiling.ProfilerMarker MarkerFinish = new Unity.Profiling.ProfilerMarker("CutMesh.Finish");
+
+        private static bool _threadsReady;
+
+        /// <summary>Lee ya lo que hace falta de un cuerpo para cortarlo (ver <see cref="CrowdRagdollSystem"/>, que los precalienta).</summary>
+        public static void Warm(Mesh source)
+        {
+            if (source != null)
+            {
+                Source(source);
+            }
+        }
+
+        /// <summary>
+        /// Hace a la vez, en varios hilos, las mallas apuntadas con <see cref="Request"/>, y las deja en la caché: así un
+        /// tajo que parte a cinco no espera a que se corten de una en una. Sigue siendo en este mismo frame.
+        /// </summary>
+        public static void BuildRequested()
+        {
+            if (Requests.Count == 0)
+            {
+                return;
+            }
+
+            if (!_threadsReady)
+            {
+                // El pool de hilos de .NET arranca con pocos y crea los demás despacio (medio segundo cada uno): sin esto,
+                // en el primer tajo el hilo principal se hacía casi todas las mallas él solo.
+                _threadsReady = true;
+                System.Threading.ThreadPool.GetMinThreads(out int workers, out int ports);
+                int wanted = Mathf.Clamp(System.Environment.ProcessorCount - 1, 2, 16);
+                if (workers < wanted)
+                {
+                    System.Threading.ThreadPool.SetMinThreads(wanted, ports);
+                }
+            }
+
+            int count = Requests.Count;
+            var sources = new SourceData[count];
+            using (MarkerSource.Auto()) for (int i = 0; i < count; i++)
+            {
+                sources[i] = Source(Requests[i].Source);
+            }
+
+            var built = new Built[count];
+            using (MarkerCompute.Auto()) if (count == 1)
+            {
+                built[0] = sources[0] != null ? Compute(sources[0], Requests[0].Bones, Requests[0].Plan, Requests[0].Forward) : null;
+            }
+            else
+            {
+                System.Threading.Tasks.Parallel.For(0, count, i =>
+                {
+                    built[i] = sources[i] != null ? Compute(sources[i], Requests[i].Bones, Requests[i].Plan, Requests[i].Forward) : null;
+                });
+            }
+
+            using (MarkerFinish.Auto()) for (int i = 0; i < count; i++)
+            {
+                if (built[i] != null)
+                {
+                    DismemberPlan plan = Requests[i].Plan;
+                    Cache[(Requests[i].Source, plan.Joints, plan.Style)] = Finish(sources[i], built[i], plan);
+                }
+            }
+
+            Requests.Clear();
+        }
+
+        /// <summary>Lo que se lee una vez de cada malla de origen (en el hilo principal) y luego se usa en cualquier hilo.</summary>
+        private sealed class SourceData
+        {
+            public string Name;
+            public Bounds Bounds;
+            public BoneWeight[] Weights;
+            public Matrix4x4[] Bindposes;
+            public Vector3[] Vertices;
+            public Vector3[] Normals;
+            public Vector4[] Tangents;
+            public Color32[] Colors;
+            public List<Vector4>[] Uvs;
+            public int[][] Triangles;
+            public RangeInt Skin;
+            public RangeInt WholeUpper;
+            public int[] Welded;
+        }
+
+        /// <summary>Los huesos que interesan, por su índice en la lista de huesos de la malla.</summary>
+        private sealed class BoneData
+        {
+            public int Count;
+            public int[] Parent; // El antepasado más cercano que también es hueso de la malla; -1 si no hay.
+            public int[] DirectParent; // El padre, si es hueso de la malla; -1 si no.
+            public int[] Child;
+            public int[] Stump;
+            public int[] Tip;
+            public int Hips;
+        }
+
+        private static readonly Dictionary<Mesh, SourceData> Sources = new Dictionary<Mesh, SourceData>();
+
+        private static SourceData Source(Mesh source)
+        {
+            if (Sources.TryGetValue(source, out SourceData data))
+            {
+                return data;
+            }
+
+            BoneWeight[] weights = source.isReadable ? source.boneWeights : null;
+            if (weights == null || weights.Length != source.vertexCount)
+            {
+                Sources[source] = null;
+                return null;
+            }
+
+            data = new SourceData
+            {
+                Name = source.name,
+                Bounds = source.bounds,
+                Weights = weights,
+                Bindposes = source.bindposes,
+                Vertices = source.vertices,
+                Normals = source.normals,
+                Tangents = source.tangents,
+                Colors = source.colors32,
+                Uvs = new List<Vector4>[8],
+                Triangles = new int[source.subMeshCount][],
+                Skin = CrowdLookBook.SkinVertices(source),
+                WholeUpper = CrowdLookBook.WholeUpperVertices(source),
+            };
+
+            for (int c = 0; c < data.Uvs.Length; c++)
+            {
+                if (source.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0 + c))
+                {
+                    data.Uvs[c] = new List<Vector4>(data.Vertices.Length);
+                    source.GetUVs(c, data.Uvs[c]);
+                }
+            }
+
+            for (int s = 0; s < data.Triangles.Length; s++)
+            {
+                data.Triangles[s] = source.GetTriangles(s);
+            }
+
+            // Los vértices repetidos por las costuras de UV o de normales cuentan como uno (misma posición).
+            Vector3[] vertices = data.Vertices;
+            data.Welded = new int[vertices.Length];
+            var byPosition = new Dictionary<Vector3, int>(vertices.Length);
+            for (int v = 0; v < vertices.Length; v++)
+            {
+                if (!byPosition.TryGetValue(vertices[v], out int first))
+                {
+                    first = v;
+                    byPosition[vertices[v]] = v;
+                }
+
+                data.Welded[v] = first;
+            }
+
+            Sources[source] = data;
+            return data;
+        }
+
+        private static BoneData Bones(Transform[] bones, CrowdSkeleton skeleton)
+        {
+            var data = new BoneData
+            {
+                Count = bones.Length,
+                Parent = new int[bones.Length],
+                DirectParent = new int[bones.Length],
+                Child = new int[DismemberPlan.JointCount],
+                Stump = new int[DismemberPlan.JointCount],
+                Tip = new int[DismemberPlan.JointCount],
+                Hips = skeleton.Hips != null ? System.Array.IndexOf(bones, skeleton.Hips) : -1,
+            };
+
+            for (int b = 0; b < bones.Length; b++)
+            {
+                data.Parent[b] = -1;
+                data.DirectParent[b] = bones[b] != null && bones[b].parent != null ? System.Array.IndexOf(bones, bones[b].parent) : -1;
+                for (Transform t = bones[b] != null ? bones[b].parent : null; t != null; t = t.parent)
+                {
+                    int index = System.Array.IndexOf(bones, t);
+                    if (index >= 0)
+                    {
+                        data.Parent[b] = index;
+                        break;
+                    }
+                }
+            }
+
+            for (int j = 0; j < DismemberPlan.JointCount; j++)
+            {
+                data.Child[j] = skeleton.Child[j] != null ? System.Array.IndexOf(bones, skeleton.Child[j]) : -1;
+                data.Stump[j] = skeleton.Stump[j] != null ? System.Array.IndexOf(bones, skeleton.Stump[j]) : -1;
+                data.Tip[j] = skeleton.Tip[j] != null ? System.Array.IndexOf(bones, skeleton.Tip[j]) : -1;
+            }
+
+            return data;
+        }
+
+        /// <summary>La malla cortada aún sin crear (listas): sale de <see cref="Compute"/>, en cualquier hilo.</summary>
+        private sealed class Built
+        {
+            public CutMesh Result;
+            public List<Vector3> Vertices;
+            public List<Vector3> Normals;
+            public List<Vector4> Tangents;
+            public List<Color32> Colors;
+            public List<Vector4>[] Uvs;
+            public List<BoneWeight> Weights;
+            public List<int>[] SubMeshes;
+            public bool HasNormals;
+            public bool HasTangents;
+            public bool HasColors;
+        }
+
         private static CutMesh Build(Mesh source, Transform[] bones, CrowdSkeleton skeleton, DismemberPlan plan, Vector3 forwardInMesh)
         {
-            BoneWeight[] weights = source.isReadable ? source.boneWeights : null;
-            Matrix4x4[] bindposes = source.bindposes;
-            if (weights == null || weights.Length != source.vertexCount || bindposes.Length != bones.Length)
+            SourceData data = Source(source);
+            if (data == null)
+            {
+                return null;
+            }
+
+            Built built = Compute(data, Bones(bones, skeleton), plan, forwardInMesh);
+            return built != null ? Finish(data, built, plan) : null;
+        }
+
+        /// <summary>Crea la malla (hilo principal).</summary>
+        private static CutMesh Finish(SourceData source, Built built, DismemberPlan plan)
+        {
+            var mesh = new Mesh { name = source.Name + (plan.Style == CutStyle.Clean ? " (cortado)" : " (en trozos)"), hideFlags = HideFlags.DontSave };
+            if (built.Vertices.Count > 65000)
+            {
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            }
+
+            mesh.SetVertices(built.Vertices);
+            if (built.HasNormals) mesh.SetNormals(built.Normals);
+            if (built.HasTangents) mesh.SetTangents(built.Tangents);
+            if (built.HasColors) mesh.SetColors(built.Colors);
+            for (int c = 0; c < built.Uvs.Length; c++)
+            {
+                if (built.Uvs[c] != null)
+                {
+                    mesh.SetUVs(c, built.Uvs[c]);
+                }
+            }
+
+            mesh.bindposes = source.Bindposes;
+            mesh.boneWeights = built.Weights.ToArray();
+            mesh.subMeshCount = built.SubMeshes.Length;
+            for (int s = 0; s < built.SubMeshes.Length; s++)
+            {
+                mesh.SetTriangles(built.SubMeshes[s], s, false);
+            }
+
+            mesh.bounds = source.Bounds;
+            built.Result.Mesh = mesh;
+            return built.Result;
+        }
+
+        /// <summary>El corte en sí: solo cuentas sobre datos ya leídos, sin tocar objetos de Unity (vale en cualquier hilo).</summary>
+        private static Built Compute(SourceData source, BoneData bones, DismemberPlan plan, Vector3 forwardInMesh)
+        {
+            BoneWeight[] weights = source.Weights;
+            Matrix4x4[] bindposes = source.Bindposes;
+            if (bindposes.Length != bones.Count)
             {
                 return null;
             }
@@ -570,19 +864,19 @@ namespace GranVia.Crowd
             for (int j = 0; j < DismemberPlan.JointCount; j++)
             {
                 var joint = (CutJoint)j;
-                if (!plan.Has(joint) || skeleton.Child[j] == null)
+                if (!plan.Has(joint))
                 {
                     continue;
                 }
 
-                int child = System.Array.IndexOf(bones, skeleton.Child[j]);
-                int stump = System.Array.IndexOf(bones, skeleton.Stump[j]);
+                int child = bones.Child[j];
+                int stump = bones.Stump[j];
                 if (child < 0 || stump < 0)
                 {
                     continue;
                 }
 
-                int tipIndex = skeleton.Tip[j] != null ? System.Array.IndexOf(bones, skeleton.Tip[j]) : -1;
+                int tipIndex = bones.Tip[j];
                 Vector3 childPoint = BonePoint(child);
                 Vector3 stumpPoint = BonePoint(stump);
                 Vector3 tip = tipIndex >= 0 ? BonePoint(tipIndex) : childPoint + (childPoint - stumpPoint);
@@ -612,9 +906,9 @@ namespace GranVia.Crowd
                 }
 
                 int stumpChildren = 0;
-                foreach (Transform bone in bones)
+                foreach (int parent in bones.DirectParent)
                 {
-                    stumpChildren += bone != null && bone.parent == bones[stump] ? 1 : 0;
+                    stumpChildren += parent == stump ? 1 : 0;
                 }
 
                 cuts.Add(new Cut
@@ -635,16 +929,17 @@ namespace GranVia.Crowd
 
             // ---- Los trozos: 0 es el cuerpo (con la cadera); k + 1 lo que suelta el corte k.
             int pieceCount = cuts.Count + 1;
-            var cutOfChild = new Dictionary<Transform, int>();
+            var cutOfChild = new Dictionary<int, int>();
             for (int k = 0; k < cuts.Count; k++)
             {
-                cutOfChild[bones[cuts[k].Child]] = k;
+                cutOfChild[cuts[k].Child] = k;
             }
 
-            var pieceOfBone = new int[bones.Length];
-            for (int b = 0; b < bones.Length; b++)
+            int boneCount = bones.Count;
+            var pieceOfBone = new int[boneCount];
+            for (int b = 0; b < boneCount; b++)
             {
-                for (Transform t = bones[b]; t != null; t = t.parent)
+                for (int t = b; t >= 0; t = bones.Parent[t])
                 {
                     if (cutOfChild.TryGetValue(t, out int k))
                     {
@@ -656,8 +951,7 @@ namespace GranVia.Crowd
 
             var parentPiece = new int[pieceCount];
             var rootBone = new int[pieceCount];
-            int hipsIndex = skeleton.Hips != null ? System.Array.IndexOf(bones, skeleton.Hips) : -1;
-            rootBone[0] = Mathf.Max(hipsIndex, 0);
+            rootBone[0] = Mathf.Max(bones.Hips, 0);
             for (int k = 0; k < cuts.Count; k++)
             {
                 parentPiece[k + 1] = pieceOfBone[cuts[k].Stump];
@@ -665,10 +959,10 @@ namespace GranVia.Crowd
             }
 
             // A qué hueso del trozo pasa cada hueso de otro trozo: al muñón si el otro cuelga de este, si no a su raíz.
-            var remap = new int[pieceCount, bones.Length];
+            var remap = new int[pieceCount, boneCount];
             for (int owner = 0; owner < pieceCount; owner++)
             {
-                for (int b = 0; b < bones.Length; b++)
+                for (int b = 0; b < boneCount; b++)
                 {
                     int piece = pieceOfBone[b];
                     if (piece == owner)
@@ -697,25 +991,17 @@ namespace GranVia.Crowd
             }
 
             // ---- La malla de origen.
-            Vector3[] vertices = source.vertices;
-            Vector3[] normals = source.normals;
-            Vector4[] tangents = source.tangents;
-            Color32[] colors = source.colors32;
+            Vector3[] vertices = source.Vertices;
+            Vector3[] normals = source.Normals;
+            Vector4[] tangents = source.Tangents;
+            Color32[] colors = source.Colors;
             bool hasNormals = normals.Length == vertices.Length;
             bool hasTangents = tangents.Length == vertices.Length;
             bool hasColors = colors.Length == vertices.Length;
-            var uvs = new List<Vector4>[8];
-            for (int c = 0; c < uvs.Length; c++)
-            {
-                if (source.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0 + c))
-                {
-                    uvs[c] = new List<Vector4>(vertices.Length);
-                    source.GetUVs(c, uvs[c]);
-                }
-            }
+            List<Vector4>[] uvs = source.Uvs;
 
-            RangeInt skinRange = CrowdLookBook.SkinVertices(source);
-            RangeInt wholeUpper = CrowdLookBook.WholeUpperVertices(source);
+            RangeInt skinRange = source.Skin;
+            RangeInt wholeUpper = source.WholeUpper;
             bool IsIn(RangeInt range, int v) => range.length > 0 && v >= range.start && v < range.end;
 
             // La piel (lo de debajo de la ropa, con la cabeza y las manos): en el borde de un corte, lo que no es piel es
@@ -723,18 +1009,7 @@ namespace GranVia.Crowd
             bool IsSkin(int v) => skinRange.length == 0 || IsIn(skinRange, v);
 
             // Los vértices repetidos por las costuras de UV o de normales cuentan como uno (misma posición).
-            var welded = new int[vertices.Length];
-            var byPosition = new Dictionary<Vector3, int>(vertices.Length);
-            for (int v = 0; v < vertices.Length; v++)
-            {
-                if (!byPosition.TryGetValue(vertices[v], out int first))
-                {
-                    first = v;
-                    byPosition[vertices[v]] = v;
-                }
-
-                welded[v] = first;
-            }
+            int[] welded = source.Welded;
 
             // ---- En limpio: el corte que toca a cada vértice (el hueso que lo mueve es el que se suelta o el del muñón).
             var region = new int[vertices.Length];
@@ -784,23 +1059,36 @@ namespace GranVia.Crowd
 
             var outWeights = new List<BoneWeight>();
             var outSkin = new List<bool>();
-            var copies = new Dictionary<long, int>();
+
+            // Para cada vértice de salida, un número que solo comparten los que están en el mismo sitio (lo que antes se
+            // sacaba comparando posiciones en AddCaps): las copias, el de su vértice de origen soldado; los de las aristas
+            // cortadas, uno por arista soldada y corte.
+            var outWelded = new List<int>(vertices.Length + vertices.Length / 4);
+            var edgeWelds = new Dictionary<long, int>();
+
+            // La copia de cada vértice en cada trozo (-1: aún no hay): una tabla en vez de un diccionario, que en el
+            // editor se notaba.
+            int copyLength = vertices.Length * pieceCount;
+            int[] copies = System.Buffers.ArrayPool<int>.Shared.Rent(copyLength);
+            System.Array.Fill(copies, -1, 0, copyLength);
             var edgeVertices = new Dictionary<long, int>();
-            var subMeshes = new List<int>[source.subMeshCount];
+            var subMeshes = new List<int>[source.Triangles.Length];
             var triangleList = new List<(int A, int B, int C, int Piece, int SubMesh)>();
 
             Vector4 Uv(int channel, int v) => uvs[channel] != null ? uvs[channel][v] : Vector4.zero;
 
             int Copy(int v, int piece)
             {
-                long key = (long)v * 64 + piece;
-                if (copies.TryGetValue(key, out int index))
+                int slot = v * pieceCount + piece;
+                int index = copies[slot];
+                if (index >= 0)
                 {
                     return index;
                 }
 
                 index = outVertices.Count;
-                copies[key] = index;
+                copies[slot] = index;
+                outWelded.Add(welded[v]);
                 outVertices.Add(vertices[v]);
                 if (hasNormals) outNormals.Add(normals[v]);
                 if (hasTangents) outTangents.Add(tangents[v]);
@@ -833,6 +1121,14 @@ namespace GranVia.Crowd
                 float t = Mathf.Clamp01(lowDistance / (lowDistance - highDistance));
                 index = outVertices.Count;
                 edgeVertices[key] = index;
+                long weldKey = (((long)welded[low] * vertices.Length) + welded[high]) * 64 + k;
+                if (!edgeWelds.TryGetValue(weldKey, out int weld))
+                {
+                    weld = vertices.Length + edgeWelds.Count;
+                    edgeWelds[weldKey] = weld;
+                }
+
+                outWelded.Add(weld);
                 outVertices.Add(Vector3.Lerp(vertices[low], vertices[high], t));
                 if (hasNormals) outNormals.Add(Vector3.Lerp(normals[low], normals[high], t).normalized);
                 if (hasTangents) outTangents.Add(Vector4.Lerp(tangents[low], tangents[high], t));
@@ -847,12 +1143,13 @@ namespace GranVia.Crowd
                 return index;
             }
 
+
             var score = new float[pieceCount];
             System.Span<int> corners = stackalloc int[3];
             System.Span<int> polygon = stackalloc int[4];
-            for (int s = 0; s < source.subMeshCount; s++)
+            for (int s = 0; s < source.Triangles.Length; s++)
             {
-                int[] triangles = source.GetTriangles(s);
+                int[] triangles = source.Triangles[s];
                 var outTriangles = new List<int>(triangles.Length + triangles.Length / 8);
                 subMeshes[s] = outTriangles;
 
@@ -968,41 +1265,29 @@ namespace GranVia.Crowd
                 }
             }
 
+            System.Buffers.ArrayPool<int>.Shared.Return(copies);
+
             var result = new CutMesh();
             AddCaps(result.Caps, cuts, parentPiece, plan.Style, forwardInMesh, outVertices, outNormals, outTangents,
-                outColors, outUvs, outWeights, outSkin, subMeshes, triangleList, hasNormals, hasTangents, hasColors);
+                outColors, outUvs, outWeights, outSkin, subMeshes, triangleList, hasNormals, hasTangents, hasColors, outWelded.ToArray(), vertices.Length + edgeWelds.Count);
+
 
             AddInkDistances(result.Caps, outVertices, triangleList, outUvs);
 
-            var mesh = new Mesh { name = source.name + (plan.Style == CutStyle.Clean ? " (cortado)" : " (en trozos)"), hideFlags = HideFlags.DontSave };
-            if (outVertices.Count > 65000)
+            return new Built
             {
-                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            }
-
-            mesh.SetVertices(outVertices);
-            if (hasNormals) mesh.SetNormals(outNormals);
-            if (hasTangents) mesh.SetTangents(outTangents);
-            if (hasColors) mesh.SetColors(outColors);
-            for (int c = 0; c < outUvs.Length; c++)
-            {
-                if (outUvs[c] != null)
-                {
-                    mesh.SetUVs(c, outUvs[c]);
-                }
-            }
-
-            mesh.bindposes = bindposes;
-            mesh.boneWeights = outWeights.ToArray();
-            mesh.subMeshCount = subMeshes.Length;
-            for (int s = 0; s < subMeshes.Length; s++)
-            {
-                mesh.SetTriangles(subMeshes[s], s, false);
-            }
-
-            mesh.bounds = source.bounds;
-            result.Mesh = mesh;
-            return result;
+                Result = result,
+                Vertices = outVertices,
+                Normals = outNormals,
+                Tangents = outTangents,
+                Colors = outColors,
+                Uvs = outUvs,
+                Weights = outWeights,
+                SubMeshes = subMeshes,
+                HasNormals = hasNormals,
+                HasTangents = hasTangents,
+                HasColors = hasColors,
+            };
         }
 
         /// <summary>
@@ -1093,29 +1378,32 @@ namespace GranVia.Crowd
         private static void AddCaps(List<CutCap> capsOut, List<Cut> cuts, int[] parentPiece, CutStyle style, Vector3 forwardInMesh,
             List<Vector3> vertices, List<Vector3> normals, List<Vector4> tangents, List<Color32> colors, List<Vector4>[] uvs,
             List<BoneWeight> weights, List<bool> skin, List<int>[] subMeshes, List<(int A, int B, int C, int Piece, int SubMesh)> triangles,
-            bool hasNormals, bool hasTangents, bool hasColors)
+            bool hasNormals, bool hasTangents, bool hasColors, int[] welded, int weldCount)
         {
-            int count = vertices.Count;
-            var welded = new int[count];
-            var byPosition = new Dictionary<Vector3, int>(count);
-            for (int v = 0; v < count; v++)
-            {
-                if (!byPosition.TryGetValue(vertices[v], out int first))
-                {
-                    first = v;
-                    byPosition[vertices[v]] = v;
-                }
+            long Edge(int from, int to) => ((long)welded[from] << 32) | (uint)welded[to];
 
-                welded[v] = first;
+            // Los trozos que tocan cada punto (soldado). Una arista solo puede ser del borde de un corte si sus dos puntos
+            // los tocan dos trozos o más: el resto (casi todas) ni se miran.
+            var pieces = new int[weldCount];
+            foreach ((int a, int b, int c, int piece, int _) in triangles)
+            {
+                int bit = 1 << piece;
+                pieces[welded[a]] |= bit;
+                pieces[welded[b]] |= bit;
+                pieces[welded[c]] |= bit;
             }
 
-            long Edge(int from, int to) => ((long)welded[from] << 32) | (uint)welded[to];
+            bool Shared(int v)
+            {
+                int mask = pieces[welded[v]];
+                return (mask & (mask - 1)) != 0;
+            }
 
             // Cada arista con su sentido y los trozos que la usan así (un bit por trozo).
             var owners = new Dictionary<long, int>();
             void Use(int from, int to, int piece)
             {
-                if (welded[from] != welded[to])
+                if (welded[from] != welded[to] && Shared(from) && Shared(to))
                 {
                     long key = Edge(from, to);
                     owners.TryGetValue(key, out int mask);
@@ -1134,7 +1422,8 @@ namespace GranVia.Crowd
             var cutsOf = new Dictionary<int, List<(int From, int To, int SubMesh, int Other)>>();
             void Check(int from, int to, int piece, int subMesh)
             {
-                if (welded[from] == welded[to] || !owners.TryGetValue(Edge(to, from), out int other) || (other & (1 << piece)) != 0)
+                if (welded[from] == welded[to] || !Shared(from) || !Shared(to)
+                    || !owners.TryGetValue(Edge(to, from), out int other) || (other & (1 << piece)) != 0)
                 {
                     return;
                 }

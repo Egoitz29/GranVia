@@ -542,7 +542,12 @@ def build_knife():
                 stain(blood, way * (x + 0.0003 * level), points, "Blood")
         blood.finish()
 
-    arsenal.hand("Knife_HandR", arsenal.frame((0.0, 0.0, 0.0), pitch=0), arsenal.FIST, wrist=(-4, 0, 6))
+    # Los dedos se cierran desde estirados hasta tocar el mango y la palma se apoya en él (con los ángulos
+    # fijos del puño quedaban huecos y las puntas asomaban por detrás); el pulgar, cerrado encima del índice.
+    bpy.context.view_layer.update()
+    knife = solid_tree([bpy.data.objects["Knife"]])
+    arsenal.hand("Knife_HandR", arsenal.frame((0.0, 0.0, 0.0), pitch=0), {**arsenal.FIST, "Thumb": (-44, -58)}, wrist=(-4, 0, 6),
+                 fit=knife, fit_fingers=("Index", "Middle", "Ring", "Pinky"))
     arsenal.marker("Knife_Tip", (0, 0.004, -0.346))
 
 
@@ -551,12 +556,19 @@ def build_knife():
 # Como la pistola y el subfusil del juego (Flat Guns West): un arma de verdad, acero negro con detalles en gris, sin
 # adornos. Seis cañones que giran juntos (Minigun_Barrels, con su origen en el eje: el rig los hace girar sobre Y),
 # motor detrás, caja de munición en el costado derecho (Minigun_Mag, para la recarga) con su canal hasta el cajón,
-# empuñadura con gatillo para la derecha y puño delantero para la izquierda. Debajo del motor y a la izquierda de la
+# empuñadura con gatillo, asa arriba (ahí la lleva la derecha, a la cadera) y puño delantero para la izquierda. Debajo del motor y a la izquierda de la
 # caja no hay nada: por ahí van los antebrazos hacia los hombros.
 GUN_Z = 0.105        # Altura del eje de los cañones.
 GUN_HUB = 0.262      # Donde empiezan los cañones (Y).
 GUN_RING = 0.030     # Distancia de cada cañón al eje.
 GUN_LENGTH = 0.470   # Largo de los cañones.
+# La derecha en el asa de arriba (ver build_minigun): cuánto se gira la mano sobre la vertical (el antebrazo hacia atrás),
+# alrededor de la barra (la palma de cara abajo) y hacia el hombro (grados), y cómo se dobla la muñeca.
+MINIGUN_HANDLE_TURN = -30.0
+MINIGUN_HANDLE_YAW = 90.0
+MINIGUN_HANDLE_ROLL = -25.0
+MINIGUN_HANDLE_WRIST = (75.0, 0.0, 0.0)  # Muñeca doblada: el antebrazo baja hacia la cadera.
+MINIGUN_HANDLE_GRIP = Vector((0.0, 0.365, -0.016))  # La barra, en la base de los dedos.
 
 
 def build_minigun():
@@ -640,8 +652,26 @@ def build_minigun():
     mag.box((0.1180, 0.136, -0.024), (0.0020, 0.0060, 0.0100), "Edge", 0.0)
     mag.finish()
 
-    arsenal.hand("Minigun_HandR", arsenal.frame((0.0, -0.006, 0.004), pitch=8), arsenal.TRIGGER, wrist=(-4, 0, 8))
-    arsenal.hand("Minigun_HandL", arsenal.frame((0, 0.249, -0.024), pitch=-6, yaw=-24), arsenal.FIST, left=True, wrist=(-10, 0, -16))
+    # Se lleva a la cadera: la derecha agarra el asa de arriba por encima (la palma sobre la goma, los dedos cerrados
+    # por debajo de la barra y el antebrazo hacia atrás, a la derecha y arriba, hacia el hombro); la izquierda, el puño
+    # delantero. Los dedos se cierran hasta tocar el arma, así no se quedan huecos ni la atraviesan.
+    bpy.context.view_layer.update()
+    gun = solid_tree([o for o in bpy.data.objects if o.type == 'MESH' and o.name.split("_")[0] == "Minigun"])
+    fingers = ("Index", "Middle", "Ring", "Pinky")
+    handle = Vector((0, 0.112, 0.214))
+    turn = Matrix.Translation(handle) @ Matrix.Rotation(math.radians(MINIGUN_HANDLE_TURN), 4, 'Z') @ Matrix.Translation(-handle)
+    # Solo el asa (la barra de arriba con su goma), para cerrar los dedos de la derecha: con el arma entera tocaban
+    # antes el cajón de debajo y se quedaban estirados por encima de la barra.
+    from mathutils.bvhtree import BVHTree
+    ring = [(0.0095 * math.cos(2 * math.pi * k / 12), 0.0095 * math.sin(2 * math.pi * k / 12)) for k in range(12)]
+    bar_points = [Vector((x, y, handle.z + z)) for y in (0.060, 0.165) for x, z in ring]
+    bar = BVHTree.FromPolygons(bar_points, [(k, (k + 1) % 12, 12 + (k + 1) % 12, 12 + k) for k in range(12)]
+                               + [tuple(range(12)), tuple(range(23, 11, -1))])
+    arsenal.hand("Minigun_HandR", turn @ arsenal.frame(handle, pitch=90, yaw=MINIGUN_HANDLE_YAW, roll=MINIGUN_HANDLE_ROLL), arsenal.FIST,
+                 wrist=MINIGUN_HANDLE_WRIST, grip=MINIGUN_HANDLE_GRIP, fit=gun, fit_fingers=fingers,
+                 finger_trees={finger: bar for finger in fingers})
+    arsenal.hand("Minigun_HandL", arsenal.frame((0, 0.249, -0.024), pitch=-6, yaw=-24), arsenal.FIST, left=True, wrist=(-10, 0, -16),
+                 fit=gun, fit_fingers=fingers + ("Thumb",))
     arsenal.marker("Minigun_Muzzle", (0, GUN_HUB + 0.030 + GUN_LENGTH, GUN_Z))
     arsenal.marker("Minigun_Eject", (0, 0.180, 0.034))
     arsenal.marker("Minigun_Motor", (0, -0.182, GUN_Z))
@@ -782,7 +812,7 @@ def main():
     arsenal.VIEWS["Chainsaw"] = [((-1.0, 0.10, 0.42), (0, 0.30, 0.02), 38), ((-0.22, -0.55, 0.42), (0, 0.3, 0.02), 30), ((0.9, 0.75, 0.35), (0, 0.30, 0.02), 38)]
     arsenal.VIEWS["Knife"] = [((-0.75, 0.05, -0.10), (0, 0.0, -0.13), 40), ((0.7, 0.10, -0.05), (0, 0.0, -0.13), 40), ((-0.25, -0.55, 0.20), (0, 0.0, -0.10), 35)]
     arsenal.VIEWS["Minigun"] = [((-1.15, 0.20, 0.42), (0, 0.30, 0.06), 36), ((-0.24, -0.58, 0.40), (0, 0.32, 0.08), 30), ((0.95, 0.95, 0.38), (0, 0.30, 0.06), 36),
-                                ((-0.45, 1.25, 0.20), (0, 0.45, 0.10), 34)]
+                                ((-0.45, 1.25, 0.20), (0, 0.45, 0.10), 34), ((0.30, -0.10, 0.42), (0, 0.11, 0.20), 45), ((-0.32, 0.16, 0.30), (0, 0.11, 0.20), 45)]
     arsenal.VIEWS["Launcher"] = [((-1.15, 0.15, 0.30), (0, 0.15, 0.08), 36), ((-0.24, -0.58, 0.40), (0, 0.25, 0.10), 30), ((0.95, 0.85, 0.32), (0, 0.15, 0.08), 36),
                                  ((-0.40, 1.10, 0.25), (0, 0.30, 0.10), 34), ((-0.30, 0.02, 0.02), (0, 0.02, 0.0), 40), ((0.30, 0.05, 0.0), (0, 0.02, 0.0), 40),
                                  ((-0.30, 0.40, 0.06), (0, 0.38, 0.05), 40), ((0.28, 0.42, 0.02), (0, 0.38, 0.05), 40)]
