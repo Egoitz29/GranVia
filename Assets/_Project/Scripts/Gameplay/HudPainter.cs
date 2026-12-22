@@ -183,10 +183,14 @@ namespace GranVia.Gameplay
         /// <summary>Tamaño de letra en píxeles para un tamaño de diseño (a 1080 de alto).</summary>
         public static int FontSize(float size) => Mathf.Max(8, Mathf.RoundToInt(size * Unit));
 
+        // Uno reutilizado: medir el texto en cada OnGUI creaba un GUIContent nuevo (basura cada frame).
+        private static readonly GUIContent MeasureContent = new GUIContent();
+
         public static Vector2 Measure(string text, float size, FontStyle font = FontStyle.Normal)
         {
             GUIStyle style = Style(size, font, TextAnchor.UpperLeft);
-            return style.CalcSize(new GUIContent(text));
+            MeasureContent.text = text;
+            return style.CalcSize(MeasureContent);
         }
 
         /// <summary>

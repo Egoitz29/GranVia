@@ -90,6 +90,9 @@ namespace GranVia.Crowd
         /// </summary>
         private const float RestDrift = 0.06f;
 
+        /// <summary>Metros bajo cada pieza en los que tiene que haber algo para que el cuerpo cuente como apoyado (ver <see cref="CrowdRagdoll.IsAirborne"/>).</summary>
+        private const float AirClearance = 0.6f;
+
         /// <summary>
         /// Muñecos cayendo que proyectan sombra: los más cercanos a la cámara. Con huesos, cada sombra es cara
         /// y con decenas cayendo a la vez se hundían los fotogramas; quietos en el suelo, todos la tienen.
@@ -184,6 +187,14 @@ namespace GranVia.Crowd
 
             /// <summary>Quieto y con su color definitivo (gris entero): <see cref="UpdateSlots"/> se lo salta.</summary>
             public bool TintFinal;
+
+            /// <summary>
+            /// Partido de arriba abajo (la motosierra, ver <see cref="AgentDeath.Halved"/>): el muñeco de la otra mitad, del
+            /// mismo peatón. El de la mitad izquierda es el principal (el que apunta dónde cae el cuerpo); el de la derecha
+            /// es el gemelo (<see cref="IsTwin"/>), que solo cae, se tiñe y se queda como cadáver.
+            /// </summary>
+            public Slot Twin;
+            public bool IsTwin;
         }
 
         private struct Candidate
@@ -429,8 +440,11 @@ namespace GranVia.Crowd
                         slot.Settled = slot.Ragdoll.DriftSinceSample() < RestDrift;
                     }
 
+                    // En lo alto del vuelo (una granada) el cuerpo parece quieto: si tiene una pieza en el aire no se
+                    // congela, salvo que lleve el doble del tiempo máximo (que nada se quede simulando para siempre).
                     if (freezeBatch && (slot.RestTime >= RestConfirmTime || slot.Settled
-                                        || slot.SimulationTime >= _config.RagdollMaxSimulationTime))
+                                        || slot.SimulationTime >= _config.RagdollMaxSimulationTime)
+                        && (slot.SimulationTime >= _config.RagdollMaxSimulationTime * 2f || !slot.Ragdoll.IsAirborne(AirClearance)))
                     {
                         frozeAny = true;
                         if (!slot.Landed)
@@ -549,14 +563,22 @@ namespace GranVia.Crowd
         /// <summary>Apunta en el peatón dónde ha caído su cuerpo, en cuanto está en el suelo y casi quieto.</summary>
         private void StoreLanding(Slot slot, bool force)
         {
-            if (!EntityManager.HasComponent<AgentDeath>(slot.Agent))
+            if (slot.IsTwin || !EntityManager.HasComponent<AgentDeath>(slot.Agent))
             {
-                return;
+                return; // La mitad gemela de un partido de arriba abajo: lo apunta la principal, con las dos.
             }
 
             // Partido: cada mitad cae por su lado y las dos tienen que estar ya en el suelo.
             bool split = slot.Ragdoll.HalfCenters(out Vector3 center, out Vector3 upper, out float speed);
-            if (!split)
+            if (!split && slot.Twin != null && slot.Twin.State != SlotState.Free)
+            {
+                // De arriba abajo: cada mitad es un muñeco.
+                split = true;
+                center = slot.Ragdoll.Center(out speed);
+                upper = slot.Twin.Ragdoll.Center(out float twinSpeed);
+                speed = Mathf.Max(speed, twinSpeed);
+            }
+            else if (!split)
             {
                 center = upper = slot.Ragdoll.Center(out speed);
             }
@@ -590,7 +612,7 @@ namespace GranVia.Crowd
         private void StoreBodyPlacement(Slot slot)
         {
             Rigidbody[] bodies = slot.Ragdoll.Bodies;
-            if (bodies == null || bodies.Length < 2 || !EntityManager.HasComponent<AgentDeath>(slot.Agent))
+            if (slot.IsTwin || bodies == null || bodies.Length < 2 || !EntityManager.HasComponent<AgentDeath>(slot.Agent))
             {
                 return;
             }
@@ -680,6 +702,13 @@ namespace GranVia.Crowd
 
         private void Release(Slot slot)
         {
+            if (slot.Twin != null && slot.Twin.Twin == slot)
+            {
+                slot.Twin.Twin = null;
+            }
+
+            slot.Twin = null;
+            slot.IsTwin = false;
             slot.Ragdoll.Deactivate();
             slot.State = SlotState.Free;
             slot.Agent = Entity.Null;
@@ -888,7 +917,7 @@ namespace GranVia.Crowd
                     break; // Todos cayendo, o con cuerpos más cercanos: los demás caerán rígidos.
                 }
 
-                StartRagdoll(slot, candidate.Agent);
+                StartRagdoll(slot, candidate.Agent, cameraPosition);
                 activations++;
                 falling++;
 
@@ -1034,9 +1063,55 @@ namespace GranVia.Crowd
             Release(slot);
         }
 
-        private void StartRagdoll(Slot slot, Entity agent)
+        private void StartRagdoll(Slot slot, Entity agent, Vector3 cameraPosition)
         {
             AgentDeath death = EntityManager.GetComponentData<AgentDeath>(agent);
+            ActivateBody(slot, agent, death, death.Halved ? -1 : 0);
+            StartGrey(slot, agent);
+
+            // Partido de arriba abajo: la mitad derecha es otro muñeco, en la misma pose y con la misma tinta.
+            if (death.Halved && slot.Ragdoll.HalfSide != 0)
+            {
+                LocalTransform transform = EntityManager.GetComponentData<LocalTransform>(agent);
+                float distanceSq = ((Vector3)transform.Position - cameraPosition).sqrMagnitude;
+                Slot twin = AcquireSlot(cameraPosition, distanceSq, true, true, true);
+                if (twin != null && twin != slot)
+                {
+                    ActivateBody(twin, agent, death, 1);
+                    twin.IsTwin = true;
+                    twin.Twin = slot;
+                    slot.Twin = twin;
+                    twin.GreyRadius = slot.GreyRadius;
+                    twin.Touched = slot.Touched;
+                    twin.GreyBone = null;
+                    if (slot.GreyBone != null)
+                    {
+                        // El mismo hueso en el otro muñeco (los dos son el mismo prefab: mismo orden de piezas).
+                        int index = System.Array.IndexOf(slot.Ragdoll.Bodies, slot.GreyBone.GetComponent<Rigidbody>());
+                        twin.GreyBone = index >= 0 ? twin.Ragdoll.Bodies[index].transform : null;
+                        twin.GreyLocal = slot.GreyLocal;
+                        twin.CutLocal = slot.CutLocal;
+                    }
+
+                    if (twin.GreyBone == null)
+                    {
+                        twin.GreyRadius = 0f;
+                    }
+                }
+            }
+
+            // La malla VAT deja de dibujarse; el peatón sigue existiendo (recuento, obstáculo, órdenes).
+            EntityManager.AddComponentData(agent, new AgentRagdolled { Slot = _slots.IndexOf(slot) });
+            EntityManager.AddComponent<DisableRendering>(agent);
+        }
+
+        /// <summary>
+        /// Pone el muñeco del slot en el sitio y la pose del muerto, lo suelta a la física y lo rompe según lo que le mató.
+        /// <paramref name="half"/>: 0 entero (o roto como diga su muerte); -1 / 1, la mitad izquierda / derecha de un
+        /// partido de arriba abajo.
+        /// </summary>
+        private void ActivateBody(Slot slot, Entity agent, AgentDeath death, int half)
+        {
             LocalTransform transform = EntityManager.GetComponentData<LocalTransform>(agent);
             float2 walkVelocity = EntityManager.GetComponentData<AgentVelocity>(agent).Value;
             float4 tint = EntityManager.HasComponent<AgentTint>(agent)
@@ -1069,7 +1144,11 @@ namespace GranVia.Crowd
                 // donde le dio, en limpio; el búmeran, la parte por la que pasó; la granada de cerca lo revienta en trozos
                 // desgarrados. Con la semilla del peatón: la misma muerte acaba siempre igual.
                 uint seed = math.hash(new int2(agent.Index, agent.Version));
-                if (death.IsCut)
+                if (half != 0)
+                {
+                    slot.Ragdoll.Halve(half, seed + (half > 0 ? 1u : 0u));
+                }
+                else if (death.IsCut)
                 {
                     slot.Ragdoll.Dismember(DismemberCause.Slash, death.ImpactPoint, death.CutNormal, death.ImpactVelocity, seed);
                 }
@@ -1093,11 +1172,8 @@ namespace GranVia.Crowd
             slot.Settled = false;
             slot.StartTint = tint;
             slot.Landed = false;
-            StartGrey(slot, agent);
-
-            // La malla VAT deja de dibujarse; el peatón sigue existiendo (recuento, obstáculo, órdenes).
-            EntityManager.AddComponentData(agent, new AgentRagdolled { Slot = _slots.IndexOf(slot) });
-            EntityManager.AddComponent<DisableRendering>(agent);
+            slot.Twin = null;
+            slot.IsTwin = false;
         }
 
         /// <summary>Si le tocó la Muerte, el gris sigue creciendo en el muñeco desde el hueso más cercano al dedo.</summary>

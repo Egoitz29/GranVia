@@ -67,6 +67,7 @@ namespace GranVia.Gameplay
         private float _touchTime = -1f;
         private bool _contactSent;
         private readonly System.Collections.Generic.List<Material> _boneMaterials = new System.Collections.Generic.List<Material>();
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private Transform _hand;
         private float _glow;
         private float _appliedGlow = -1f;
@@ -238,7 +239,7 @@ namespace GranVia.Gameplay
             Color emission = soulGlowColor * _glow;
             foreach (Material material in _boneMaterials)
             {
-                material.SetColor("_EmissionColor", emission);
+                material.SetColor(EmissionColorId, emission);
             }
         }
 

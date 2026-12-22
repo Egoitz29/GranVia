@@ -449,12 +449,38 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
+            if (Event.current.type != EventType.Repaint)
+            {
+                return; // Una etiqueta solo pinta en Repaint: en los demás eventos (Layout, ratón...) era trabajo perdido.
+            }
+
             DrawHint(Cursor.lockState == CursorLockMode.Locked
-                ? (ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? PrimaryHint() + Loc.T("[Clic dcho] sombra   ", "[Right click] shadow   ") : PrimaryHint())
-                  + (Arsenal.Instance != null && Arsenal.Instance.HasAnyWeapon
+                ? Hint(PrimaryHint(),
+                    ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? Loc.T("[Clic dcho] sombra   ", "[Right click] shadow   ") : string.Empty,
+                    Arsenal.Instance != null && Arsenal.Instance.HasAnyWeapon
                       ? Loc.T("[Tab] mejoras   [Esc] soltar ratón", "[Tab] upgrades   [Esc] release mouse")
                       : Loc.T("[Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón   [F] cámara libre", "[Tab] upgrades   [WASD] walk   [Shift] run   [Esc] release mouse   [F] free camera"))
                 : Loc.T("Clic para mirar con el ratón", "Click to look around with the mouse"));
+        }
+
+        // La ayuda de abajo, unida solo cuando cambia alguno de sus trozos (son textos fijos): antes se concatenaba en
+        // cada evento de OnGUI, varias veces por frame.
+        private string _hintPrimary;
+        private string _hintShadow;
+        private string _hintRest;
+        private string _hint;
+
+        private string Hint(string primary, string shadow, string rest)
+        {
+            if (_hint == null || !ReferenceEquals(primary, _hintPrimary) || !ReferenceEquals(shadow, _hintShadow) || !ReferenceEquals(rest, _hintRest))
+            {
+                _hintPrimary = primary;
+                _hintShadow = shadow;
+                _hintRest = rest;
+                _hint = primary + shadow + rest;
+            }
+
+            return _hint;
         }
 
         private const float ReapRingRadius = 15f;
@@ -533,6 +559,16 @@ namespace GranVia.Gameplay
             if (Arsenal.Instance != null && Arsenal.Instance.UsingChainsaw)
             {
                 return Loc.T("[Clic] mantener para cortar   ", "[Click] hold to cut   ");
+            }
+
+            if (Arsenal.Instance != null && Arsenal.Instance.UsingMinigun)
+            {
+                return Loc.T("[Clic] mantener para disparar   [R] cambiar la caja   ", "[Click] hold to fire   [R] swap the box   ");
+            }
+
+            if (Arsenal.Instance != null && Arsenal.Instance.UsingLauncher)
+            {
+                return Loc.T("[Clic] disparar una granada   [R] recargar   ", "[Click] fire a grenade   [R] reload   ");
             }
 
             if (Arsenal.Instance != null && Arsenal.Instance.UsingKnife)

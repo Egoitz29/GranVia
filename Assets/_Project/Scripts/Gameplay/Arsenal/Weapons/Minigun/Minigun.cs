@@ -1,0 +1,160 @@
+using GranVia.Crowd;
+using UnityEngine;
+
+namespace GranVia.Gameplay
+{
+    /// <summary>
+    /// La minigun (arma de prueba, tecla 7; no está en el árbol de mejoras). Con el clic mantenido los cañones cogen
+    /// velocidad y, ya a tope, escupe balas sin parar (las mismas que la pistola y la metralleta, ver
+    /// <see cref="Arsenal.ShootBullet"/>): cuanto más larga la ráfaga, más se abren. Disparando frena al jugador. Al
+    /// soltar, los cañones siguen girando un rato: volver a apretar enseguida dispara antes. Una caja de
+    /// <see cref="MinigunMotion.magazine"/> balas; R o la caja vacía la cambian. La maneja <see cref="Arsenal"/>; cómo se
+    /// ve lo lleva <see cref="MinigunRig"/>; los números, <see cref="MinigunMotion"/>.
+    /// </summary>
+    internal sealed class Minigun
+    {
+        /// <summary>Los cañones disparan a partir de esta velocidad (fracción de la máxima).</summary>
+        private const float FireSpin = 0.97f;
+
+        private readonly Arsenal _arsenal;
+        private readonly FirstPersonPlayer _player;
+        private readonly MinigunSound _sound;
+        private float _spin;
+        private float _firing;
+        private float _burst;
+        private float _nextShot;
+        private float _nextScare;
+        private int _shotCount;
+        private bool _held;
+
+        public Minigun(Arsenal arsenal, FirstPersonPlayer player)
+        {
+            _arsenal = arsenal;
+            _player = player;
+            _sound = new MinigunSound(arsenal.gameObject);
+        }
+
+        public int Ammo { get; private set; } = -1;
+
+        public int Magazine => Motion.magazine;
+
+        /// <summary>Desvío actual de las balas (grados): la mira se abre con él.</summary>
+        public float Spread { get; private set; }
+
+        private MinigunMotion Motion => _arsenal.View.Minigun.Motion;
+
+        /// <param name="inHand">Es el arma elegida y se puede jugar (sin menús ni cinemáticas).</param>
+        /// <param name="trigger">Clic apretado.</param>
+        /// <param name="reload">R pulsada este fotograma.</param>
+        public void Tick(bool inHand, bool trigger, bool reload, float deltaTime)
+        {
+            WeaponView view = _arsenal.View;
+            MinigunRig rig = view.Minigun;
+            MinigunMotion m = rig.Motion;
+            if (Ammo < 0)
+            {
+                Ammo = m.magazine;
+            }
+
+            bool ready = inHand && view.CanAct;
+            bool press = trigger && !_held;
+            _held = trigger;
+            if (ready && reload && (Ammo < m.magazine || _arsenal.InfiniteAmmo)) // Con balas sin fin (laboratorio), R la cambia igual: para verlo.
+            {
+                StartReload(rig);
+                ready = false;
+            }
+
+            if (ready && press && Ammo <= 0)
+            {
+                _arsenal.Sounds.Empty();
+                StartReload(rig);
+                ready = false;
+            }
+
+            bool spinning = ready && trigger;
+            _spin = Mathf.MoveTowards(_spin, spinning ? 1f : 0f, deltaTime / (spinning ? m.spinUp : inHand ? m.spinDown : 0.3f));
+            bool firing = spinning && _spin >= FireSpin && Ammo > 0;
+            _burst = firing ? _burst + deltaTime : Mathf.MoveTowards(_burst, 0f, deltaTime * 3f);
+            _firing = Mathf.MoveTowards(_firing, firing ? 1f : 0f, deltaTime * 12f);
+            Spread = Mathf.Lerp(m.spreadMin, m.spreadMax, Mathf.Clamp01(_burst / m.spreadTime));
+
+            if (firing)
+            {
+                // Con pocos FPS no pierde cadencia: puede salir más de una bala por fotograma.
+                float interval = 1f / m.fireRate;
+                _nextShot = Mathf.Max(_nextShot, Time.time - deltaTime);
+                for (int shots = 0; Time.time >= _nextShot && Ammo > 0 && shots < 4; shots++)
+                {
+                    _nextShot += interval;
+                    Fire(view, rig, m, shots == 0);
+                }
+
+                _player.HoldShake(0.22f);
+                if (Time.time >= _nextScare)
+                {
+                    _nextScare = Time.time + 0.3f;
+                    CrowdCommands.Scare(_player.transform.position, m.scareRadius);
+                }
+
+                if (Ammo <= 0)
+                {
+                    StartReload(rig);
+                }
+            }
+            else
+            {
+                _nextShot = Time.time;
+            }
+
+            rig.Spin = _spin;
+            rig.Firing = _firing;
+            rig.Trigger = inHand && trigger;
+            _player.Slowdown = Mathf.Max(_player.Slowdown, m.slowdown * (inHand ? Mathf.Max(_firing, _spin * 0.5f) : 0f));
+            _sound.Tick(inHand, _spin, _firing, Time.unscaledDeltaTime);
+        }
+
+        private void StartReload(MinigunRig rig)
+        {
+            if (rig.IsReloading)
+            {
+                return;
+            }
+
+            rig.Reload(rig.Motion.reloadTime * _arsenal.ReloadScale, () =>
+            {
+                Ammo = rig.Motion.magazine;
+                _arsenal.Sounds.MagazineIn();
+            });
+        }
+
+        private void Fire(WeaponView view, MinigunRig rig, MinigunMotion m, bool withEffects)
+        {
+            if (!_arsenal.InfiniteAmmo)
+            {
+                Ammo--;
+            }
+
+            _shotCount++;
+            Transform eye = view.Eye;
+            Vector2 offset = Random.insideUnitCircle * Spread;
+            Vector3 direction = eye.rotation * Quaternion.Euler(offset.y, offset.x, 0f) * Vector3.forward;
+            Vector3 end = _arsenal.ShootBullet(new Ray(eye.position, direction), m.range, m.impact);
+
+            Vector3 muzzle = rig.Muzzle;
+            if (_shotCount % 2 == 0)
+            {
+                _arsenal.Effects.Tracer(muzzle, end); // Una de cada dos: con todas, una cortina.
+            }
+
+            _arsenal.Effects.Casing(rig.Ejector, eye.right * 0.5f - eye.forward * 0.2f, -eye.up * 0.5f);
+            view.Kick(m.modelKick);
+            _player.AddRecoil(m.cameraKick, Random.Range(-0.6f, 0.6f) * m.cameraKick);
+            if (withEffects)
+            {
+                _arsenal.Effects.Muzzle(muzzle, eye.forward, 0.2f, eye);
+                _sound.Shot();
+            }
+        }
+    }
+}

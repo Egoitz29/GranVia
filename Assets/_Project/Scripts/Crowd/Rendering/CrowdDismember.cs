@@ -41,7 +41,7 @@ namespace GranVia.Crowd
         /// <summary>Un filo que pasa por un punto (búmeran): corta solo la parte más cercana, en limpio.</summary>
         Sever = 1,
 
-        /// <summary>Una explosión de cerca: suelta todas las articulaciones y los trozos se desgarran.</summary>
+        /// <summary>Una explosión de cerca: suelta unas cuantas articulaciones (al azar, ver DismemberPlanner) y los trozos se desgarran.</summary>
         Blast = 2,
     }
 
@@ -205,7 +205,7 @@ namespace GranVia.Crowd
     /// hombro o el codo; en la pierna, la cadera o la rodilla. Un tajo a la altura del pecho parte el tronco y, de paso,
     /// los antebrazos que cuelgan a esa altura.</item>
     /// <item><b>Corte</b>: solo la articulación de la parte del cuerpo más cercana al punto.</item>
-    /// <item><b>Explosión</b>: todas, desgarradas.</item>
+    /// <item><b>Explosión</b>: desgarradas, según uno de los patrones de <see cref="BlastPatterns"/> (unas veces todas, otras pocas).</item>
     /// </list>
     /// </summary>
     public static class DismemberPlanner
@@ -220,16 +220,95 @@ namespace GranVia.Crowd
         private const float NeckShare = 0.7f;
 
         public static DismemberPlan Plan(CrowdSkeleton skeleton, DismemberCause cause, Vector3 point, Vector3 normal,
-            Rigidbody nearest)
+            Rigidbody nearest, uint seed = 0u)
         {
             int joints = cause switch
             {
-                DismemberCause.Blast => DismemberPlan.AllJoints,
+                DismemberCause.Blast => BlastJoints(seed),
                 DismemberCause.Sever => SeverJoint(skeleton, nearest),
                 _ => SlashJoints(skeleton, point, normal),
             };
 
             return new DismemberPlan(joints & skeleton.Available, cause == DismemberCause.Blast ? CutStyle.Torn : CutStyle.Clean);
+        }
+
+        /// <summary>
+        /// Cómo revienta cada uno en una explosión: no todos saltan en el mismo número de trozos. Un repertorio corto de
+        /// patrones (y su espejo), no cualquier combinación: cada plan distinto guarda su malla cortada en la caché de
+        /// <see cref="CrowdCutMesh"/>, y con 1024 posibles por cuerpo se llenaba la memoria. Peso, articulaciones (del lado
+        /// izquierdo; el espejo cambia izquierda por derecha).
+        /// </summary>
+        private static readonly (float Weight, int Joints)[] BlastPatterns =
+        {
+            (0.18f, DismemberPlan.AllJoints), // Hecho pedazos.
+            (0.14f, Bits(CutJoint.Waist)), // Partido en dos.
+            (0.12f, Bits(CutJoint.Neck, CutJoint.Waist)), // Sin cabeza y partido.
+            (0.12f, Bits(CutJoint.LeftShoulder, CutJoint.LeftHip)), // Un brazo y una pierna.
+            (0.10f, Bits(CutJoint.Neck, CutJoint.LeftShoulder, CutJoint.RightShoulder)), // Cabeza y brazos.
+            (0.10f, Bits(CutJoint.LeftHip, CutJoint.RightHip)), // Sin piernas.
+            (0.08f, Bits(CutJoint.LeftShoulder)), // Solo un brazo.
+            (0.08f, Bits(CutJoint.Neck, CutJoint.LeftKnee, CutJoint.RightElbow)), // Trozos sueltos.
+            (0.08f, Bits(CutJoint.Waist, CutJoint.LeftShoulder, CutJoint.RightHip, CutJoint.Neck)), // Casi entero en pedazos.
+        };
+
+        private static int Bits(params CutJoint[] joints)
+        {
+            int bits = 0;
+            foreach (CutJoint joint in joints)
+            {
+                bits |= DismemberPlan.Bit(joint);
+            }
+
+            return bits;
+        }
+
+        /// <summary>Patrón de <see cref="BlastPatterns"/> según la semilla de la muerte: la misma muerte acaba igual.</summary>
+        private static int BlastJoints(uint seed)
+        {
+            var random = new Unity.Mathematics.Random(seed * 2654435761u | 1u);
+            float total = 0f;
+            foreach ((float weight, _) in BlastPatterns)
+            {
+                total += weight;
+            }
+
+            float pick = random.NextFloat(total);
+            int joints = BlastPatterns[BlastPatterns.Length - 1].Joints;
+            foreach ((float weight, int pattern) in BlastPatterns)
+            {
+                if ((pick -= weight) < 0f)
+                {
+                    joints = pattern;
+                    break;
+                }
+            }
+
+            return random.NextBool() ? Mirror(joints) : joints;
+        }
+
+        /// <summary>Cambia izquierda por derecha.</summary>
+        private static int Mirror(int joints)
+        {
+            int mirrored = joints & (DismemberPlan.Bit(CutJoint.Neck) | DismemberPlan.Bit(CutJoint.Waist));
+            (CutJoint, CutJoint)[] pairs =
+            {
+                (CutJoint.LeftShoulder, CutJoint.RightShoulder), (CutJoint.LeftElbow, CutJoint.RightElbow),
+                (CutJoint.LeftHip, CutJoint.RightHip), (CutJoint.LeftKnee, CutJoint.RightKnee),
+            };
+            foreach ((CutJoint left, CutJoint right) in pairs)
+            {
+                if ((joints & DismemberPlan.Bit(left)) != 0)
+                {
+                    mirrored |= DismemberPlan.Bit(right);
+                }
+
+                if ((joints & DismemberPlan.Bit(right)) != 0)
+                {
+                    mirrored |= DismemberPlan.Bit(left);
+                }
+            }
+
+            return mirrored;
         }
 
         private static int SeverJoint(CrowdSkeleton skeleton, Rigidbody nearest)

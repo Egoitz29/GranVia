@@ -4,7 +4,8 @@ Las armas de la Muerte en low poly, con las manos low poly ya empuñándolas.
 Uso:
     blender --background --factory-startup --python Tools/Blender/create_arsenal_toon.py -- <raiz_del_proyecto> [armas...] [carpeta_renders]
 
-    armas: Scythe, Pistol, Smg, Grenade, Chainsaw y/o Knife; sin ninguna se hacen todas.
+    armas: Scythe, Pistol, Smg, Grenade, Chainsaw, Knife, Minigun y/o Launcher; sin ninguna se hacen todas.
+    --sin-exportar: solo las vistas previas (para ver un diseño sin meterlo en el proyecto).
 
 Crea Assets/_Project/Resources/Arsenal/<Arma>/<Arma>Toon.fbx con las mismas piezas, nombres, orígenes y marcas
 que <Arma>.fbx (create_arsenal.py): el código de cada arma las mueve sin saber cuál está puesta. Formas gruesas, caras planas
@@ -545,6 +546,219 @@ def build_knife():
     arsenal.marker("Knife_Tip", (0, 0.004, -0.346))
 
 
+# --------------------------------------------------------------------------- minigun (arma de prueba)
+
+# Como la pistola y el subfusil del juego (Flat Guns West): un arma de verdad, acero negro con detalles en gris, sin
+# adornos. Seis cañones que giran juntos (Minigun_Barrels, con su origen en el eje: el rig los hace girar sobre Y),
+# motor detrás, caja de munición en el costado derecho (Minigun_Mag, para la recarga) con su canal hasta el cajón,
+# empuñadura con gatillo para la derecha y puño delantero para la izquierda. Debajo del motor y a la izquierda de la
+# caja no hay nada: por ahí van los antebrazos hacia los hombros.
+GUN_Z = 0.105        # Altura del eje de los cañones.
+GUN_HUB = 0.262      # Donde empiezan los cañones (Y).
+GUN_RING = 0.030     # Distancia de cada cañón al eje.
+GUN_LENGTH = 0.470   # Largo de los cañones.
+
+
+def build_minigun():
+    part = ToonPart("Minigun")
+    # Cajón con los cantos achaflanados y paneles un poco salidos en los costados, con sus tornillos.
+    part.profile([(-0.060, 0.040), (0.236, 0.040), (0.250, 0.054), (0.250, 0.146), (0.240, 0.152), (-0.050, 0.152), (-0.060, 0.142)], 0.0860, "Steel", 0.0040)
+    for way in (-1, 1):
+        part.profile([(-0.040, 0.058), (0.110, 0.058), (0.122, 0.070), (0.122, 0.134), (-0.040, 0.134)], 0.0040, "Steel", 0.0010, way * 0.0440)
+        part.profile([(0.140, 0.062), (0.226, 0.062), (0.226, 0.132), (0.140, 0.132)], 0.0040, "Steel", 0.0010, way * 0.0440)
+        for y, z in ((-0.030, 0.066), (-0.030, 0.126), (0.100, 0.066), (0.100, 0.126), (0.150, 0.070), (0.216, 0.070), (0.150, 0.124), (0.216, 0.124)):
+            part.lathe((way * 0.0460, y, z), (way, 0, 0), [(0, 0.0040), (0.0018, 0.0040), (0.0024, 0.0028)], "SteelWorn", 6)
+    part.box((0, 0.180, 0.0390), (0.0240, 0.0500, 0.0030), "Hole", 0.0)  # Ventana de expulsión, debajo.
+    # Raíl de arriba y asa de transporte.
+    part.box((0, 0.080, 0.1570), (0.0240, 0.2600, 0.0080), "Steel", 0.0010)
+    for i in range(14):
+        part.box((0, -0.040 + i * 0.0185, 0.1630), (0.0240, 0.0090, 0.0050), "Steel", 0.0)
+    part.sweep([((0, 0.040, 0.160), 0.0085), ((0, 0.052, 0.200), 0.0085), ((0, 0.074, 0.214), 0.0085), ((0, 0.150, 0.214), 0.0085), ((0, 0.172, 0.200), 0.0085),
+                ((0, 0.184, 0.160), 0.0085)], "Steel", 6, 1.6)
+    part.box((0, 0.112, 0.2160), (0.0170, 0.0700, 0.0080), "SteelWorn", 0.0010)  # Goma del asa.
+    # Collar delante, donde gira la cabeza de los cañones.
+    part.lathe((0, 0.236, GUN_Z), (0, 1, 0), [(0, 0.0520), (0.024, 0.0520), (0.026, 0.0480)], "Steel", 16)
+    # Motor detrás: tambor con aletas y tapa gris, y un cable hasta el cajón por arriba.
+    part.lathe((0, -0.058, GUN_Z), (0, -1, 0), [(0, 0.0420), (0.004, 0.0460), (0.100, 0.0460), (0.110, 0.0390), (0.118, 0.0240)], "Steel", 16)
+    for y in (-0.074, -0.088, -0.102, -0.116, -0.130):
+        part.lathe((0, y, GUN_Z), (0, -1, 0), [(0, 0.0490), (0.005, 0.0490)], "Steel", 16)
+    part.lathe((0, -0.168, GUN_Z), (0, -1, 0), [(0, 0.0300), (0.008, 0.0300), (0.012, 0.0180)], "SteelWorn", 16)
+    part.sweep([((0.030, -0.150, 0.140), 0.0045), ((0.036, -0.120, 0.156), 0.0045), ((0.034, -0.080, 0.158), 0.0045), ((0.030, -0.050, 0.150), 0.0045)], "Steel", 5)
+    # Empuñadura con estrías, guardamonte y gatillo (como el subfusil).
+    part.profile([(-0.028, 0.046), (0.024, 0.046), (0.014, 0.018), (0.016, 0.000), (0.006, -0.030), (0.004, -0.064), (-0.044, -0.060), (-0.038, -0.028), (-0.032, 0.010)],
+                 0.0320, "Steel", 0.0060, along='Z')
+    part.profile([(0.006, -0.0600), (-0.046, -0.0560), (-0.047, -0.0680), (0.006, -0.0720)], 0.0350, "Steel", 0.0030)
+    for way in (-1, 1):
+        for i in range(4):
+            z = -0.010 - i * 0.012
+            part.box((way * 0.0165, -0.020 + z * 0.12, z), (0.0020, 0.0280, 0.0040), "SteelWorn", 0.0)
+    part.sweep([(p, 0.0050) for p in ((0, 0.018, 0.042), (0, 0.027, 0.020), (0, 0.042, 0.0105), (0, 0.068, 0.0130), (0, 0.083, 0.026), (0, 0.086, 0.044))], "Steel", 5, 1.3)
+    # Puño delantero bajo el morro.
+    part.profile([(0.222, 0.044), (0.276, 0.044), (0.270, 0.030), (0.228, 0.030)], 0.0300, "Steel", 0.0030)
+    part.lathe((0, 0.252, 0.034), (0, -0.10, -1), [(0, 0.0150), (0.018, 0.0170), (0.090, 0.0160), (0.100, 0.0130)], "Steel", 10)
+    for t in (0.030, 0.048, 0.066):
+        part.lathe((0, 0.252 - 0.10 * t, 0.034 - t), (0, -0.10, -1), [(0, 0.0172), (0.004, 0.0172)], "SteelWorn", 10)
+    # Canal de la munición: de la caja al costado derecho del cajón, en tramos.
+    part.box((0.0470, 0.120, 0.098), (0.0080, 0.0560, 0.0360), "Steel", 0.0015)
+    chute = [(0.086, 0.044), (0.089, 0.060), (0.083, 0.076), (0.071, 0.089), (0.055, 0.097)]
+    for (x0, z0), (x1, z1) in zip(chute, chute[1:]):
+        angle = math.degrees(math.atan2(z1 - z0, x1 - x0))
+        length = math.hypot(x1 - x0, z1 - z0)
+        part.box(((x0 + x1) / 2, 0.120, (z0 + z1) / 2), (length + 0.003, 0.0500, 0.0130), "Steel", 0.0010, (0, -angle, 0))
+        part.box((x0, 0.120, z0), (0.0080, 0.0540, 0.0080), "SteelWorn", 0.0, (0, -angle, 0))
+    part.finish()
+
+    trigger = ToonPart("Minigun_Trigger", (0, 0.046, 0.044))
+    trigger.sweep([((0, 0.046, 0.044), 0.0048), ((0, 0.0520, 0.030), 0.0046), ((0, 0.0535, 0.016), 0.0025)], "Steel", 5, 1.3)
+    trigger.finish()
+
+    # Los seis cañones (grises) con su cabeza, el eje y dos abrazaderas negras.
+    barrels = ToonPart("Minigun_Barrels", (0, GUN_HUB, GUN_Z))
+    barrels.lathe((0, GUN_HUB, GUN_Z), (0, 1, 0), [(0, 0.0460), (0.034, 0.0460), (0.040, 0.0400)], "Steel", 16)
+    barrels.lathe((0, GUN_HUB, GUN_Z), (0, 1, 0), [(0, 0.0090), (GUN_LENGTH - 0.010, 0.0090)], "Steel", 8)
+    for k in range(6):
+        angle = 2 * math.pi * k / 6 + math.pi / 6
+        offset = Vector((GUN_RING * math.cos(angle), 0, GUN_RING * math.sin(angle)))
+        start = Vector((0, GUN_HUB + 0.030, GUN_Z)) + offset
+        barrels.lathe(start, (0, 1, 0), [(0, 0.0100), (GUN_LENGTH - 0.030, 0.0100), (GUN_LENGTH - 0.028, 0.0088), (GUN_LENGTH, 0.0088)], "SteelWorn", 8)
+        barrels.lathe(start + Vector((0, GUN_LENGTH, 0)), (0, 1, 0), [(0, 0.0055), (0.0010, 0.0055)], "Hole", 8)
+    for y, width in ((GUN_HUB + 0.200, 0.016), (GUN_HUB + GUN_LENGTH - 0.040, 0.026)):
+        barrels.lathe((0, y, GUN_Z), (0, 1, 0), [(0, 0.0420), (0.003, 0.0445), (width - 0.003, 0.0445), (width, 0.0420)], "Steel", 12)
+        barrels.box((0, y + width / 2, GUN_Z + 0.044), (0.0100, width * 0.7, 0.0060), "Steel", 0.0)  # Tornillo de la abrazadera.
+    barrels.finish()
+
+    # Caja de munición en el costado derecho, con nervios y cierre.
+    mag = ToonPart("Minigun_Mag", (0.086, 0.120, 0.044))
+    mag.box((0.086, 0.120, -0.024), (0.0640, 0.1500, 0.1300), "Steel", 0.0050)
+    mag.box((0.086, 0.120, 0.039), (0.0680, 0.1540, 0.0080), "SteelWorn", 0.0015)  # Tapa.
+    for y in (0.068, 0.172):
+        mag.box((0.086, y, -0.024), (0.0680, 0.0080, 0.1240), "Steel", 0.0010)
+    for z in (-0.060, 0.010):
+        mag.box((0.1195, 0.120, z), (0.0030, 0.0900, 0.0070), "Steel", 0.0)
+    mag.box((0.1200, 0.120, -0.024), (0.0040, 0.0300, 0.0200), "SteelWorn", 0.0010)  # Cierre.
+    mag.box((0.1180, 0.104, -0.024), (0.0020, 0.0060, 0.0100), "Edge", 0.0)
+    mag.box((0.1180, 0.136, -0.024), (0.0020, 0.0060, 0.0100), "Edge", 0.0)
+    mag.finish()
+
+    arsenal.hand("Minigun_HandR", arsenal.frame((0.0, -0.006, 0.004), pitch=8), arsenal.TRIGGER, wrist=(-4, 0, 8))
+    arsenal.hand("Minigun_HandL", arsenal.frame((0, 0.249, -0.024), pitch=-6, yaw=-24), arsenal.FIST, left=True, wrist=(-10, 0, -16))
+    arsenal.marker("Minigun_Muzzle", (0, GUN_HUB + 0.030 + GUN_LENGTH, GUN_Z))
+    arsenal.marker("Minigun_Eject", (0, 0.180, 0.034))
+    arsenal.marker("Minigun_Motor", (0, -0.182, GUN_Z))
+
+
+# --------------------------------------------------------------------------- lanzagranadas (arma de prueba)
+
+# Lanzagranadas de tambor, en el estilo de la minigun: acero negro, detalles grises y nada de adornos. El tambor de
+# seis recámaras (Launcher_Cylinder, con su origen en el eje: el rig lo hace girar sobre Y un sexto por disparo) va
+# entre el escudo de atrás y la placa de delante; el cañón sale del collar de delante, a la altura de la recámara de arriba.
+# Empuñadura y gatillo como la minigun, puño delantero bajo el cañón y, como la minigun, nada
+# detrás del cajón (solo una tapa con la anilla de la correa): por ahí va el antebrazo.
+CYL_Z = 0.090        # Altura del eje del tambor.
+CYL_Y = 0.102        # Donde empieza el tambor (Y).
+CYL_LENGTH = 0.134   # Largo del tambor.
+CYL_RADIUS = 0.060   # Radio del tambor.
+CYL_RING = 0.038     # Distancia de cada recámara al eje.
+BORE_Z = CYL_Z + CYL_RING   # Altura del eje del cañón (la recámara de arriba).
+BARREL_Y = 0.252     # Donde empieza el cañón.
+BARREL_LENGTH = 0.282
+
+
+def solid_tree(objects):
+    """Las piezas dadas como un BVHTree en el espacio del arma, para cerrar los dedos sobre ellas."""
+    from mathutils.bvhtree import BVHTree
+    vertices, polygons = [], []
+    for obj in objects:
+        base = len(vertices)
+        vertices += [obj.matrix_world @ v.co for v in obj.data.vertices]
+        polygons += [tuple(base + i for i in p.vertices) for p in obj.data.polygons]
+    return BVHTree.FromPolygons(vertices, polygons)
+
+
+def build_launcher():
+    part = ToonPart("Launcher")
+    # Cajón con paneles y tornillos, como la minigun pero más corto.
+    part.profile([(-0.070, 0.040), (0.092, 0.040), (0.092, 0.150), (0.080, 0.162), (-0.058, 0.162), (-0.070, 0.150)], 0.0500, "Steel", 0.0040)
+    for way in (-1, 1):
+        part.profile([(-0.054, 0.058), (0.070, 0.058), (0.080, 0.068), (0.080, 0.144), (-0.054, 0.144)], 0.0040, "Steel", 0.0010, way * 0.0260)
+        for y, z in ((-0.044, 0.068), (-0.044, 0.134), (0.064, 0.068), (0.064, 0.134)):
+            part.lathe((way * 0.0280, y, z), (way, 0, 0), [(0, 0.0040), (0.0018, 0.0040), (0.0024, 0.0028)], "SteelWorn", 6)
+    part.box((-0.0290, 0.030, 0.110), (0.0060, 0.0260, 0.0140), "SteelWorn", 0.0010)  # Cierre del tambor (lado izquierdo).
+    # Escudo de atrás y, delante, el buje del eje y el collar del cañón, unidos por arriba con una barra; el eje asoma por delante.
+    part.lathe((0, CYL_Y - 0.016, CYL_Z), (0, 1, 0), [(0, 0.0560), (0.003, 0.0640), (0.013, 0.0640), (0.016, 0.0600)], "Steel", 16)
+    part.lathe((0, CYL_Y + CYL_LENGTH, CYL_Z), (0, 1, 0), [(0, 0.0240), (0.003, 0.0270), (0.013, 0.0270), (0.016, 0.0240)], "Steel", 10)  # Buje.
+    part.box((0, CYL_Y + CYL_LENGTH + 0.008, (CYL_Z + BORE_Z) / 2), (0.0300, 0.0160, CYL_RING), "Steel", 0.0015)               # Puente.
+    part.lathe((0, CYL_Y + CYL_LENGTH, BORE_Z), (0, 1, 0), [(0, 0.0320), (0.003, 0.0350), (0.016, 0.0350)], "Steel", 12)        # Collar del cañón.
+    part.box((0, CYL_Y + CYL_LENGTH / 2, 0.157), (0.0300, CYL_LENGTH + 0.030, 0.0100), "Steel", 0.0015)
+    part.lathe((0, CYL_Y + CYL_LENGTH + 0.016, CYL_Z), (0, 1, 0), [(0, 0.0120), (0.006, 0.0120), (0.009, 0.0070)], "SteelWorn", 8)
+    # Alza de escalera (abatida hacia arriba) sobre la barra y punto de mira al final del cañón.
+    for way in (-1, 1):
+        part.profile([(0.160, 0.162), (0.190, 0.162), (0.186, 0.194), (0.176, 0.194)], 0.0040, "Steel", 0.0, way * 0.0110)
+    part.box((0, 0.181, 0.190), (0.0260, 0.0060, 0.0080), "SteelWorn", 0.0)
+    part.box((0, 0.181, 0.1940), (0.0060, 0.0062, 0.0040), "Hole", 0.0)
+    part.profile([(BARREL_Y + 0.250, BORE_Z + 0.026), (BARREL_Y + 0.268, BORE_Z + 0.026), (BARREL_Y + 0.264, BORE_Z + 0.058), (BARREL_Y + 0.256, BORE_Z + 0.058)], 0.0070, "Steel", 0.0)
+    # Cañón gordo con su boca y un raíl encima.
+    end = BARREL_LENGTH
+    part.lathe((0, BARREL_Y, BORE_Z), (0, 1, 0), [(0, 0.0300), (0.020, 0.0300), (0.024, 0.0270), (end - 0.030, 0.0270), (end - 0.026, 0.0310), (end - 0.002, 0.0310),
+                                                  (end, 0.0230)], "Steel", 12)
+    part.lathe((0, BARREL_Y + end - 0.004, BORE_Z), (0, 1, 0), [(0, 0.0225), (0.0045, 0.0225)], "Hole", 12)
+    part.box((0, BARREL_Y + 0.125, BORE_Z + 0.029), (0.0220, 0.1700, 0.0080), "Steel", 0.0010)
+    for i in range(9):
+        part.box((0, BARREL_Y + 0.052 + i * 0.0185, BORE_Z + 0.0345), (0.0220, 0.0090, 0.0045), "Steel", 0.0)
+    for way in (-1, 1):  # Respiraderos a los lados del cañón.
+        for i in range(4):
+            part.box((way * 0.0262, BARREL_Y + 0.070 + i * 0.030, BORE_Z), (0.0030, 0.0180, 0.0070), "SteelWorn", 0.0)
+    # Empuñadura con estrías, guardamonte y gatillo (como la minigun).
+    part.profile([(-0.028, 0.046), (0.024, 0.046), (0.014, 0.018), (0.016, 0.000), (0.006, -0.030), (0.004, -0.064), (-0.044, -0.060), (-0.038, -0.028), (-0.032, 0.010)],
+                 0.0320, "Steel", 0.0060, along='Z')
+    part.profile([(0.006, -0.0600), (-0.046, -0.0560), (-0.047, -0.0680), (0.006, -0.0720)], 0.0350, "Steel", 0.0030)
+    for way in (-1, 1):
+        for i in range(4):
+            z = -0.010 - i * 0.012
+            part.box((way * 0.0165, -0.020 + z * 0.12, z), (0.0020, 0.0280, 0.0040), "SteelWorn", 0.0)
+    part.sweep([(p, 0.0050) for p in ((0, 0.018, 0.042), (0, 0.027, 0.020), (0, 0.042, 0.0105), (0, 0.068, 0.0130), (0, 0.083, 0.026), (0, 0.086, 0.044))], "Steel", 5, 1.3)
+    # Puño delantero bajo el cañón.
+    grip_y = 0.380
+    part.box((0, grip_y, BORE_Z - 0.030), (0.0300, 0.0560, 0.0160), "Steel", 0.0020)
+    part.lathe((0, grip_y, BORE_Z - 0.036), (0, -0.10, -1), [(0, 0.0150), (0.018, 0.0170), (0.090, 0.0160), (0.100, 0.0130)], "Steel", 10)
+    for t in (0.030, 0.048, 0.066):
+        part.lathe((0, grip_y - 0.10 * t, BORE_Z - 0.036 - t), (0, -0.10, -1), [(0, 0.0172), (0.004, 0.0172)], "SteelWorn", 10)
+    # Tapa de atrás con la anilla de la correa.
+    part.profile([(-0.070, 0.048), (-0.080, 0.056), (-0.082, 0.150), (-0.070, 0.158)], 0.0440, "Steel", 0.0030)
+    part.sweep([((0.0, -0.081 - 0.012 * (1 - math.cos(a)), 0.072 + 0.012 * math.sin(a)), 0.0026) for a in (math.pi * k / 6 for k in range(7))], "SteelWorn", 5)
+    part.finish()
+
+    trigger = ToonPart("Launcher_Trigger", (0, 0.046, 0.044))
+    trigger.sweep([((0, 0.046, 0.044), 0.0048), ((0, 0.0520, 0.030), 0.0046), ((0, 0.0535, 0.016), 0.0025)], "Steel", 5, 1.3)
+    trigger.finish()
+
+    # Tambor de doce caras con estrías entre las recámaras; por delante se ven las seis bocas con el culote de latón.
+    cylinder = ToonPart("Launcher_Cylinder", (0, CYL_Y, CYL_Z))
+    cylinder.lathe((0, CYL_Y, CYL_Z), (0, 1, 0), [(0, 0.0560), (0.004, CYL_RADIUS), (CYL_LENGTH - 0.004, CYL_RADIUS), (CYL_LENGTH, 0.0560)], "SteelWorn", 12)
+    for k in range(6):
+        angle = math.pi / 2 + 2 * math.pi * k / 6
+        mouth = Vector((CYL_RING * math.cos(angle), CYL_Y + CYL_LENGTH, CYL_Z + CYL_RING * math.sin(angle)))
+        cylinder.lathe(mouth - Vector((0, 0.001, 0)), (0, 1, 0), [(0, 0.0185), (0.0015, 0.0185)], "Brass", 10)
+        cylinder.lathe(mouth, (0, 1, 0), [(0, 0.0140), (0.0012, 0.0140)], "Hole", 10)
+        between = angle + math.pi / 6
+        cylinder.box((CYL_RADIUS * math.cos(between), CYL_Y + CYL_LENGTH / 2, CYL_Z + CYL_RADIUS * math.sin(between)), (0.0120, CYL_LENGTH - 0.030, 0.0060),
+                     "Steel", 0.0, (0, -math.degrees(between) + 90, 0))
+    cylinder.finish()
+
+    # Los dedos se cierran desde estirados hasta tocar la malla (el índice derecho, solo el gatillo) y la palma se aparta
+    # lo justo para apoyarse: así ninguna mano atraviesa el arma.
+    bpy.context.view_layer.update()
+    gun = solid_tree([o for o in bpy.data.objects if o.type == 'MESH' and o.name.split("_")[0] == "Launcher"])
+    trigger_tree = solid_tree([bpy.data.objects["Launcher_Trigger"]])
+    fingers = ("Index", "Middle", "Ring", "Pinky")
+    arsenal.hand("Launcher_HandR", arsenal.frame((0.0, -0.006, 0.004), pitch=8), arsenal.TRIGGER, wrist=(-4, 0, 8), fit=gun, fit_fingers=fingers,
+                 finger_trees={"Index": trigger_tree})
+    arsenal.hand("Launcher_HandL", arsenal.frame((0, grip_y - 0.003, BORE_Z - 0.036 - 0.058), pitch=-6, yaw=-24), arsenal.FIST, left=True, wrist=(-10, 0, -16),
+                 fit=gun, fit_fingers=fingers + ("Thumb",))
+    arsenal.marker("Launcher_Muzzle", (0, BARREL_Y + BARREL_LENGTH, BORE_Z))
+    arsenal.marker("Launcher_Eject", (0, CYL_Y + CYL_LENGTH / 2, CYL_Z))
+
+
 # --------------------------------------------------------------------------- comprobación y exportación
 
 def render_previews(folder, weapons):
@@ -561,11 +775,19 @@ def render_previews(folder, weapons):
 
 
 def main():
-    arsenal.GROUPS += ("Chainsaw", "Knife")  # Solo existen en low poly.
+    preview_only = "--sin-exportar" in sys.argv  # Solo las vistas previas: no escribe nada en el proyecto.
+    if preview_only:
+        sys.argv.remove("--sin-exportar")
+    arsenal.GROUPS += ("Chainsaw", "Knife", "Minigun", "Launcher")  # Solo existen en low poly.
     arsenal.VIEWS["Chainsaw"] = [((-1.0, 0.10, 0.42), (0, 0.30, 0.02), 38), ((-0.22, -0.55, 0.42), (0, 0.3, 0.02), 30), ((0.9, 0.75, 0.35), (0, 0.30, 0.02), 38)]
     arsenal.VIEWS["Knife"] = [((-0.75, 0.05, -0.10), (0, 0.0, -0.13), 40), ((0.7, 0.10, -0.05), (0, 0.0, -0.13), 40), ((-0.25, -0.55, 0.20), (0, 0.0, -0.10), 35)]
+    arsenal.VIEWS["Minigun"] = [((-1.15, 0.20, 0.42), (0, 0.30, 0.06), 36), ((-0.24, -0.58, 0.40), (0, 0.32, 0.08), 30), ((0.95, 0.95, 0.38), (0, 0.30, 0.06), 36),
+                                ((-0.45, 1.25, 0.20), (0, 0.45, 0.10), 34)]
+    arsenal.VIEWS["Launcher"] = [((-1.15, 0.15, 0.30), (0, 0.15, 0.08), 36), ((-0.24, -0.58, 0.40), (0, 0.25, 0.10), 30), ((0.95, 0.85, 0.32), (0, 0.15, 0.08), 36),
+                                 ((-0.40, 1.10, 0.25), (0, 0.30, 0.10), 34), ((-0.30, 0.02, 0.02), (0, 0.02, 0.0), 40), ((0.30, 0.05, 0.0), (0, 0.02, 0.0), 40),
+                                 ((-0.30, 0.40, 0.06), (0, 0.38, 0.05), 40), ((0.28, 0.42, 0.02), (0, 0.38, 0.05), 40)]
     root, weapons, renders = arsenal.parse_args()
-    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw, "Knife": build_knife}
+    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw, "Knife": build_knife, "Minigun": build_minigun, "Launcher": build_launcher}
     arm.PartBuilder = hands.ToonBuilder
     for name in ("Hole", "Paint", "Rust", "Rubber", "Tape", "Blood"):  # Agujeros, los colores de la motosierra y la sangre del cuchillo.
         arsenal.MATERIALS[name] = (COLORS[name], 0.0, 1.0)
@@ -581,7 +803,8 @@ def main():
             print(f"ARSENAL {obj.name}: {sum(len(p.vertices) - 2 for p in obj.data.polygons)} triángulos")
     if renders:
         render_previews(renders, weapons)
-    arsenal.export_weapons(root, weapons, suffix="Toon", smooth='FACE')
+    if not preview_only:
+        arsenal.export_weapons(root, weapons, suffix="Toon", smooth='FACE')
 
 
 if __name__ == "__main__":

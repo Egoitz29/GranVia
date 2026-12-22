@@ -18,7 +18,7 @@ namespace GranVia.Gameplay
     internal sealed class WeaponView : MonoBehaviour
     {
         /// <summary>La pistola va primero: con su boca se sabe si el FBX llega mirando hacia atrás.</summary>
-        private static readonly string[] ModelNames = { "Pistol", "Smg", "Scythe", "Grenade", "Chainsaw", "Knife" };
+        private static readonly string[] ModelNames = { "Pistol", "Smg", "Scythe", "Grenade", "Chainsaw", "Knife", "Minigun", "Launcher" };
 
         private readonly Dictionary<WeaponId, WeaponRig> _inHand = new Dictionary<WeaponId, WeaponRig>();
         private readonly List<WeaponRig> _rigs = new List<WeaponRig>();
@@ -32,6 +32,8 @@ namespace GranVia.Gameplay
         private GrenadeRig _grenade;
         private ChainsawRig _chainsaw;
         private KnifeRig _knife;
+        private MinigunRig _minigun;
+        private LauncherRig _launcher;
 
         private WeaponId _shown = WeaponId.None;
         private WeaponId _wanted = WeaponId.None;
@@ -64,8 +66,10 @@ namespace GranVia.Gameplay
 
         public bool IsThrowing => _grenade != null && _grenade.IsThrowing;
         public bool IsSwinging => _scythe != null && _scythe.IsSwinging;
-        public bool IsReloading => ReloadingGun() != null;
-        public float ReloadProgress => ReloadingGun()?.ReloadProgress ?? 1f;
+        public bool IsReloading => ReloadingGun() != null || (_minigun != null && _minigun.IsReloading) || (_launcher != null && _launcher.IsReloading);
+
+        public float ReloadProgress => ReloadingGun()?.ReloadProgress
+                                       ?? (_minigun != null && _minigun.IsReloading ? _minigun.ReloadProgress : _launcher != null && _launcher.IsReloading ? _launcher.ReloadProgress : 1f);
 
         /// <summary>La corredera se queda atrás con el cargador vacío (si su <see cref="GunMotion"/> lo dice).</summary>
         public bool SlideLocked { get; set; }
@@ -94,13 +98,18 @@ namespace GranVia.Gameplay
 
         internal KnifeRig Knife => _knife;
 
+        internal MinigunRig Minigun => _minigun;
+
+        internal LauncherRig Launcher => _launcher;
+
         /// <summary>La cámara que pinta las armas.</summary>
         internal Camera ArmsCamera => _arm.ArmsCamera;
 
         // ------------------------------------------------------------ Preparación
 
-        /// <summary>La motosierra y el cuchillo solo existen en low poly.</summary>
-        private static string ModelPath(string weapon) => $"Arsenal/{weapon}/{weapon}{(WeaponSurface.LowPoly || weapon == "Chainsaw" || weapon == "Knife" ? "Toon" : "")}";
+        /// <summary>La motosierra, el cuchillo, la minigun y el lanzagranadas solo existen en low poly.</summary>
+        private static string ModelPath(string weapon) =>
+            $"Arsenal/{weapon}/{weapon}{(WeaponSurface.LowPoly || weapon == "Chainsaw" || weapon == "Knife" || weapon == "Minigun" || weapon == "Launcher" ? "Toon" : "")}";
 
         /// <summary>El arma con sus manos animadas (Tools/Blender/exportar_animaciones_pistola.py), si la hay: solo en low poly.</summary>
         private static string AnimatedPath(string weapon) => $"Arsenal/{weapon}/{weapon}ToonAnim";
@@ -144,12 +153,16 @@ namespace GranVia.Gameplay
             _grenade = new GrenadeRig(this, unpacked["Grenade"].Holder, unpacked["Grenade"].Parts);
             _chainsaw = new ChainsawRig(this, unpacked["Chainsaw"].Holder, unpacked["Chainsaw"].Parts);
             _knife = new KnifeRig(this, unpacked["Knife"].Holder, unpacked["Knife"].Parts);
+            _minigun = new MinigunRig(this, unpacked["Minigun"].Holder, unpacked["Minigun"].Parts);
+            _launcher = new LauncherRig(this, unpacked["Launcher"].Holder, unpacked["Launcher"].Parts);
             _inHand[WeaponId.Scythe] = _scythe;
             _inHand[WeaponId.Pistol] = _pistol;
             _inHand[WeaponId.Smg] = _smg;
             _inHand[WeaponId.Chainsaw] = _chainsaw;
             _inHand[WeaponId.Knife] = _knife;
-            _rigs.AddRange(new WeaponRig[] { _scythe, _pistol, _smg, _grenade, _chainsaw, _knife });
+            _inHand[WeaponId.Minigun] = _minigun;
+            _inHand[WeaponId.Launcher] = _launcher;
+            _rigs.AddRange(new WeaponRig[] { _scythe, _pistol, _smg, _grenade, _chainsaw, _knife, _minigun, _launcher });
             foreach (WeaponRig rig in _rigs)
             {
                 rig.Holder.SetParent(_root, false);
@@ -343,6 +356,8 @@ namespace GranVia.Gameplay
             _smg.Cancel();
             _chainsaw.Cancel();
             _knife.Cancel();
+            _minigun.Cancel();
+            _launcher.Cancel();
         }
 
         /// <summary>Una copia de la granada (sin mano ni anilla) para lanzarla al mundo.</summary>

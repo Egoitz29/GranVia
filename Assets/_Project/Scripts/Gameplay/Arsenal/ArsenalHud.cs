@@ -29,8 +29,37 @@ namespace GranVia.Gameplay
             public Vector2 Center;
         }
 
-        // Laboratorio (4), granada, cuchillo (6), motosierra (5), metralleta (3), pistola (2) y guadaña o mano (1).
-        private readonly Slot[] _slots = new Slot[7];
+        // Laboratorio (4), granada, lanzagranadas (8), minigun (7), cuchillo (6), motosierra (5), metralleta (3), pistola (2) y
+        // guadaña o mano (1): una por cada Add de BuildSlots.
+        private readonly Slot[] _slots = new Slot[9];
+
+        // Los números de la munición, rehechos solo al cambiar (antes, dos textos nuevos por frame con un arma de fuego).
+        private int _ammoShown = int.MinValue;
+        private string _ammoText;
+        private int _magazineShown = int.MinValue;
+        private string _magazineText;
+
+        private string AmmoText(int ammo)
+        {
+            if (_ammoText == null || ammo != _ammoShown)
+            {
+                _ammoShown = ammo;
+                _ammoText = ammo.ToString();
+            }
+
+            return _ammoText;
+        }
+
+        private string MagazineText(int magazine)
+        {
+            if (_magazineText == null || magazine != _magazineShown)
+            {
+                _magazineShown = magazine;
+                _magazineText = $" / {magazine}";
+            }
+
+            return _magazineText;
+        }
         private int _slotCount;
 
         private void Awake()
@@ -40,7 +69,7 @@ namespace GranVia.Gameplay
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || GameInput.MenuOpen || GameInput.Cinematic || _arsenal.View == null || (!_arsenal.HasAnyWeapon && !Arsenal.ChainsawEnabled && !Arsenal.KnifeEnabled))
+            if (Event.current.type != EventType.Repaint || GameInput.MenuOpen || GameInput.Cinematic || _arsenal.View == null || (!_arsenal.HasAnyWeapon && !Arsenal.ChainsawEnabled && !Arsenal.KnifeEnabled && !Arsenal.MinigunEnabled && !Arsenal.LauncherEnabled))
             {
                 return;
             }
@@ -60,7 +89,7 @@ namespace GranVia.Gameplay
             float bottom = Screen.height - 34f * u;
             BuildSlots(right, bottom - 0.5f * TileSize * u);
 
-            bool gun = _arsenal.UsingGun;
+            bool gun = _arsenal.UsingGun || _arsenal.UsingMinigun || _arsenal.UsingLauncher; // Minigun y lanzagranadas llevan mira y munición como las armas de fuego.
             bool chainsaw = _arsenal.UsingChainsaw;
             (string gunName, int ammo, int magazine) = gun ? _arsenal.GunInfo : (string.Empty, 0, 0);
             float grenadeRow = bottom - TileSize * u - 26f * u;
@@ -108,12 +137,12 @@ namespace GranVia.Gameplay
             if (gun)
             {
                 bool low = ammo <= magazine / 5;
-                string total = $" / {magazine}";
+                string total = MagazineText(magazine);
                 float totalWidth = HudPainter.Measure(total, 22f).x;
                 float numberTop = infoBottom - 32f * u - 60f * u;
                 HudPainter.Text(new Rect(right - totalWidth, numberTop + 22f * u, totalWidth + 4f * u, 34f * u), total, 22f, TextAnchor.MiddleLeft,
                     HudPainter.WithAlpha(HudPainter.Bone, 0.6f));
-                HudPainter.Text(new Rect(right - totalWidth - 300f * u, numberTop, 300f * u, 60f * u), ammo.ToString(), 52f, TextAnchor.MiddleRight,
+                HudPainter.Text(new Rect(right - totalWidth - 300f * u, numberTop, 300f * u, 60f * u), AmmoText(ammo), 52f, TextAnchor.MiddleRight,
                     low ? HudPainter.Ember : HudPainter.Bone, FontStyle.Bold);
                 HudPainter.Text(new Rect(right - 400f * u, numberTop - 22f * u, 400f * u, 26f * u), GameFonts.Title(gunName), 20f,
                     TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, 0.95f), FontStyle.Bold);
@@ -136,7 +165,7 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Las fichas, de derecha a izquierda: granada, cuchillo, motosierra, metralleta, pistola y la mano (o la guadaña).</summary>
+        /// <summary>Las fichas, de derecha a izquierda: laboratorio, granada, lanzagranadas, minigun, cuchillo, motosierra, metralleta, pistola y la mano (o la guadaña).</summary>
         private void BuildSlots(float right, float y)
         {
             float u = HudPainter.Unit;
@@ -151,6 +180,16 @@ namespace GranVia.Gameplay
             if (_arsenal.GrenadeCapacity > 0)
             {
                 Add("G", Loc.T("Granada", "Grenade"), UpgradeGlyph.Grenade, false, _arsenal.Grenades <= 0, ref x, y);
+            }
+
+            if (_arsenal.IsUnlocked(WeaponId.Launcher))
+            {
+                Add("8", Loc.T("Lanzagranadas", "Launcher"), UpgradeGlyph.Launcher, _arsenal.UsingLauncher, false, ref x, y);
+            }
+
+            if (_arsenal.IsUnlocked(WeaponId.Minigun))
+            {
+                Add("7", "Minigun", UpgradeGlyph.Minigun, _arsenal.UsingMinigun, false, ref x, y);
             }
 
             if (_arsenal.IsUnlocked(WeaponId.Knife))

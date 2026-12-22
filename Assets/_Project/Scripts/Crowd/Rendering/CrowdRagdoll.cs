@@ -680,6 +680,41 @@ namespace GranVia.Crowd
             return Mathf.Sqrt(maxSqr);
         }
 
+        private static readonly RaycastHit[] AirHits = new RaycastHit[8];
+
+        /// <summary>
+        /// ¿Alguna pieza está en el aire (nada suyo no, otra cosa: suelo, mueble, otro cuerpo) a menos de
+        /// <paramref name="clearance"/> m por debajo? Lanzado hacia arriba por una granada, en lo más alto del vuelo el
+        /// cuerpo apenas se desplaza entre dos muestras de <see cref="DriftSinceSample"/> y se daba por quieto: se
+        /// congelaba flotando en el cielo.
+        /// </summary>
+        public bool IsAirborne(float clearance)
+        {
+            foreach (Rigidbody piece in bodies)
+            {
+                if (piece == null)
+                {
+                    continue;
+                }
+
+                Vector3 from = piece.worldCenterOfMass;
+                int count = Physics.RaycastNonAlloc(from, Vector3.down, AirHits, clearance, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                bool supported = false;
+                for (int i = 0; i < count && !supported; i++)
+                {
+                    Rigidbody owner = AirHits[i].rigidbody;
+                    supported = owner == null || System.Array.IndexOf(bodies, owner) < 0;
+                }
+
+                if (!supported)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // Dónde estaba cada pieza en la última muestra de DriftSinceSample.
         private Vector3[] _driftSample;
         private bool _driftSampled;
@@ -1154,8 +1189,8 @@ namespace GranVia.Crowd
         private const float ShatterSpin = 14f;
 
         /// <summary>Velocidad (m/s) hacia arriba con la que salta la mitad de arriba en un tajo, y vueltas que da (rad/s).</summary>
-        private const float SplitLift = 1.4f;
-        private const float SplitSpin = 5f;
+        private const float SplitLift = 0.5f;
+        private const float SplitSpin = 2f;
 
         /// <summary>
         /// Cuánto más grande que su corte se pasa a <see cref="CrowdStump"/> el hueso de un miembro: en un brazo, el hueso
@@ -1182,8 +1217,11 @@ namespace GranVia.Crowd
         /// <summary>Un cuerpo acaba de reventar en trozos (explosión): para la sangre del juego.</summary>
         public static event System.Action<CrowdRagdoll> Shattered;
 
-        /// <summary>Desmembrado: no puede volver a ser un peatón entero.</summary>
-        public bool IsBroken => !_plan.IsEmpty;
+        /// <summary>Desmembrado (o partido de arriba abajo): no puede volver a ser un peatón entero.</summary>
+        public bool IsBroken => !_plan.IsEmpty || _half != 0;
+
+        /// <summary>Partido de arriba abajo (la motosierra): 1 si este muñeco es la mitad derecha, -1 la izquierda, 0 entero.</summary>
+        public int HalfSide => _half;
 
         /// <summary>Partido por la cintura (el tajo de la guadaña a la altura del tronco).</summary>
         public bool IsSplit => _plan.Has(CutJoint.Waist);
@@ -1220,7 +1258,7 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            DismemberPlan plan = DismemberPlanner.Plan(_skeleton, cause, point, normal, cause == DismemberCause.Sever ? NearestBody(point) : null);
+            DismemberPlan plan = DismemberPlanner.Plan(_skeleton, cause, point, normal, cause == DismemberCause.Sever ? NearestBody(point) : null, seed);
             return Dismember(plan, cause, velocity, seed);
         }
 
@@ -1306,23 +1344,115 @@ namespace GranVia.Crowd
                 {
                     case CutJoint.Waist:
                     {
-                        // La mitad de arriba salta y gira hacia el lado del tajo; la de abajo se queda casi en el sitio.
+                        // La mitad de arriba se desliza un poco hacia el lado del tajo y se vence; la de abajo se queda en el
+                        // sitio. Poco: el corte la suelta, no la lanza.
                         Vector3 along = Vector3.ProjectOnPlane(velocity, Vector3.up);
-                        limb.AddForce(along * 0.35f + Vector3.up * SplitLift, ForceMode.VelocityChange);
-                        limb.AddTorque(Vector3.Cross(Vector3.up, along.normalized) * SplitSpin + Sphere() * 2f, ForceMode.VelocityChange);
+                        limb.AddForce(along * 0.25f + Vector3.up * SplitLift, ForceMode.VelocityChange);
+                        limb.AddTorque(Vector3.Cross(Vector3.up, along.normalized) * SplitSpin + Sphere() * 1f, ForceMode.VelocityChange);
                         break;
                     }
                     case CutJoint.Neck:
-                        // La cabeza salta hacia arriba y hacia donde va el filo, dando vueltas.
-                        limb.AddForce(velocity * 0.2f + Vector3.up * 2f + Sphere() * 0.6f, ForceMode.VelocityChange);
-                        limb.AddTorque(Sphere() * 9f, ForceMode.VelocityChange);
+                        // La cabeza salta un poco y rueda.
+                        limb.AddForce(velocity * 0.15f + Vector3.up * 1.1f + Sphere() * 0.4f, ForceMode.VelocityChange);
+                        limb.AddTorque(Sphere() * 6f, ForceMode.VelocityChange);
                         break;
                     default:
-                        limb.AddForce(velocity * 0.6f + Vector3.up * 1.6f + Sphere() * 1.5f, ForceMode.VelocityChange);
-                        limb.AddTorque(Sphere() * 10f, ForceMode.VelocityChange);
+                        // El miembro se suelta y cae cerca, con algo de giro.
+                        limb.AddForce(velocity * 0.4f + Vector3.up * 0.8f + Sphere() * 0.7f, ForceMode.VelocityChange);
+                        limb.AddTorque(Sphere() * 7f, ForceMode.VelocityChange);
                         break;
                 }
             }
+        }
+
+        /// <summary>Velocidad (m/s) con la que cada mitad se aparta de la otra al partirse de arriba abajo.</summary>
+        private const float HalfPart = 0.35f;
+
+        /// <summary>Giro (rad/s) con el que cada mitad se vence hacia fuera, sobre los pies.</summary>
+        private const float HalfTopple = 1.3f;
+
+        private int _half;
+        private Mesh _halfMesh;
+        private readonly List<Collider> _halfHidden = new List<Collider>();
+
+        /// <summary>
+        /// Lo deja en media persona: la mitad derecha (<paramref name="side"/> 1) o la izquierda (-1), cortada por el plano
+        /// que pasa por la columna (ver <see cref="CrowdHalfMesh"/>). La otra mitad es otro muñeco igual, en la misma pose,
+        /// con la mitad contraria. El brazo y la pierna del otro lado se quedan sin collider (no se ven: no pueden apoyar
+        /// el cuerpo) y la mitad se vence hacia su lado y se aparta. Llamar justo después de <see cref="Activate"/> y
+        /// <see cref="ApplyImpact"/>.
+        /// </summary>
+        public bool Halve(int side, uint seed)
+        {
+            if (side == 0 || IsBroken || _body == null || _body.sharedMesh == null || _skeleton == null)
+            {
+                return false;
+            }
+
+            Mesh half = CrowdHalfMesh.Get(_body.sharedMesh, _body.bones, _skeleton, _forwardInMesh, side);
+            if (half == null)
+            {
+                return false;
+            }
+
+            _half = side > 0 ? 1 : -1;
+            _halfMesh = half;
+            _cutSource = _body.sharedMesh;
+            _cutWholeMaterial = _body.sharedMaterial;
+            _body.sharedMesh = half;
+            _body.sharedMaterial = CutMaterial(_cutWholeMaterial);
+
+            // Los miembros de la mitad que no está: sin collider.
+            int hidden = _half > 0
+                ? DismemberPlan.Bit(CutJoint.LeftShoulder) | DismemberPlan.Bit(CutJoint.LeftElbow) | DismemberPlan.Bit(CutJoint.LeftHip) | DismemberPlan.Bit(CutJoint.LeftKnee)
+                : DismemberPlan.Bit(CutJoint.RightShoulder) | DismemberPlan.Bit(CutJoint.RightElbow) | DismemberPlan.Bit(CutJoint.RightHip) | DismemberPlan.Bit(CutJoint.RightKnee);
+            foreach (Collider piece in GetComponentsInChildren<Collider>())
+            {
+                int joint = piece.attachedRigidbody != null ? _skeleton.JointOf(piece.attachedRigidbody) : -1;
+                if (piece.enabled && joint >= 0 && (hidden & (1 << joint)) != 0)
+                {
+                    piece.enabled = false;
+                    _halfHidden.Add(piece);
+                }
+            }
+
+            // Se vence hacia fuera girando sobre los pies (cada pieza con la velocidad de ese giro) y se aparta un poco.
+            var random = new Unity.Mathematics.Random(seed | 1u);
+            Vector3 outward = transform.right * _half;
+            Vector3 pivot = transform.position;
+            Vector3 spin = Vector3.Cross(Vector3.up, outward) * (HalfTopple * random.NextFloat(0.85f, 1.2f))
+                           + transform.forward * (random.NextFloat(-0.4f, 0.4f) * _half);
+            Vector3 part = outward * (HalfPart * random.NextFloat(0.8f, 1.2f)) + Vector3.up * 0.4f;
+            foreach (Rigidbody body in bodies)
+            {
+                if (body == null || body.isKinematic || body == hat)
+                {
+                    continue;
+                }
+
+                body.AddForce(part + Vector3.Cross(spin, body.worldCenterOfMass - pivot), ForceMode.VelocityChange);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Partido de arriba abajo: el centro de la sección a la altura del pecho y hacia dónde mira (sale del cuerpo por
+        /// el corte), en el mundo. False si no es media persona. Para pruebas.
+        /// </summary>
+        public bool TryGetHalfSection(out Vector3 center, out Vector3 outward)
+        {
+            center = outward = Vector3.zero;
+            if (_half == 0 || _body == null || !CrowdHalfMesh.TryGetSection(_halfMesh, out Vector3 point, out Vector3 normal, out int bone)
+                || bone < 0 || bone >= _body.bones.Length || _body.bones[bone] == null)
+            {
+                return false;
+            }
+
+            Matrix4x4 toWorld = _body.bones[bone].localToWorldMatrix * _halfMesh.bindposes[bone];
+            center = toWorld.MultiplyPoint3x4(point);
+            outward = toWorld.MultiplyVector(normal).normalized;
+            return true;
         }
 
         /// <summary>El cuerpo con física más cercano a un punto (para el corte del búmeran).</summary>
@@ -1361,6 +1491,29 @@ namespace GranVia.Crowd
             }
 
             _brokenJoints.Clear();
+            foreach (Collider piece in _halfHidden)
+            {
+                if (piece != null)
+                {
+                    piece.enabled = true;
+                }
+            }
+
+            _halfHidden.Clear();
+            if (_half != 0)
+            {
+                _half = 0;
+                _body.sharedMaterial = _cutWholeMaterial;
+                if (_cutSource != null && _body.sharedMesh == _halfMesh)
+                {
+                    _body.sharedMesh = _cutSource; // Si nadie la ha vestido con otra (Dress), la de siempre.
+                }
+
+                _halfMesh = null;
+                _cutSource = null;
+                return;
+            }
+
             if (_plan.IsEmpty)
             {
                 return;

@@ -22,12 +22,60 @@ namespace GranVia.Gameplay
 
         private static CultureInfo Culture => Loc.Culture;
 
+        private static readonly string[] EnglishSuffixes = { "M", "B", "T", "Qa", "Qi" };
+        private static readonly string[] SpanishSuffixes = { "M", "mil M", "B", "mil B", "T" };
+
         private SoulBank _bank;
         private SoulCollectFx _fx;
         private bool _listeningToBank;
         private FirstPersonPlayer _player;
         private double _recentGain;
         private float _lastGainTime = float.NegativeInfinity;
+
+        // Los textos del HUD solo se rehacen cuando cambia lo que dicen: antes se formateaban en cada Repaint (basura por frame).
+        private readonly AmountText _soulsText = new AmountText(string.Empty);
+        private readonly AmountText _gainText = new AmountText("+");
+        private string _deadText;
+        private int _deadShown = -1;
+        private int _spawnedShown = -1;
+        private bool _deadEnglish;
+
+        /// <summary><see cref="FormatAmount"/> con un prefijo, guardado mientras no cambien la cifra (redondeada) ni el idioma.</summary>
+        private sealed class AmountText
+        {
+            private readonly string _prefix;
+            private string _text;
+            private double _shown = double.NaN;
+            private bool _english;
+
+            public AmountText(string prefix) => _prefix = prefix;
+
+            public string Get(double value)
+            {
+                double floor = System.Math.Floor(value);
+                if (_text == null || floor != _shown || _english != Loc.English)
+                {
+                    _shown = floor;
+                    _english = Loc.English;
+                    _text = _prefix + FormatAmount(floor);
+                }
+
+                return _text;
+            }
+        }
+
+        private string DeadLine(int dead, int spawned)
+        {
+            if (_deadText == null || dead != _deadShown || spawned != _spawnedShown || _deadEnglish != Loc.English)
+            {
+                _deadShown = dead;
+                _spawnedShown = spawned;
+                _deadEnglish = Loc.English;
+                _deadText = $"{Loc.T("Muertos", "Dead")}  {dead.ToString("N0", Culture)} / {spawned.ToString("N0", Culture)}";
+            }
+
+            return _deadText;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
@@ -120,7 +168,7 @@ namespace GranVia.Gameplay
                 return value.ToString("N0", Culture);
             }
 
-            string[] suffixes = Loc.English ? new[] { "M", "B", "T", "Qa", "Qi" } : new[] { "M", "mil M", "B", "mil B", "T" };
+            string[] suffixes = Loc.English ? EnglishSuffixes : SpanishSuffixes;
             double scaled = value / 1e6;
             int index = 0;
             while (scaled >= 1000 && index < suffixes.Length - 1)
@@ -157,7 +205,7 @@ namespace GranVia.Gameplay
 
             float u = HudPainter.Unit;
             double shownSouls = _fx != null ? _fx.ShownSouls : _bank != null ? _bank.Souls : 0;
-            string souls = FormatAmount(shownSouls);
+            string souls = _soulsText.Get(shownSouls);
             float bump = _fx != null ? _fx.Bump : 0f; // Al llegar un alma el número da un salto y destella.
             float faded = Mathf.Clamp01((float)population.Dead / population.Spawned);
 
@@ -211,11 +259,11 @@ namespace GranVia.Gameplay
                 // Sube un poco mientras se desvanece.
                 float t = sinceGain / GainFadeTime;
                 HudPainter.Text(new Rect(textX + numberExtent.x * (1f + 0.2f * bump * bump) + 16f * u, 36f * u - 10f * u * t, 260f * u, 34f * u),
-                    "+" + FormatAmount(_recentGain), 27f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Violet, 1f - t * t), FontStyle.Bold);
+                    _gainText.Get(_recentGain), 27f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Violet, 1f - t * t), FontStyle.Bold);
             }
 
             HudPainter.Text(new Rect(crowdIcon.x + 24f * u, crowdIcon.y - 13f * u, 300f * u, 26f * u),
-                $"{Loc.T("Muertos", "Dead")}  {population.Dead.ToString("N0", Culture)} / {population.Spawned.ToString("N0", Culture)}",
+                DeadLine(population.Dead, population.Spawned),
                 19f, TextAnchor.MiddleLeft, HudPainter.Bone);
         }
     }

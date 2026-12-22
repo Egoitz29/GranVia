@@ -26,6 +26,8 @@ namespace GranVia.Gameplay
         private readonly AudioClip _knifeSwish;
         private readonly AudioClip _knifeStab;
         private readonly AudioClip _knifeClink;
+        private readonly AudioClip _launcher;
+        private readonly AudioClip _cylinder;
 
         public WeaponSounds(GameObject host)
         {
@@ -50,9 +52,16 @@ namespace GranVia.Gameplay
             _knifeSwish = KnifeSwishClip();
             _knifeStab = KnifeStabClip();
             _knifeClink = Clicks("Cuchillo en piedra", 0.3f, (0f, 3900f, 0.8f), (0.004f, 2650f, 0.6f), (0.012f, 5200f, 0.3f));
+            _launcher = Shot("Lanzagranadas", 0.75f, 16f, 70f, 1.3f, 3); // Un golpe grave y hueco, más que un estampido.
+            _cylinder = Clicks("Tambor", 0.18f, (0f, 1900f, 0.8f), (0.012f, 1150f, 0.6f));
         }
 
         public void Shoot(bool automatic) => Play(automatic ? _smg : _pistol, automatic ? 0.34f : 0.5f, 0.06f);
+
+        public void Launch() => Play(_launcher, 0.62f, 0.05f);
+
+        /// <summary>El tambor del lanzagranadas encaja en una recámara (al recargar).</summary>
+        public void CylinderClick() => Play(_cylinder, 0.4f, 0.06f);
 
         public void Explode(float distance) => Play(_explosion, Mathf.Clamp(1.15f - distance / 70f, 0.15f, 1f), 0.08f);
 

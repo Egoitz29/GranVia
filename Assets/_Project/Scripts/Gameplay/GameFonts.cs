@@ -60,6 +60,29 @@ namespace GranVia.Gameplay
                 return text;
             }
 
+            // Se pide cada frame desde el HUD (nombre del arma, la ficha de la lista) con unos pocos textos fijos:
+            // se guarda el resultado en vez de partir y unir las palabras cada vez.
+            if (TitleCache.TryGetValue(text, out string cached))
+            {
+                return cached;
+            }
+
+            if (TitleCache.Count >= MaxCachedTitles)
+            {
+                TitleCache.Clear(); // Por si algún día llegan textos variables: que no crezca sin límite.
+            }
+
+            string title = MakeTitle(text);
+            TitleCache[text] = title;
+            return title;
+        }
+
+        private const int MaxCachedTitles = 256;
+        private static readonly System.Collections.Generic.Dictionary<string, string> TitleCache =
+            new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.Ordinal);
+
+        private static string MakeTitle(string text)
+        {
             string[] words = text.ToLower(Spanish).Split(' ');
             for (int i = 0; i < words.Length; i++)
             {

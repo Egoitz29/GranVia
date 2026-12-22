@@ -23,7 +23,7 @@ namespace GranVia.Gameplay.Lab
         internal static int Bounces = 3;
         internal static float Range = 32f;
         internal static float Curve = 0.32f;
-        internal static int Pierce = 30;
+        internal static int Pierce = 0; // 0 = sin tope: corta a todos los que toca.
         internal static float FlightScale = 1.6f;
         internal static float SwingTime = 0.3f;
 
@@ -124,7 +124,7 @@ namespace GranVia.Gameplay.Lab
             FlightScale = Slider("Tamaño en vuelo", FlightScale, 0.8f, 3f);
             SwingTime = Slider("Duración del tajo (s)", SwingTime, 0.15f, 0.6f);
             Bounces = Mathf.RoundToInt(Slider("Rebotes", Bounces, 0f, 10f));
-            Pierce = Mathf.RoundToInt(Slider("Cortes por lanzamiento", Pierce, 1f, 80f));
+            Pierce = Mathf.RoundToInt(Slider("Cortes por lanzamiento (0 = sin tope)", Pierce, 0f, 80f));
         }
     }
 
@@ -143,6 +143,7 @@ namespace GranVia.Gameplay.Lab
 
         private readonly HashSet<CrowdRagdoll> _hitBodies = new HashSet<CrowdRagdoll>();
         private readonly Collider[] _overlap = new Collider[16];
+        private readonly List<(Entity agent, float3 point, float along)> _swept = new List<(Entity agent, float3 point, float along)>();
 
         private Transform _hand;
         private WeaponSounds _sounds;
@@ -356,12 +357,16 @@ namespace GranVia.Gameplay.Lab
                 _velocity = step / dt;
             }
 
-            Cut(from, direction, length);
-            CutBodies(from, direction);
-
             int solid = Physics.DefaultRaycastLayers & ~(1 << CrowdRagdoll.BodyLayer);
             bool checkWalls = !_free || _bounces <= ScytheBoomerang.Bounces;
-            if (checkWalls && Physics.SphereCast(from, 0.1f, direction, out RaycastHit hit, length, solid, QueryTriggerInteraction.Ignore))
+            RaycastHit hit = default;
+            bool blocked = checkWalls && Physics.SphereCast(from, 0.1f, direction, out hit, length, solid, QueryTriggerInteraction.Ignore);
+
+            // Corta solo hasta donde llega de verdad: si choca, hasta la pared.
+            Cut(from, blocked ? from + direction * hit.distance : to, direction, solid);
+            CutBodies(from, direction);
+
+            if (blocked)
             {
                 Ricochet(hit);
             }
@@ -460,34 +465,40 @@ namespace GranVia.Gameplay.Lab
 
         // ------------------------------------------------------------ Cortes
 
-        /// <summary>Corta a los vivos que cruza la guadaña en este paso, en tres carriles a lo ancho de lo que barre la hoja.</summary>
-        private void Cut(Vector3 from, Vector3 direction, float length)
+        /// <summary>
+        /// Corta a todos los vivos que cruza en este paso el disco que barre la hoja al girar, contando lo que sube y
+        /// baja su borde al ir inclinada en la curva. Sin tope si <see cref="ScytheBoomerang.Pierce"/> es 0.
+        /// </summary>
+        private void Cut(Vector3 from, Vector3 to, Vector3 direction, int solid)
         {
+            int limit = ScytheBoomerang.Pierce;
+            if (limit > 0 && _cuts >= limit)
+            {
+                return;
+            }
+
+            // El radio que se ve ahora: junto a la cámara la guadaña aún va pequeña (ver Spin).
+            float radius = _radius * transform.localScale.x / ScytheBoomerang.FlightScale;
+            float bank = _free ? 12f : 28f * Mathf.Sin(Mathf.Clamp01(_loop) * Mathf.PI);
+            float halfHeight = radius * Mathf.Sin(Mathf.Abs(bank) * Mathf.Deg2Rad) + 0.15f;
+            CrowdCommands.CollectAgentsInSweep(from, to, radius, halfHeight, _swept);
+
             Vector3 across = Vector3.Cross(Vector3.up, direction);
             across = across.sqrMagnitude > 1e-4f ? across.normalized : Vector3.right;
-            for (int lane = -1; lane <= 1 && _cuts < ScytheBoomerang.Pierce; lane++)
+            Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+            flat = flat.sqrMagnitude > 1e-4f ? flat.normalized : direction;
+            for (int i = 0; i < _swept.Count && (limit <= 0 || _cuts < limit); i++)
             {
-                CutLane(from + across * (lane * _radius * 0.7f), direction, length, across);
-            }
-        }
-
-        private void CutLane(Vector3 origin, Vector3 direction, float length, Vector3 across)
-        {
-            float left = length + _radius * 0.5f;
-            for (int i = 0; i < 6 && left > 0f && _cuts < ScytheBoomerang.Pierce; i++)
-            {
-                if (!CrowdCommands.TryPickAgent(new Ray(origin, direction), left, out Entity agent, out float3 hitPoint))
+                (Entity agent, float3 hitPoint, float along) = _swept[i];
+                Vector3 point = hitPoint;
+                Vector3 blade = Vector3.Lerp(from, to, along);
+                if (Physics.Linecast(blade, point, solid, QueryTriggerInteraction.Ignore))
                 {
-                    return;
+                    continue; // Al otro lado de una pared o una farola: el borde del disco no la atraviesa.
                 }
 
-                float advanced = Mathf.Max(Vector3.Dot((Vector3)hitPoint - origin, direction) + 0.05f, 0.05f);
-                Vector3 point = hitPoint;
-                point.y = origin.y + direction.y * (advanced - 0.05f); // A la altura de la hoja.
-
-                // Sale despedido hacia donde va la guadaña y hacia fuera del giro: un tajo, no un empujón.
-                float speed = Mathf.Max(_velocity.magnitude, ScytheBoomerang.Speed * 0.6f);
-                Vector3 fling = direction * speed * 0.35f + across * (UnityEngine.Random.Range(-1f, 1f) * 3f) + Vector3.up * 2.2f;
+                // Un tajo, no un empujón: cae casi en el sitio, con una pizca hacia donde va la hoja (como la guadaña, ~1,4 m/s).
+                Vector3 fling = flat * 1.1f + across * UnityEngine.Random.Range(-0.4f, 0.4f) + Vector3.up * 0.6f;
                 if (CrowdCommands.KillWithSever(agent, point, fling))
                 {
                     _cuts++;
@@ -509,13 +520,10 @@ namespace GranVia.Gameplay.Lab
 
                     ShakeNear(point, 0.05f);
                 }
-
-                origin += direction * advanced;
-                left -= advanced;
             }
         }
 
-        /// <summary>Los cuerpos ya caídos que roza la hoja salen volando (una vez cada uno por lanzamiento).</summary>
+        /// <summary>Los cuerpos ya caídos que roza la hoja dan un respingo y se quedan donde estaban (una vez cada uno por lanzamiento).</summary>
         private void CutBodies(Vector3 center, Vector3 direction)
         {
             int count = Physics.OverlapSphereNonAlloc(center, _radius, _overlap, 1 << CrowdRagdoll.BodyLayer, QueryTriggerInteraction.Ignore);
@@ -528,8 +536,7 @@ namespace GranVia.Gameplay.Lab
                 }
 
                 Vector3 point = _overlap[i].ClosestPoint(center);
-                float speed = Mathf.Max(_velocity.magnitude, ScytheBoomerang.Speed * 0.6f);
-                if (CrowdCommands.HitBody(body, point, direction * speed * 0.4f + Vector3.up * 3f))
+                if (CrowdCommands.HitBody(body, point, direction * 1.5f + Vector3.up * 1.2f))
                 {
                     InkFx.Instance?.Splash(point, direction + Vector3.up, 8, new Vector2(2f, 4f), new Vector2(0.03f, 0.06f), InkFx.Ink, 0.8f);
                 }

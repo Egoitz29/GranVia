@@ -23,6 +23,13 @@ namespace GranVia.Gameplay
         private const float Heartbeat = 0.42f;
         private const float WoundLife = 60f;
         private const int MaxWounds = 80;
+        // La herida va en la tinta del muñeco, no en rojo: el gris de los muertos (_CrowdDeathTint, lo pone
+        // CrowdRagdollSystem) oscurecido; la rendija casi negra, la mancha un poco más oscura que la ropa.
+        private const float SlitShade = 0.06f;
+        private const float StainShade = 0.32f;
+        private static readonly Color FallbackDeathTint = new Color(0.27f, 0.27f, 0.31f); // Lineal, como en el shader.
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int DeathTintId = Shader.PropertyToID("_CrowdDeathTint");
 
         private sealed class Pending
         {
@@ -71,14 +78,12 @@ namespace GranVia.Gameplay
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             _material = shader != null ? new Material(shader) : WeaponSurface.Create("Wrap");
             _material.name = "Herida";
-            // Los rojos de la sangre del juego (Resources/Blood/BloodDrop.shader): la rendija, el tono oscuro apagado;
-            // la mancha, entre el oscuro y el claro. Sin brillos, como las gotas y los charcos.
-            _material.SetColor("_BaseColor", new Color(0.30f, 0.025f, 0.025f));
+            // Sin brillos, como las gotas y los charcos. El color, la tinta del muñeco (MatchBodyInk).
             _material.SetFloat("_Smoothness", 0.1f);
             _material.SetFloat("_SpecularHighlights", 0f);
             _material.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
             _stainMaterial = new Material(_material) { name = "Sangre de la herida" };
-            _stainMaterial.SetColor("_BaseColor", new Color(0.74f, 0.075f, 0.065f));
+            MatchBodyInk();
         }
 
         private void OnDestroy()
@@ -127,6 +132,15 @@ namespace GranVia.Gameplay
                     Spurt(wound, now);
                 }
             }
+        }
+
+        /// <summary>Los colores de la herida sacados del gris de los muertos, para que vaya con el muñeco desde el primer momento.</summary>
+        private void MatchBodyInk()
+        {
+            Vector4 global = Shader.GetGlobalVector(DeathTintId);
+            Color tint = global.w > 0f ? new Color(global.x, global.y, global.z) : FallbackDeathTint; // Lineal.
+            _material.SetColor(BaseColorId, (tint * SlitShade).gamma);
+            _stainMaterial.SetColor(BaseColorId, (tint * StainShade).gamma);
         }
 
         /// <summary>Busca el muñeco junto al punto y le pone la herida en la superficie del hueso más cercano.</summary>
@@ -190,6 +204,7 @@ namespace GranVia.Gameplay
                 mark.transform.localScale = new Vector3(1f / bone.lossyScale.x, 1f / bone.lossyScale.y, 1f / bone.lossyScale.z) * (pending.Kill ? 1f : 0.8f);
             }
 
+            MatchBodyInk();
             if (_wounds.Count >= MaxWounds)
             {
                 Remove(0);

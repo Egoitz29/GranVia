@@ -55,6 +55,21 @@ namespace GranVia.Gameplay
         private float _readyTime;
         private ShadowCloud _active;
         private GUIStyle _style;
+        private string _countdownText;
+        private int _countdownSeconds = -1;
+        private bool _countdownEnglish;
+
+        private string CountdownText(int seconds)
+        {
+            if (_countdownText == null || seconds != _countdownSeconds || _countdownEnglish != Loc.English)
+            {
+                _countdownSeconds = seconds;
+                _countdownEnglish = Loc.English;
+                _countdownText = $"{Loc.T("Sombra", "Shadow")}  {seconds} s";
+            }
+
+            return _countdownText;
+        }
         private static StreetEnvironment _street;
 
         public static ShadowPower Instance { get; private set; }
@@ -236,14 +251,16 @@ namespace GranVia.Gameplay
 
         private void OnGUI()
         {
-            if (!IsUnlocked || _player == null || !_player.IsFirstPerson || GameInput.MenuOpen)
+            // Solo en Repaint (la etiqueta no pinta en los demás eventos) y el texto de la cuenta atrás solo se rehace al
+            // cambiar de segundo: antes se formateaba en cada evento de OnGUI.
+            if (Event.current.type != EventType.Repaint || !IsUnlocked || _player == null || !_player.IsFirstPerson || GameInput.MenuOpen)
             {
                 return;
             }
 
             _style ??= new GUIStyle(GUI.skin.label) { fontSize = 13, alignment = TextAnchor.UpperCenter };
             float remaining = _readyTime - Time.time;
-            string text = remaining <= 0f ? Loc.T("Sombra lista  [clic dcho]", "Shadow ready  [right click]") : $"{Loc.T("Sombra", "Shadow")}  {Mathf.CeilToInt(remaining)} s";
+            string text = remaining <= 0f ? Loc.T("Sombra lista  [clic dcho]", "Shadow ready  [right click]") : CountdownText(Mathf.CeilToInt(remaining));
             Color previous = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, remaining <= 0f ? 0.8f : 0.45f);
             GUI.Label(new Rect(0.5f * Screen.width - 150f, 0.5f * Screen.height + 18f, 300f, 20f), text, _style);
