@@ -38,22 +38,25 @@ namespace GranVia.Gameplay
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.linearVelocity = velocity;
             body.angularVelocity = UnityEngine.Random.insideUnitSphere * 14f;
-            AddTrail();
+            AddInkTrail(gameObject, _effects, 0.085f);
         }
 
-        /// <summary>Pincelada de tinta que se seca por la cola (el alfa del material pintado come la forma).</summary>
-        private void AddTrail()
+        /// <summary>
+        /// Pincelada de tinta que se seca por la cola (el alfa del material pintado come la forma). También la lleva la
+        /// granada del lanzagranadas (<see cref="LauncherShell"/>).
+        /// </summary>
+        internal static void AddInkTrail(GameObject target, WeaponEffects effects, float width, float time = 0.32f)
         {
-            if (_effects == null || _effects.InkTrailMaterial == null)
+            if (effects == null || effects.InkTrailMaterial == null)
             {
                 return;
             }
 
-            var trail = gameObject.AddComponent<TrailRenderer>();
-            trail.sharedMaterial = _effects.InkTrailMaterial;
-            trail.time = 0.32f;
+            var trail = target.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = effects.InkTrailMaterial;
+            trail.time = time;
             trail.minVertexDistance = 0.04f;
-            trail.widthMultiplier = 0.085f;
+            trail.widthMultiplier = width;
             trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.6f, 0.55f), new Keyframe(1f, 0.1f));
             trail.textureMode = LineTextureMode.Stretch;
             trail.numCapVertices = 2;

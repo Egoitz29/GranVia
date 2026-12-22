@@ -116,6 +116,13 @@ namespace GranVia.Crowd
         /// </summary>
         public bool Severed;
 
+        /// <summary>
+        /// Lo partió la motosierra de arriba abajo: cae en dos muñecos, la mitad izquierda y la derecha (ver
+        /// <see cref="GranVia.Crowd.CrowdRagdoll.Halve"/>). Va con <see cref="CutNormal"/> (la raya de la tinta), así que
+        /// también es <see cref="IsCut"/>.
+        /// </summary>
+        public bool Halved;
+
         /// <summary>Tiene que caer como ragdoll roto (partido, en trozos o sin un miembro), nunca con la animación horneada.</summary>
         public readonly bool IsBroken => IsCut || Gibbed || Severed;
 

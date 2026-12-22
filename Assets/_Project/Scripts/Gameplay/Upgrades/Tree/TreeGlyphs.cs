@@ -43,6 +43,8 @@ namespace GranVia.Gameplay.Upgrades.Tree
         Hand = 35,
         Chainsaw = 36,
         Knife = 37,
+        Minigun = 38,
+        Launcher = 39,
     }
 
     /// <summary>
@@ -52,7 +54,8 @@ namespace GranVia.Gameplay.Upgrades.Tree
     /// </summary>
     public static class TreeGlyphs
     {
-        public const int Count = 38;
+        /// <summary>Iconos más uno (el 0 es «ninguno»). El atlas tiene 64 celdas y los iconos empiezan en la 24: con 40 está lleno.</summary>
+        public const int Count = 40;
 
         private const float Pi = (float)Math.PI;
 
@@ -97,6 +100,8 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 case UpgradeGlyph.Hand: Hand(c); break;
                 case UpgradeGlyph.Chainsaw: Chainsaw(c); break;
                 case UpgradeGlyph.Knife: Knife(c); break;
+                case UpgradeGlyph.Minigun: Minigun(c); break;
+                case UpgradeGlyph.Launcher: Launcher(c); break;
             }
         }
 
@@ -138,6 +143,41 @@ namespace GranVia.Gameplay.Upgrades.Tree
             c.Erase(G.Ring(0.34f, -0.06f, 0.15f, 0.05f));
             c.Paint(G.Ring(0.22f, 0.3f, 0.24f, 0.09f)); // Asas.
             c.Paint(G.Ring(0.74f, -0.04f, 0.2f, 0.1f));
+        }
+
+        private static void Minigun(GlyphCanvas c)
+        {
+            // De lado, boca a la izquierda: tres cañones con dos abrazaderas, cajón con asa, motor, empuñadura y caja de balas.
+            for (int i = 0; i < 3; i++)
+            {
+                float y = 0.2f + 0.13f * (i - 1);
+                c.Paint(G.Line(-0.92f, y, -0.1f, y, 0.07f));
+            }
+
+            c.Paint(G.Box(-0.82f, 0.2f, 0.06f, 0.25f, 0.02f));
+            c.Paint(G.Box(-0.42f, 0.2f, 0.05f, 0.23f, 0.02f));
+            c.Paint(G.Box(0.28f, 0.2f, 0.42f, 0.22f, 0.05f));  // Cajón.
+            c.Paint(G.Ring(0.24f, 0.5f, 0.17f, 0.06f));        // Asa.
+            c.Erase(G.Box(0.24f, 0.36f, 0.24f, 0.08f, 0f));
+            c.Paint(G.Box(0.82f, 0.2f, 0.12f, 0.16f, 0.06f));  // Motor.
+            c.Paint(G.Poly(0.42f, 0.0f, 0.62f, 0.0f, 0.7f, -0.5f, 0.5f, -0.5f)); // Empuñadura.
+            c.Paint(G.Box(0.12f, -0.26f, 0.2f, 0.24f, 0.04f)); // Caja de balas.
+        }
+
+        private static void Launcher(GlyphCanvas c)
+        {
+            // De lado, boca a la izquierda: cañón gordo con su boca, tambor con estrías, cajón, empuñadura y puño delantero.
+            c.Paint(G.Box(-0.5f, 0.28f, 0.42f, 0.12f, 0.03f));           // Cañón.
+            c.Paint(G.Box(-0.9f, 0.28f, 0.05f, 0.15f, 0.02f));           // Boca.
+            c.Paint(G.Circle(0.06f, 0.12f, 0.27f));                      // Tambor.
+            for (int i = 0; i < 2; i++)
+            {
+                c.Erase(G.Line(-0.08f, 0.04f + 0.16f * i, 0.2f, 0.04f + 0.16f * i, 0.04f));
+            }
+
+            c.Paint(G.Box(0.52f, 0.2f, 0.24f, 0.18f, 0.04f));            // Cajón.
+            c.Paint(G.Poly(0.5f, 0.04f, 0.68f, 0.04f, 0.74f, -0.48f, 0.56f, -0.48f)); // Empuñadura.
+            c.Paint(G.Box(-0.48f, 0.0f, 0.05f, 0.18f, 0.03f));           // Puño delantero.
         }
 
         private static void Knife(GlyphCanvas c)

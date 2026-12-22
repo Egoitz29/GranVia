@@ -340,6 +340,37 @@ namespace GranVia.Gameplay
                         parts.Length > 3 ? Number(parts[3]) : 0.6f, parts.Length > 4 ? Number(parts[4]) : 0f);
                     break;
 
+                case "motosierra": // motosierra [DISTANCIA] [SALTAR] : con la motosierra en la mano, el jugador se planta ante un peatón que viene de frente y da el tajo vertical (sin esperar)
+                    yield return ChainsawChop(parts.Length > 1 ? Number(parts[1]) : 1.7f, parts.Length > 2 ? (int)Number(parts[2]) : 0);
+                    break;
+
+                case "sierra": // sierra vertical|lado|diagonal|cintura|cabeza|piernas|combo [DISTANCIA] [SALTAR] [FOTOS] : la motosierra ante un peatón que viene de frente, apuntando y con el tajo de ese corte (combo: tres clics seguidos); con FOTOS, tantas fotos (TIPO_aN) a lo largo del tajo
+                    yield return ChainsawCut(parts.Length > 1 ? parts[1] : "vertical", parts.Length > 2 ? Number(parts[2]) : 1.8f, parts.Length > 3 ? (int)Number(parts[3]) : 0,
+                        parts.Length > 4 ? (int)Number(parts[4]) : 0, folder);
+                    break;
+
+                case "versierra": // versierra [DISTANCIA] [ALTURA] [GIRO] : la cámara libre mira dónde cortó la motosierra la última vez (GIRO 0: desde donde estaba el jugador; 90: desde su derecha)
+                {
+                    float distance = parts.Length > 1 ? Number(parts[1]) : 2.4f;
+                    float lift = parts.Length > 2 ? Number(parts[2]) : 1.4f;
+                    Vector3 target = Chainsaw.LastCutFeet + Vector3.up * 0.35f;
+                    Vector3 back = Quaternion.AngleAxis(parts.Length > 3 ? Number(parts[3]) : 0f, Vector3.up) * -Chainsaw.LastCutForward;
+                    Vector3 eye = target + back * distance + Vector3.up * lift;
+                    Vector3 look = (target - eye).normalized;
+                    FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                    break;
+                }
+
+                case "vermitades": // vermitades [DISTANCIA] [ALTURA] [GIRO] : la cámara libre mira las dos mitades del último partido de arriba abajo
+                    LookAtHalves(parts.Length > 1 ? Number(parts[1]) : 2.2f, parts.Length > 2 ? Number(parts[2]) : 1.2f,
+                        parts.Length > 3 ? Number(parts[3]) : 0f);
+                    break;
+
+                case "vercara": // vercara izquierda|derecha [DISTANCIA] [ALTURA] : la cámara libre mira de frente el corte de una mitad del último partido de arriba abajo
+                    LookAtHalfSection(parts.Length > 1 && parts[1] == "derecha" ? 1 : -1, parts.Length > 2 ? Number(parts[2]) : 0.8f,
+                        parts.Length > 3 ? Number(parts[3]) : 0.25f);
+                    break;
+
                 case "tajos": // tajos SEGUNDOS [ALCANCE] : un tajo de guadaña cada 0,4 s delante del jugador (sin esperar), para medir partidas largas
                     StartCoroutine(Reap(Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 4f));
                     break;
@@ -607,6 +638,45 @@ namespace GranVia.Gameplay
                 case "interruptor":
                     Log(DevProfile.Toggle(parts[1]));
                     break;
+
+                case "urp": // urp CLAVE VALOR: cambia un ajuste del render en vivo para medir su coste (msaa N | hdr on|off |
+                            // escala F | sombrasres N | sombrasaditivas on|off | rasgo NOMBRE on|off). Hay que dejarlo como estaba al final.
+                {
+                    var urp = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+                    bool on = parts.Length > 2 && parts[2] == "on";
+                    switch (parts[1])
+                    {
+                        case "msaa":
+                            urp.msaaSampleCount = int.Parse(parts[2], CultureInfo.InvariantCulture);
+                            break;
+                        case "hdr":
+                            urp.supportsHDR = on;
+                            break;
+                        case "escala":
+                            urp.renderScale = Number(parts[2]);
+                            break;
+                        case "sombrasres":
+                            urp.mainLightShadowmapResolution = int.Parse(parts[2], CultureInfo.InvariantCulture);
+                            break;
+                        case "sombrasaditivas":
+                            urp.additionalLightsShadowmapResolution = on ? 2048 : 256;
+                            break;
+                        case "rasgo":
+                            on = parts.Length > 3 && parts[3] == "on";
+                            foreach (var feature in Resources.FindObjectsOfTypeAll<UnityEngine.Rendering.Universal.ScriptableRendererFeature>())
+                            {
+                                if (feature.name == parts[2])
+                                {
+                                    feature.SetActive(on);
+                                }
+                            }
+
+                            break;
+                    }
+
+                    Log($"urp {string.Join(" ", parts, 1, parts.Length - 1)} · msaa {urp.msaaSampleCount} · hdr {urp.supportsHDR} · escala {urp.renderScale} · sombras {urp.mainLightShadowmapResolution}");
+                    break;
+                }
 
                 case "cascadas": // cascadas N [DISTANCIA]: sombras del sol en N cascadas (1..4), para medir su coste
                 {
@@ -1324,6 +1394,219 @@ namespace GranVia.Gameplay
             }
         }
 
+        /// <summary>
+        /// El jugador, con la motosierra, a <paramref name="distance"/> m delante de un peatón que viene de frente y mirándole;
+        /// aprieta el gatillo un momento: la motosierra arranca a todo gas y da el tajo vertical (lo acaba sola).
+        /// </summary>
+        private IEnumerator ChainsawChop(float distance, int skip)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            if (player == null
+                || !CrowdCommands.TryFindOncomingAgent(Camera.main.transform.position, 25f, distance + 1.2f, skip,
+                    out Unity.Entities.Entity agent, out Unity.Mathematics.float3 feet, out Unity.Mathematics.float3 heading))
+            {
+                Log("motosierra: nadie que venga de frente");
+                yield break;
+            }
+
+            if (Arsenal.Instance.Current != WeaponId.Chainsaw)
+            {
+                Arsenal.Instance.Select(WeaponId.Chainsaw);
+                yield return new WaitForSeconds(0.9f);
+            }
+
+            Vector3 spot = (Vector3)feet + (Vector3)heading * distance;
+            float yaw = Mathf.Atan2(-heading.x, -heading.z) * Mathf.Rad2Deg;
+            if (!player.DebugPlace(spot.x, spot.z, yaw, 6f))
+            {
+                Log("motosierra: no hay suelo delante del peatón");
+                yield break;
+            }
+
+            yield return null;
+            Arsenal.Instance.DebugFire(0.45f);
+            bool alive = CrowdCommands.TryGetLivingAgentPosition(agent, out feet);
+            Log($"motosierra: arma {Arsenal.Instance.Current}, peatón a {Vector3.Distance(player.transform.position, (Vector3)feet):0.00} m ({(alive ? "vivo" : "ya no")})");
+        }
+
+        /// <summary>
+        /// Como <see cref="ChainsawChop"/>, pero apuntando a donde da cada corte y con el tajo que toca: vertical (de lleno,
+        /// lo parte), lado (vertical rozando su hombro izquierdo: el brazo), diagonal, cintura, cabeza y piernas (el
+        /// horizontal a esa altura). Combo: tres clics seguidos apuntando al pecho, el tajo que salga.
+        /// </summary>
+        private IEnumerator ChainsawCut(string kind, float distance, int skip, int frames, string folder)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            if (player == null
+                || !CrowdCommands.TryFindOncomingAgent(Camera.main.transform.position, 25f, distance + 1.2f, skip,
+                    out Unity.Entities.Entity agent, out Unity.Mathematics.float3 feet, out Unity.Mathematics.float3 heading))
+            {
+                Log("sierra: nadie que venga de frente");
+                yield break;
+            }
+
+            if (Arsenal.Instance.Current != WeaponId.Chainsaw)
+            {
+                Arsenal.Instance.Select(WeaponId.Chainsaw);
+                yield return new WaitForSeconds(0.9f);
+            }
+
+            CrowdCommands.TryGetLivingAgentPosition(agent, out feet); // Ha seguido andando mientras salía la sierra.
+
+            Vector3 spot = (Vector3)feet + (Vector3)heading * distance;
+            float yaw = Mathf.Atan2(-heading.x, -heading.z) * Mathf.Rad2Deg;
+            if (!player.DebugPlace(spot.x, spot.z, yaw, 6f))
+            {
+                Log("sierra: no hay suelo delante del peatón");
+                yield break;
+            }
+
+            yield return null;
+            (float height, float side, ChainsawSwingKind? swing) = kind switch
+            {
+                "lado" => (1.15f, 0.2f, ChainsawSwingKind.Vertical),
+                "diagonal" => (1.2f, 0f, ChainsawSwingKind.Diagonal),
+                "cintura" => (1.12f, 0f, ChainsawSwingKind.Horizontal),
+                "cabeza" => (1.6f, 0f, ChainsawSwingKind.Horizontal),
+                "piernas" => (0.45f, 0f, ChainsawSwingKind.Horizontal),
+                "combo" => (1.15f, 0f, (ChainsawSwingKind?)null),
+                _ => (1.15f, 0f, ChainsawSwingKind.Vertical),
+            };
+
+            // Viene andando: cuando baje la espada estará algo más cerca. Se apunta a donde estará.
+            // Los ojos: los del jugador (la cámara puede estar aún donde la dejó la foto anterior).
+            CrowdCommands.TryGetLivingAgentPosition(agent, out feet);
+            Vector3 eye = player.transform.position + Vector3.up * 1.7f;
+            Vector3 toward = (Vector3)feet + (Vector3)heading * 0.45f - eye; // Donde estará al bajar la espada.
+            float ahead = Mathf.Max(0.6f, new Vector2(toward.x, toward.z).magnitude);
+            yaw = Mathf.Atan2(toward.x, toward.z) * Mathf.Rad2Deg;
+            float pitch = Mathf.Atan2(eye.y - (feet.y + height), ahead) * Mathf.Rad2Deg;
+            player.DebugAim(yaw + Mathf.Atan2(side, ahead) * Mathf.Rad2Deg, pitch);
+            yield return null;
+
+            int clicks = kind == "combo" ? 3 : 1;
+            for (int i = 0; i < clicks; i++)
+            {
+                Chainsaw.DebugNextSwing = swing;
+                Arsenal.Instance.DebugFire(0.06f);
+                if (frames > 0 && i == 0)
+                {
+                    // Fotos a lo largo del tajo (el de más duración son 0,62 s).
+                    for (int n = 1; n <= frames; n++)
+                    {
+                        yield return new WaitForSeconds(0.66f / frames);
+                        yield return new WaitForEndOfFrame();
+                        RenderCamera(Camera.main, 960, 540, Path.Combine(folder, $"{kind}_a{n}.png"));
+                    }
+
+                    continue;
+                }
+
+                yield return new WaitForSeconds(0.3f);
+            }
+
+            yield return new WaitForSeconds(frames > 0 ? 0.1f : 0.45f);
+            // Qué le ha quedado al muñeco más cercano al corte: partido (mitad) o qué articulaciones se cortaron.
+            string result = "sin muñeco";
+            float best = 2.5f;
+            foreach (CrowdRagdoll ragdoll in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
+            {
+                Rigidbody body = ragdoll.isActiveAndEnabled ? ragdoll.GetComponentInChildren<Rigidbody>() : null;
+                float near = body != null ? Vector3.Distance(body.position, Chainsaw.LastCutFeet) : float.MaxValue;
+                if (near < best)
+                {
+                    best = near;
+                    result = ragdoll.HalfSide != 0 ? $"mitad {(ragdoll.HalfSide < 0 ? "izquierda" : "derecha")}" : ragdoll.Plan.ToString();
+                }
+            }
+
+            Log($"sierra {kind}: {Chainsaw.LastCut} -> {result}");
+        }
+
+        /// <summary>La cámara libre, de frente al corte de una mitad (<paramref name="side"/> -1 izquierda, 1 derecha) y un poco por encima.</summary>
+        private void LookAtHalfSection(int side, float distance, float height)
+        {
+            foreach (CrowdRagdoll ragdoll in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
+            {
+                if (!ragdoll.isActiveAndEnabled || ragdoll.HalfSide != side || !ragdoll.TryGetHalfSection(out Vector3 target, out Vector3 outward))
+                {
+                    continue;
+                }
+
+                Vector3 eye = target + outward * distance + Vector3.up * height;
+                if (eye.y < target.y + 0.1f)
+                {
+                    eye.y = target.y + 0.1f;
+                }
+
+                Vector3 look = (target - eye).normalized;
+                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                Log($"vercara: {(side > 0 ? "derecha" : "izquierda")} en {target}, sale hacia {outward}");
+                return;
+            }
+
+            Log("vercara: no hay esa mitad");
+        }
+
+        private (Vector3 a, Vector3 b) _lastHalves;
+        private bool _hasHalves;
+
+        /// <summary>La cámara libre mira las dos mitades del último partido de arriba abajo, desde su lado y algo por encima.</summary>
+        private void LookAtHalves(float distance, float height, float turn)
+        {
+            CrowdRagdoll left = null;
+            CrowdRagdoll right = null;
+            foreach (CrowdRagdoll ragdoll in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
+            {
+                if (!ragdoll.isActiveAndEnabled || ragdoll.HalfSide == 0)
+                {
+                    continue;
+                }
+
+                if (ragdoll.HalfSide < 0)
+                {
+                    left = ragdoll;
+                }
+                else
+                {
+                    right = ragdoll;
+                }
+            }
+
+            Vector3 a;
+            Vector3 b;
+            float speedA = 0f;
+            float speedB = 0f;
+            if (left == null && right == null)
+            {
+                if (!_hasHalves)
+                {
+                    Log("vermitades: nadie partido de arriba abajo");
+                    return;
+                }
+
+                // Ya son cadáveres fijos (sin muñeco): donde se vieron por última vez.
+                a = _lastHalves.a;
+                b = _lastHalves.b;
+            }
+            else
+            {
+                a = (left != null ? left : right).Center(out speedA);
+                b = (right != null ? right : left).Center(out speedB);
+                _lastHalves = (a, b);
+                _hasHalves = true;
+            }
+            Vector3 target = 0.5f * (a + b);
+            Vector3 across = Vector3.ProjectOnPlane(b - a, Vector3.up);
+            Vector3 side = across.sqrMagnitude > 1e-4f ? Vector3.Cross(Vector3.up, across.normalized) : Vector3.forward;
+            Vector3 back = Quaternion.AngleAxis(turn, Vector3.up) * side;
+            Vector3 eye = target + back * distance + Vector3.up * height;
+            Vector3 look = (target - eye).normalized;
+            FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+            Log($"vermitades: izquierda {(left != null ? left.name : "-")} en {a}, derecha {(right != null ? right.name : "-")} en {b}, " +
+                $"separadas {Vector3.Distance(a, b):0.00} m, velocidades {speedA:0.00}/{speedB:0.00} m/s");
+        }
+
         private IEnumerator KillAfter(Unity.Entities.Entity agent, Vector3 touch, float delay)
         {
             yield return new WaitForSeconds(delay);
@@ -1435,12 +1718,12 @@ namespace GranVia.Gameplay
             {
                 // La hoja pasa a esa altura sobre sus pies, inclinada como la raya.
                 Vector3 bladePoint = (Vector3)feet + Vector3.up * bladeHeight;
-                CrowdCommands.KillInArc(origin, forward, 1.6f, 25f, sweep, 6.5f, feet.y + 1.1f, cutNormal, bladePoint, cutNormal);
+                CrowdCommands.KillInArc(origin, forward, 1.6f, 25f, sweep, 1.4f, feet.y + 1.1f, cutNormal, bladePoint, cutNormal);
                 Log($"cortar: hoja a {bladeHeight:0.00} m de sus pies, raya a {tilt:0}°");
                 return;
             }
 
-            CrowdCommands.KillInArc(origin, forward, 1.6f, 25f, sweep, 6.5f, feet.y + 1.1f, cutNormal);
+            CrowdCommands.KillInArc(origin, forward, 1.6f, 25f, sweep, 1.4f, feet.y + 1.1f, cutNormal);
             Log($"partir: tajo a {distance:0.0} m, raya a {tilt:0}°");
         }
 

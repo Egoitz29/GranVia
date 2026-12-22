@@ -603,7 +603,8 @@ namespace GranVia.Gameplay
             float left = Mathf.Clamp01(1f - _stateTime / Mathf.Max(_limit, 0.1f));
             bool hurry = left < 0.25f;
             Color bar = hurry ? Color.Lerp(HudPainter.RedInk, HudPainter.PenInk, 0.5f + 0.5f * Mathf.Sin(Time.time * 10f)) : HudPainter.PenInk;
-            string reward = $"{GameHud.FormatAmount(_reward)} {Loc.T("almas", "souls")}";
+            RefreshCardTexts();
+            string reward = _cardReward;
             float rewardWidth = HudPainter.Measure(reward, 15f, FontStyle.Bold).x;
             bool done = _state == State.Done;
             float fall = Mathf.Clamp01(_stateTime / 0.16f);
@@ -653,9 +654,10 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
-            string listTitle = GameFonts.Title(Loc.T("LA LISTA", "THE LIST"));
-            string header = _streak > 0 ? $"{listTitle}   ·   {_streak} {Loc.T("seguidos", "in a row")}" : listTitle;
-            CardText(out string title, out string detail, out string order);
+            string header = _cardHeader;
+            string title = _cardTitle;
+            string detail = _cardDetail;
+            string order = _cardOrder;
             HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), header, 13f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.PenInk, 0.65f), FontStyle.Bold, 0f);
             HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), reward, 15f, TextAnchor.MiddleRight, HudPainter.RedInk, FontStyle.Bold, 0f);
             float titleSize = title.Length > 22 ? 24f : 30f;
@@ -666,17 +668,80 @@ namespace GranVia.Gameplay
 
             if (_state == State.Active)
             {
-                string count = _goal > 1
-                    ? $"{Mathf.Min(_progress, _goal).ToString("N0", Culture)} / {_goal.ToString("N0", Culture)}"
-                    : $"{Mathf.CeilToInt(_limit - _stateTime)} s";
+                string count = CountText();
                 HudPainter.Text(new Rect(x, barY - 12f * u, inner, 24f * u), count, 18f, TextAnchor.MiddleRight, bar, FontStyle.Bold, 0f);
                 return;
             }
 
             Matrix4x4 matrix = GUI.matrix;
             GUI.matrix = matrix * Matrix4x4.TRS(stampCenter, Quaternion.Euler(0f, 0f, -11f), new Vector3(stampScale, stampScale, 1f));
-            HudPainter.Text(new Rect(-90f * u, -24f * u, 180f * u, 48f * u), GameFonts.Title(done ? Loc.T("CUMPLIDO", "DONE") : Loc.T("PERDIDO", "MISSED")), 22f, TextAnchor.MiddleCenter, stamp, FontStyle.Bold, 0f);
+            HudPainter.Text(new Rect(-90f * u, -24f * u, 180f * u, 48f * u), done ? _cardDone : _cardMissed, 22f, TextAnchor.MiddleCenter, stamp, FontStyle.Bold, 0f);
             GUI.matrix = matrix;
+        }
+
+        // Los textos de la ficha se rehacen solo cuando cambia lo que dicen (otro encargo, la racha, la recompensa, el
+        // idioma): antes se formateaban en cada Repaint, con GameFonts.Title partiendo y uniendo palabras cada vez.
+        private (Kind Kind, string Title, int Age, int Errand, bool Woman, int Goal, int Streak, double Reward, bool English) _cardKey;
+        private bool _cardReady;
+        private string _cardHeader;
+        private string _cardTitle;
+        private string _cardDetail;
+        private string _cardOrder;
+        private string _cardReward;
+        private string _cardDone;
+        private string _cardMissed;
+        private (int Progress, int Goal, int Seconds, bool English) _countKey;
+        private string _countText;
+
+        private void RefreshCardTexts()
+        {
+            var key = (_kind, _title, _age, _errand, _woman, _goal, _streak, _reward, Loc.English);
+            if (_cardReady && key.Equals(_cardKey))
+            {
+                return;
+            }
+
+            _cardKey = key;
+            _cardReady = true;
+            _cardReward = $"{GameHud.FormatAmount(_reward)} {Loc.T("almas", "souls")}";
+            string listTitle = GameFonts.Title(Loc.T("LA LISTA", "THE LIST"));
+            _cardHeader = _streak > 0 ? $"{listTitle}   ·   {_streak} {Loc.T("seguidos", "in a row")}" : listTitle;
+            CardText(out _cardTitle, out _cardDetail, out _cardOrder);
+            _cardDone = GameFonts.Title(Loc.T("CUMPLIDO", "DONE"));
+            _cardMissed = GameFonts.Title(Loc.T("PERDIDO", "MISSED"));
+        }
+
+        private string CountText()
+        {
+            // Solo cuenta lo que sale en pantalla: con objetivo, el progreso; sin él, los segundos que quedan.
+            var key = _goal > 1
+                ? (Mathf.Min(_progress, _goal), _goal, 0, Loc.English)
+                : (0, _goal, Mathf.CeilToInt(_limit - _stateTime), Loc.English);
+            if (_countText == null || !key.Equals(_countKey))
+            {
+                _countKey = key;
+                _countText = _goal > 1
+                    ? $"{Mathf.Min(_progress, _goal).ToString("N0", Culture)} / {_goal.ToString("N0", Culture)}"
+                    : $"{Mathf.CeilToInt(_limit - _stateTime)} s";
+            }
+
+            return _countText;
+        }
+
+        private double _distanceShown = double.NaN;
+        private string _distanceText;
+
+        /// <summary>"12 m" sobre el rombo, rehecho solo cuando cambia el metro que se ve.</summary>
+        private string DistanceText(float distance)
+        {
+            double shown = Math.Round(distance, MidpointRounding.AwayFromZero); // Como redondea el formato "0".
+            if (_distanceText == null || shown != _distanceShown)
+            {
+                _distanceShown = shown;
+                _distanceText = $"{distance:0} m";
+            }
+
+            return _distanceText;
         }
 
         /// <summary>Título, detalle y orden de la ficha, en el idioma actual.</summary>
@@ -784,7 +849,7 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
-            HudPainter.Text(new Rect(point.x - 70f * u, diamond.y - 40f * u, 140f * u, 24f * u), $"{distance:0} m", 17f, TextAnchor.MiddleCenter, HudPainter.Bone, FontStyle.Bold);
+            HudPainter.Text(new Rect(point.x - 70f * u, diamond.y - 40f * u, 140f * u, 24f * u), DistanceText(distance), 17f, TextAnchor.MiddleCenter, HudPainter.Bone, FontStyle.Bold);
         }
     }
 }

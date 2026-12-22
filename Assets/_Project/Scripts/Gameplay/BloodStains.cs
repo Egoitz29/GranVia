@@ -77,6 +77,13 @@ namespace GranVia.Gameplay
         private Material _material;
         private Material _dropMaterial;
         private MaterialPropertyBlock _properties;
+
+        private static readonly int DropsId = Shader.PropertyToID("_Drops");
+        private static readonly int StainsId = Shader.PropertyToID("_Stains");
+        private static readonly int BloodTimeId = Shader.PropertyToID("_BloodTime");
+        private static readonly int HeadId = Shader.PropertyToID("_Head");
+        private static readonly int CapacityId = Shader.PropertyToID("_Capacity");
+        private static readonly int FullId = Shader.PropertyToID("_Full");
         private int _raycastsLeft;
         private uint _seed = 1;
         private CrowdBloodEventSystem _events;
@@ -267,8 +274,8 @@ namespace GranVia.Gameplay
             {
                 _drops.Upload();
                 _properties.Clear();
-                _properties.SetBuffer("_Drops", _drops.Buffer);
-                _properties.SetFloat("_BloodTime", Time.time);
+                _properties.SetBuffer(DropsId, _drops.Buffer);
+                _properties.SetFloat(BloodTimeId, Time.time);
                 Graphics.RenderPrimitives(Params(_dropMaterial), MeshTopology.Triangles, DropVertices, _drops.Count);
             }
         }
@@ -282,11 +289,11 @@ namespace GranVia.Gameplay
 
             ring.Upload();
             _properties.Clear();
-            _properties.SetBuffer("_Stains", ring.Buffer);
-            _properties.SetFloat("_BloodTime", Time.time);
-            _properties.SetInt("_Head", ring.Head);
-            _properties.SetInt("_Capacity", ring.Capacity);
-            _properties.SetInt("_Full", ring.Count >= ring.Capacity ? 1 : 0);
+            _properties.SetBuffer(StainsId, ring.Buffer);
+            _properties.SetFloat(BloodTimeId, Time.time);
+            _properties.SetInt(HeadId, ring.Head);
+            _properties.SetInt(CapacityId, ring.Capacity);
+            _properties.SetInt(FullId, ring.Count >= ring.Capacity ? 1 : 0);
             Graphics.RenderPrimitives(Params(_material), MeshTopology.Triangles, 6, ring.Count);
         }
 

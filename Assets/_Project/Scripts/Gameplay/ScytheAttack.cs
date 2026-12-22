@@ -65,8 +65,8 @@ namespace GranVia.Gameplay
         [Tooltip("Semiángulo (grados) del barrido a cada lado de donde se mira.")]
         [SerializeField, Range(10f, 180f)] private float sweepHalfAngle = 72f;
 
-        [Tooltip("Velocidad (m/s) a la que salen los cuerpos hacia el lado del tajo.")]
-        [SerializeField, Min(0f)] private float sweepImpulse = 6.5f;
+        [Tooltip("Velocidad (m/s) a la que salen los cuerpos hacia el lado del tajo. Poca: la hoja corta y los deja caer casi en el sitio.")]
+        [SerializeField, Min(0f)] private float sweepImpulse = 1.4f;
 
         [Header("Mejoras (las fija UpgradeSystem)")]
         [Tooltip("Mantener pulsado para segar sin parar.")]

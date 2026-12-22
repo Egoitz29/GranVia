@@ -485,9 +485,10 @@ namespace GranVia.Gameplay.Lab
                 Vector3 point = hitPoint;
                 point.y = origin.y + direction.y * (advanced - 0.05f); // A la altura de la hoja.
 
-                // Sale despedido hacia donde va la guadaña y hacia fuera del giro: un tajo, no un empujón.
-                float speed = Mathf.Max(_velocity.magnitude, ScytheBoomerang.Speed * 0.6f);
-                Vector3 fling = direction * speed * 0.35f + across * (UnityEngine.Random.Range(-1f, 1f) * 3f) + Vector3.up * 2.2f;
+                // Un tajo, no un empujón: cae casi en el sitio, con una pizca hacia donde va la hoja (como la guadaña, ~1,4 m/s).
+                Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+                flat = flat.sqrMagnitude > 1e-4f ? flat.normalized : direction;
+                Vector3 fling = flat * 1.1f + across * UnityEngine.Random.Range(-0.4f, 0.4f) + Vector3.up * 0.6f;
                 if (CrowdCommands.KillWithSever(agent, point, fling))
                 {
                     _cuts++;
@@ -515,7 +516,7 @@ namespace GranVia.Gameplay.Lab
             }
         }
 
-        /// <summary>Los cuerpos ya caídos que roza la hoja salen volando (una vez cada uno por lanzamiento).</summary>
+        /// <summary>Los cuerpos ya caídos que roza la hoja dan un respingo y se quedan donde estaban (una vez cada uno por lanzamiento).</summary>
         private void CutBodies(Vector3 center, Vector3 direction)
         {
             int count = Physics.OverlapSphereNonAlloc(center, _radius, _overlap, 1 << CrowdRagdoll.BodyLayer, QueryTriggerInteraction.Ignore);
@@ -528,8 +529,7 @@ namespace GranVia.Gameplay.Lab
                 }
 
                 Vector3 point = _overlap[i].ClosestPoint(center);
-                float speed = Mathf.Max(_velocity.magnitude, ScytheBoomerang.Speed * 0.6f);
-                if (CrowdCommands.HitBody(body, point, direction * speed * 0.4f + Vector3.up * 3f))
+                if (CrowdCommands.HitBody(body, point, direction * 1.5f + Vector3.up * 1.2f))
                 {
                     InkFx.Instance?.Splash(point, direction + Vector3.up, 8, new Vector2(2f, 4f), new Vector2(0.03f, 0.06f), InkFx.Ink, 0.8f);
                 }

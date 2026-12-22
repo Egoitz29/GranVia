@@ -1341,6 +1341,15 @@ namespace GranVia.Gameplay.Upgrades
 
         // ------------------------------------------------------------ Dibujo
 
+        private static readonly GUIContent MeasuredContent = new GUIContent();
+
+        /// <summary>Un GUIContent reutilizado para medir texto (CalcSize/CalcHeight lo leen en el acto): sin basura por frame.</summary>
+        private static GUIContent Measured(string text)
+        {
+            MeasuredContent.text = text;
+            return MeasuredContent;
+        }
+
         private void OnGUI()
         {
             GUI.depth = -10; // Por encima del HUD y del punto de mira.
@@ -1803,7 +1812,7 @@ namespace GranVia.Gameplay.Upgrades
             for (int i = 0; i < _badges.Count; i++)
             {
                 Badge badge = _badges[i];
-                float width = _badgeStyle.CalcSize(new GUIContent(badge.Text)).x + 12f * _ui;
+                float width = _badgeStyle.CalcSize(Measured(badge.Text)).x + 12f * _ui;
                 float height = 17f * _ui;
                 var rect = new Rect(badge.Center.x - 0.5f * width, badge.Center.y - 0.5f * height, width, height);
                 Color fill = badge.Fill;
@@ -1989,12 +1998,12 @@ namespace GranVia.Gameplay.Upgrades
                 flavor = string.IsNullOrEmpty(upgrade.Flavor) ? null : upgrade.Flavor;
             }
 
-            float titleHeight = _tipTitle.CalcHeight(new GUIContent(title), inner - 60f * _ui);
-            float subtitleHeight = _tipSub.CalcHeight(new GUIContent(subtitle), inner);
-            float bodyHeight = string.IsNullOrEmpty(body) ? 0f : _tipBody.CalcHeight(new GUIContent(body), inner);
-            float effectHeight = effect == null ? 0f : _tipEffect.CalcHeight(new GUIContent(effect), inner);
-            float costHeight = cost == null ? 0f : _tipCost.CalcHeight(new GUIContent(cost), inner - (soulIcon ? 26f * _ui : 0f));
-            float flavorHeight = flavor == null ? 0f : _tipFlavor.CalcHeight(new GUIContent(flavor), inner);
+            float titleHeight = _tipTitle.CalcHeight(Measured(title), inner - 60f * _ui);
+            float subtitleHeight = _tipSub.CalcHeight(Measured(subtitle), inner);
+            float bodyHeight = string.IsNullOrEmpty(body) ? 0f : _tipBody.CalcHeight(Measured(body), inner);
+            float effectHeight = effect == null ? 0f : _tipEffect.CalcHeight(Measured(effect), inner);
+            float costHeight = cost == null ? 0f : _tipCost.CalcHeight(Measured(cost), inner - (soulIcon ? 26f * _ui : 0f));
+            float flavorHeight = flavor == null ? 0f : _tipFlavor.CalcHeight(Measured(flavor), inner);
             float gap = 10f * _ui;
             float height = pad + titleHeight + subtitleHeight + 2f * gap + bodyHeight
                            + (effect != null ? gap + effectHeight : 0f)
