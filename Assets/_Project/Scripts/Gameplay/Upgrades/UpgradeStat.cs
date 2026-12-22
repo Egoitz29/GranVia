@@ -101,6 +101,9 @@ namespace GranVia.Gameplay.Upgrades
 
         /// <summary>1 o más = la guadaña se puede lanzar como un búmeran (tecla Q con ella en la mano).</summary>
         ScytheBoomerang = 31,
+
+        /// <summary>Segundos entre las cazas de la Bandada de la Muerte. 0 = sin bandada.</summary>
+        FlockInterval = 32,
     }
 
     /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>

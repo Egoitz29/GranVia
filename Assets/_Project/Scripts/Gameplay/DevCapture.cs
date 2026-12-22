@@ -251,10 +251,29 @@ namespace GranVia.Gameplay
                     Log($"granada: {Arsenal.Instance.ThrowGrenade()}");
                     break;
 
-                case "bandada": // bandada INTERVALO : enciende la bandada de la Muerte (0 la apaga) y luego informa de cuántos ha cazado
-                    CityLife.HuntEnabled = Number(parts[1]) > 0f;
-                    CityLife.HuntInterval = Mathf.Max(0.2f, Number(parts[1]));
-                    Log($"bandada: cazados {CityLife.HuntKills}");
+                case "bandada": // bandada [INTERVALO] : enciende la bandada de la Muerte (0 la apaga; sin número, como esté) y dice cuántos ha cazado
+                    if (parts.Length > 1)
+                    {
+                        CityLife.HuntEnabled = Number(parts[1]) > 0f;
+                        CityLife.HuntInterval = Mathf.Max(0.2f, Number(parts[1]));
+                    }
+
+                    Log($"bandada: {(CityLife.HuntEnabled ? $"cada {CityLife.HuntInterval:0.0} s" : "apagada")}, cazados {CityLife.HuntKills}");
+                    break;
+
+                case "recargar": // recargar : las mejoras compradas van al texto de la partida guardada y vuelven, como al guardar y cargar
+                {
+                    string saved = upgrades.Progress.ToJson();
+                    upgrades.LoadProgress(new UpgradeProgress());
+                    Log($"recargar: en blanco, bandada {(CityLife.HuntEnabled ? "encendida" : "apagada")}");
+                    upgrades.LoadProgress(UpgradeProgress.FromJson(saved));
+                    Log($"recargar: {saved}, bandada {(CityLife.HuntEnabled ? "encendida" : "apagada")}");
+                    break;
+                }
+
+                case "idioma": // idioma : cambia entre español e inglés (se queda guardado: llamarla otra vez al acabar)
+                    Loc.Toggle();
+                    Log($"idioma: {Loc.LanguageName}");
                     break;
 
                 case "bumeran": // bumeran [CABECEO] : lanza la guadaña búmeran hacia delante (cabeceo en grados, + hacia abajo) y dice cuántos lleva cortados

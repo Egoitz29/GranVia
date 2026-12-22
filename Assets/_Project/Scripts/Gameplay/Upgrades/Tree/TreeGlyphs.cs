@@ -9,7 +9,8 @@ namespace GranVia.Gameplay.Upgrades.Tree
         Skull = 1,
         Scythe = 2,
         Hourglass = 3,
-        Crosshair = 4,
+        /// <summary>Antes la mira del crítico (quitado): el atlas está lleno, así que el cuervo ocupa su celda.</summary>
+        Crow = 4,
         Infinity = 5,
         Burst = 6,
         Echo = 7,
@@ -66,7 +67,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 case UpgradeGlyph.Skull: Skull(c); break;
                 case UpgradeGlyph.Scythe: Scythe(c); break;
                 case UpgradeGlyph.Hourglass: Hourglass(c); break;
-                case UpgradeGlyph.Crosshair: Crosshair(c); break;
+                case UpgradeGlyph.Crow: Crow(c); break;
                 case UpgradeGlyph.Infinity: Infinity(c); break;
                 case UpgradeGlyph.Burst: Burst(c); break;
                 case UpgradeGlyph.Echo: Echo(c); break;
@@ -336,14 +337,20 @@ namespace GranVia.Gameplay.Upgrades.Tree
             c.Paint(G.Poly(-0.34f, -0.66f, 0.34f, -0.66f, 0.12f, -0.4f, 0f, -0.34f, -0.12f, -0.4f));
         }
 
-        private static void Crosshair(GlyphCanvas c)
+        private static void Crow(GlyphCanvas c)
         {
-            c.Paint(G.Ring(0f, 0f, 0.52f, 0.11f));
-            c.Paint(G.Line(0f, 0.28f, 0f, 0.88f, 0.11f));
-            c.Paint(G.Line(0f, -0.28f, 0f, -0.88f, 0.11f));
-            c.Paint(G.Line(0.28f, 0f, 0.88f, 0f, 0.11f));
-            c.Paint(G.Line(-0.28f, 0f, -0.88f, 0f, 0.11f));
-            c.Paint(G.Circle(0f, 0f, 0.12f));
+            // Posado, de perfil y mirando a la izquierda: pico grande, cuerpo inclinado, ala plegada, cola y patas.
+            c.Paint(G.Poly(-0.44f, 0.72f, -0.64f, 0.62f, -0.95f, 0.36f, -0.6f, 0.4f, -0.4f, 0.36f)); // Pico.
+            c.Paint(G.Circle(-0.32f, 0.54f, 0.25f));                                                  // Cabeza.
+            c.Paint(G.Taper(-0.26f, 0.42f, -0.02f, 0.04f, 0.44f, 0.72f));                             // Cuello y pecho.
+            c.Paint(G.Ellipse(0.08f, -0.04f, 0.5f, 0.33f, -38f));                                     // Cuerpo.
+            c.Paint(G.Poly(0.2f, 0.06f, 0.52f, -0.16f, 0.95f, -0.66f, 0.72f, -0.76f, 0.24f, -0.4f)); // Cola.
+            c.Paint(G.Line(-0.02f, -0.3f, -0.08f, -0.84f, 0.08f));                                    // Patas.
+            c.Paint(G.Line(0.2f, -0.36f, 0.16f, -0.84f, 0.08f));
+            c.Paint(G.Line(-0.28f, -0.84f, 0.36f, -0.84f, 0.09f));
+            c.Erase(G.Circle(-0.38f, 0.58f, 0.065f));                                                 // Ojo.
+            c.Erase(G.Curve(-0.1f, 0.24f, -0.12f, -0.12f, 0.16f, -0.26f, 0.6f, -0.52f, 0.075f, 0.03f)); // Ala.
+            c.Erase(G.Curve(0.12f, 0.0f, 0.24f, -0.14f, 0.38f, -0.24f, 0.56f, -0.36f, 0.05f, 0.02f));
         }
 
         private static void Infinity(GlyphCanvas c)

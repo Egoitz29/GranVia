@@ -128,6 +128,9 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeStat.ScytheBoomerang => value >= 1f
                     ? Loc.T("Guadaña en mano: Q la lanza", "Scythe in hand: Q throws it")
                     : Loc.T("La guadaña no se suelta", "The scythe stays in your hands"),
+                UpgradeStat.FlockInterval => value <= 0f
+                    ? Loc.T("Los cuervos no cazan", "The crows don't hunt")
+                    : Loc.T($"Una caza cada {F(value, "0.0")} s", $"One hunt every {F(value, "0.0")} s"),
                 _ => F(value, "0.##"),
             };
         }
@@ -201,6 +204,12 @@ namespace GranVia.Gameplay.Upgrades
                 string shadowCooldown = F(upgrades.GetStat(UpgradeStat.ShadowCooldown), "0");
                 Line(text, Loc.T("Sombra", "Shadow"), $"{F(shadow, "0")} s · {F(upgrades.GetStat(UpgradeStat.ShadowRadius), "0")} m"
                                                       + Loc.T($" · recarga {shadowCooldown} s", $" · cooldown {shadowCooldown} s"));
+            }
+
+            float flock = upgrades.GetStat(UpgradeStat.FlockInterval);
+            if (flock > 0f)
+            {
+                Line(text, Loc.T("Bandada", "Flock"), FormatStat(UpgradeStat.FlockInterval, flock).ToLower(Culture));
             }
 
             string guns = upgrades.GetStat(UpgradeStat.Pistol) >= 1f ? Loc.T("pistola", "pistol") : string.Empty;

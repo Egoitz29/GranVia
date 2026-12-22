@@ -268,6 +268,8 @@ namespace GranVia.Gameplay.Upgrades
                 Arsenal.Instance.CursedRounds = GetStat(UpgradeStat.CursedRounds) >= 1f;
             }
 
+            CityLife.ApplyUpgrade(GetStat(UpgradeStat.FlockInterval));
+
             if (_player == null)
             {
                 _player = FindAnyObjectByType<FirstPersonPlayer>();
