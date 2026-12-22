@@ -264,6 +264,7 @@ namespace GranVia.Gameplay
             Vector3 push = (sweep * 0.6f + forward * 0.4f).normalized * Impulse;
             Vector3 point;
             string cut;
+            bool killed;
             if (rig.SwingKind == ChainsawSwingKind.Vertical)
             {
                 // De arriba abajo: siempre lo parte en dos (lo que se aparta su eje del plano es solo para las pruebas).
@@ -275,7 +276,7 @@ namespace GranVia.Gameplay
 
                 float offset = Vector3.Dot(body - aimPoint, side);
                 point = body + Vector3.up * 1f;
-                CrowdCommands.KillWithHalve(victim, point, forward * Impulse * 0.4f + Vector3.down * 0.6f, side);
+                killed = CrowdCommands.KillWithHalve(victim, point, forward * Impulse * 0.4f + Vector3.down * 0.6f, side);
                 cut = $"partido en dos (a {offset:+0.00;-0.00} m de su eje)";
             }
             else
@@ -291,8 +292,13 @@ namespace GranVia.Gameplay
 
                 height = Mathf.Clamp(height, 0.3f, 1.66f);
                 point = body + Vector3.up * height;
-                CrowdCommands.KillWithSlash(victim, point, push, normal);
+                killed = CrowdCommands.KillWithSlash(victim, point, push, normal);
                 cut = $"a {height:0.00} m";
+            }
+
+            if (killed && (BloodStains.Instance == null || BloodStains.Instance.BloodEnabled))
+            {
+                rig.BloodLevel++; // Se mancha un poco más con cada muerte.
             }
 
             LastCut = $"{rig.SwingKind}: {cut} (apuntando a {aimHeight:0.00} m; plano de la espada {rig.CutNormal:F2})";

@@ -514,6 +514,96 @@ def stain(part, x, points, material):
     part.profile(points, 0.0016, material, 0.0, x)
 
 
+def stain_on(part, center, pitch, points, material):
+    """Mancha tumbada sobre una cara inclinada: puntos (X, a lo largo) desde center; pitch: 0 mira arriba, 90 hacia atrás."""
+    first = len(part.meshes)
+    part.profile(points, 0.0016, material, 0.0)
+    lay = Matrix(((0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0), (0, 0, 0, 1)))  # El grosor, hacia arriba.
+    for mesh in part.meshes[first:]:
+        mesh.transform(Matrix.Translation(center) @ Matrix.Rotation(math.radians(pitch), 4, 'X') @ lay)
+
+
+# Manchas de sangre por nivel, como las del cuchillo: en los dos costados de la espada (puntos Y, Z), de la punta hacia atrás.
+SAW_BLOOD_BAR = [
+    [[(0.684, 0.043), (0.738, 0.043), (0.757, 0.032), (0.764, 0.014), (0.748, 0.004), (0.734, 0.016), (0.718, 0.012), (0.708, 0.027), (0.692, 0.024)]],
+    [[(0.628, -0.019), (0.688, -0.019), (0.706, -0.010), (0.694, 0.004), (0.672, -0.002), (0.656, 0.010), (0.640, -0.004)],
+     [(0.716, -0.018), (0.738, -0.019), (0.746, -0.010), (0.730, -0.004)]],
+    [[(0.566, 0.043), (0.640, 0.043), (0.656, 0.030), (0.638, 0.015), (0.622, 0.026), (0.604, 0.006), (0.588, 0.024), (0.572, 0.028)]],
+    [[(0.508, -0.019), (0.584, -0.019), (0.598, -0.006), (0.576, 0.004), (0.556, -0.006), (0.540, 0.010), (0.522, -0.004)],
+     [(0.660, 0.012), (0.676, 0.016), (0.684, 0.008), (0.670, 0.003)]],
+    [[(0.462, 0.043), (0.530, 0.043), (0.544, 0.032), (0.526, 0.018), (0.508, 0.028), (0.494, 0.008), (0.478, 0.026)]],
+    [[(0.420, -0.019), (0.480, -0.019), (0.492, -0.008), (0.474, 0.006), (0.456, -0.004), (0.436, 0.004)],
+     [(0.548, 0.016), (0.566, 0.022), (0.574, 0.012), (0.558, 0.006)]],
+    [[(0.374, 0.043), (0.436, 0.043), (0.448, 0.032), (0.428, 0.016), (0.412, 0.026), (0.396, 0.010), (0.380, 0.024)]],
+    [[(0.372, -0.019), (0.404, -0.019), (0.412, -0.004), (0.394, 0.004), (0.376, -0.002)],
+     [(0.612, -0.004), (0.626, 0.002), (0.630, -0.008), (0.618, -0.014)]],
+]
+
+# En la carcasa: nivel -> [(costado x, puntos Y, Z)].
+SAW_BLOOD_SIDE = {
+    2: [(-0.0576, [(0.286, 0.074), (0.302, 0.060), (0.314, 0.046), (0.300, 0.036), (0.288, 0.048), (0.276, 0.058)])],
+    4: [(-0.0576, [(0.232, 0.096), (0.268, 0.088), (0.276, 0.074), (0.258, 0.078), (0.248, 0.072), (0.238, 0.082)]),
+        (0.0708, [(0.300, 0.054), (0.326, 0.052), (0.344, 0.036), (0.344, 0.004), (0.328, 0.014), (0.318, 0.000), (0.306, 0.026)])],
+    5: [(-0.0722, [(0.214, 0.060), (0.236, 0.050), (0.248, 0.034), (0.234, 0.020), (0.222, 0.034), (0.208, 0.038)])],
+    7: [(-0.0722, [(0.222, -0.006), (0.246, 0.002), (0.248, -0.012), (0.230, -0.028), (0.216, -0.022)]),
+        (-0.0576, [(0.104, 0.086), (0.142, 0.094), (0.150, 0.080), (0.132, 0.070), (0.124, 0.054), (0.112, 0.068)]),
+        (0.0708, [(0.206, 0.054), (0.270, 0.055), (0.264, 0.036), (0.246, 0.042), (0.234, 0.018), (0.220, 0.036)])],
+}
+
+# Y tumbadas, donde las ve el jugador: nivel -> [(centro, inclinación, puntos X, a lo largo)].
+SAW_BLOOD_TOP = {
+    3: [((0.0, 0.2246, 0.1459), 72, [(-0.064, 0.018), (-0.030, 0.018), (-0.026, 0.004), (-0.038, 0.008), (-0.046, -0.010), (-0.056, 0.002)])],
+    6: [((0.0, 0.138, 0.1218), 5, [(-0.030, 0.030), (-0.004, 0.030), (0.004, 0.014), (-0.008, 0.002), (-0.016, 0.012), (-0.024, -0.010), (-0.032, 0.006)]),
+        ((0.0, 0.2246, 0.1459), 72, [(-0.012, 0.018), (0.024, 0.018), (0.030, 0.006), (0.014, -0.012), (0.004, 0.004), (-0.006, 0.000)])],
+    8: [((0.0, 0.0832, 0.0795), 67, [(-0.044, 0.016), (-0.014, 0.016), (-0.018, 0.002), (-0.028, 0.006), (-0.034, -0.014), (-0.042, -0.002)]),
+        ((0.0, 0.138, 0.1218), 5, [(0.010, 0.006), (0.030, 0.010), (0.032, -0.014), (0.022, -0.024), (0.016, -0.008)])],
+}
+
+# En la cadena, la misma en todos los eslabones: al dar la vuelta cada paso no se nota. Centradas, porque los dientes
+# alternan de lado. Nivel -> (ancho, puntos a lo largo y hacia fuera, como en saw_tooth).
+SAW_BLOOD_CHAIN = {
+    1: (0.0136, [(-0.0118, -0.0046), (-0.0030, -0.0054), (0.0000, -0.0010), (-0.0040, 0.0038), (-0.0118, 0.0036)]),
+    3: (0.0130, [(0.0010, 0.0112), (0.0104, 0.0160), (0.0099, 0.0090), (0.0060, 0.0098), (0.0040, 0.0074)]),
+    6: (0.0140, [(0.0030, -0.0056), (0.0120, -0.0050), (0.0120, 0.0036), (0.0060, 0.0040), (0.0040, 0.0000)]),
+}
+
+
+def saw_blood():
+    """
+    La sangre se va acumulando: un nivel por muerte (ChainsawRig.cs enciende Chainsaw_Blood1, 2...). La de la cadena va
+    aparte (Chainsaw_Blood1_ChainTop...), con el origen de su tramo, para que corra con él. Cada nivel, algo más separado.
+    """
+    start = SAW_NOSE - SAW_RUN * SAW_PITCH
+    for level, bar in enumerate(SAW_BLOOD_BAR, 1):
+        lift = 0.0003 * level
+        blood = ToonPart(f"Chainsaw_Blood{level}")
+        for points in bar:
+            for way in (-1, 1):
+                stain(blood, way * (0.0052 + lift), points, "Blood")
+        for x, points in SAW_BLOOD_SIDE.get(level, ()):
+            stain(blood, x + math.copysign(lift, x), points, "Blood")
+        for center, pitch, points in SAW_BLOOD_TOP.get(level, ()):
+            stain_on(blood, center, pitch, points, "Blood")
+        blood.finish()
+        if level not in SAW_BLOOD_CHAIN:
+            continue
+
+        width, points = SAW_BLOOD_CHAIN[level]
+        runs = {
+            "ChainTop": (start, [((0, start + i * SAW_PITCH, SAW_Z + SAW_RADIUS), 0.0) for i in range(SAW_RUN)]),
+            "ChainLow": (start, [((0, SAW_NOSE - i * SAW_PITCH, SAW_Z - SAW_RADIUS), math.pi) for i in range(SAW_RUN)]),
+            "ChainTip": (SAW_NOSE, [((0, SAW_NOSE + SAW_RADIUS * math.sin(a), SAW_Z + SAW_RADIUS * math.cos(a)), -a) for a in (math.pi * i / 4 for i in range(4))]),
+        }
+        for run, (origin, links) in runs.items():
+            blood = ToonPart(f"Chainsaw_Blood{level}_{run}", (0, origin, SAW_Z))
+            for at, turn in links:
+                first = len(blood.meshes)
+                blood.profile(points, width, "Blood", 0.0)
+                for mesh in blood.meshes[first:]:
+                    mesh.transform(Matrix.Translation(at) @ Matrix.Rotation(turn, 4, 'X'))
+            blood.finish()
+
+
 def build_chainsaw():
     part = ToonPart("Chainsaw")
     # Cárter y carcasa naranja.
@@ -562,12 +652,10 @@ def build_chainsaw():
     part.profile([(0.300, SAW_Z - SAW_RADIUS * 0.90), (0.300, SAW_Z + SAW_RADIUS * 0.90)] + nose, 0.0090, "SteelWorn", 0.0)
     part.profile([(0.395, SAW_Z - 0.006), (0.395, SAW_Z + 0.006), (0.600, SAW_Z + 0.006), (0.600, SAW_Z - 0.006)], 0.0100, "Steel", 0.0)
     part.lathe((-0.0055, SAW_NOSE, SAW_Z), (1, 0, 0), [(0, 0.0110), (0.0110, 0.0110)], "Steel", 8)
-    # Mugre: óxido y sangre seca en la espada; desconchones, grasa y hollín en la carcasa.
+    # Mugre: óxido en la espada; desconchones, grasa y hollín en la carcasa. La sangre va aparte (saw_blood).
     for way in (-1, 1):
         stain(part, way * 0.0046, [(0.420, 0.044), (0.470, 0.044), (0.486, 0.030), (0.455, 0.022), (0.430, 0.028)], "Rust")
         stain(part, way * 0.0046, [(0.610, -0.018), (0.665, -0.018), (0.690, -0.004), (0.650, 0.006), (0.622, -0.002)], "Rust")
-        stain(part, way * 0.0048, [(0.640, 0.044), (0.735, 0.044), (0.752, 0.026), (0.722, 0.014), (0.700, 0.027), (0.672, 0.016), (0.655, 0.030)], "Wrap")
-        stain(part, way * 0.0048, [(0.505, -0.019), (0.560, -0.019), (0.548, -0.004), (0.530, -0.010), (0.515, 0.000)], "Wrap")
     stain(part, -0.0565, [(0.094, 0.080), (0.128, 0.088), (0.122, 0.072), (0.134, 0.060), (0.104, 0.056)], "Rust")
     stain(part, -0.0565, [(0.262, 0.078), (0.282, 0.076), (0.306, 0.050), (0.290, 0.046), (0.276, 0.058)], "Rust")
     stain(part, -0.0565, [(0.215, 0.096), (0.246, 0.092), (0.256, 0.082), (0.232, 0.080)], "SteelWorn")
@@ -597,6 +685,7 @@ def build_chainsaw():
         saw_tooth(tip, (0, SAW_NOSE + SAW_RADIUS * math.sin(a), SAW_Z + SAW_RADIUS * math.cos(a)), -a, i)
     for piece in (top, low, tip):
         piece.finish()
+    saw_blood()
 
     # Tirador del arranque y su cuerda (largo 1 hacia delante: el juego la estira).
     pull = ToonPart("Chainsaw_Pull", (-0.066, 0.104, 0.044))
@@ -1006,7 +1095,7 @@ def main():
     builders = {"Scythe": build_scythe, "ScytheBlood": build_scythe_blood, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw, "Knife": build_knife, "Minigun": build_minigun, "Launcher": build_launcher,
                 "Plague": build_plague}
     arm.PartBuilder = hands.ToonBuilder
-    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape", "Blood", "VioletWrap", "Rune"):  # Agujeros, los colores de la motosierra, la sangre del cuchillo y la guadaña y el violeta de la plaga.
+    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape", "Blood", "VioletWrap", "Rune"):  # Agujeros, los colores de la motosierra, la sangre del cuchillo, la guadaña y la motosierra y el violeta de la plaga.
         arsenal.MATERIALS[name] = (COLORS[name], 0.0, 1.0)
         arsenal.MATERIAL_NAMES.append(name)
     arm.reset_scene()

@@ -342,7 +342,10 @@ namespace GranVia.Gameplay
                     break;
                 }
 
-                case "manchar": // manchar N : la guadaña con N niveles de sangre (0 = limpia)
+                case "manchar": // manchar N : la guadaña, el cuchillo y la motosierra con N niveles de sangre (0 = limpios)
+                    Log($"manchar: la motosierra estaba en {Arsenal.Instance.View.Chainsaw.BloodLevel}");
+                    Arsenal.Instance.View.Chainsaw.BloodLevel = (int)Number(parts[1]);
+                    Arsenal.Instance.View.Knife.BloodLevel = (int)Number(parts[1]);
                     Arsenal.Instance.View.Scythe.BloodLevel = (int)Number(parts[1]);
                     break;
 

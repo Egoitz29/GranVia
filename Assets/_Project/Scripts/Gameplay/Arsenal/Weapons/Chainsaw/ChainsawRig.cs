@@ -28,6 +28,14 @@ namespace GranVia.Gameplay
         private float _startDuration;
         private int _pulls;
         private Action<int> _onPull;
+        private int _bloodLevel;
+        private int _bloodShown = -1;
+
+        /// <summary>Niveles de sangre del modelo (Chainsaw_Blood1, 2...): cada uno se enciende con una muerte más.</summary>
+        public const int BloodLevels = 8;
+
+        /// <summary>Los tramos de la cadena: su sangre (Chainsaw_Blood1_ChainTop...) corre con ellos.</summary>
+        private static readonly string[] ChainRuns = { "ChainTop", "ChainLow", "ChainTip" };
 
         public ChainsawRig(WeaponView view, Transform holder, Dictionary<string, WeaponPart> parts)
             : base(view, "Chainsaw", holder, parts)
@@ -41,7 +49,53 @@ namespace GranVia.Gameplay
             Part("Rope").Transform.SetParent(_rope, false);
             _rope.localPosition = _pullHome;
             _rope.gameObject.SetActive(false);
+
+            foreach (string run in ChainRuns)
+            {
+                for (int i = 1; i <= BloodLevels; i++)
+                {
+                    Part("Blood" + i + "_" + run)?.Transform.SetParent(Part(run).Transform, true);
+                }
+            }
+
+            BloodLevel = 0; // Sale limpia.
         }
+
+        /// <summary>
+        /// 0 limpia; cada nivel enciende unas manchas más (hasta <see cref="BloodLevels"/>). Con la sangre del juego quitada
+        /// (<see cref="BloodStains.BloodEnabled"/>) no se ve ninguna.
+        /// </summary>
+        public int BloodLevel
+        {
+            get => _bloodLevel;
+            set
+            {
+                _bloodLevel = Mathf.Clamp(value, 0, BloodLevels);
+                ShowBlood();
+            }
+        }
+
+        /// <summary>Enciende las manchas del nivel que toca, si ha cambiado (o se ha puesto o quitado la sangre).</summary>
+        private void ShowBlood()
+        {
+            int shown = BloodStains.Instance == null || BloodStains.Instance.BloodEnabled ? _bloodLevel : 0;
+            if (shown == _bloodShown)
+            {
+                return;
+            }
+
+            _bloodShown = shown;
+            for (int i = 1; i <= BloodLevels; i++)
+            {
+                Part("Blood" + i)?.Transform.gameObject.SetActive(i <= shown);
+                foreach (string run in ChainRuns)
+                {
+                    Part("Blood" + i + "_" + run)?.Transform.gameObject.SetActive(i <= shown);
+                }
+            }
+        }
+
+        public override void Tick(float deltaTime) => ShowBlood();
 
         public override bool Busy => IsStarting;
 
