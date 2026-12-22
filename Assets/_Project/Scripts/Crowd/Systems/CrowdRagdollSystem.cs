@@ -787,6 +787,9 @@ namespace GranVia.Crowd
         /// <summary>Cuerpos quietos que una explosión puede volver a soltar de golpe (la física de cada uno cuesta).</summary>
         private const int MaxAwakenedPerBlast = 36;
 
+        /// <summary>Cuerpos ya caídos que una explosión puede romper en trozos de golpe (como las muertes nuevas de un fotograma).</summary>
+        private const int MaxBrokenPerBlast = MaxActivationsPerFrame;
+
 
         /// <summary>Golpe a un cuerpo concreto. Si ya estaba quieto vuelve a moverse.</summary>
         public bool Hit(CrowdRagdoll ragdoll, Vector3 point, Vector3 velocity)
@@ -804,10 +807,14 @@ namespace GranVia.Crowd
             return false;
         }
 
-        /// <summary>Onda expansiva sobre los cuerpos ya caídos. Devuelve cuántos ha movido.</summary>
-        public int Blast(Vector3 center, float radius, float speed, float lift = 0.75f)
+        /// <summary>
+        /// Onda expansiva sobre los cuerpos ya caídos. Devuelve cuántos ha movido. Los que siguen enteros a menos de
+        /// <paramref name="gibRadius"/> del centro (en el plano) se rompen igual que un vivo (ver <see cref="AgentDeath.Gibbed"/>).
+        /// </summary>
+        public int Blast(Vector3 center, float radius, float speed, float lift = 0.75f, float gibRadius = 0f)
         {
             int moved = 0;
+            int broken = 0;
             int awakened = 0;
             foreach (Slot slot in _slots)
             {
@@ -830,7 +837,18 @@ namespace GranVia.Crowd
                 float strength = speed * (1f - 0.65f * distance / radius);
                 // El golpe entra por el lado de la explosión: así también giran.
                 Vector3 point = slot.Ragdoll.Hips.position - away * 0.5f;
-                slot.Ragdoll.ApplyImpact(point, (away + Vector3.up * lift) * strength);
+                Vector3 velocity = (away + Vector3.up * lift) * strength;
+                slot.Ragdoll.ApplyImpact(point, velocity);
+                if (offset.magnitude < gibRadius && broken < MaxBrokenPerBlast && !slot.Ragdoll.IsBroken)
+                {
+                    uint seed = math.hash(new int2(slot.Agent.Index, slot.Agent.Version));
+                    if (slot.Ragdoll.Dismember(DismemberCause.Blast, slot.Ragdoll.Hips.position, Vector3.zero, velocity, seed))
+                    {
+                        slot.TintFinal = false; // Que se vuelva a teñir: los trozos llevan otro material.
+                        broken++;
+                    }
+                }
+
                 moved++;
             }
 

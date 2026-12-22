@@ -113,6 +113,13 @@ namespace GranVia.Gameplay
         private const float CursedRadius = 1.7f;
         private const float CursedImpulse = 6f;
 
+        /// <summary>Parte del radio de una explosión en la que los cuerpos salen en trozos: la de una granada y la de una bala maldita (solo lo que toca de lleno).</summary>
+        private const float GibShare = 0.6f;
+        private const float CursedGibShare = 0.35f;
+
+        /// <summary>Lo que se mete entre la gente (m) una granada que acierta de lleno a alguien antes de estallar (ver <see cref="IntoCrowd"/>).</summary>
+        private const float CrowdDepth = 1.2f;
+
         private readonly Gun _pistol = new Gun
         {
             Name = "Pistola", Magazine = 12, Ammo = 12, Interval = 0.17f, ReloadTime = 1.75f, Range = 90f,
@@ -193,7 +200,7 @@ namespace GranVia.Gameplay
         /// <summary>Cuánto suben los cuerpos en la explosión de la granada (fuerza hacia arriba por cada m/s de empuje).</summary>
         public float BlastLift { get; set; } = 1.4f;
 
-        /// <summary>Metros desde el centro de la granada en los que los cuerpos salen en trozos (0 = ninguno).</summary>
+        /// <summary>Metros desde el centro de una explosión en los que los cuerpos salen en trozos, como mucho (0 = ninguno).</summary>
         public float GibRadius { get; set; } = 2.5f;
 
         /// <summary>Plomo maldito: cada bala que acierta estalla.</summary>
@@ -642,7 +649,8 @@ namespace GranVia.Gameplay
             for (int i = 0; i < victims; i++)
             {
                 Vector3 point = ray.GetPoint(_hits[i].Distance + 0.12f);
-                if (CrowdCommands.KillWithImpact(_hits[i].Agent, point, (direction + Vector3.up * 0.12f) * strength))
+                bool burst = i == 0 && CursedRounds && GibRadius > 0f; // La bala maldita estalla en el primero: lo revienta.
+                if (CrowdCommands.KillWithImpact(_hits[i].Agent, point, (direction + Vector3.up * 0.12f) * strength, burst))
                 {
                     BloodStains.Instance?.Spray(point, direction, 1f);
                     _hitMarker = 1f;
@@ -744,9 +752,11 @@ namespace GranVia.Gameplay
         /// Explosión: mata en círculo, lanza los cuerpos (los nuevos y los que ya estaban) y asusta a media calle.
         /// Con <paramref name="grounded"/> a false (una bala en un cuerpo o una pared) el fuego sale en
         /// <paramref name="center"/> y no hay onda de polvo en el suelo. Con <paramref name="shot"/> (la onda de una bala)
-        /// los muertos caen siempre como ragdoll, igual que el que recibe el disparo.
+        /// los muertos caen siempre como ragdoll, igual que el que recibe el disparo. Los de cerca del centro salen en
+        /// trozos (ver <see cref="GibRadius"/>), sea cual sea el arma; con <paramref name="breakFallen"/>, también los
+        /// cuerpos enteros que ya estaban ahí caídos (los que se ha tragado el imán, los de la granada anterior).
         /// </summary>
-        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false)
+        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false, bool breakFallen = false)
         {
             Vector3 ground = center;
             foreach (RaycastHit hit in Physics.RaycastAll(center + Vector3.up * 0.3f, Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -762,9 +772,9 @@ namespace GranVia.Gameplay
             bool victims = CrowdCommands.TryFindRandomAgentInRadius(ground, radius, (uint)Random.Range(1, int.MaxValue), out _, out _);
 
             // La granada lanza los cuerpos por los aires; la onda de una bala maldita, apenas.
-            float gibs = big ? Mathf.Min(GibRadius, radius * 0.6f) : 0f;
+            float gibs = Mathf.Min(GibRadius, radius * (big ? GibShare : CursedGibShare));
             CrowdCommands.KillInBlast(ground, radius, impulse, big ? BlastLift : 0.5f, gibs, shot);
-            int bodies = CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f, big ? BlastLift : 0.75f);
+            int bodies = CrowdCommands.BlastBodies(ground, radius * 1.35f, impulse * 0.8f, big ? BlastLift : 0.75f, breakFallen ? gibs : 0f);
             if (victims || bodies > 0)
             {
                 BlastBlood(ground, radius, big, victims);
@@ -778,6 +788,32 @@ namespace GranVia.Gameplay
             }
 
             _player.AddShake((big ? 1f : 0.12f) * Mathf.Clamp01(1.2f - distance / 35f));
+        }
+
+        /// <summary>
+        /// Dónde estalla una granada que acierta de lleno a alguien: no en el pecho del primero, sino algo más adentro,
+        /// entre la gente, como la de mano, que rueda hasta el medio. En el primero, la mitad de la explosión daba a la
+        /// calle vacía y despedazaba a la mitad. No atraviesa paredes (los cuerpos caídos no la paran).
+        /// </summary>
+        internal static Vector3 IntoCrowd(Vector3 point, Vector3 direction)
+        {
+            Vector3 along = Vector3.ProjectOnPlane(direction.normalized, Vector3.up) * CrowdDepth;
+            float depth = along.magnitude;
+            if (depth < 0.01f)
+            {
+                return point;
+            }
+
+            along /= depth;
+            foreach (RaycastHit hit in Physics.RaycastAll(point, along, depth, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.rigidbody == null)
+                {
+                    depth = Mathf.Min(depth, Mathf.Max(hit.distance - 0.25f, 0f));
+                }
+            }
+
+            return point + along * depth;
         }
 
         /// <summary>

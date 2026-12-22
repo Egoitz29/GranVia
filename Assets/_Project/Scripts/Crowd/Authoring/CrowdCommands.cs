@@ -131,11 +131,12 @@ namespace GranVia.Crowd
 
         /// <summary>
         /// Mata a un peatón con un golpe: <paramref name="velocity"/> (m/s) es el empujón que recibe la parte
-        /// del cuerpo más cercana a <paramref name="point"/> cuando pasa a ser un muñeco.
+        /// del cuerpo más cercana a <paramref name="point"/> cuando pasa a ser un muñeco. Con <paramref name="gib"/>
+        /// (una bala que estalla) sale en trozos, como con una granada (ver <see cref="AgentDeath.Gibbed"/>).
         /// </summary>
-        public static bool KillWithImpact(Entity agent, float3 point, float3 velocity, World world = null)
+        public static bool KillWithImpact(Entity agent, float3 point, float3 velocity, bool gib = false, World world = null)
         {
-            return KillNow(world, agent, false, null, point, velocity, true);
+            return KillNow(world, agent, false, null, point, velocity, true, gib: gib);
         }
 
         /// <summary>
@@ -173,7 +174,7 @@ namespace GranVia.Crowd
         /// de la simulación, no lo veía hasta el frame siguiente y entre tanto se quedaba congelado de pie.
         /// </summary>
         private static bool KillNow(World world, Entity agent, bool bloodless, float3? touch, float3 impactPoint, float3 impactVelocity, bool hasImpact = false, bool sever = false,
-            float3 halveNormal = default, float3 slashNormal = default)
+            float3 halveNormal = default, float3 slashNormal = default, bool gib = false)
         {
             world ??= World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
@@ -197,6 +198,7 @@ namespace GranVia.Crowd
                 death.ImpactVelocity = impactVelocity;
                 death.Shot = true;
                 death.Severed = sever;
+                death.Gibbed = gib;
                 death.Halved = math.lengthsq(halveNormal) > 0.5f;
                 if (death.Halved)
                 {
@@ -430,12 +432,15 @@ namespace GranVia.Crowd
             }
         }
 
-        /// <summary>Empuja los cuerpos caídos (muñecos) que haya cerca de una explosión. Devuelve cuántos.</summary>
-        public static int BlastBodies(Vector3 center, float radius, float speed, float lift = 0.75f, World world = null)
+        /// <summary>
+        /// Empuja los cuerpos caídos (muñecos) que haya cerca de una explosión. Devuelve cuántos. Los enteros a menos de
+        /// <paramref name="gibRadius"/> del centro revientan en trozos.
+        /// </summary>
+        public static int BlastBodies(Vector3 center, float radius, float speed, float lift = 0.75f, float gibRadius = 0f, World world = null)
         {
             world ??= World.DefaultGameObjectInjectionWorld;
             CrowdRagdollSystem system = world != null && world.IsCreated ? world.GetExistingSystemManaged<CrowdRagdollSystem>() : null;
-            return system != null ? system.Blast(center, radius, speed, lift) : 0;
+            return system != null ? system.Blast(center, radius, speed, lift, gibRadius) : 0;
         }
 
         /// <summary>Golpea un cuerpo caído: despierta su física si estaba quieto y lo empuja en ese punto.</summary>

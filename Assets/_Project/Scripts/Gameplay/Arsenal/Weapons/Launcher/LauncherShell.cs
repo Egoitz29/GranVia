@@ -79,7 +79,7 @@ namespace GranVia.Gameplay
                 CrowdCommands.PickAgentsAlongRay(ray, solid, Agents);
                 if (Agents.Count > 0)
                 {
-                    Explode(ray.GetPoint(Agents[0].Distance), true);
+                    Explode(Arsenal.IntoCrowd(ray.GetPoint(Agents[0].Distance), ray.direction), true);
                     return;
                 }
 

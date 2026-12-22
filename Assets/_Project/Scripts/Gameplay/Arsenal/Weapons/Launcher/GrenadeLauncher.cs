@@ -122,7 +122,7 @@ namespace GranVia.Gameplay
             Vector3 velocity = direction * m.shellSpeed + _player.GetComponent<CharacterController>().velocity * 0.3f;
             GameObject shell = MakeShell(start);
             shell.AddComponent<LauncherShell>().Launch(velocity, m.shellGravity, m.shellFuse, _player.transform, _arsenal.Effects,
-                (point, grounded) => _arsenal.Blast(point, _arsenal.BlastRadius * m.blastScale, m.blastImpulse, grounded));
+                (point, grounded) => _arsenal.Blast(point, _arsenal.BlastRadius * m.blastScale, m.blastImpulse, grounded, breakFallen: true));
 
             // Lo que tienen todas al disparar: fogonazo con su luz, humo, retroceso del arma y de la cámara, y el ruido.
             Vector3 muzzle = rig.Muzzle;

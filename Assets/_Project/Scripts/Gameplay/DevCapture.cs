@@ -37,6 +37,7 @@ namespace GranVia.Gameplay
     ///   retrato [DISTANCIA] [GIRO] [CABECEO] [SALTAR] [ALTURA] (ante un peatón que viene de frente, la mano le toca el pecho)
     ///   plaga [mucha|poca|paredes] [DISTANCIA] [ALTURA] (solo en el laboratorio: el báculo en la mano; ante mucha o poca gente, y dispara)
     ///   foto NOMBRE [ANCHO] [ALTO] (la cámara con los brazos, sin HUD, a ese tamaño)
+    ///   despiece [ETIQUETA] [ALTURA] (muertos y reventados en trozos desde la última vez; con ALTURA, la cámara los mira desde arriba) · iman (lanza el imán de almas)
     ///   cascadas N [DISTANCIA] (sombras del sol) · camara NOMBRE on|off · seguridad [debugger on|off] [fugas on|off] (para medir A/B)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
@@ -1082,6 +1083,28 @@ namespace GranVia.Gameplay
                     Log($"muertos {(parts.Length > 1 ? parts[1] : string.Empty)}: {fallen.Dead}, almas {SoulBank.Instance.Souls:0}");
                     break;
 
+                case "despiece": // despiece [ETIQUETA] [ALTURA] : muertos y reventados en trozos (explosiones) desde el último «despiece», para comparar armas explosivas; con ALTURA, la cámara libre mira desde ahí arriba donde han reventado
+                {
+                    CrowdRagdoll.Shattered -= CountShattered;
+                    CrowdRagdoll.Shattered += CountShattered;
+                    CrowdCommands.TryGetPopulation(out CrowdPopulation now);
+                    Log($"despiece {(parts.Length > 1 ? parts[1] : string.Empty)}: muertos {now.Dead - _deadBefore}, en trozos {_shattered}, cortes {_shatteredJoints}");
+                    if (parts.Length > 2 && _shattered > 0)
+                    {
+                        float above = Number(parts[2]);
+                        FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(_shatteredAt / _shattered + new Vector3(-0.5f * above, above, 0f), 90f, 63f);
+                    }
+
+                    _deadBefore = now.Dead;
+                    _shatteredAt = Vector3.zero;
+                    _shattered = _shatteredJoints = 0;
+                    break;
+                }
+
+                case "iman": // iman : lanza el imán de almas hacia delante, sin comprarlo
+                    Lab.LabArsenal.Instance.Find<Lab.SoulMagnet>().OnPress();
+                    break;
+
                 case "suelto": // suelto NOMBRE [N] [DISTANCIA] : la cámara ante el objeto activo N con ese nombre (Gafas, Bombin), p. ej. lo que se le cae a un muerto.
                 {
                     var loose = Array.FindAll(FindObjectsByType<Rigidbody>(FindObjectsSortMode.None), body => body.name == parts[1]);
@@ -1137,6 +1160,20 @@ namespace GranVia.Gameplay
                     break;
             }
         }
+
+        private int _deadBefore;
+        private int _shattered;
+        private int _shatteredJoints;
+        private Vector3 _shatteredAt;
+
+        private void CountShattered(CrowdRagdoll body)
+        {
+            _shattered++;
+            _shatteredJoints += body.SeveredLimbs;
+            _shatteredAt += body.transform.position;
+        }
+
+        private void OnDestroy() => CrowdRagdoll.Shattered -= CountShattered;
 
         private IEnumerator PlagueShot(string crowd, float distance, float height)
         {
