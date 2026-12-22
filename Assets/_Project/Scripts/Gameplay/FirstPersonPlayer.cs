@@ -86,11 +86,8 @@ namespace GranVia.Gameplay
             _shake = Mathf.Max(_shake, level);
         }
 
-        /// <summary>Gira al jugador esos grados (positivo, a la derecha): un arma que encara a su víctima.</summary>
+        /// <summary>Gira al jugador esos grados (positivo, a la derecha).</summary>
         public void Turn(float degrees) => _yaw += degrees;
-
-        /// <summary>Lo que un arma mueve la vista con su golpe (grados), encima de adonde se mira: no cambia la puntería.</summary>
-        public Vector3 WeaponLook { get; set; }
 
         /// <summary>0..1: lo que frena al andar (la motosierra mordiendo).</summary>
         public float Slowdown { get; set; }
@@ -211,7 +208,7 @@ namespace GranVia.Gameplay
 
             _camera.transform.SetPositionAndRotation(
                 transform.position + Vector3.up * eyeHeight,
-                Quaternion.Euler(Mathf.Clamp(_pitch - _recoil.x, -89f, 89f), _yaw + _recoil.y, 0f) * Quaternion.Euler(WeaponLook) * ShakeRotation());
+                Quaternion.Euler(Mathf.Clamp(_pitch - _recoil.x, -89f, 89f), _yaw + _recoil.y, 0f) * ShakeRotation());
         }
 
         private Quaternion ShakeRotation()

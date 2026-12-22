@@ -19,9 +19,6 @@ namespace GranVia.Gameplay
 
         [Tooltip("Lo que se abomba el camino de la bajada (m).")]
         public Vector3 arc;
-
-        [Tooltip("Lo que se ladea la vista con el golpe (grados; positivo, hacia la izquierda).")]
-        public float lookRoll;
     }
 
     /// <summary>
@@ -48,7 +45,6 @@ namespace GranVia.Gameplay
             strikePosition = new Vector3(0.05f, -0.12f, 0.68f),
             strikeRotation = new Vector3(-34f, -6f, -6f),
             arc = new Vector3(0f, 0f, 0.06f),
-            lookRoll = 0.3f,
         };
 
         [Tooltip("Cruzada: se abre a la derecha y entra en diagonal hacia la izquierda.")]
@@ -59,7 +55,6 @@ namespace GranVia.Gameplay
             strikePosition = new Vector3(0.09f, -0.13f, 0.66f),
             strikeRotation = new Vector3(-40f, -12f, -32f),
             arc = new Vector3(0.05f, 0f, 0.05f),
-            lookRoll = 1.1f,
         };
 
         [Tooltip("Corta, de rabia: apenas recoge el puño y lo clava de frente.")]
@@ -70,7 +65,6 @@ namespace GranVia.Gameplay
             strikePosition = new Vector3(0.05f, -0.14f, 0.70f),
             strikeRotation = new Vector3(-50f, -8f, 4f),
             arc = new Vector3(0f, 0.03f, 0f),
-            lookRoll = -0.5f,
         };
 
         [Header("Puñalada (fracción de su duración)")]
@@ -117,17 +111,6 @@ namespace GranVia.Gameplay
         public Vector3 bounce = new Vector3(0.03f, 0.06f, -0.13f);
 
         public float bounceTurn = -20f;
-
-        [Header("La vista (grados)")]
-        [Tooltip("Lo que se levanta al cargar.")]
-        public float lookRaise = 0.7f;
-
-        [Tooltip("Lo que cae con el golpe: en carne, al aire y contra algo duro.")]
-        public float lookFlesh = 2f;
-
-        public float lookMiss = 1.1f;
-
-        public float lookSolid = -0.6f;
 
         [Header("Al sacarlo")]
         [Tooltip("Giro de muñeca al sacarlo (grados alrededor de su eje): lo hace girar en la mano.")]

@@ -10,7 +10,7 @@ namespace GranVia.Gameplay
     /// arriba abajo una y otra vez. Al empezar cada puñalada busca al que tenga delante y, si está a unos pasos, la
     /// Muerte se le echa encima. La primera que entra lo mata (cae como muñeco empujado hacia abajo y atrás); las
     /// siguientes se ensañan con el cuerpo. Sin nadie delante, remata a los caídos o saca chispas a la pared.
-    /// Mientras baja, le va diciendo al rig dónde tiene que entrar la hoja, y mueve un poco la vista con el golpe.
+    /// Mientras baja, le va diciendo al rig dónde tiene que entrar la hoja. La cámara no se mueve con él.
     /// La maneja <see cref="Arsenal"/>; cómo se ve lo lleva <see cref="KnifeRig"/>.
     /// </summary>
     internal sealed class Knife
@@ -34,15 +34,6 @@ namespace GranVia.Gameplay
         private const float TooClose = 0.85f;
 
         private const float BackStepSpeed = 3f;
-
-        /// <summary>
-        /// La vista acompaña a la víctima: si se aparta del centro más de estos grados, el jugador gira hacia ella con esta
-        /// rapidez (1/s) y sin pasar de esta velocidad (grados/s).
-        /// </summary>
-        private const float FaceSlack = 7f;
-
-        private const float FaceSharpness = 14f;
-        private const float FaceMaxSpeed = 160f;
 
         /// <summary>
         /// Lo que alcanza la hoja al llegar abajo (m, desde los pies) y su ángulo. La pantalla llega a unos 43 grados por lado
@@ -90,22 +81,10 @@ namespace GranVia.Gameplay
         private const float ZoneJitter = 0.03f;
 
         /// <summary>Hasta cuánto por debajo o por encima del centro de la pantalla (grados) se clava: lo que no se vería no toca.</summary>
-        private const float ZoneView = 22f;
+        private const float ZoneView = 17f;
 
         /// <summary>Lo que tira el sitio al que se mira (grados): cuanto menor, más manda la puntería.</summary>
         private const float ZoneAim = 20f;
-
-        /// <summary>Lo deprisa que la vista sigue al golpe (1/s).</summary>
-        private const float LookSharpness = 24f;
-
-        /// <summary>
-        /// Si la herida queda más abajo que esto (grados bajo el centro), la vista baja hacia ella, hasta DipMax y con esta
-        /// rapidez (1/s): que se vean la mano y la hoja. Al soltarla vuelve a donde se miraba.
-        /// </summary>
-        private const float DipFrom = 13f;
-
-        private const float DipMax = 10f;
-        private const float DipSharpness = 12f;
 
         private readonly Arsenal _arsenal;
         private readonly FirstPersonPlayer _player;
@@ -115,8 +94,6 @@ namespace GranVia.Gameplay
         private Vector2 _woundOffset = new Vector2(0f, 1.3f); // A un lado y altura (m), en alguien de estatura normal.
         private float _lungeLeft;
         private bool _wasInHand;
-        private Vector3 _look;
-        private float _dip;
 
         public Knife(Arsenal arsenal, FirstPersonPlayer player)
         {
@@ -138,9 +115,6 @@ namespace GranVia.Gameplay
 
             _wasInHand = inHand;
             rig.Chaining = inHand && trigger;
-            _look = Vector3.Lerp(_look, inHand ? rig.Look : Vector3.zero, 1f - Mathf.Exp(-LookSharpness * deltaTime));
-            _dip = Mathf.Lerp(_dip, inHand ? Dip(view, rig) : 0f, 1f - Mathf.Exp(-DipSharpness * deltaTime));
-            _player.WeaponLook = _look + Vector3.right * _dip;
             if (!inHand)
             {
                 _lungeLeft = 0f;
@@ -155,26 +129,13 @@ namespace GranVia.Gameplay
             Lunge(deltaTime);
             if (rig.IsStriking)
             {
-                Face(view, deltaTime);
+                StepBack(deltaTime);
                 Aim(view, rig);
             }
         }
 
-        /// <summary>Cuánto tiene que bajar la vista para que se vea bien dónde se clava.</summary>
-        private float Dip(WeaponView view, KnifeRig rig)
-        {
-            if (!rig.TryGetAim(out Vector3 wound))
-            {
-                return 0f;
-            }
-
-            Vector3 local = view.Eye.InverseTransformPoint(wound);
-            float below = Mathf.Atan2(-local.y, Mathf.Max(local.z, 0.1f)) * Mathf.Rad2Deg + _player.WeaponLook.x; // Desde donde se mira de verdad.
-            return Mathf.Clamp(below - DipFrom, 0f, DipMax);
-        }
-
-        /// <summary>Que no se salga de la pantalla: gira hacia la víctima y, si está encima, da un paso atrás.</summary>
-        private void Face(WeaponView view, float deltaTime)
+        /// <summary>Con la víctima encima da un paso atrás, para que se la vea caer. La cámara no se toca.</summary>
+        private void StepBack(float deltaTime)
         {
             if (!CrowdCommands.TryGetLivingAgentPosition(_target, out float3 victim))
             {
@@ -183,11 +144,6 @@ namespace GranVia.Gameplay
 
             Vector3 offset = (Vector3)victim - _player.transform.position;
             offset.y = 0f;
-            float angle = Vector3.SignedAngle(Flat(view.Eye.forward), Flat(offset), Vector3.up);
-            float excess = angle - Mathf.Clamp(angle, -FaceSlack, FaceSlack);
-            float turn = excess * (1f - Mathf.Exp(-FaceSharpness * deltaTime));
-            _player.Turn(Mathf.Clamp(turn, -FaceMaxSpeed * deltaTime, FaceMaxSpeed * deltaTime));
-
             float close = TooClose - offset.magnitude;
             if (close > 0f && _controller != null && _controller.enabled)
             {
@@ -364,8 +320,6 @@ namespace GranVia.Gameplay
                     view.Knife.BloodLevel++; // La hoja se mancha un poco más con cada muerte.
                     StabWounds.Open(wound, (toVictim + Vector3.down * 0.25f).normalized, true, view.Knife.Follow);
                     _arsenal.Sounds.KnifeFlesh(true);
-                    _player.AddRecoil(-0.6f, UnityEngine.Random.Range(-0.3f, 0.3f)); // La vista baja con el golpe.
-                    _player.AddShake(0.08f);
                     CrowdCommands.Scare(feet, ScareRadius);
                     _target = Entity.Null;
                     return KnifeImpact.Flesh;
@@ -386,12 +340,10 @@ namespace GranVia.Gameplay
             {
                 StabWounds.Open(hit.point, direction, false, view.Knife.Follow);
                 _arsenal.Sounds.KnifeFlesh(false);
-                _player.AddShake(0.04f);
             }
             else
             {
                 _arsenal.Sounds.KnifeClink();
-                _player.AddRecoil(0.4f, 0f);
             }
 
             return body ? KnifeImpact.Flesh : KnifeImpact.Solid;

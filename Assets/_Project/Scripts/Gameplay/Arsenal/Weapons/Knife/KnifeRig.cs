@@ -91,9 +91,6 @@ namespace GranVia.Gameplay
         /// <summary>Se mantiene el clic: al acabar esta puñalada viene otra.</summary>
         public bool Chaining { get; set; }
 
-        /// <summary>Hacia dónde lleva la puñalada la vista (grados: x abajo, z ladeo), sin suavizar.</summary>
-        public Vector3 Look { get; private set; }
-
         /// <summary>Lo que tarda desde que empieza la puñalada hasta que entra la hoja.</summary>
         public float TimeToHit(float duration) => duration * _motion.strikeEnd;
 
@@ -142,13 +139,6 @@ namespace GranVia.Gameplay
 
         public void ClearAim() => _aim = null;
 
-        /// <summary>Adonde va la punta (mundo) mientras baja y hasta que empieza a sacarla.</summary>
-        public bool TryGetAim(out Vector3 point)
-        {
-            point = _aim ?? default;
-            return _aim.HasValue && IsStabbing && _stabTime < _motion.holdEnd * _stabDuration;
-        }
-
         /// <summary>Cuántas puñaladas han dado en carne y dónde la última (lo miran las capturas).</summary>
         public int FleshHits { get; private set; }
 
@@ -162,7 +152,6 @@ namespace GranVia.Gameplay
             _wound = null;
             _chain = 0f;
             Chaining = false;
-            Look = Vector3.zero;
             Sink(false);
         }
 
@@ -170,7 +159,6 @@ namespace GranVia.Gameplay
         {
             KnifeMotion m = _motion;
             _chain = Mathf.MoveTowards(_chain, Chaining && IsStabbing ? 1f : 0f, deltaTime * ChainSpeed);
-            Look = Vector3.zero;
             bool sunk = false;
 
             if (IsStabbing)
@@ -269,7 +257,6 @@ namespace GranVia.Gameplay
             KnifeStroke stroke = Stroke(_stroke);
             Quaternion raised = Quaternion.Euler(stroke.raiseRotation);
             Struck(stroke, out Vector3 strike, out Quaternion struck);
-            float fall = _impact == KnifeImpact.Flesh ? m.lookFlesh : _impact == KnifeImpact.Solid ? m.lookSolid : m.lookMiss;
             sunk = false;
 
             if (t < m.raiseEnd)
@@ -278,7 +265,6 @@ namespace GranVia.Gameplay
                 float k = 1f - (1f - t / m.raiseEnd) * (1f - t / m.raiseEnd);
                 position = Vector3.Lerp(_fromPosition, stroke.raisePosition, k);
                 rotation = Quaternion.Slerp(_fromRotation, raised, k);
-                Look = new Vector3(-m.lookRaise * k, 0f, 0f);
                 return;
             }
 
@@ -289,7 +275,6 @@ namespace GranVia.Gameplay
                 float k = p * p;
                 position = Vector3.Lerp(stroke.raisePosition, strike, k) + stroke.arc * Mathf.Sin(p * Mathf.PI);
                 rotation = Quaternion.Slerp(raised, struck, k);
-                Look = new Vector3(Mathf.Lerp(-m.lookRaise, m.lookMiss, k), 0f, stroke.lookRoll * k);
                 sunk = _aim.HasValue && _aimSinks && p > 0.5f;
                 return;
             }
@@ -315,7 +300,6 @@ namespace GranVia.Gameplay
                     break;
             }
 
-            Look = new Vector3(fall, 0f, stroke.lookRoll);
             sunk = _impact == KnifeImpact.Flesh && _aim.HasValue;
             if (t < m.holdEnd)
             {
@@ -331,7 +315,6 @@ namespace GranVia.Gameplay
             position = Vector3.Lerp(position, guard, move);
             position += flesh ? blade * (-m.pull * Mathf.Sin(Mathf.Clamp01(back / 0.7f) * Mathf.PI)) : Vector3.back * (Mathf.Sin(back * Mathf.PI) * 0.03f);
             rotation = Quaternion.Slerp(rotation, guardRotation, twist);
-            Look *= 1f - move;
             sunk &= back < 0.5f;
         }
 
