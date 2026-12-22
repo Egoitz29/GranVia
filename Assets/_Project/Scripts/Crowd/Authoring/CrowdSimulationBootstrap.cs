@@ -31,6 +31,9 @@ namespace GranVia.Crowd
         private BlobAssetReference<CrowdPlaceSet> _places;
         private Mesh _generatedMesh;
         private CrowdLookBook _looks;
+
+        /// <summary>La gente de esta partida, o null si el modelo no va por piezas.</summary>
+        public CrowdLookBook Looks => _looks;
         private Rect _walkableBounds;
 
         private int _appliedSimulationVersion;
@@ -80,7 +83,9 @@ namespace GranVia.Crowd
             {
                 // Personaje por piezas: se combina la gente de esta partida.
                 _looks = new CrowdLookBook(renderConfig);
-                entityManager.AddComponentData(_stateEntity, _looks.ToLookSet());
+                CrowdLookSet lookSet = _looks.ToLookSet();
+                lookSet.CameoMaterial = CrowdAgentPrototypeFactory.CameoIndex(renderConfig);
+                entityManager.AddComponentData(_stateEntity, lookSet);
             }
 
             _prototype = CrowdAgentPrototypeFactory.Create(entityManager, mesh, material, renderConfig, _looks);
@@ -90,7 +95,7 @@ namespace GranVia.Crowd
             _world.GetExistingSystemManaged<CrowdBloodEventSystem>()?.Configure(renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile : null);
 
             // Malla detallada cerca de la cámara (si el perfil VAT la tiene).
-            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig, _looks?.SilhouetteCount ?? 1);
+            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig, _looks?.SilhouetteCount ?? 1, _looks?.FirstCameo ?? int.MaxValue);
 
             _appliedSimulationVersion = simulationConfig.Version;
             _appliedFlowVersion = flowConfig.Version;

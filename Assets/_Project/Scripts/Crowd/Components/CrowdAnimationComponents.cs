@@ -90,6 +90,12 @@ namespace GranVia.Crowd
 
         /// <summary>Bit k: el especial k nace intocable (<see cref="AgentUntouchable"/>).</summary>
         public int UntouchableSpecials;
+
+        /// <summary>La primera silueta de los cameos, que usan el último material y no cambian de nivel de detalle.</summary>
+        public int FirstCameo;
+
+        /// <summary>El material de los cameos en el <c>RenderMeshArray</c>.</summary>
+        public int CameoMaterial;
     }
 
     /// <summary>Datos de la zancada del modelo animado.</summary>

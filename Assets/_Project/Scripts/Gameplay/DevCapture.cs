@@ -675,6 +675,35 @@ namespace GranVia.Gameplay
                     menu.FitView(true);
                     break;
 
+                case "cameos": // cameos : cuántos hay vivos de cada famoso (CrowdCameo): tiene que salir uno de cada
+                    CountCameos();
+                    break;
+
+                case "vercameo": // vercameo N [DISTANCIA] [ALTURA] [GIRO] : la cámara libre delante del cameo N (desde 0)
+                    ViewCameo((int)Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 2.6f, parts.Length > 3 ? Number(parts[3]) : 1.3f,
+                        parts.Length > 4 ? Number(parts[4]) : 20f);
+                    break;
+
+                case "fotocameos": // fotocameos PRIMERO CUANTOS [DISTANCIA] : una foto de cada uno (cameo_N), mejor con «efecto lento 0»
+                    for (int i = 0; i < (int)Number(parts[2]); i++)
+                    {
+                        int cameo = (int)Number(parts[1]) + i;
+                        if (!ViewCameo(cameo, parts.Length > 3 ? Number(parts[3]) : 2.6f, 1.3f, 20f))
+                        {
+                            continue;
+                        }
+
+                        for (int wait = 0; wait < 3; wait++)
+                        {
+                            yield return null;
+                        }
+
+                        yield return new WaitForEndOfFrame();
+                        RenderCamera(Camera.main, 300, 480, Path.Combine(folder, $"cameo_{cameo:000}.png"));
+                    }
+
+                    break;
+
                 case "ojos":
                     if (!FindAnyObjectByType<FirstPersonPlayer>().DebugPlace(Number(parts[1]), Number(parts[2]), Number(parts[3]), Number(parts[4])))
                     {
@@ -1702,6 +1731,74 @@ namespace GranVia.Gameplay
         /// que viene hacia él (girado <paramref name="yawOffset"/> grados para que no quede centrado) y la mano le toca
         /// el pecho a <paramref name="height"/> m; al llegar el dedo, muere con su mancha de tinta.
         /// </summary>
+        /// <summary>Los peatones con cada silueta de cameo.</summary>
+        private static List<(int cameo, Unity.Entities.Entity agent)> Cameos(out CrowdLookBook looks)
+        {
+            var found = new List<(int, Unity.Entities.Entity)>();
+            looks = FindAnyObjectByType<CrowdSimulationBootstrap>()?.Looks;
+            Unity.Entities.EntityManager entities = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            using Unity.Entities.EntityQuery query = entities.CreateEntityQuery(typeof(CrowdAgent), typeof(AgentSilhouette));
+            using Unity.Collections.NativeArray<Unity.Entities.Entity> agents = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            foreach (Unity.Entities.Entity agent in agents)
+            {
+                int silhouette = entities.GetComponentData<AgentSilhouette>(agent).Index;
+                if (looks != null && silhouette >= looks.FirstCameo)
+                {
+                    found.Add((silhouette - looks.FirstCameo, agent));
+                }
+            }
+
+            return found;
+        }
+
+        private void CountCameos()
+        {
+            var count = new Dictionary<int, int>();
+            List<(int cameo, Unity.Entities.Entity agent)> found = Cameos(out CrowdLookBook looks);
+            foreach ((int cameo, _) in found)
+            {
+                count.TryGetValue(cameo, out int before);
+                count[cameo] = before + 1;
+            }
+
+            var wrong = new List<string>();
+            int total = looks == null ? 0 : looks.SilhouetteCount - looks.FirstCameo;
+            for (int i = 0; i < total; i++)
+            {
+                count.TryGetValue(i, out int times);
+                if (times != 1)
+                {
+                    wrong.Add($"{looks.CameoName(looks.FirstCameo + i)} x{times}");
+                }
+            }
+
+            CrowdCommands.TryGetPopulation(out CrowdPopulation population);
+            Log($"cameos: {total} distintos entre {population.Spawned} personas; los que no salen justo una vez: {(wrong.Count == 0 ? "ninguno" : string.Join(", ", wrong))}");
+        }
+
+        private bool ViewCameo(int cameo, float distance, float height, float yawOffset)
+        {
+            List<(int cameo, Unity.Entities.Entity agent)> found = Cameos(out CrowdLookBook looks);
+            foreach ((int index, Unity.Entities.Entity agent) in found)
+            {
+                if (index != cameo || !CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+                {
+                    continue;
+                }
+
+                Vector3 forward = CrowdCommands.GetAgentForward(agent);
+                Vector3 target = (Vector3)feet + Vector3.up * 0.95f;
+                Vector3 eye = (Vector3)feet + Quaternion.Euler(0f, yawOffset, 0f) * forward * distance + Vector3.up * height;
+                Vector3 look = (target - eye).normalized;
+                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                Log($"vercameo {cameo}: {looks.CameoName(looks.FirstCameo + cameo)} en {feet.x:0.0} {feet.z:0.0}");
+                return true;
+            }
+
+            Log($"vercameo {cameo}: no está vivo");
+            return false;
+        }
+
         private IEnumerator PortraitTouch(float distance, float yawOffset, float pitch, int skip, float height, float lead)
         {
             var player = FindAnyObjectByType<FirstPersonPlayer>();

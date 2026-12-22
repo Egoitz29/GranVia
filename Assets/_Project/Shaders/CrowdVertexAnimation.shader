@@ -1,6 +1,7 @@
 // Peatón animado en GPU mediante Vertex Animation Textures, compatible con Entities Graphics.
 // Reutiliza los pases de URP Simple Lit (iluminación, sombras, profundidad y normales para SSAO);
 // La palabra clave _SKINNED lo usa con mallas con huesos (ragdolls), para que se vean igual que los demás.
+// _CROWD_BONES, con los cameos: se animan con una matriz por hueso en vez de vértice a vértice.
 // Solo cambia la entrada del material (CrowdVatInput.hlsl) y desplaza los vértices antes de cada pase.
 Shader "GranVia/Crowd Vertex Animation"
 {
@@ -71,7 +72,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma shader_feature_local_vertex _SKINNED
+            #pragma shader_feature_local_vertex _ _SKINNED _CROWD_BONES
             #pragma vertex CrowdVatForwardVertex
             #pragma fragment CrowdVatForwardFragment
 
@@ -200,9 +201,10 @@ Shader "GranVia/Crowd Vertex Animation"
                 Attributes input = crowdInput.base;
                 UNITY_SETUP_INSTANCE_ID(input);
                 float2 vatCoordinates = input.texcoord;
+                float3 restOS = input.positionOS.xyz;
                 ApplyVertexAnimation(vatCoordinates, input.positionOS.xyz, input.normalOS);
                 CrowdVaryings output;
-                output.inkPositionWS = TransformObjectToWorld(CrowdInkPositionOS(vatCoordinates, input.positionOS.xyz));
+                output.inkPositionWS = TransformObjectToWorld(CrowdInkPositionOS(vatCoordinates, input.positionOS.xyz, restOS));
             #ifndef _SKINNED
                 input.texcoord = input.staticLightmapUV; // La UV1: coordenadas del atlas.
             #endif
@@ -409,7 +411,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma shader_feature_local_vertex _SKINNED
+            #pragma shader_feature_local_vertex _ _SKINNED _CROWD_BONES
             #pragma vertex CrowdVatShadowVertex
             #pragma fragment CrowdVatShadowFragment
 
@@ -465,7 +467,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma shader_feature_local_vertex _SKINNED
+            #pragma shader_feature_local_vertex _ _SKINNED _CROWD_BONES
             #pragma vertex CrowdVatDepthVertex
             #pragma fragment CrowdVatDepthFragment
 
@@ -501,7 +503,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma shader_feature_local_vertex _SKINNED
+            #pragma shader_feature_local_vertex _ _SKINNED _CROWD_BONES
             #pragma vertex CrowdVatDepthNormalsVertex
             #pragma fragment CrowdVatDepthNormalsFragment
 

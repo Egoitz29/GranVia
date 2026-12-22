@@ -11,6 +11,8 @@ namespace GranVia.Crowd
     {
         Skin, Nose, Hair, Eye, Pupil, Mouth, Hat, HatBand, Torso, TorsoTrim, Shirt, Accent, Legs, Stockings, Shoe, Sole,
         Button, Glasses, Bag, Scarf, BagTrim, Buckle,
+        // Solo las usan los cameos.
+        Stripe, Number, Tooth, Gold, Glove, Cane, Ribbon, Flower,
     }
 
     /// <summary>
@@ -196,7 +198,7 @@ namespace GranVia.Crowd
             return texture;
         }
 
-        private static Color32[] Hex(params string[] codes) => System.Array.ConvertAll(codes, code =>
+        internal static Color32[] Hex(params string[] codes) => System.Array.ConvertAll(codes, code =>
         {
             int value = System.Convert.ToInt32(code, 16);
             return new Color32((byte)(value >> 16), (byte)(value >> 8), (byte)value, 255);

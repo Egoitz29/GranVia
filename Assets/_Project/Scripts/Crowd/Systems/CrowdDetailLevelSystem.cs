@@ -53,6 +53,7 @@ namespace GranVia.Crowd
         private static void ResetStatics() => FreeCamera = true;
         private int3 _levelIndices; // Nivel del RenderMeshArray para cerca, media y lejos (el de media si falta).
         private int _silhouettes = 1;
+        private int _firstCameo = int.MaxValue;
         private EntityQuery _query;
 
         protected override void OnCreate()
@@ -65,8 +66,10 @@ namespace GranVia.Crowd
         }
 
         /// <param name="silhouettes">Siluetas distintas por nivel (ver <see cref="CrowdLookBook"/>).</param>
-        public void Configure(CrowdRenderConfig config, int silhouettes = 1)
+        /// <param name="firstCameo">Desde esta silueta son cameos: su malla y su material no cambian con la distancia.</param>
+        public void Configure(CrowdRenderConfig config, int silhouettes = 1, int firstCameo = int.MaxValue)
         {
+            _firstCameo = firstCameo;
             _active = false;
             _silhouettes = math.max(silhouettes, 1);
             if (config == null)
@@ -126,6 +129,7 @@ namespace GranVia.Crowd
                 SilhouetteHandle = GetComponentTypeHandle<AgentSilhouette>(true),
                 LevelIndices = _levelIndices,
                 Silhouettes = _silhouettes,
+                FirstCameo = _firstCameo,
             }.ScheduleParallel(_query, Dependency);
         }
 
@@ -140,6 +144,7 @@ namespace GranVia.Crowd
             [ReadOnly] public ComponentTypeHandle<AgentSilhouette> SilhouetteHandle;
             public int3 LevelIndices;
             public int Silhouettes;
+            public int FirstCameo;
 
             public unsafe void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
             {
@@ -160,7 +165,9 @@ namespace GranVia.Crowd
                 {
                     bool visible = chunk.IsComponentEnabled(ref MeshInfoHandle, i);
                     MaterialMeshInfo meshInfo = stored[i];
+                    bool cameo = silhouettes[i].Index >= FirstCameo;
                     int current = !visible ? HiddenLevel
+                        : cameo ? LowLevel // Solo importa si se ve o no.
                         : meshInfo.Material == near && near != mid ? NearLevel
                         : meshInfo.Material == low && low != mid ? LowLevel
                         : MidLevel;
@@ -191,6 +198,11 @@ namespace GranVia.Crowd
                     if (!visible)
                     {
                         chunk.SetComponentEnabled(ref MeshInfoHandle, i, true);
+                    }
+
+                    if (cameo)
+                    {
+                        continue;
                     }
 
                     int level = LevelIndices[wanted];

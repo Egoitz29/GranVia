@@ -52,6 +52,11 @@ namespace GranVia.Crowd
                 AddLevel(renderConfig.AnimationProfile.LowMesh, renderConfig.AnimationProfile.LowMaterial);
             }
 
+            if (looks?.CameoMaterial != null)
+            {
+                materials.Add(looks.Colorize(looks.CameoMaterial)); // Ver CameoIndex: sus mallas ya van en cada nivel.
+            }
+
             var renderMeshArray = new RenderMeshArray(materials.ToArray(), meshes.ToArray());
 
             RenderMeshUtility.AddComponents(
@@ -114,6 +119,10 @@ namespace GranVia.Crowd
             nearIndex = renderConfig.UsesNearDetail ? next++ : -1;
             lowIndex = renderConfig.UsesLowDetail ? next : -1;
         }
+
+        /// <summary>El material de los cameos: detrás de los de los niveles.</summary>
+        public static int CameoIndex(CrowdRenderConfig renderConfig) =>
+            MidIndex + 1 + (renderConfig.UsesNearDetail ? 1 : 0) + (renderConfig.UsesLowDetail ? 1 : 0);
 
         private static float4 DeathDurations(CrowdAnimationProfile profile)
         {

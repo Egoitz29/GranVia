@@ -121,17 +121,19 @@ namespace GranVia.EditorTools.Animation
                 }
 
                 EditorUtility.DisplayProgressBar("Preparar el peatón", "Muestreando andar y muertes…", 0.3f);
-                CrowdAnimationProfile profile = CrowdVatBaker.Bake(new CrowdVatBakeSettings
+                var settings = new CrowdVatBakeSettings
                 {
                     model = model,
                     clip = CrowdVatBakerWindow.FindClip(model),
                     deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
                     gestureClips = CrowdVatBakerWindow.FindGestureClipsInFolder(folder),
                     faceted = character != Realistic,
-                });
+                };
+                CrowdAnimationProfile profile = CrowdVatBaker.Bake(settings);
                 CrowdVatBakerWindow.AssignToRenderConfig(profile);
                 EditorUtility.DisplayProgressBar("Preparar el peatón", "Ragdoll…", 0.9f);
                 CrowdRagdollBuilder.Build(character);
+                CrowdCameoBaker.Bake(settings, profile);
                 result = "bien";
             }
             catch (System.Exception exception)

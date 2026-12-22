@@ -505,6 +505,10 @@ namespace GranVia.Crowd
                 : 1f;
         }
 
+        /// <summary>Hacia dónde mira un peatón que existe.</summary>
+        public static float3 GetAgentForward(Entity agent, World world = null) =>
+            math.rotate((world ?? World.DefaultGameObjectInjectionWorld).EntityManager.GetComponentData<LocalTransform>(agent).Rotation, math.forward());
+
         /// <summary>Posición (pies) de un peatón si existe y sigue vivo.</summary>
         public static bool TryGetLivingAgentPosition(Entity agent, out float3 position, World world = null)
         {

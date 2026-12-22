@@ -34,6 +34,9 @@ namespace GranVia.Crowd
         /// <summary>Solo los personajes especiales: sus colores fijos, en el orden de <see cref="CrowdLookZone"/>.</summary>
         public UnityEngine.Color32[] Colors;
 
+        /// <summary>Un cameo (<see cref="CrowdCameo"/>): se dibuja con huesos, igual a cualquier distancia. Su nombre, o null.</summary>
+        public string Cameo;
+
         /// <summary>Solo los personajes especiales: nada de la Muerte le alcanza (<see cref="AgentUntouchable"/>).</summary>
         public bool Untouchable;
     }
@@ -128,19 +131,33 @@ namespace GranVia.Crowd
             AddSpecial(specials, wardrobe, Special, CrowdLookPalette.Special, false);
             AddSpecial(specials, wardrobe, Politician, CrowdLookPalette.Politician, false);
             AddSpecial(specials, wardrobe, Leader, CrowdLookPalette.Leader, false);
+
+            // Los cameos, siempre al final: van con otro material (CrowdLookSet.FirstCameo).
+            for (int i = 0; i < CrowdCameo.All.Length && wardrobe.BoneMaterial != null; i++)
+            {
+                CrowdCameo cameo = CrowdCameo.All[i];
+                if (AddSpecial(specials, wardrobe, cameo.Pieces.Split(' '), CrowdLookPalette.Hex(cameo.Colors.Split(' ')), false))
+                {
+                    specials[specials.Count - 1].Cameo = cameo.Name;
+                }
+            }
+
             return specials;
         }
 
-        private static void AddSpecial(List<CrowdLookRecipe> specials, CrowdWardrobe wardrobe, string[] pieces,
+        private static bool AddSpecial(List<CrowdLookRecipe> specials, CrowdWardrobe wardrobe, string[] pieces,
             UnityEngine.Color32[] colors, bool untouchable)
         {
-            if (pieces.All(name => wardrobe.FindPiece(name) >= 0))
+            if (!pieces.All(name => wardrobe.FindPiece(name) >= 0))
             {
-                CrowdLookRecipe recipe = Finish(wardrobe, new List<string>(pieces), true);
-                recipe.Colors = colors;
-                recipe.Untouchable = untouchable;
-                specials.Add(recipe);
+                return false;
             }
+
+            CrowdLookRecipe recipe = Finish(wardrobe, new List<string>(pieces), true);
+            recipe.Colors = colors;
+            recipe.Untouchable = untouchable;
+            specials.Add(recipe);
+            return true;
         }
 
         /// <summary>

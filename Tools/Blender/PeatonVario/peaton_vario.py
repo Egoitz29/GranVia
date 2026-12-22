@@ -29,6 +29,9 @@ ZONAS = {
     'camisa': (244, 238, 222), 'acento': (214, 52, 46), 'piernas': (46, 72, 122), 'media': (236, 180, 134), 'zapato': (104, 60, 38),
     'suela': (54, 38, 30), 'boton': (34, 50, 84), 'gafa': (34, 30, 36), 'bolso': (150, 96, 58), 'bufanda': (201, 128, 95),
     'bolso2': (94, 58, 38), 'hebilla': (232, 206, 148),
+    # Solo las usan los cameos (../Cameos).
+    'raya': (116, 179, 220), 'numero': (31, 40, 64), 'diente': (252, 250, 242), 'oro': (217, 166, 62), 'guante': (252, 250, 242),
+    'baston': (138, 90, 52), 'banda': (246, 243, 236), 'flor': (200, 69, 58),
 }
 CLAVES = list(ZONAS)
 COLUMNAS = 32
@@ -1331,6 +1334,10 @@ def main():
     rig = base.load('Peaton')
     atlas(OUT + NOMBRE + '_Color.png')
     made = build_all(rig)
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path[:0] = [here, os.path.join(here, '..', 'Cameos')]
+    import para_el_juego
+    made.update(para_el_juego.piezas(rig))     # Los famosos: sus piezas propias («Cameo_…») y su lista en C#.
     base.export(NOMBRE, list(made.values()), rig)
     if base.PREVIEW:
         os.makedirs(base.PREVIEW, exist_ok=True)

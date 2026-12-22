@@ -86,7 +86,7 @@ namespace GranVia.Crowd
                     state.EntityManager.AddComponent<AgentSpecial>(agents[i]);
                 }
 
-                if (isSpecial && (looks.UntouchableSpecials & (1 << k)) != 0)
+                if (isSpecial && k < 32 && (looks.UntouchableSpecials & (1 << k)) != 0)
                 {
                     state.EntityManager.AddComponent<AgentUntouchable>(agents[i]);
                     untouchable++;
@@ -95,7 +95,7 @@ namespace GranVia.Crowd
                 state.EntityManager.SetComponentData(agents[i], new AgentSilhouette { Index = silhouette });
                 state.EntityManager.SetComponentData(agents[i], new AgentLook { Value = outfit });
                 state.EntityManager.SetComponentData(agents[i], MaterialMeshInfo.FromRenderMeshArrayIndices(
-                    CrowdAgentPrototypeFactory.MidIndex,
+                    silhouette >= looks.FirstCameo ? looks.CameoMaterial : CrowdAgentPrototypeFactory.MidIndex,
                     CrowdAgentPrototypeFactory.MeshIndex(CrowdAgentPrototypeFactory.MidIndex, silhouette, looks.Silhouettes)));
             }
 

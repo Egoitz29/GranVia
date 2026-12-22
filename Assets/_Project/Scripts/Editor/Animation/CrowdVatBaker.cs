@@ -62,7 +62,7 @@ namespace GranVia.EditorTools.Animation
         public const int MaxDeathClips = 4;
 
         /// <summary>Fotogramas de cada gesto. Son movimientos lentos: con estos, interpolados, sobra.</summary>
-        private const int GestureFrames = 32;
+        internal const int GestureFrames = 32;
         private const int MaxTextureWidth = 2048;
         private const int MaxTextureHeight = 16384;
         private const int BoneKeyStride = 100000;
@@ -294,6 +294,19 @@ namespace GranVia.EditorTools.Animation
             return meshName.StartsWith(prefix, StringComparison.Ordinal) ? meshName.Substring(prefix.Length) : null;
         }
 
+        /// <summary>Prefijo de las piezas que solo llevan los cameos: no van en las texturas VAT (ver <see cref="CrowdCameoBaker"/>).</summary>
+        private const string CameoPrefix = "Cameo_";
+
+        private static string CameoPiece(string meshName) =>
+            meshName.StartsWith(CameoPrefix, StringComparison.Ordinal) ? meshName.Substring(CameoPrefix.Length) : null;
+
+        /// <summary>La pieza del ropero de una malla del modelo (la de cerca o la de un cameo), o null si es otro nivel.</summary>
+        public static string WardrobePiece(string meshName) => PieceName(meshName, 0) ?? CameoPiece(meshName);
+
+        /// <summary>Las mallas que se guardan vértice a vértice, siempre en el mismo orden.</summary>
+        private static SkinnedMeshRenderer[] VatRenderers(GameObject model) =>
+            model.GetComponentsInChildren<SkinnedMeshRenderer>().Where(skinned => CameoPiece(skinned.name) == null).ToArray();
+
         /// <summary>
         /// Los tres niveles del modelo, o null si no los trae y hay que simplificarlo aquí. Si viene por piezas
         /// (Tools/Blender/PeatonVario), cada nivel lleva todas y <paramref name="pieceNames"/> dice cuál es cada submalla.
@@ -302,7 +315,7 @@ namespace GranVia.EditorTools.Animation
         {
             pieceNames = null;
             reference = null;
-            SkinnedMeshRenderer[] renderers = model.GetComponentsInChildren<SkinnedMeshRenderer>(); // Mismo orden que en SampleAnimation.
+            SkinnedMeshRenderer[] renderers = VatRenderers(model); // Mismo orden que en SampleAnimation.
             var offsets = new int[renderers.Length];
             for (int r = 1; r < renderers.Length; r++)
             {
@@ -366,7 +379,10 @@ namespace GranVia.EditorTools.Animation
 
             if (isWardrobe)
             {
-                pieceNames = pieces;
+                // Las de los cameos, detrás y sin triángulos aquí: solo están en la malla con huesos.
+                string[] cameoPieces = model.GetComponentsInChildren<SkinnedMeshRenderer>()
+                    .Select(skinned => CameoPiece(skinned.name)).Where(name => name != null).ToArray();
+                pieceNames = pieces.Concat(cameoPieces).ToArray();
                 reference = renderers
                     .SelectMany((skinned, r) => ReferencePieces.Contains(PieceName(skinned.name, 0))
                         ? Enumerable.Range(offsets[r], skinned.sharedMesh.vertexCount)
@@ -572,7 +588,7 @@ namespace GranVia.EditorTools.Animation
             AnimationMode.StartAnimationMode();
             try
             {
-                SkinnedMeshRenderer[] renderers = instance.GetComponentsInChildren<SkinnedMeshRenderer>();
+                SkinnedMeshRenderer[] renderers = VatRenderers(instance);
                 if (renderers.Length == 0)
                 {
                     throw new InvalidOperationException($"'{settings.model.name}' no tiene ningún SkinnedMeshRenderer.");
@@ -1198,7 +1214,7 @@ namespace GranVia.EditorTools.Animation
             target.bounds = source.bounds;
         }
 
-        private static T SaveAsset<T>(T asset, string path) where T : Object
+        internal static T SaveAsset<T>(T asset, string path) where T : Object
         {
             T existing = AssetDatabase.LoadAssetAtPath<T>(path);
             // Malla y texturas se actualizan con su propia API: CopySerialized cambia el asset pero no lo

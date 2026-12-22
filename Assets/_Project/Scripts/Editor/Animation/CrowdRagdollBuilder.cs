@@ -202,7 +202,7 @@ namespace GranVia.EditorTools.Animation
         {
             foreach (SkinnedMeshRenderer skinned in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
-                if (CrowdVatBaker.PieceName(skinned.name, 0) == null)
+                if (CrowdVatBaker.WardrobePiece(skinned.name) == null)
                 {
                     Object.DestroyImmediate(skinned.gameObject);
                 }
@@ -225,7 +225,7 @@ namespace GranVia.EditorTools.Animation
             var triangles = new int[wardrobe.PieceCount][];
             for (int p = 0; p < triangles.Length; p++)
             {
-                SkinnedMeshRenderer piece = pieces.First(skinned => CrowdVatBaker.PieceName(skinned.name, 0) == wardrobe.PieceName(p));
+                SkinnedMeshRenderer piece = pieces.First(skinned => CrowdVatBaker.WardrobePiece(skinned.name) == wardrobe.PieceName(p));
                 Mesh mesh = piece.sharedMesh;
                 Matrix4x4 toFrame = frame.worldToLocalMatrix * piece.transform.localToWorldMatrix;
                 Matrix4x4 fromFrame = toFrame.inverse;
@@ -258,6 +258,7 @@ namespace GranVia.EditorTools.Animation
 
             Mesh combined = LoadOrCreateMesh(BodyMeshPath);
             combined.name = DeadBodyName;
+            combined.indexFormat = vertices.Count > ushort.MaxValue ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
             combined.SetVertices(vertices);
             combined.SetNormals(normals);
             combined.SetUVs(0, uvs);
@@ -271,6 +272,7 @@ namespace GranVia.EditorTools.Animation
 
             combined.RecalculateBounds();
             EditorUtility.SetDirty(combined);
+            wardrobe.EditorAssignBones(bones.Select(bone => bone.name).ToArray());
 
             var body = new GameObject(DeadBodyName);
             body.transform.SetParent(frame.parent, false);
@@ -309,7 +311,7 @@ namespace GranVia.EditorTools.Animation
                     continue;
                 }
 
-                SkinnedMeshRenderer source = pieces.First(skinned => CrowdVatBaker.PieceName(skinned.name, 0) == pieceName);
+                SkinnedMeshRenderer source = pieces.First(skinned => CrowdVatBaker.WardrobePiece(skinned.name) == pieceName);
                 hats[p] = LoadOrCreateMesh($"{OutputFolder}/{_character}_{pieceName}.asset");
                 FillHat(hats[p], pieceName, source, RestVertices(source), center);
             }

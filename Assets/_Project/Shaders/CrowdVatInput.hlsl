@@ -543,6 +543,20 @@ int2 VatTexel(uint vertexIndex, uint frame)
     return int2(vertexIndex % width, frame * (uint)_VatRowsPerFrame + vertexIndex / width);
 }
 
+#ifdef _CROWD_BONES
+// Los cameos (CrowdCameoBaker.cs): en vez de cada vértice, la textura guarda por fotograma la matriz de cada mezcla de
+// huesos, en tres texels seguidos (una fila de la matriz cada uno). La UV0.x del vértice dice cuál es la suya y su
+// posición es la de reposo. Así cien personajes únicos ocupan un par de megas y no cien.
+float3x4 CrowdBoneMatrix(float2 vatCoordinates, uint frame)
+{
+    uint first = (uint)(vatCoordinates.x + 0.5) * 3u;
+    return float3x4(
+        LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(first, frame), 0),
+        LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(first + 1u, frame), 0),
+        LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(first + 2u, frame), 0));
+}
+#endif
+
 // Reemplaza la posición y la normal de reposo por las del fotograma actual,
 // interpolando entre los dos fotogramas más cercanos. _AnimPhase va de 0 a 1 por ciclo.
 // Con _SKINNED (ragdolls) la malla ya llega deformada por sus huesos: no se toca.
@@ -594,6 +608,11 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
         blend = frac(framePosition);
     }
 
+#ifdef _CROWD_BONES
+    float3x4 bones = CrowdBoneMatrix(vatCoordinates, frame0) * (1.0 - blend) + CrowdBoneMatrix(vatCoordinates, frame1) * blend;
+    positionOS = mul(bones, float4(positionOS, 1.0));
+    float3 normal = mul((float3x3)bones, normalOS);
+#else
     float3 position0 = LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, frame0), 0).xyz;
     float3 position1 = LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, frame1), 0).xyz;
     float3 normal0 = LOAD_TEXTURE2D_LOD(_VatNormalTex, VatTexel(normalIndex, frame0), 0).xyz;
@@ -603,6 +622,7 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
 
     // Normalización segura: una normal nula daría NaN, y el bloom y el SSAO lo extenderían por la imagen.
     float3 normal = lerp(normal0, normal1, blend);
+#endif
     float lengthSquared = dot(normal, normal);
     normalOS = lengthSquared > 1e-8 ? normal * rsqrt(lengthSquared) : float3(0.0, 1.0, 0.0);
 #endif
@@ -612,7 +632,8 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
 // punto fijo del mundo durante varios segundos; si cae con una animación de muerte (sin ragdoll, de 2 a 4 s), el
 // cuerpo salía de la mancha: lo ya gris recuperaba el color y la tinta lo volvía a alcanzar (se veía dos veces).
 // Mientras cae se mide sobre la pose del primer fotograma de la caída, así que la mancha va pegada al cuerpo.
-float3 CrowdInkPositionOS(float2 vatCoordinates, float3 positionOS)
+// restOS: la posición de la malla sin animar (solo la usan los cameos, _CROWD_BONES).
+float3 CrowdInkPositionOS(float2 vatCoordinates, float3 positionOS, float3 restOS)
 {
 #ifndef _SKINNED
     if (_Grey.w > 0 && _AnimPhase >= 1.0 && _VatDeathClipCount >= 1.0)
@@ -621,7 +642,11 @@ float3 CrowdInkPositionOS(float2 vatCoordinates, float3 positionOS)
         uint deathClipIndex = (uint)min(floor((_AnimPhase - 1.0) * 0.5), _VatDeathClipCount - 1.0);
         float4 selector = float4(deathClipIndex == 0, deathClipIndex == 1, deathClipIndex == 2, deathClipIndex == 3);
         uint deathStart = (uint)dot(_VatDeathStartFrames, selector);
+    #ifdef _CROWD_BONES
+        return mul(CrowdBoneMatrix(vatCoordinates, deathStart), float4(restOS, 1.0));
+    #else
         return LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, deathStart), 0).xyz;
+    #endif
     }
 #endif
     return positionOS;
