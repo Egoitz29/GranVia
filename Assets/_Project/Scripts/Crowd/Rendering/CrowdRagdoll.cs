@@ -1229,6 +1229,13 @@ namespace GranVia.Crowd
         /// </summary>
         private const float LimbBoneScale = 1.6f;
 
+        /// <summary>
+        /// Lo más que se le da al hueso de una pierna, en partes del largo de su tramo (el muslo o la espinilla): lo que le
+        /// sale a un muslo sin nada encima. Con abrigo largo o falda, el borde del corte es el de la prenda (las dos
+        /// piernas juntas), y a su medida el hueso salía el doble o el triple de gordo.
+        /// </summary>
+        private const float LegBoneMax = 0.31f;
+
         /// <summary>Cuánto se corre el charco de cada mitad desde su centro hacia el corte (0 = centro, 1 = el corte).</summary>
         private const float CutPoolBias = 0.35f;
 
@@ -1618,6 +1625,13 @@ namespace GranVia.Crowd
 
                 CapToWorld(cap, out Vector3 center, out Vector3 right, out Vector3 front, out Vector3 outward);
                 float scale = cap.Joint == (int)CutJoint.Waist ? 1f : LimbBoneScale;
+                if (cap.Joint >= (int)CutJoint.LeftHip && _skeleton.Child[cap.Joint] != null && _skeleton.Tip[cap.Joint] != null)
+                {
+                    float longest = Vector3.Distance(_skeleton.Child[cap.Joint].position, _skeleton.Tip[cap.Joint].position) * LegBoneMax;
+                    float size = Mathf.Min(right.magnitude, front.magnitude) * scale;
+                    scale *= Mathf.Min(1f, longest / Mathf.Max(size, 1e-5f));
+                }
+
                 if (_cutStumpsShown == _cutStumps.Count)
                 {
                     _cutStumps.Add(new CrowdStump(transform, _cutWholeMaterial, BodyLayer));

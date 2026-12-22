@@ -481,7 +481,9 @@ namespace GranVia.Crowd
     /// <para>En limpio, cada corte es un plano perpendicular al hueso por la articulación (en el cuello, a media altura;
     /// en la cintura, a la altura del pecho, como el tajo de siempre). Los triángulos de alrededor (los que mueven sobre
     /// todo el hueso que se suelta o el del muñón) se recortan justo en él, así que la ropa y la piel acaban rectas, sin
-    /// picos. En desgarrado (explosiones) cada triángulo va entero con su trozo y el borde queda dentado.</para>
+    /// picos. En desgarrado (explosiones) cada triángulo va entero con su trozo y el borde queda dentado; menos donde el
+    /// miembro es una pieza suelta metida en el cuerpo (la cabeza, muchas piernas): no hay costura que rasgar, y se corta
+    /// por el plano (ver <see cref="Seamless"/>).</para>
     /// <para>Cada trozo se cierra por donde se separa: la tapa es una cara de verdad que el shader pinta como la sección
     /// (<c>_CROWD_CAPS</c>): en la UV0, su sitio en la sección corrido 4 en x (miembros) o 10 (el torso, con órganos);
     /// en la UV1, lo lejos que está del centro (0..1) y, si el borde es ropa, 1 + su columna del atlas.</para>
@@ -501,6 +503,9 @@ namespace GranVia.Crowd
         /// <summary>El corte del cuello, entre el arranque del cuello (0) y la cabeza (1).</summary>
         private const float NeckHeight = 0.45f;
 
+        /// <summary>Lo más que se rellena en línea recta al empalmar un borde abierto, en partes de lo que sí hay de él.</summary>
+        private const float JoinMax = 0.4f;
+
         private const float Epsilon = 1e-6f;
 
         private static readonly Dictionary<(Mesh, int, CutStyle), CutMesh> Cache = new Dictionary<(Mesh, int, CutStyle), CutMesh>();
@@ -513,6 +518,7 @@ namespace GranVia.Crowd
             public bool StumpHasOneChild;
             public Vector3 Point;
             public Vector3 Normal; // Hacia el trozo que se suelta.
+            public bool Plane; // Se corta recto por su plano (si no, por entre los triángulos).
         }
 
         public static bool IsCutMesh(Mesh mesh)
@@ -668,6 +674,7 @@ namespace GranVia.Crowd
             public RangeInt Skin;
             public RangeInt WholeUpper;
             public int[] Welded;
+            public int Seamless = -1; // Ver CrowdCutMesh.Seamless; -1, aún sin mirar.
         }
 
         /// <summary>Los huesos que interesan, por su índice en la lista de huesos de la malla.</summary>
@@ -860,6 +867,7 @@ namespace GranVia.Crowd
             Vector3 BonePoint(int bone) => bindposes[bone].inverse.MultiplyPoint3x4(Vector3.zero);
 
             // ---- Los cortes, en el espacio de la malla.
+            int planes = plan.Style == CutStyle.Clean ? DismemberPlan.AllJoints : Seamless(source, bones);
             var cuts = new List<Cut>();
             for (int j = 0; j < DismemberPlan.JointCount; j++)
             {
@@ -919,6 +927,7 @@ namespace GranVia.Crowd
                     StumpHasOneChild = stumpChildren <= 1,
                     Point = point,
                     Normal = normal.normalized,
+                    Plane = (planes & (1 << j)) != 0,
                 });
             }
 
@@ -1011,12 +1020,12 @@ namespace GranVia.Crowd
             // Los vértices repetidos por las costuras de UV o de normales cuentan como uno (misma posición).
             int[] welded = source.Welded;
 
-            // ---- En limpio: el corte que toca a cada vértice (el hueso que lo mueve es el que se suelta o el del muñón).
+            // ---- Por el plano: el corte que toca a cada vértice (el hueso que lo mueve es el que se suelta o el del muñón).
             var region = new int[vertices.Length];
             for (int v = 0; v < vertices.Length; v++)
             {
                 region[v] = -1;
-                if (plan.Style != CutStyle.Clean || IsIn(wholeUpper, v))
+                if (IsIn(wholeUpper, v))
                 {
                     continue; // La mochila no se corta: va entera con el pecho.
                 }
@@ -1027,8 +1036,8 @@ namespace GranVia.Crowd
                 for (int k = 0; k < cuts.Count; k++)
                 {
                     Cut cut = cuts[k];
-                    bool near = strongest == cut.Child
-                                || (strongest == cut.Stump && (cut.StumpHasOneChild || WeightOn(w, cut.Child) > 0f));
+                    bool near = cut.Plane && (strongest == cut.Child
+                                || (strongest == cut.Stump && (cut.StumpHasOneChild || WeightOn(w, cut.Child) > 0f)));
                     float distance = Mathf.Abs(Vector3.Dot(vertices[v] - cut.Point, cut.Normal));
                     if (near && distance < best)
                     {
@@ -1358,6 +1367,69 @@ namespace GranVia.Crowd
             uvs[3] = distances;
         }
 
+        /// <summary>
+        /// Las articulaciones (un bit por <see cref="CutJoint"/>) en las que lo que se suelta no comparte ningún punto con
+        /// el resto del cuerpo: son piezas aparte, metidas una en otra. Al desgarrarlas por entre los triángulos no se abre
+        /// ningún borde que tapar, y se quedaban sin hueso ni carne. Se mira una vez por cuerpo.
+        /// </summary>
+        private static int Seamless(SourceData source, BoneData bones)
+        {
+            if (source.Seamless >= 0)
+            {
+                return source.Seamless;
+            }
+
+            // Lo que se lleva cada articulación (un bit por cada una de la que cuelga el hueso).
+            var under = new int[bones.Count];
+            for (int b = 0; b < under.Length; b++)
+            {
+                for (int t = b; t >= 0; t = bones.Parent[t])
+                {
+                    for (int j = 0; j < DismemberPlan.JointCount; j++)
+                    {
+                        under[b] |= bones.Child[j] == t ? 1 << j : 0;
+                    }
+                }
+            }
+
+            var loose = new int[source.Vertices.Length]; // Por punto soldado: con qué articulaciones se suelta algún triángulo suyo...
+            var kept = new int[source.Vertices.Length]; // ...y con cuáles se queda alguno.
+            foreach (int[] triangles in source.Triangles)
+            {
+                for (int t = 0; t + 2 < triangles.Length; t += 3)
+                {
+                    int goes = 0;
+                    for (int j = 0; j < DismemberPlan.JointCount; j++)
+                    {
+                        float weight = 0f;
+                        for (int i = 0; i < 3; i++)
+                        {
+                            BoneWeight w = source.Weights[triangles[t + i]];
+                            weight += ((under[w.boneIndex0] >> j) & 1) * w.weight0 + ((under[w.boneIndex1] >> j) & 1) * w.weight1
+                                      + ((under[w.boneIndex2] >> j) & 1) * w.weight2 + ((under[w.boneIndex3] >> j) & 1) * w.weight3;
+                        }
+
+                        goes |= weight > 1.5f ? 1 << j : 0;
+                    }
+
+                    for (int i = 0; i < 3; i++)
+                    {
+                        int point = source.Welded[triangles[t + i]];
+                        loose[point] |= goes;
+                        kept[point] |= ~goes;
+                    }
+                }
+            }
+
+            int seams = 0;
+            for (int v = 0; v < loose.Length; v++)
+            {
+                seams |= loose[v] & kept[v];
+            }
+
+            return source.Seamless = DismemberPlan.AllJoints & ~seams;
+        }
+
         private static int Strongest(BoneWeight w)
         {
             int bone = w.boneIndex0;
@@ -1391,6 +1463,8 @@ namespace GranVia.Crowd
         /// fuera (el giro sale del de la malla) y pegado a los huesos del borde, así que la tapa va con el trozo. Los bordes
         /// que ya estaban abiertos en la malla (bajos de la ropa) no se tocan. En limpio, si por un corte asoman dos capas
         /// (la ropa y la piel de debajo), se tapa solo la de fuera: las dos tapas quedarían en el mismo plano.
+        /// Las faldas van con las dos piernas y su borde sale en varios trozos que no acaban de tocarse (cada corte tiene su
+        /// plano): si un lado de un corte se queda sin tapa, se empalman sus trozos (<c>Join</c>).
         /// </summary>
         private static void AddCaps(List<CutCap> capsOut, List<Cut> cuts, int[] parentPiece, CutStyle style, Vector3 forwardInMesh,
             List<Vector3> vertices, List<Vector3> normals, List<Vector4> tangents, List<Color32> colors, List<Vector4>[] uvs,
@@ -1493,6 +1567,8 @@ namespace GranVia.Crowd
                     list.Add(e);
                 }
 
+                var arcs = new List<List<int>>(); // Los bordes que no se cierran, por sus aristas.
+                int covered = 0; // Los trozos con los que linda alguna tapa de este.
                 var used = new bool[edges.Count];
                 for (int first = 0; first < edges.Count; first++)
                 {
@@ -1502,6 +1578,7 @@ namespace GranVia.Crowd
                     }
 
                     var rim = new List<int>();
+                    var arc = new List<int>();
                     var votes = new Dictionary<int, int>();
                     int current = first;
                     bool closed = false;
@@ -1509,6 +1586,7 @@ namespace GranVia.Crowd
                     {
                         used[current] = true;
                         rim.Add(edges[current].From);
+                        arc.Add(current);
                         votes.TryGetValue(edges[current].Other, out int vote);
                         votes[edges[current].Other] = vote + 1;
                         int end = welded[edges[current].To];
@@ -1541,9 +1619,109 @@ namespace GranVia.Crowd
 
                     if (!closed || rim.Count < 3)
                     {
-                        continue; // Un borde que no se cierra no se tapa: un abanico así haría caras raras.
+                        arcs.Add(arc); // Un borde que no se cierra no se tapa (un abanico así haría caras raras), salvo si falta.
+                        continue;
                     }
 
+                    AddLoop(rim, votes, edges[first].SubMesh, -1);
+                }
+
+                for (int k = 0; k < cuts.Count; k++)
+                {
+                    int target = piece == k + 1 ? parentPiece[k + 1] : piece == parentPiece[k + 1] ? k + 1 : -1;
+                    if (target >= 0 && (covered & (1 << target)) == 0)
+                    {
+                        Join(target);
+                    }
+                }
+
+                // Empalma los bordes abiertos, cada uno con el que empieza más cerca de donde acaba, desde el más largo de los
+                // que lindan con ese trozo hasta volver al principio. Si para cerrarlo hay que inventarse demasiado, nada.
+                void Join(int target)
+                {
+                    float Length(List<int> path)
+                    {
+                        float length = 0f;
+                        foreach (int e in path)
+                        {
+                            length += Vector3.Distance(vertices[edges[e].From], vertices[edges[e].To]);
+                        }
+
+                        return length;
+                    }
+
+                    int start = -1;
+                    float longest = 0f;
+                    for (int i = 0; i < arcs.Count; i++)
+                    {
+                        float length = Length(arcs[i]);
+                        if (length > longest && arcs[i].Exists(e => edges[e].Other == target))
+                        {
+                            longest = length;
+                            start = i;
+                        }
+                    }
+
+                    if (start < 0)
+                    {
+                        return;
+                    }
+
+                    var rim = new List<int>();
+                    var votes = new Dictionary<int, int>();
+                    var taken = new bool[arcs.Count];
+                    Vector3 origin = vertices[edges[arcs[start][0]].From];
+                    float drawn = 0f;
+                    float bridged = 0f;
+                    int at = start;
+                    while (at >= 0)
+                    {
+                        taken[at] = true;
+                        drawn += Length(arcs[at]);
+                        foreach (int e in arcs[at])
+                        {
+                            rim.Add(edges[e].From);
+                            votes.TryGetValue(edges[e].Other, out int vote);
+                            votes[edges[e].Other] = vote + 1;
+                        }
+
+                        int last = edges[arcs[at][arcs[at].Count - 1]].To;
+                        Vector3 end = vertices[last];
+                        float gap = Vector3.Distance(end, origin);
+                        at = -1;
+                        for (int i = 0; i < arcs.Count; i++)
+                        {
+                            float distance = taken[i] ? float.MaxValue : Vector3.Distance(end, vertices[edges[arcs[i][0]].From]);
+                            if (distance < gap)
+                            {
+                                gap = distance;
+                                at = i;
+                            }
+                        }
+
+                        bridged += gap;
+                        if (gap > longest * 1e-3f)
+                        {
+                            rim.Add(last);
+                        }
+                    }
+
+                    if (rim.Count >= 3 && bridged < drawn * JoinMax)
+                    {
+                        AddLoop(rim, votes, edges[arcs[start][0]].SubMesh, target);
+                        for (int i = arcs.Count - 1; i >= 0; i--)
+                        {
+                            if (taken[i])
+                            {
+                                arcs.RemoveAt(i);
+                            }
+                        }
+                    }
+                }
+
+                // Un borde cerrado, con el trozo con el que linda: el que se dice o, si no, con el que más.
+                void AddLoop(List<int> rim, Dictionary<int, int> votes, int subMesh, int other)
+                {
                     Vector3 center = Vector3.zero;
                     foreach (int v in rim)
                     {
@@ -1560,13 +1738,13 @@ namespace GranVia.Crowd
                     float area = normal.magnitude * 0.5f;
                     if (area < 1e-12f)
                     {
-                        continue;
+                        return;
                     }
 
-                    int other = -1;
-                    int bestVotes = 0;
+                    int bestVotes = other >= 0 ? int.MaxValue : 0;
                     foreach (KeyValuePair<int, int> vote in votes)
                     {
+                        covered |= vote.Key >= 0 ? 1 << vote.Key : 0;
                         if (vote.Value > bestVotes)
                         {
                             bestVotes = vote.Value;
@@ -1599,7 +1777,7 @@ namespace GranVia.Crowd
                         Center = center,
                         Normal = normal.normalized,
                         Area = area,
-                        SubMesh = edges[first].SubMesh,
+                        SubMesh = subMesh,
                     });
                 }
             }
@@ -1623,7 +1801,7 @@ namespace GranVia.Crowd
                     inside |= (loop.Center - other.Center).magnitude < radius * 0.8f && Mathf.Abs(Vector3.Dot(loop.Normal, other.Normal)) > 0.7f;
                 }
 
-                if (inside && style == CutStyle.Clean)
+                if (inside && (loop.Cut >= 0 ? cuts[loop.Cut].Plane : style == CutStyle.Clean))
                 {
                     continue;
                 }
