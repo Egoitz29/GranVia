@@ -396,7 +396,7 @@ namespace GranVia.Gameplay
         public GameObject CloneGrenade(Vector3 position) => _grenade.Clone(position);
 
         /// <summary>Una copia de la guadaña (sin manos) para lanzarla al mundo; ver <see cref="ScytheRig.CloneForThrow"/>.</summary>
-        public GameObject CloneScythe(out Bounds bounds) => _scythe.CloneForThrow(out bounds);
+        public GameObject CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds) => _scythe.CloneForThrow(out tip, out heel, out bounds);
 
         /// <summary>La punta de la hoja de la guadaña en el mundo.</summary>
         public Vector3 ScytheTip => _scythe.TipPosition;

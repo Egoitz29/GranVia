@@ -23,9 +23,9 @@ namespace GranVia.Gameplay
         public Vector3 raiseRotation = new Vector3(-80f, -14f, -4f);
 
         [Tooltip("Abajo del todo, clavado: el puño delante del pecho y la hoja hacia abajo y hacia dentro.")]
-        public Vector3 strikePosition = new Vector3(0.06f, -0.13f, 0.52f);
+        public Vector3 strikePosition = new Vector3(0.05f, -0.12f, 0.68f);
 
-        public Vector3 strikeRotation = new Vector3(-12f, -6f, -6f);
+        public Vector3 strikeRotation = new Vector3(-34f, -6f, -6f);
 
         [Header("Puñalada (fracción de su duración)")]
         [Tooltip("Hasta aquí sube el puño.")]

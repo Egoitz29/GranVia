@@ -17,22 +17,24 @@ namespace GranVia.Gameplay
         private const float StabDuration = 0.36f;
 
         /// <summary>A quién se le echa encima al empezar la puñalada: hasta dónde (m, desde los pies) y en qué ángulo.</summary>
-        private const float LungeReach = 2.6f;
+        private const float LungeReach = 3.1f;
 
         private const float LungeHalfAngle = 32f;
 
-        /// <summary>Distancia (m, pies a pies) a la que se queda de la víctima tras echársele encima.</summary>
-        private const float LungeStop = 0.75f;
+        /// <summary>Distancia (m, pies a pies) a la que se queda de la víctima: con sitio para verla morir, no pegado a su cara.</summary>
+        private const float LungeStop = 1.2f;
 
         private const float LungeMaxSpeed = 7f;
 
         /// <summary>Lo que alcanza la hoja al llegar abajo (m, desde los pies) y su ángulo.</summary>
-        private const float HitReach = 1.45f;
+        private const float HitReach = 1.9f;
 
         private const float HitHalfAngle = 45f;
 
-        /// <summary>Hasta dónde llega contra un cuerpo caído o una pared (desde los ojos, m).</summary>
-        private const float SolidReach = 1.6f;
+        /// <summary>Hasta dónde llega contra un cuerpo caído y contra una pared (desde los ojos, m).</summary>
+        private const float BodyReach = 2.1f;
+
+        private const float WallReach = 1.3f;
 
         private const float Impulse = 3.4f;
         private const float ScareRadius = 9f;
@@ -174,13 +176,13 @@ namespace GranVia.Gameplay
 
         private bool TryStabSolid(Vector3 from, Vector3 direction)
         {
-            if (!Physics.Raycast(from, direction, out RaycastHit hit, SolidReach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (!Physics.Raycast(from, direction, out RaycastHit hit, BodyReach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 return false;
             }
 
             bool body = hit.rigidbody != null && hit.rigidbody.GetComponentInParent<CrowdRagdoll>() != null;
-            if (!body && hit.distance > SolidReach * 0.8f)
+            if (!body && hit.distance > WallReach)
             {
                 return false;
             }

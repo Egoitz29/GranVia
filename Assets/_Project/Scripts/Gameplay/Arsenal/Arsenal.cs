@@ -113,6 +113,12 @@ namespace GranVia.Gameplay
         private const float CursedRadius = 1.7f;
         private const float CursedImpulse = 6f;
 
+        /// <summary>
+        /// Tope de la sacudida de cámara de las balas malditas: a 40 por segundo (la minigun) se sumaban más deprisa de
+        /// lo que se apagan y la vista temblaba como con una granada continua.
+        /// </summary>
+        private const float CursedShakeMax = 0.28f;
+
         /// <summary>Parte del radio de una explosión en la que los cuerpos salen en trozos: la de una granada y la de una bala maldita (solo lo que toca de lleno).</summary>
         private const float GibShare = 0.6f;
         private const float CursedGibShare = 0.35f;
@@ -785,7 +791,15 @@ namespace GranVia.Gameplay
                 _sounds.Explode(distance);
             }
 
-            _player.AddShake((big ? 1f : 0.12f) * Mathf.Clamp01(1.2f - distance / 35f));
+            float near = Mathf.Clamp01(1.2f - distance / 35f);
+            if (big)
+            {
+                _player.AddShake(near);
+            }
+            else
+            {
+                _player.AddShake(0.12f * near, CursedShakeMax);
+            }
         }
 
         /// <summary>

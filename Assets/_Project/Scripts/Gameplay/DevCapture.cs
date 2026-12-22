@@ -289,8 +289,8 @@ namespace GranVia.Gameplay
                     Transform eye = Arsenal.Instance.View.Eye;
                     float pitch = parts.Length > 1 ? Number(parts[1]) : 0f;
                     Vector3 direction = Quaternion.AngleAxis(pitch, eye.right) * Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
-                    GameObject model = Arsenal.Instance.View.CloneScythe(out Bounds bounds);
-                    Lab.ScytheBoomerangFlight.Launch(model, bounds, eye.position + direction * 0.8f - Vector3.up * 0.15f,
+                    GameObject model = Arsenal.Instance.View.CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds);
+                    Lab.ScytheBoomerangFlight.Launch(model, tip, heel, bounds, eye.position + direction * 0.8f - Vector3.up * 0.15f,
                         direction * Lab.ScytheBoomerang.Speed, eye, Arsenal.Instance.Sounds, 1f, Lab.ScytheBoomerang.Range, null);
                     int broken = 0, split = 0, limbs = 0;
                     foreach (CrowdRagdoll body in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
@@ -423,6 +423,11 @@ namespace GranVia.Gameplay
 
                 case "motosierra": // motosierra [DISTANCIA] [SALTAR] : con la motosierra en la mano, el jugador se planta ante un peatón que viene de frente y da el tajo vertical (sin esperar)
                     yield return ChainsawChop(parts.Length > 1 ? Number(parts[1]) : 1.7f, parts.Length > 2 ? (int)Number(parts[2]) : 0);
+                    break;
+
+                case "cuchillo": // cuchillo [DISTANCIA] [SALTAR] [FOTOS] : con el cuchillo, el jugador se planta ante un peatón que viene de frente y le da una puñalada; FOTOS (cuchillo_DISTANCIA_aN) a lo largo de ella y de la caída, a cámara lenta
+                    yield return KnifeStab(parts.Length > 1 ? Number(parts[1]) : 2f, parts.Length > 2 ? (int)Number(parts[2]) : 0,
+                        parts.Length > 3 ? (int)Number(parts[3]) : 8, folder);
                     break;
 
                 case "sierra": // sierra vertical|lado|diagonal|cintura|cabeza|piernas|combo [DISTANCIA] [SALTAR] [FOTOS] : la motosierra ante un peatón que viene de frente, apuntando y con el tajo de ese corte (combo: tres clics seguidos); con FOTOS, tantas fotos (TIPO_aN) a lo largo del tajo
@@ -1775,6 +1780,60 @@ namespace GranVia.Gameplay
             Arsenal.Instance.DebugFire(0.45f);
             bool alive = CrowdCommands.TryGetLivingAgentPosition(agent, out feet);
             Log($"motosierra: arma {Arsenal.Instance.Current}, peatón a {Vector3.Distance(player.transform.position, (Vector3)feet):0.00} m ({(alive ? "vivo" : "ya no")})");
+        }
+
+        /// <summary>
+        /// El jugador, con el cuchillo, a <paramref name="distance"/> m delante de un peatón que viene de frente; una sola
+        /// puñalada, con fotos repartidas en 0,9 s, y a qué distancia de la víctima ha quedado.
+        /// </summary>
+        private IEnumerator KnifeStab(float distance, int skip, int frames, string folder)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            if (Arsenal.Instance.Current != WeaponId.Knife)
+            {
+                Arsenal.Instance.Select(WeaponId.Knife);
+                yield return new WaitForSeconds(0.9f);
+            }
+
+            if (player == null
+                || !CrowdCommands.TryFindOncomingAgent(Camera.main.transform.position, 25f, distance + 1.2f, skip,
+                    out Unity.Entities.Entity agent, out Unity.Mathematics.float3 feet, out Unity.Mathematics.float3 heading))
+            {
+                Log("cuchillo: nadie que venga de frente");
+                yield break;
+            }
+
+            Vector3 spot = (Vector3)feet + (Vector3)heading * distance;
+            if (!player.DebugPlace(spot.x, spot.z, Mathf.Atan2(-heading.x, -heading.z) * Mathf.Rad2Deg, 12f))
+            {
+                Log("cuchillo: no hay suelo delante del peatón");
+                yield break;
+            }
+
+            yield return null;
+            float scale = Time.timeScale;
+            Time.timeScale = 0.2f; // Las fotos tardan: a cámara lenta caen donde toca.
+            Arsenal.Instance.DebugFire(0.06f);
+            float last = -1f;
+            for (int n = 1; n <= frames; n++)
+            {
+                for (float until = Time.time + 0.9f / frames; Time.time < until;)
+                {
+                    yield return null;
+                    if (CrowdCommands.TryGetLivingAgentPosition(agent, out feet))
+                    {
+                        Vector3 offset = (Vector3)feet - player.transform.position;
+                        last = new Vector2(offset.x, offset.z).magnitude;
+                    }
+                }
+
+                yield return new WaitForEndOfFrame();
+                RenderCamera(Camera.main, 960, 540, Path.Combine(folder, $"cuchillo_{distance:0.0}_a{n}.png"));
+            }
+
+            Time.timeScale = scale;
+            bool alive = CrowdCommands.TryGetLivingAgentPosition(agent, out feet);
+            Log($"cuchillo: empieza a {distance:0.00} m, la hoja entra a {last:0.00} m ({(alive ? "sigue vivo" : "muerto")})");
         }
 
         /// <summary>
