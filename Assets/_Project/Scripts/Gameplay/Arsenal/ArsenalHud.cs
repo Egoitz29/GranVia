@@ -29,8 +29,9 @@ namespace GranVia.Gameplay
             public Vector2 Center;
         }
 
-        // Laboratorio (4), granada, minigun (7), cuchillo (6), motosierra (5), metralleta (3), pistola (2) y guadaña o mano (1).
-        private readonly Slot[] _slots = new Slot[8];
+        // Laboratorio (4), granada, lanzagranadas (8), minigun (7), cuchillo (6), motosierra (5), metralleta (3), pistola (2) y
+        // guadaña o mano (1): una por cada Add de BuildSlots.
+        private readonly Slot[] _slots = new Slot[9];
 
         // Los números de la munición, rehechos solo al cambiar (antes, dos textos nuevos por frame con un arma de fuego).
         private int _ammoShown = int.MinValue;
@@ -164,7 +165,7 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Las fichas, de derecha a izquierda: granada, minigun, cuchillo, motosierra, metralleta, pistola y la mano (o la guadaña).</summary>
+        /// <summary>Las fichas, de derecha a izquierda: laboratorio, granada, lanzagranadas, minigun, cuchillo, motosierra, metralleta, pistola y la mano (o la guadaña).</summary>
         private void BuildSlots(float right, float y)
         {
             float u = HudPainter.Unit;

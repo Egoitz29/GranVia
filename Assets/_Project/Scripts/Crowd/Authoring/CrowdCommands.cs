@@ -687,6 +687,60 @@ namespace GranVia.Crowd
             return true;
         }
 
+        /// <summary>
+        /// Los peatones vivos que toca un disco horizontal de radio <paramref name="radius"/> al ir de
+        /// <paramref name="from"/> a <paramref name="to"/> (una hoja que gira: la guadaña búmeran). El disco cubre
+        /// <paramref name="halfHeight"/> por encima y por debajo de su centro (lo que sube y baja al ir inclinado).
+        /// En <c>point</c>, sus pies en XZ a la altura por donde le pasa la hoja; en <c>along</c>, de 0 a 1, en qué
+        /// punto del tramo le alcanza (la lista va ordenada por eso). Una pasada por todos los vivos: vale para cada frame.
+        /// </summary>
+        public static int CollectAgentsInSweep(float3 from, float3 to, float radius, float halfHeight,
+            System.Collections.Generic.List<(Entity agent, float3 point, float along)> found, World world = null)
+        {
+            found.Clear();
+            if (radius <= 0f || !TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return 0;
+            }
+
+            using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
+                .WithDisabled<AgentDeath>());
+            using NativeArray<Entity> entities = aliveQuery.ToEntityArray(Allocator.Temp);
+            using NativeArray<AgentActivity> activities = aliveQuery.ToComponentDataArray<AgentActivity>(Allocator.Temp);
+            using NativeArray<LocalTransform> transforms = aliveQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<AgentLocomotion> bodies = aliveQuery.ToComponentDataArray<AgentLocomotion>(Allocator.Temp);
+
+            float2 start = from.xz;
+            float2 segment = to.xz - start;
+            float segmentSq = math.lengthsq(segment);
+            for (int i = 0; i < entities.Length; i++)
+            {
+                float3 feet = PickBody(transforms[i], activities[i], out float height);
+                float reach = radius + bodies[i].Radius;
+
+                // El punto del tramo más cercano a su eje, en planta.
+                float t = segmentSq > 1e-8f ? math.saturate(math.dot(feet.xz - start, segment) / segmentSq) : 0f;
+                if (math.distancesq(start + segment * t, feet.xz) > reach * reach)
+                {
+                    continue;
+                }
+
+                float bladeY = math.lerp(from.y, to.y, t);
+                float bottom = feet.y + 0.05f;
+                float top = feet.y + height - 0.05f;
+                if (bladeY + halfHeight < bottom || bladeY - halfHeight > top)
+                {
+                    continue; // Le pasa por encima de la cabeza o por debajo de los pies.
+                }
+
+                found.Add((entities[i], new float3(feet.x, math.clamp(bladeY, bottom, top), feet.z), t));
+            }
+
+            found.Sort((a, b) => a.along.CompareTo(b.along));
+            return found.Count;
+        }
+
         /// <summary>Distancia a lo largo del rayo hasta un cilindro vertical (base en <paramref name="feet"/>), si lo toca.</summary>
         private static bool RayHitsVerticalCylinder(float3 origin, float3 direction, float3 feet, float radius, float height, out float distance)
         {
