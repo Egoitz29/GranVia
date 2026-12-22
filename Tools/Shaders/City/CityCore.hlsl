@@ -92,9 +92,17 @@ float CityRamp(float x, float softness)
     return smoothstep(-softness, softness, x);
 }
 
+// Tono de cada cara según hacia dónde mira (norma de la casa: arriba y al sol, un pelo más clara). Es lo que separa
+// los planos de un modelo de pocas caras cuando está entero en sombra. Igual en edificios y mobiliario.
+float CityFaceTone(float3 normalWS)
+{
+    return lerp(0.88, 1.06, saturate(dot(normalWS, float3(-0.36, 0.80, 0.48)) * 0.5 + 0.5));
+}
+
 // Sombreado de la ciudad. inkRim: cuánto se oscurece el borde de la silueta hacia la tinta (0 = nada). Se usa
-// en objetos sueltos; en el suelo y las fachadas no, que de lejos se verían negros.
-float4 CityShadeStyled(CityVaryings input, float3 normalWS, SurfaceData surface, float inkRim)
+// en objetos sueltos; en el suelo y las fachadas no, que de lejos se verían negros. sunSoftness: cuántas veces más
+// suave es el paso de sol a sombra (la gente usa 3: así cada faceta tiene su luz).
+float4 CityShadeStyled(CityVaryings input, float3 normalWS, SurfaceData surface, float inkRim, float sunSoftness)
 {
     InputData inputData = (InputData)0;
     inputData.positionWS = input.positionWS;
@@ -119,7 +127,7 @@ float4 CityShadeStyled(CityVaryings input, float3 normalWS, SurfaceData surface,
 
     // Sol en dos tonos; la sombra arrojada también se escalona para que no quede borrosa.
     float shadow = smoothstep(0.3, 0.7, sun.shadowAttenuation) * sun.distanceAttenuation;
-    float lit = CityRamp(dot(normalWS, sun.direction) - 0.04, softness) * shadow;
+    float lit = CityRamp(dot(normalWS, sun.direction) - 0.04, softness * sunSoftness) * shadow;
     // Una franja cálida en el terminador, como la luz de tarde.
     float band = saturate(4.0 * lit * (1.0 - lit));
     float3 color = brdf.diffuse * sun.color * lit * lerp(1.0, float3(1.10, 0.97, 0.86), band);
@@ -157,6 +165,11 @@ float4 CityShadeStyled(CityVaryings input, float3 normalWS, SurfaceData surface,
 
     color = MixFog(color, inputData.fogCoord);
     return float4(color, 1);
+}
+
+float4 CityShadeStyled(CityVaryings input, float3 normalWS, SurfaceData surface, float inkRim)
+{
+    return CityShadeStyled(input, normalWS, surface, inkRim, 1);
 }
 
 float4 CityShade(CityVaryings input, float3 normalWS, SurfaceData surface)

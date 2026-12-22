@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_MeleeReach
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: melee_reach
+  displayName: "Brazo largo"
+  description: "Cuchillo, motosierra y guadaña llegan 0,25 m más lejos por nivel."
+  icon: {fileID: 0}
+  branch: 6
+  nodePosition: {x: -3.1, y: 2.4}
+  glyph: 23
+  keystone: 0
+  flavor: "Nadie está tan lejos como cree."
+  displayNameEn: "Long Arm"
+  descriptionEn: "Knife, chainsaw and scythe reach 0.25 m further per level."
+  flavorEn: "No one is as far away as they think."
+  baseCost: 700
+  costGrowth: 2.6
+  maxLevel: 4
+  stat: 36
+  mode: 0
+  firstLevelValue: 0.25
+  perLevelValue: 0.25
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 88badcecc25f3cb44bfe16054974c86b, type: 2}
+    minLevel: 1

@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 34
   keystone: 1
   flavor: "Una bala nunca viaja sola."
+  displayNameEn: "Cursed Lead"
+  descriptionEn: "Every bullet that hits explodes and takes those beside it."
+  flavorEn: "A bullet never travels alone."
   baseCost: 5000
   costGrowth: 1
   maxLevel: 1

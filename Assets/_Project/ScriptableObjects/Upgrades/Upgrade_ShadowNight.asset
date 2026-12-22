@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 12
   keystone: 1
   flavor: "Y la Gran Vía se quedó a oscuras."
+  displayNameEn: "Pitch Night"
+  descriptionEn: "The shadow lasts twice as long."
+  flavorEn: "And the Gran Vía went dark."
   baseCost: 3000
   costGrowth: 1
   maxLevel: 1

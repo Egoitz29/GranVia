@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 5
   keystone: 0
   flavor: "La guadaña nunca descansa."
+  displayNameEn: "Nonstop Reaping"
+  descriptionEn: "Hold the button down to reap without stopping."
+  flavorEn: "The scythe never rests."
   baseCost: 100
   costGrowth: 1
   maxLevel: 1
@@ -29,5 +32,5 @@ MonoBehaviour:
   firstLevelValue: 1
   perLevelValue: 0
   requirements:
-  - upgrade: {fileID: 11400000, guid: 7be47b2d37604ce18ce4a959a4bca68c, type: 2}
-    minLevel: 3
+  - upgrade: {fileID: 11400000, guid: 63d61260bf0448ae8d055170880bbc0e, type: 2}
+    minLevel: 1

@@ -3,10 +3,11 @@ using UnityEngine;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Los números de la animación de la guadaña: reposo, tajo, manos, estela y brasas de la hoja.
+    /// Los números de la guadaña: reposo, tajo, manos, estela y brasas de la hoja. Sacarla, lanzarla y recogerla son las tomas
+    /// de Tools/Blender/tomas_scythe.py, que salen de este reposo: si se cambia, hay que volver a exportarlas.
     /// En Resources/Arsenal/Scythe/ScytheMotion.asset; se puede cambiar con el juego en marcha.
     /// Lo usa <see cref="ScytheRig"/>. Posiciones en metros y direcciones respecto a la cámara de brazos
-    /// (x derecha, y arriba, z delante); giros en grados; tiempos en fracción del tajo (0..1).
+    /// (x derecha, y arriba, z delante); giros en grados; tiempos del tajo en fracción (0..1).
     /// </summary>
     [CreateAssetMenu(fileName = "ScytheMotion", menuName = "Gran Vía/Arsenal/Movimiento de la guadaña")]
     public sealed class ScytheMotion : ScriptableObject
@@ -85,6 +86,18 @@ namespace GranVia.Gameplay
         [Tooltip("Margen de pantalla (fracción): por el balanceo y el retroceso.")]
         public float shaftEndMargin = 0.05f;
 
+        [Header("Al sacarla: la trae la derecha barriendo, la izquierda la coge y las dos la afirman (toma ScytheDraw)")]
+        public TakeMotion draw = new TakeMotion
+        {
+            time = 0.36f,
+            holsterTime = 0.18f,
+            awayPosition = new Vector3(0.16f, -0.52f, -0.05f),
+            awayRotation = new Vector3(30f, -14f, -48f),
+        };
+
+        [Tooltip("Lo que se encienden las runas al afirmarla.")]
+        public float drawEmber = 2.2f;
+
         [Header("Manos (las ajusta rig_flat_gun_hands.py al exportar la guadaña desde Blender)")]
         [Tooltip("Dónde agarra la derecha (m mástil arriba desde el origen del arma).")]
         public float rightGrip = 0f;
@@ -96,12 +109,6 @@ namespace GranVia.Gameplay
         public Vector3 rightShoulder = new Vector3(0.24f, -0.62f, 0.02f);
 
         public Vector3 leftShoulder = new Vector3(-0.30f, -0.62f, 0.10f);
-
-        [Tooltip("Dónde se queda la izquierda en reposo, respecto a su agarre.")]
-        public Vector3 leftHandRest = new Vector3(-0.12f, -0.75f, -0.15f);
-
-        [Tooltip("Lo rápido que la izquierda sube a agarrar al dar el tajo (0 = el tajo es a una mano).")]
-        public float leftHandJoin = 0f;
 
         [Tooltip("Cuánto cede la muñeca hacia el hombro (grados).")]
         public float wristGive = 22f;
@@ -119,12 +126,20 @@ namespace GranVia.Gameplay
         [Tooltip("Lo que dura cada trozo (s).")]
         public float trailLife = 0.13f;
 
-        public float trailAlpha = 0.14f;
-        public Color trailCold = new Color(0.55f, 0.65f, 0.85f);
-        public Color trailHot = new Color(1f, 0.3f, 0.16f);
+        public float trailAlpha = 0.6f; // La tinta tapa: con poco alfa apenas se ve.
+        public Color trailCold = Color.black; // Tinta negra, como las almas.
+        public Color trailHot = Color.black;
+
+        [Tooltip("Brillito violeta que se suma encima de la tinta (lineal; el violeta del juego es #AD8AFF).")]
+        public Color trailGlow = new Color(0.42f, 0.25f, 1f);
+
+        [Tooltip("Fuerza del brillito sin mejoras y lo que suma del todo mejorada.")]
+        public float trailGlowBase = 0.35f;
+
+        public float trailGlowPower = 0.5f;
 
         [Header("Brasas de la hoja")]
-        [ColorUsage(false, true)] public Color emberColor = new Color(2.2f, 0.26f, 0.1f);
+        [ColorUsage(false, true)] public Color emberColor = new Color(1.3f, 0.75f, 2.6f); // Violeta del juego (#AD8AFF) en HDR.
 
         public float emberBase = 0.35f;
 

@@ -36,7 +36,7 @@ namespace GranVia.Gameplay
             set => soulsPerDeath = Math.Max(0, value);
         }
 
-        /// <summary>Por cuánto se multiplican las almas de cada muerte (sellos y frenesí de <see cref="DeathList"/>).</summary>
+        /// <summary>Por cuánto se multiplican las almas de cada muerte (hoy siempre 1).</summary>
         public double Multiplier { get; set; } = 1;
 
         /// <summary>Almas que da ahora mismo una muerte, con todo.</summary>

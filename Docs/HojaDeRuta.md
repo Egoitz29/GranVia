@@ -142,13 +142,10 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
     - **Siega:** tantos en 20 s, según las muertes por segundo que se llevan;
     - **Lugar:** tantos junto a la fuente, un quiosco, la boca del metro, una parada…;
     - **Cadena:** que la marca llegue a tal eslabón (solo cuando ya hay contagio).
-  - **Premio:** almas en proporción a lo que se gana en ese momento, más por cada encargo seguido, y un
-    **sello** (+2 % de almas por muerte para toda la partida). Fallar solo corta la racha.
-  - **Frenesí:** cada cinco seguidos, 20 s de almas dobles.
-  - **Campanadas:** la partida va de las 12:00 a medianoche según la ciudad apagada (la hora está en el
-    marcador). La torre da cada hora y regala un sello.
-  - Con el árbol abierto, el reloj de arena se para. Sellos y encargos se guardan con la partida.
-  - Scripts: `DeathList.cs`, `StreetSounds.cs` (campana, papel y sello por código) y `TitleCard.cs` (portada).
+  - **Premio:** almas en proporción a lo que se gana en ese momento, más por cada encargo seguido. Fallar
+    solo corta la racha.
+  - Con el árbol abierto, el reloj de arena se para. Los encargos cumplidos se guardan con la partida.
+  - Scripts: `DeathList.cs` y `StreetSounds.cs` (campana, papel y sello por código).
     El multiplicador es `SoulBank.Multiplier`. Las cantidades están sin afinar con partidas reales (T17).
 
 ## Fase 2 — La muerte se propaga (el corazón del juego)

@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 30
   keystone: 0
   flavor: "Recuerda que vas a morir. Ya."
+  displayNameEn: "Memento"
+  descriptionEn: "Skull-shaped grenades (key G). They recharge on their own. Each level lets you carry one more."
+  flavorEn: "Remember you will die. Now."
   baseCost: 350
   costGrowth: 1.9
   maxLevel: 5

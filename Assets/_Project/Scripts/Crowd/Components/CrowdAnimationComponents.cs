@@ -24,7 +24,26 @@ namespace GranVia.Crowd
         public static float Gesture(CrowdGesture gesture, float progress) =>
             -(2f + (int)gesture + math.clamp(progress, 0f, 0.999f));
 
+        /// <summary>Lo mismo con una acción (<see cref="CrowdAction"/>); en las de andar, <paramref name="progress"/> es la fase del paso.</summary>
+        public static float Action(CrowdAction action, float progress) =>
+            -(2f + (int)action + math.clamp(progress, 0f, 0.9999f));
+
         public static bool IsGesture(float value) => value < -1.5f;
+
+        /// <summary>
+        /// En qué momento del paso está: también en las acciones que se hacen andando. Los demás gestos salen de
+        /// <see cref="Stance"/> y vuelven a él.
+        /// </summary>
+        public static float WalkPhase(float value)
+        {
+            if (!IsGesture(value))
+            {
+                return math.frac(math.max(value, 0f));
+            }
+
+            float gesture = -value - 2f;
+            return gesture >= CrowdActionTable.First && gesture < CrowdActionTable.FirstStanding ? math.frac(gesture) : Stance;
+        }
 
         public float Value;
     }
@@ -75,6 +94,31 @@ namespace GranVia.Crowd
         public int Outfits;
         public int FormalOutfits;
         public uint Seed;
+
+        /// <summary>
+        /// La silueta del primer personaje especial, o -1 si no hay. Los <see cref="SpecialCount"/> especiales son las
+        /// últimas siluetas y sale uno de cada; el primero lleva <see cref="AgentSpecial"/>.
+        /// </summary>
+        public int Special;
+
+        /// <summary>Cuántos personajes especiales hay.</summary>
+        public int SpecialCount;
+
+        /// <summary>La fila de colores del primero (van detrás de las <see cref="Outfits"/>, uno por fila).</summary>
+        public int SpecialOutfit;
+
+        /// <summary>Bit k: el especial k nace intocable (<see cref="AgentUntouchable"/>).</summary>
+        public int UntouchableSpecials;
+
+        /// <summary>La primera silueta de los cameos, que usan el último material y no cambian de nivel de detalle.</summary>
+        public int FirstCameo;
+
+        /// <summary>¿Hace cosas la gente (<see cref="AgentAction"/>)? Y la acción de cada cameo, por orden.</summary>
+        public bool HasActions;
+        public Unity.Collections.FixedList512Bytes<CrowdAction> CameoActions;
+
+        /// <summary>El material de los cameos en el <c>RenderMeshArray</c>.</summary>
+        public int CameoMaterial;
     }
 
     /// <summary>Datos de la zancada del modelo animado.</summary>

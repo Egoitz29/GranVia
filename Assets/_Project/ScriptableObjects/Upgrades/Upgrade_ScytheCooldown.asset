@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 3
   keystone: 0
   flavor: "El reloj de arena corre a tu favor."
+  displayNameEn: "Swift Edge"
+  descriptionEn: "Less waiting between reaps: 10% less cooldown per level."
+  flavorEn: "The hourglass runs in your favour."
   baseCost: 8
   costGrowth: 1.5
   maxLevel: 15

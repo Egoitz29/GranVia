@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 21
   keystone: 0
   flavor: "La gente se aparta sin saber por qué."
+  displayNameEn: "Sombre Aura"
+  descriptionEn: "People who walk near you drop on their own, one every few seconds. The first level opens a 2 m aura; each further level, 0.5 m."
+  flavorEn: "People step aside without knowing why."
   baseCost: 60
   costGrowth: 1.65
   maxLevel: 10

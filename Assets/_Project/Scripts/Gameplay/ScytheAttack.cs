@@ -16,7 +16,7 @@ namespace GranVia.Gameplay
     /// la Muerte (<see cref="DeathArmView"/>) se estira y el peatón cae cuando llega el dedo. Se toca
     /// a quien esté en el punto de mira o, si no, al más cercano delante.
     /// Con la primera mejora de radio la mano empuña la guadaña (<see cref="WeaponView"/>): cada clic es un
-    /// barrido que mata a los que hay delante y arrastra los cuerpos hacia el lado del tajo.
+    /// barrido que mata a los que hay delante, hasta un tope (<see cref="MaxVictims"/>), y arrastra los cuerpos hacia el lado del tajo.
     /// Con un arma de fuego en la mano (<see cref="Arsenal"/>) el clic es para disparar y aquí no se hace nada.
     /// En la cámara libre (depuración) se sigue golpeando a distancia con el cursor; los edificios tapan.
     /// Se crea sola al cargar la escena; no hace falta añadirla a mano.
@@ -29,9 +29,6 @@ namespace GranVia.Gameplay
     {
         private const float GroundProbeHeight = 3f;
         private const int RingSegments = 64;
-
-        /// <summary>Un crítico deja como mínimo este radio (m), aunque solo se matara a uno.</summary>
-        private const float CritMinRadius = 2f;
 
         /// <summary>Con la siega continua, segundos entre intentos cuando no se acierta a nadie.</summary>
         private const float HoldRetryInterval = 0.1f;
@@ -68,23 +65,20 @@ namespace GranVia.Gameplay
         [Tooltip("Semiángulo (grados) del barrido a cada lado de donde se mira.")]
         [SerializeField, Range(10f, 180f)] private float sweepHalfAngle = 72f;
 
-        [Tooltip("Velocidad (m/s) a la que salen los cuerpos hacia el lado del tajo.")]
-        [SerializeField, Min(0f)] private float sweepImpulse = 6.5f;
+        [Tooltip("Velocidad (m/s) a la que salen los cuerpos hacia el lado del tajo. Poca: la hoja corta y los deja caer casi en el sitio.")]
+        [SerializeField, Min(0f)] private float sweepImpulse = 1.4f;
 
-        [Tooltip("Segundos (reales) que se para el tiempo cuando el tajo corta a alguien. 0 = sin parón.")]
-        [SerializeField, Min(0f)] private float cutHitStop = 0.055f;
+        [Tooltip("Tope de muertos por tajo sin contar el radio de la siega, que suma los suyos. Caen los más cercanos y centrados; los demás se libran. 0 = sin tope.")]
+        [SerializeField, Min(0)] private int sweepVictims = 2;
+
+        [Tooltip("Muertos que suma al tope cada metro de radio de la siega: con 2 y el radio de 1,5 m de la guadaña, 5 por tajo.")]
+        [SerializeField, Min(0f)] private float sweepVictimsPerMeter = 2f;
 
         [Header("Mejoras (las fija UpgradeSystem)")]
-        [Tooltip("Probabilidad de golpe crítico: el golpe abarca critRadiusMultiplier veces el radio (y CritMinRadius × multiplicador / 2 como mínimo).")]
-        [SerializeField, Range(0f, 1f)] private float critChance;
-
         [Tooltip("Mantener pulsado para segar sin parar.")]
         [SerializeField] private bool holdToReap;
 
-        [Tooltip("Un crítico multiplica el radio por esto (la mejora «Tajo devastador» lo sube).")]
-        [SerializeField, Min(1f)] private float critRadiusMultiplier = 2f;
-
-        [Tooltip("Eco de la guadaña: cada siega se repite un momento después en el mismo sitio.")]
+        [Tooltip("Eco de la guadaña: cada siega se repite un momento después en el mismo sitio, con su propio tope de muertos (el mismo que el tajo).")]
         [SerializeField] private bool reapEcho;
 
         [Tooltip("Segundos entre una siega y su eco.")]
@@ -95,7 +89,6 @@ namespace GranVia.Gameplay
 
         [Header("Efecto")]
         [SerializeField] private Color ringColor = new Color(0.85f, 0.9f, 1f, 0.9f);
-        [SerializeField] private Color critRingColor = new Color(1f, 0.35f, 0.3f, 0.95f);
         [SerializeField] private Color echoRingColor = new Color(0.45f, 0.36f, 0.62f, 0.85f);
         [SerializeField, Min(0.01f)] private float ringWidth = 0.12f;
         [Tooltip("Segundos que tarda el anillo en expandirse hasta el radio.")]
@@ -103,10 +96,16 @@ namespace GranVia.Gameplay
         [Tooltip("Segundos que tarda el anillo en apagarse después.")]
         [SerializeField, Min(0.01f)] private float ringFadeTime = 0.6f;
 
+        /// <summary>Hasta dónde (m) busca la mano a los demás alrededor del tocado: base y lo que suma cada víctima.</summary>
+        private const float HandRadius = 1.6f;
+        private const float HandRadiusPerVictim = 0.2f;
+
         private FirstPersonPlayer _player;
         private DeathArmView _arm;
         private Entity _touchTarget;
         private float _readyTime;
+        private float _recoverStart;
+        private float _recoverEnd;
         private Material _ringMaterial;
         private readonly List<(float time, Vector3 center, float radius)> _echoes = new List<(float, Vector3, float)>();
 
@@ -123,30 +122,49 @@ namespace GranVia.Gameplay
             set => cooldown = Mathf.Max(0f, value);
         }
 
-        public bool KillsSingleTarget => radius <= 0f;
+        /// <summary>La única que hay en la escena (null fuera del juego).</summary>
+        public static ScytheAttack Instance { get; private set; }
+
+        /// <summary>
+        /// Tope de muertos de un tajo (y de su eco) con <paramref name="scytheRadius"/> metros de radio: crece con él, para
+        /// que comprar radio siga mereciendo la pena entre la gente. 0 = sin tope.
+        /// </summary>
+        public int MaxVictims(float scytheRadius)
+        {
+            return sweepVictims <= 0 ? 0 : sweepVictims + Mathf.RoundToInt(sweepVictimsPerMeter * Mathf.Max(0f, scytheRadius));
+        }
+
+        /// <summary>Pruebas (DevCapture): cambia el tope en marcha.</summary>
+        internal void SetVictimCap(int victims, float perMeter)
+        {
+            sweepVictims = victims;
+            sweepVictimsPerMeter = perMeter;
+        }
+
+        /// <summary>
+        /// Gente que muere con cada toque de la mano (el tocado y los más cercanos a él). 0 = la mano comparte radio y
+        /// recarga con la guadaña (ver <see cref="GranVia.Gameplay.Upgrades.UpgradeStat.HandVictims"/>).
+        /// </summary>
+        public int HandVictims { get; set; }
+
+        /// <summary>Recarga (s) de la mano cuando va por su cuenta (<see cref="HandVictims"/> &gt; 0).</summary>
+        public float HandCooldown { get; set; }
+
+        /// <summary>Metros de más del barrido de la guadaña (mejora compartida de cuerpo a cuerpo).</summary>
+        public float ExtraReach { get; set; }
+
+        private bool HandApart => HandVictims > 0;
+
+        public bool KillsSingleTarget => HandApart || radius <= 0f;
 
         /// <summary>La siega ya tiene radio: la Muerte empuña la guadaña.</summary>
         public bool HasScythe => radius > 0f;
-
-        /// <summary>Probabilidad (0..1) de golpe crítico: la siega abarca el doble de radio.</summary>
-        public float CritChance
-        {
-            get => critChance;
-            set => critChance = Mathf.Clamp01(value);
-        }
 
         /// <summary>Mantener pulsado siega cada vez que se recarga, sin hacer clic.</summary>
         public bool HoldToReap
         {
             get => holdToReap;
             set => holdToReap = value;
-        }
-
-        /// <summary>Multiplicador del radio en un crítico (2 = el doble).</summary>
-        public float CritRadiusMultiplier
-        {
-            get => critRadiusMultiplier;
-            set => critRadiusMultiplier = Mathf.Max(1f, value);
         }
 
         /// <summary>Cada siega se repite <c>echoDelay</c> segundos después en el mismo sitio.</summary>
@@ -156,8 +174,21 @@ namespace GranVia.Gameplay
             set => reapEcho = value;
         }
 
-        /// <summary>0 justo después de segar, 1 cuando se puede volver a segar.</summary>
-        public float Readiness => cooldown <= 0f ? 1f : Mathf.Clamp01(1f - (_readyTime - Time.time) / cooldown);
+        /// <summary>
+        /// 0 justo después de segar, 1 cuando se puede volver a segar. Solo cuenta la recarga de un golpe de verdad,
+        /// no la pausa entre intentos de la siega continua.
+        /// </summary>
+        public float Readiness => _recoverEnd <= _recoverStart ? 1f : Mathf.Clamp01((Time.time - _recoverStart) / (_recoverEnd - _recoverStart));
+
+        /// <summary>Momento (<c>Time.time</c>) en que terminó, o terminará, la última recarga.</summary>
+        public float RecoveredAt => _recoverEnd;
+
+        private void BeginRecovery(float duration)
+        {
+            _readyTime = Time.time + duration;
+            _recoverStart = Time.time;
+            _recoverEnd = _readyTime;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
@@ -171,8 +202,18 @@ namespace GranVia.Gameplay
             instance.AddComponent<ScytheAttack>();
         }
 
+        private void Awake()
+        {
+            Instance = this;
+        }
+
         private void OnDestroy()
         {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+
             if (_arm != null)
             {
                 _arm.Contact -= OnTouchContact;
@@ -187,6 +228,7 @@ namespace GranVia.Gameplay
         private void Update()
         {
             UpdateEchoes();
+            HearScythe();
             Mouse mouse = Mouse.current;
             Camera camera = Camera.main;
 
@@ -225,7 +267,7 @@ namespace GranVia.Gameplay
             }
 
             WeaponView view = Arsenal.Instance != null ? Arsenal.Instance.View : null;
-            if (firstPerson && HasScythe && view != null)
+            if (firstPerson && view != null && Arsenal.Instance.WieldsScythe)
             {
                 if (view.CanAct)
                 {
@@ -247,13 +289,25 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Barrido de la guadaña
 
+        /// <summary>Que suene al sacarla: entra barriendo y la izquierda agarra el mástil.</summary>
+        private static void HearScythe()
+        {
+            Arsenal arsenal = Arsenal.Instance;
+            ScytheRig scythe = arsenal != null && arsenal.View != null ? arsenal.View.Scythe : null;
+            if (scythe != null)
+            {
+                scythe.Swept ??= arsenal.Sounds.ScytheDraw;
+                scythe.Grabbed ??= arsenal.Sounds.ScytheGrab;
+            }
+        }
+
         private int _swings;
 
         /// <summary>Lanza el barrido. Con recargas muy cortas la animación se acelera, pero no baja de un tercio de segundo.</summary>
         internal void StartSwing(WeaponView view)
         {
             float duration = Mathf.Clamp(cooldown * 1.15f, 0.34f, 0.8f);
-            _readyTime = Time.time + Mathf.Max(cooldown, 0.05f);
+            BeginRecovery(Mathf.Max(cooldown, 0.05f));
             float tilt = (_swings++ % 3) switch { 0 => -6f, 1 => 16f, _ => -20f };
             _lastTilt = tilt;
             Arsenal.Instance.Sounds.SwingBlade();
@@ -261,21 +315,6 @@ namespace GranVia.Gameplay
         }
 
         private float _lastTilt;
-        private bool _hitStopping;
-
-        /// <summary>El parón del tajo: el corte recién hecho (la raya que brilla) se queda un instante a la vista.</summary>
-        private System.Collections.IEnumerator CutHitStop()
-        {
-            _hitStopping = true;
-            Time.timeScale = 0.05f;
-            yield return new WaitForSecondsRealtime(cutHitStop);
-            if (Mathf.Approximately(Time.timeScale, 0.05f))
-            {
-                Time.timeScale = 1f;
-            }
-
-            _hitStopping = false;
-        }
 
         private void OnSwingHit()
         {
@@ -292,43 +331,49 @@ namespace GranVia.Gameplay
 
             Vector3 feet = _player.transform.position;
             Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
-            bool critical = critChance > 0f && Random.value < critChance;
-            float length = sweepReach + (critical ? radius * critRadiusMultiplier : radius);
-            float halfAngle = critical ? 180f : sweepHalfAngle; // Un crítico da la vuelta entera.
-            bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out Unity.Mathematics.float3 nearest);
+            float length = sweepReach + radius + ExtraReach;
+            float halfAngle = sweepHalfAngle;
+            bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out _, centered: true);
 
             // El plano del tajo: el del barrido, inclinado como la hoja (y algo más, para que la raya se lea en diagonal).
             Vector3 sweep = -eye.right;
             Vector3 cutNormal = Quaternion.AngleAxis(_lastTilt * CutTiltGain, forward) * Vector3.up;
-            CrowdCommands.KillInArc(feet, forward, length, halfAngle, sweep, sweepImpulse, feet.y + 1.1f, cutNormal);
+
+            // Por dónde pasa la hoja: por el punto de mira, inclinada como la hoja. A cada uno se le corta donde ese plano
+            // cruza su cuerpo: apuntando al cuello salta la cabeza, al pecho se parte y a las rodillas pierde las piernas.
+            Vector3 bladeNormal = Quaternion.AngleAxis(_lastTilt, eye.forward) * eye.up;
+            CrowdCommands.KillInArc(feet, forward, length, halfAngle, sweep, sweepImpulse, feet.y + 1.1f, cutNormal,
+                eye.position, bladeNormal, maxVictims: MaxVictims(radius));
             if (someone)
             {
                 Arsenal.Instance.Sounds.CutBody();
+                Arsenal.Instance.View.Scythe.Stain(CountInArc(feet, forward, length, halfAngle, MaxVictims(radius))); // Una mancha más por cada muerto.
                 _player.AddRecoil(0.25f, -0.8f);
-
-                // Del corte del más cercano salta tinta hacia donde va la hoja; y el tiempo se para un instante.
-                if (InkFx.Instance != null)
-                {
-                    Vector3 cutPoint = (Vector3)nearest + Vector3.up * 1.1f;
-                    InkFx.Instance.Splash(cutPoint, (sweep + Vector3.up * 0.35f).normalized, 9, new Vector2(2.2f, 4.2f), new Vector2(0.035f, 0.08f), InkFx.Ink, 0.45f);
-                    InkFx.Instance.Splash(cutPoint, (-sweep + Vector3.up * 0.6f).normalized, 3, new Vector2(1f, 2f), new Vector2(0.03f, 0.05f), InkFx.Ink, 0.5f);
-                }
-
-                if (cutHitStop > 0f && !_hitStopping && Mathf.Approximately(Time.timeScale, 1f))
-                {
-                    StartCoroutine(CutHitStop());
-                }
-            }
-
-            if (critical)
-            {
-                SpawnRing(feet, length, critRingColor);
             }
 
             if (reapEcho)
             {
                 _echoes.Add((Time.time + echoDelay, feet + forward * (length * 0.55f), Mathf.Max(radius, echoMinRadius)));
             }
+        }
+
+        private readonly List<Vector4> _near = new List<Vector4>();
+
+        /// <summary>Cuántos siega el tajo: los vivos del sector, hasta su tope (la orden de matar no lo dice, va a la cola de la multitud).</summary>
+        private int CountInArc(Vector3 feet, Vector3 forward, float length, float halfAngle, int maxVictims)
+        {
+            int count = 0;
+            CrowdCommands.CollectLivingInRadius(feet, length, _near);
+            foreach (Vector4 agent in _near)
+            {
+                var offset = new Vector3(agent.x - feet.x, 0f, agent.z - feet.z);
+                if (offset.magnitude < 0.7f || Vector3.Angle(forward, offset) <= halfAngle)
+                {
+                    count++;
+                }
+            }
+
+            return maxVictims > 0 ? Mathf.Min(count, maxVictims) : count;
         }
 
         // ------------------------------------------------------------ Tocar (primera persona con la mano)
@@ -379,6 +424,12 @@ namespace GranVia.Gameplay
             }
 
             return _arm.TryStartTouch(touchPoint);
+        }
+
+        /// <summary>Pruebas (DevCapture): un toque de verdad con la mano, como un clic (con sus víctimas y su recarga).</summary>
+        internal bool DebugTouch()
+        {
+            return Time.time >= _readyTime && Camera.main != null && EnsureArm() && TryStartTouch(Camera.main, true);
         }
 
         /// <param name="reached">Si la punta del dedo ha llegado al objetivo (la mano no se estira infinito).</param>
@@ -437,22 +488,27 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// Aplica el golpe en <paramref name="center"/>: mata a <paramref name="agent"/> y, con radio o
-        /// crítico, a los que le rodean. Devuelve false si no ha matado (fallo sin radio).
+        /// Aplica el golpe en <paramref name="center"/>: mata a <paramref name="agent"/> y, con radio,
+        /// a los que le rodean. Devuelve false si no ha matado (fallo sin radio).
         /// Con <paramref name="touch"/>, a <paramref name="agent"/> se le vuelve gris desde ese punto.
         /// </summary>
         private bool Strike(Entity agent, Vector3 center, Vector3? touch = null)
         {
             bool touched = touch.HasValue && agent != Entity.Null && CrowdCommands.KillWithTouch(agent, touch.Value);
 
-            // Sin la mejora de radio solo cuenta acertar a alguien (y, salvo crítico, solo cae él).
+            // Sin la mejora de radio solo cuenta acertar a alguien (y solo cae él).
             if (KillsSingleTarget && !touched && (agent == Entity.Null || !CrowdCommands.Kill(agent, bloodless: true)))
             {
                 return false;
             }
 
-            bool critical = critChance > 0f && Random.value < critChance;
-            float killRadius = critical ? Mathf.Max(radius * critRadiusMultiplier, CritMinRadius * 0.5f * critRadiusMultiplier) : radius;
+            if (HandApart)
+            {
+                StrikeByHand(center);
+                return true;
+            }
+
+            float killRadius = radius;
             if (killRadius > 0f)
             {
                 CrowdCommands.KillInRadius(center, killRadius, bloodless: true);
@@ -461,15 +517,28 @@ namespace GranVia.Gameplay
             // Matar a uno solo no deja aro en el suelo (ya se ve la tinta en el cuerpo); con radio, el aro marca hasta dónde llega.
             if (killRadius > 0f)
             {
-                SpawnRing(center, killRadius, critical ? critRingColor : ringColor);
+                SpawnRing(center, killRadius, ringColor);
             }
-            _readyTime = Time.time + cooldown;
+            BeginRecovery(cooldown);
             if (reapEcho)
             {
                 _echoes.Add((Time.time + echoDelay, center, Mathf.Max(killRadius, echoMinRadius)));
             }
 
             return true;
+        }
+
+        /// <summary>La mano por su cuenta: además del tocado caen los más cercanos a él, hasta <see cref="HandVictims"/>. Sin eco, que es de la guadaña.</summary>
+        private void StrikeByHand(Vector3 center)
+        {
+            if (HandVictims > 1)
+            {
+                float reachAround = HandRadius + HandRadiusPerVictim * HandVictims;
+                CrowdCommands.KillInRadius(center, reachAround, bloodless: true, maxVictims: HandVictims - 1);
+                SpawnRing(center, reachAround, echoRingColor);
+            }
+
+            BeginRecovery(HandCooldown);
         }
 
         /// <summary>El eco de la guadaña: la siega se repite en el mismo sitio, con un anillo violeta.</summary>
@@ -484,7 +553,7 @@ namespace GranVia.Gameplay
 
                 (float _, Vector3 center, float echoRadius) = _echoes[i];
                 _echoes.RemoveAt(i);
-                CrowdCommands.KillInRadius(center, echoRadius, bloodless: true);
+                CrowdCommands.KillInRadius(center, echoRadius, bloodless: true, maxVictims: MaxVictims(radius));
                 SpawnRing(center, echoRadius, echoRingColor);
             }
         }
@@ -565,27 +634,7 @@ namespace GranVia.Gameplay
             ring.Begin(line, center, ringRadius, color, ringExpandTime, ringFadeTime);
         }
 
-        // ------------------------------------------------------------ Interfaz
-
-        private void OnGUI()
-        {
-            if (_player == null || !_player.IsFirstPerson || Readiness >= 1f || GameInput.MenuOpen)
-            {
-                return;
-            }
-
-            // Barra de recarga bajo el punto de mira.
-            const float width = 36f;
-            const float height = 3f;
-            float x = 0.5f * (Screen.width - width);
-            float y = 0.5f * Screen.height + 10f;
-            Color previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, 0.25f);
-            GUI.DrawTexture(new Rect(x, y, width, height), Texture2D.whiteTexture);
-            GUI.color = new Color(1f, 1f, 1f, 0.85f);
-            GUI.DrawTexture(new Rect(x, y, width * Readiness, height), Texture2D.whiteTexture);
-            GUI.color = previous;
-        }
+        // La recarga se pinta en el punto de mira (FirstPersonPlayer): un anillo que se llena alrededor del punto.
     }
 
     /// <summary>Anillo en el suelo que marca una siega: se expande hasta el radio y se apaga.</summary>

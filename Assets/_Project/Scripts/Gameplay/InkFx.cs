@@ -755,6 +755,13 @@ namespace GranVia.Gameplay
         private MaterialPropertyBlock _block;
         private Color _glow;
         private bool _released;
+        private Vector3[] _points;
+        private Gradient _gradient;
+
+        private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
+        private static readonly int TintId = Shader.PropertyToID("_Tint");
+        private static readonly GradientColorKey[] ColorKeys = { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) };
+        private static readonly GradientAlphaKey[] AlphaKeys = new GradientAlphaKey[4]; // Se rellena justo antes de cada SetKeys (hilo principal).
 
         /// <summary>0..1: cuánto queda de anillo (lo baja <see cref="Release"/> o el tiempo).</summary>
         public float Strength { get; private set; } = 1f;
@@ -833,29 +840,31 @@ namespace GranVia.Gameplay
             // Se traza de una pasada: los puntos aún no pintados se quedan en la punta del pincel.
             int drawn = Mathf.Max(2, Mathf.CeilToInt(Segments * Mathf.Clamp01(draw * 1.15f)));
             float time = Time.time;
+            _points ??= new Vector3[Segments + 1];
             for (int i = 0; i <= Segments; i++)
             {
                 int k = Mathf.Min(i, drawn);
                 float wobble = 1f + 0.035f * Mathf.Sin(k * 0.45f + _wobbleSeed) + 0.02f * Mathf.Sin(k * 1.3f + _wobbleSeed * 2f + time * 1.5f);
                 float lift = _ground[k] * (radius / Mathf.Max(_radius, 0.01f)) + 0.05f;
-                _line.SetPosition(i, _center + Direction(k) * (radius * wobble) + Vector3.up * lift);
+                _points[i] = _center + Direction(k) * (radius * wobble) + Vector3.up * lift;
             }
 
+            _line.SetPositions(_points); // De una vez: antes eran 73 llamadas a SetPosition por anillo y frame.
+
             // El alfa se come la pincelada: las cerdas del final se secan antes que las del principio.
+            // El degradado y sus claves se reutilizan (colorGradient copia los valores): antes eran tres objetos nuevos por frame.
             float strength = 1f - fade;
-            var gradient = new Gradient();
-            gradient.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[]
-                {
-                    new GradientAlphaKey(0.8f * strength, 0f), new GradientAlphaKey(strength, 0.15f),
-                    new GradientAlphaKey(0.9f * strength, 0.75f), new GradientAlphaKey(0.45f * strength, 1f),
-                });
-            _line.colorGradient = gradient;
+            _gradient ??= new Gradient();
+            AlphaKeys[0] = new GradientAlphaKey(0.8f * strength, 0f);
+            AlphaKeys[1] = new GradientAlphaKey(strength, 0.15f);
+            AlphaKeys[2] = new GradientAlphaKey(0.9f * strength, 0.75f);
+            AlphaKeys[3] = new GradientAlphaKey(0.45f * strength, 1f);
+            _gradient.SetKeys(ColorKeys, AlphaKeys);
+            _line.colorGradient = _gradient;
             _line.textureScale = new Vector2(Mathf.Max(1f, 2f * Mathf.PI * radius / (_width * 5f)), 1f);
 
-            _block.SetColor("_EdgeColor", _glow);
-            _block.SetColor("_Tint", InkFx.Ink);
+            _block.SetColor(EdgeColorId, _glow);
+            _block.SetColor(TintId, InkFx.Ink);
             _line.SetPropertyBlock(_block);
         }
     }

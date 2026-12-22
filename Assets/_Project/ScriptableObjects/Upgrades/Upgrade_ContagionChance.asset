@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 13
   keystone: 0
   flavor: "Quien te roza ya está contado."
+  displayNameEn: "Mark of Death"
+  descriptionEn: "Each body can mark the living nearby: 20% at first and 5% more per level. The marked turn grey and fall soon after."
+  flavorEn: "Whoever brushes past you is already counted."
   baseCost: 30
   costGrowth: 1.55
   maxLevel: 12

@@ -10,7 +10,7 @@ namespace GranVia.Gameplay
     /// volviendo cuervos que siguen a la Muerte según muere la ciudad), hojas que caen, los chorros de la
     /// fuente y el vapor de los carritos de café. Se crea sola al cargar la escena.
     /// </summary>
-    public sealed class CityLife : MonoBehaviour
+    public sealed partial class CityLife : MonoBehaviour
     {
         private const int Flocks = 6;
         private const int BirdsPerFlock = 15;
@@ -81,6 +81,7 @@ namespace GranVia.Gameplay
             _waterMaterial = InkFx.Painted("Chorros", InkFx.Drop, 1f, 1f);
             _steamMaterial = InkFx.PaintedSmoke("Vapor", InkFx.Hex(0xC4B8E0), 0.35f, InkFx.InkBrown);
             CreateBirds(kit.bird);
+            CreateHunters();
             CreateLeaves(kit.leafParticle);
             CreateWater();
             CreateSteam();
@@ -102,7 +103,9 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            UpdateHuntBlend();
             MoveBirds(view.transform.position);
+            StartHunts(view.transform);
             BlowLeaves(view.transform);
             PourWater(view.transform.position);
         }
@@ -170,8 +173,10 @@ namespace GranVia.Gameplay
             {
                 Flock flock = _flocks[f];
 
-                // Con la ciudad medio muerta, los cuervos hacen corro sobre la Muerte.
-                Vector3 home = Vector3.Lerp(flock.Center, new Vector3(eye.x, 0f, eye.z), f < 3 ? dark : 0f);
+                // Con la ciudad medio muerta (o con la bandada de la Muerte cazando), los cuervos hacen corro sobre la Muerte.
+                float crow = f < HuntFlocks ? Mathf.Max(dark, HuntBlend) : dark;
+                Vector3 home = Vector3.Lerp(flock.Center, new Vector3(eye.x, 0f, eye.z), f < 3 ? crow : 0f);
+                float height = Mathf.Lerp(flock.Height, HuntHeight, f < HuntFlocks ? HuntBlend : 0f);
                 if (slaughter && Vector2.Distance(new Vector2(home.x, home.z), new Vector2(eye.x, eye.z)) < 70f)
                 {
                     flock.Fright = 1f;
@@ -188,8 +193,9 @@ namespace GranVia.Gameplay
                     float angle = flock.Phase + i * 0.055f + 0.1f * Mathf.Sin(time * 0.5f + bird.Seed);
                     float radius = flock.Radius * (1f + 0.2f * Mathf.Sin(angle * 2f + flock.Center.x));
                     Vector3 position = home + new Vector3(Mathf.Cos(angle) * radius * 1.35f, 0f, Mathf.Sin(angle) * radius * 0.85f) + bird.Offset;
-                    position.y = ground + flock.Height + bird.Offset.y + 2.5f * Mathf.Sin(angle * 1.3f + flock.Center.x) + 9f * flock.Fright
+                    position.y = ground + height + bird.Offset.y + 2.5f * Mathf.Sin(angle * 1.3f + flock.Center.x) + 9f * flock.Fright
                         + 0.4f * Mathf.Sin(time * 2f + bird.Seed * 3f);
+                    position = HuntPosition(f * BirdsPerFlock + i, position, out float huntFlap);
                     Vector3 step = position - bird.Body.position;
                     bird.Body.position = position;
                     if (step.sqrMagnitude > 1e-6f && step.sqrMagnitude < 25f)
@@ -200,14 +206,16 @@ namespace GranVia.Gameplay
 
                     // Aletea a rachas y planea entre medias.
                     float glide = Mathf.Clamp01(0.5f + 1.6f * Mathf.Sin(time * 0.6f + bird.Seed * 2f) + flock.Fright);
-                    bird.Body.localScale = Vector3.one * Mathf.Lerp(1f, 1.7f, dark);
+                    bird.Body.localScale = Vector3.one * Mathf.Lerp(1f, 1.7f, crow);
                     // La punta va detrás del hombro (el ala se dobla); planeando, las alas algo levantadas en uve.
-                    float beat = time * Mathf.Lerp(17f, 11f, dark) + bird.Seed * 6f;
+                    float beat = time * Mathf.Lerp(17f, 11f, crow) + bird.Seed * 6f;
                     float strength = Mathf.Lerp(0.12f, 1f, glide);
                     float dihedral = (1f - glide) * 0.12f;
-                    _block.SetFloat(FlapId, Mathf.Sin(beat) * strength + dihedral);
-                    _block.SetFloat(FlapTipId, Mathf.Sin(beat - 0.9f) * strength * 1.15f + dihedral);
-                    _block.SetFloat(DarkId, dark);
+                    float wing = float.IsNaN(huntFlap) ? Mathf.Sin(beat) * strength + dihedral : huntFlap;
+                    float wingTip = float.IsNaN(huntFlap) ? Mathf.Sin(beat - 0.9f) * strength * 1.15f + dihedral : huntFlap * 1.15f;
+                    _block.SetFloat(FlapId, wing);
+                    _block.SetFloat(FlapTipId, wingTip);
+                    _block.SetFloat(DarkId, crow);
                     bird.Renderer.SetPropertyBlock(_block);
                 }
             }
@@ -489,6 +497,11 @@ namespace GranVia.Gameplay
 
         private void PourWater(Vector3 eye)
         {
+            if (!_street.Dresser.HasFountain)
+            {
+                return;
+            }
+
             Vector3 fountain = _street.Dresser.FountainPosition;
             if (Vector3.Distance(eye, fountain) > 160f)
             {

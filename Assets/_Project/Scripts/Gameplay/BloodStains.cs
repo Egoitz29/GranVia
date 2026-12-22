@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using GranVia.Crowd;
 using Unity.Collections;
@@ -45,7 +46,13 @@ namespace GranVia.Gameplay
         }
 
         private const int Stride = 48; // Stain y Drop ocupan lo mismo.
-        private const int DripCapacity = 8192;
+
+        /// <summary>
+        /// Manchas pequeñas que se guardan. Los trozos sueltan gotas por frame, no por segundo: cuantos más FPS, más manchas y
+        /// antes se borran las primeras.
+        /// </summary>
+        private const int DripCapacity = 16384;
+
         private const int DropCapacity = 4096;
         private const int DropVertices = 60; // Icosaedro: 20 caras sueltas.
         private const float DropGravity = 13f;
@@ -76,6 +83,13 @@ namespace GranVia.Gameplay
         private Material _material;
         private Material _dropMaterial;
         private MaterialPropertyBlock _properties;
+
+        private static readonly int DropsId = Shader.PropertyToID("_Drops");
+        private static readonly int StainsId = Shader.PropertyToID("_Stains");
+        private static readonly int BloodTimeId = Shader.PropertyToID("_BloodTime");
+        private static readonly int HeadId = Shader.PropertyToID("_Head");
+        private static readonly int CapacityId = Shader.PropertyToID("_Capacity");
+        private static readonly int FullId = Shader.PropertyToID("_Full");
         private int _raycastsLeft;
         private uint _seed = 1;
         private CrowdBloodEventSystem _events;
@@ -166,6 +180,7 @@ namespace GranVia.Gameplay
             if (bloodEnabled)
             {
                 ConsumeEvents();
+                BleedGibs();
                 Draw();
             }
         }
@@ -193,7 +208,7 @@ namespace GranVia.Gameplay
                 Vector3 position = bloodEvent.Position;
                 if (!bloodEvent.IsStain)
                 {
-                    if (!bloodEvent.Bloodless && camera != null && splashes < maxSplashesPerFrame && (position - cameraPosition).sqrMagnitude < splashDistanceSq)
+                    if (!bloodEvent.Bloodless && !bloodEvent.OwnSplash && camera != null && splashes < maxSplashesPerFrame && (position - cameraPosition).sqrMagnitude < splashDistanceSq)
                     {
                         EmitSplash(position, bloodEvent.Scale);
                         splashes++;
@@ -215,7 +230,13 @@ namespace GranVia.Gameplay
 
         private readonly RaycastHit[] _hits = new RaycastHit[8];
 
-        /// <summary>Suelo bajo el punto, saltándose los cuerpos (los ragdolls tienen Rigidbody).</summary>
+        /// <summary>Por debajo de esto (coseno con la vertical) la superficie es una pared o un tronco, no suelo.</summary>
+        private const float MinGroundNormalY = 0.7f;
+
+        /// <summary>
+        /// Suelo bajo el punto, saltándose los cuerpos (los ragdolls tienen Rigidbody) y las caras empinadas: un rayo
+        /// que roza un tronco o una farola chocaba con su lado y la mancha se quedaba pegada a media altura.
+        /// </summary>
         private bool TryFindGround(Vector3 position, out RaycastHit ground)
         {
             ground = default;
@@ -223,7 +244,7 @@ namespace GranVia.Gameplay
             float best = float.MaxValue;
             for (int i = 0; i < count; i++)
             {
-                if (_hits[i].collider.attachedRigidbody == null && _hits[i].distance < best)
+                if (_hits[i].collider.attachedRigidbody == null && _hits[i].normal.y >= MinGroundNormalY && _hits[i].distance < best)
                 {
                     best = _hits[i].distance;
                     ground = _hits[i];
@@ -259,8 +280,8 @@ namespace GranVia.Gameplay
             {
                 _drops.Upload();
                 _properties.Clear();
-                _properties.SetBuffer("_Drops", _drops.Buffer);
-                _properties.SetFloat("_BloodTime", Time.time);
+                _properties.SetBuffer(DropsId, _drops.Buffer);
+                _properties.SetFloat(BloodTimeId, Time.time);
                 Graphics.RenderPrimitives(Params(_dropMaterial), MeshTopology.Triangles, DropVertices, _drops.Count);
             }
         }
@@ -274,11 +295,11 @@ namespace GranVia.Gameplay
 
             ring.Upload();
             _properties.Clear();
-            _properties.SetBuffer("_Stains", ring.Buffer);
-            _properties.SetFloat("_BloodTime", Time.time);
-            _properties.SetInt("_Head", ring.Head);
-            _properties.SetInt("_Capacity", ring.Capacity);
-            _properties.SetInt("_Full", ring.Count >= ring.Capacity ? 1 : 0);
+            _properties.SetBuffer(StainsId, ring.Buffer);
+            _properties.SetFloat(BloodTimeId, Time.time);
+            _properties.SetInt(HeadId, ring.Head);
+            _properties.SetInt(CapacityId, ring.Capacity);
+            _properties.SetInt(FullId, ring.Count >= ring.Capacity ? 1 : 0);
             Graphics.RenderPrimitives(Params(_material), MeshTopology.Triangles, 6, ring.Count);
         }
 
@@ -308,6 +329,25 @@ namespace GranVia.Gameplay
             }
         }
 
+        /// <summary>El surtidor de una muerte, pero saliendo de la herida: hacia <paramref name="normal"/> (fuera del cuerpo) y hacia arriba.</summary>
+        public void SplashFrom(Vector3 wound, Vector3 normal)
+        {
+            if (!bloodEnabled || _drops == null)
+            {
+                return;
+            }
+
+            _raycastsLeft = Mathf.Max(_raycastsLeft, 32);
+            float feet = TryFindGround(wound, out RaycastHit ground) ? ground.point.y : wound.y - 1.2f;
+            int drops = Mathf.RoundToInt(Random(dropsPerSplash.x, dropsPerSplash.y));
+            for (int i = 0; i < drops; i++)
+            {
+                var spread = new Vector3(Random(-1f, 1f), Random(-0.3f, 0.6f), Random(-1f, 1f));
+                Vector3 velocity = (normal + spread * 0.75f).normalized * Random(0.8f, 2.6f) + Vector3.up * Random(0.8f, 2.8f);
+                AddDrop(wound, velocity, i < 1 ? Random(0.06f, 0.08f) : Random(0.022f, 0.05f), feet);
+            }
+        }
+
         /// <summary>Salpicadura dirigida: la bala saca la sangre por donde sale.</summary>
         public void Spray(Vector3 position, Vector3 direction, float amount)
         {
@@ -327,14 +367,127 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Suelta una gota y deja apuntada su mancha para el instante y el sitio en que cae.</summary>
-        private void AddDrop(Vector3 start, Vector3 velocity, float size, float groundHeight)
+        /// <summary>
+        /// Chorro estrecho (una herida que late): <paramref name="drops"/> gotas hacia <paramref name="direction"/>,
+        /// abiertas según <paramref name="spread"/> (0 = todas juntas) y con su mancha al caer si <paramref name="stain"/>.
+        /// </summary>
+        public void Jet(Vector3 position, Vector3 direction, int drops, Vector2 speed, float spread, Vector2 size, bool stain = true)
+        {
+            if (!bloodEnabled || _drops == null)
+            {
+                return;
+            }
+
+            _raycastsLeft = Mathf.Max(_raycastsLeft, 16);
+            float feet = TryFindGround(position, out RaycastHit ground) ? ground.point.y : position.y - 1.2f;
+            for (int i = 0; i < drops; i++)
+            {
+                var jitter = new Vector3(Random(-1f, 1f), Random(-1f, 1f), Random(-1f, 1f));
+                Vector3 velocity = (direction + jitter * spread).normalized * Random(speed.x, speed.y);
+                AddDrop(position, velocity, Random(size.x, size.y), feet, stain);
+            }
+        }
+
+        /// <summary>
+        /// Explosión con gente dentro: un surtidor de sangre en todas direcciones desde el centro; cada gota deja su
+        /// mancha donde cae. <paramref name="amount"/> 1 = una granada.
+        /// </summary>
+        public void Burst(Vector3 center, float radius, float amount)
+        {
+            if (!bloodEnabled || _drops == null || amount <= 0f)
+            {
+                return;
+            }
+
+            float feet = TryFindGround(center, out RaycastHit floor) ? floor.point.y : center.y;
+            int drops = Mathf.RoundToInt(110f * amount);
+
+            // Las gotas salen de donde estaban los cuerpos (a la altura del tronco), hacia fuera y hacia arriba.
+            float spread = Mathf.Max(radius * 0.5f, 0.5f);
+            for (int i = 0; i < drops; i++)
+            {
+                float angle = Random(0f, 2f * Mathf.PI);
+                var outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                Vector3 start = new Vector3(center.x, feet, center.z) + outward * Random(0f, spread) + Vector3.up * Random(0.5f, 1.6f);
+                Vector3 velocity = outward * Random(2.5f, 10f) + Vector3.up * Random(2f, 9f);
+                float size = i < drops / 8 ? Random(0.07f, 0.11f) : Random(0.025f, 0.06f); // Unos cuantos goterones.
+                AddDrop(start, velocity, size, feet);
+            }
+        }
+
+        // ------------------------------------------------------------ Trozos que vuelan
+
+        private const float GibBleedTime = 1.4f;
+        private const int GibDropsPerFrame = 70;
+        private readonly List<(CrowdRagdoll Body, float Until, float Ground)> _gibs = new List<(CrowdRagdoll, float, float)>();
+
+        private void OnEnable() => CrowdRagdoll.Shattered += OnShattered;
+
+        private void OnDisable() => CrowdRagdoll.Shattered -= OnShattered;
+
+        /// <summary>Un peatón reventado por una granada: sus trozos sangran mientras vuelan.</summary>
+        private void OnShattered(CrowdRagdoll body)
+        {
+            float ground = TryFindGround(body.transform.position, out RaycastHit hit) ? hit.point.y : body.transform.position.y;
+            _gibs.Add((body, Time.time + GibBleedTime, ground));
+        }
+
+        /// <summary>
+        /// Cada trozo que va rápido suelta gotas por detrás, como un reguero en el aire, que manchan el suelo al caer.
+        /// Con muchos reventados a la vez se reparte un máximo de gotas por frame.
+        /// </summary>
+        private void BleedGibs()
+        {
+            int budget = GibDropsPerFrame;
+            for (int i = _gibs.Count - 1; i >= 0; i--)
+            {
+                (CrowdRagdoll body, float until, float ground) = _gibs[i];
+                if (body == null || !body.isActiveAndEnabled || !body.IsBroken || Time.time > until)
+                {
+                    _gibs.RemoveAt(i);
+                    continue;
+                }
+
+                float fade = Mathf.Clamp01((until - Time.time) / GibBleedTime); // Al principio chorrea más.
+                foreach (Rigidbody piece in body.Bodies)
+                {
+                    if (budget <= 0)
+                    {
+                        return;
+                    }
+
+                    if (piece == null)
+                    {
+                        continue;
+                    }
+
+                    Vector3 velocity = piece.linearVelocity;
+                    float speed = velocity.magnitude;
+                    if (speed < 2f || Random(0f, 1f) > 0.35f + 0.5f * fade)
+                    {
+                        continue;
+                    }
+
+                    // Sale hacia atrás respecto al trozo, con algo de dispersión: queda como una estela de gotas.
+                    var scatter = new Vector3(Random(-1f, 1f), Random(-0.5f, 1f), Random(-1f, 1f));
+                    Vector3 dropVelocity = velocity * Random(0.55f, 0.85f) + scatter * 1.6f;
+                    AddDrop(piece.worldCenterOfMass, dropVelocity, Random(0.02f, 0.05f) * (0.6f + 0.6f * fade), ground);
+                    budget--;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Suelta una gota y, con <paramref name="stain"/>, deja apuntada su mancha para el instante y el sitio en que
+        /// cae. Sin mancha la gota desaparece al llegar al suelo.
+        /// </summary>
+        private void AddDrop(Vector3 start, Vector3 velocity, float size, float groundHeight, bool stain = true)
         {
             float flight = FlightTime(start.y, velocity.y, groundHeight);
             Vector3 landing = start + velocity * flight;
             landing.y = groundHeight;
             Vector3 normal = Vector3.up;
-            if (_raycastsLeft-- > 0 && TryFindGround(landing, out RaycastHit ground))
+            if (stain && _raycastsLeft-- > 0 && TryFindGround(landing, out RaycastHit ground))
             {
                 flight = FlightTime(start.y, velocity.y, ground.point.y);
                 landing = start + velocity * flight;
@@ -353,6 +506,10 @@ namespace GranVia.Gameplay
                 Gravity = DropGravity,
             });
             _lastLanding = Mathf.Max(_lastLanding, Time.time + flight);
+            if (!stain)
+            {
+                return;
+            }
 
             _drips.Add(new Stain
             {

@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 32
   keystone: 0
   flavor: "Los dedos finos enredan menos."
+  displayNameEn: "Fleshless Hands"
+  descriptionEn: "You reload 14% faster per level."
+  flavorEn: "Thin fingers fumble less."
   baseCost: 300
   costGrowth: 1.6
   maxLevel: 5

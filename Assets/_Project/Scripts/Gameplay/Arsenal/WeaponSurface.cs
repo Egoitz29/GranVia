@@ -34,7 +34,7 @@ namespace GranVia.Gameplay
         /// <summary>Material de una pieza de arma, en el estilo que esté puesto.</summary>
         public static Material Create(string name)
         {
-            return CreateExact(LowPoly && name != "Ember" ? "Toon" + name : name);
+            return CreateExact(LowPoly && name != "Ember" && name != "Rune" ? "Toon" + name : name);
         }
 
         private static Material CreateExact(string name)
@@ -86,11 +86,41 @@ namespace GranVia.Gameplay
                 case "ToonWood":
                     Set(material, Kind.Plain, new Color(0.5f, 0.29f, 0.17f), Color.white, 0f, 0.05f, 0f, 0f);
                     break;
+                case "ToonBlood": // La sangre del cuchillo, la guadaña y la motosierra: los rojos de las gotas y los charcos (Resources/Blood), sin brillo.
+                case "Blood":
+                    Set(material, Kind.Plain, new Color(0.74f, 0.075f, 0.065f), Color.white, 0f, 0.05f, 0f, 0f);
+                    break;
                 case "ToonWrap":
                     Set(material, Kind.Plain, new Color(0.62f, 0.165f, 0.19f), Color.white, 0f, 0.05f, 0f, 0f);
                     break;
+                case "ToonVioletWrap": // Vendas de la guadaña: el violeta del contagio (#AD8AFF), más oscuro para que no compita con él.
+                    Set(material, Kind.Plain, new Color(0.42f, 0.29f, 0.68f), Color.white, 0f, 0.05f, 0f, 0f);
+                    break;
+                case "VioletWrap":
+                    Set(material, Kind.Leather, new Color(0.24f, 0.13f, 0.42f), new Color(0.55f, 0.42f, 0.8f), 0f, 0.36f, 0.7f, 0.85f);
+                    break;
+                case "Rune": // Runas de la hoja: brasa violeta. ScytheRig le pone la emisión según las mejoras.
+                    Set(material, Kind.Plain, new Color(0.3f, 0.16f, 0.55f), Color.white, 0f, 0.3f, 0f, 0f);
+                    material.SetColor("_EmissionColor", new Color(1.3f, 0.75f, 2.6f));
+                    break;
                 case "ToonHole":
                     Set(material, Kind.Plain, new Color(0.07f, 0.06f, 0.09f), Color.white, 0f, 0f, 0f, 0f);
+                    break;
+                case "ToonPaint": // La motosierra: naranja de obra, óxido, goma y cinta americana.
+                case "Paint":
+                    Set(material, Kind.Plain, new Color(0.88f, 0.42f, 0.13f), Color.white, 0f, 0.2f, 0f, 0f);
+                    break;
+                case "ToonRust":
+                case "Rust":
+                    Set(material, Kind.Plain, new Color(0.44f, 0.235f, 0.15f), Color.white, 0f, 0f, 0f, 0f);
+                    break;
+                case "ToonRubber":
+                case "Rubber":
+                    Set(material, Kind.Plain, new Color(0.17f, 0.165f, 0.2f), Color.white, 0f, 0.1f, 0f, 0f);
+                    break;
+                case "ToonTape":
+                case "Tape":
+                    Set(material, Kind.Plain, new Color(0.64f, 0.66f, 0.68f), Color.white, 0f, 0.25f, 0f, 0f);
                     break;
                 case "ToonBone":
                     Set(material, Kind.Plain, new Color(0.80f, 0.72f, 0.56f), Color.white, 0f, 0.05f, 0f, 0f);

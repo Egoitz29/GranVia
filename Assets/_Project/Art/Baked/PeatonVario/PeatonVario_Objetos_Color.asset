@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!28 &2800000
+Texture2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: PeatonVario_Objetos_Color
+  m_ImageContentsHash:
+    serializedVersion: 2
+    Hash: 00000000000000000000000000000000
+  m_IsAlphaChannelOptional: 0
+  serializedVersion: 4
+  m_Width: 143
+  m_Height: 1
+  m_CompleteImageSize: 572
+  m_MipsStripped: 0
+  m_TextureFormat: 4
+  m_MipCount: 1
+  m_IsReadable: 1
+  m_IsPreProcessed: 0
+  m_IgnoreMipmapLimit: 1
+  m_MipmapLimitGroupName: 
+  m_StreamingMipmaps: 0
+  m_StreamingMipmapsPriority: 0
+  m_VTOnly: 0
+  m_AlphaIsTransparency: 0
+  m_ImageCount: 1
+  m_TextureDimension: 2
+  m_TextureSettings:
+    serializedVersion: 2
+    m_FilterMode: 0
+    m_Aniso: 1
+    m_MipBias: 0
+    m_WrapU: 1
+    m_WrapV: 1
+    m_WrapW: 1
+  m_LightmapFormat: 0
+  m_ColorSpace: 1
+  m_PlatformBlob: 
+  image data: 572
+  _typelessdata: 171112ff273047ff29344dff2a2228ff2b2826ff2c3b5bff2e2220ff2e2624ff2e3f61ff2f503dff304368ff323e38ff32476eff335a44ff34322fff344b75ff356048ff364f7cff37654cff393c44ff396976ff3e434dff3e5248ff3e5e96ff3e7786ff3f7a5aff414651ff417e8eff4891a4ff4a2f22ff4a3428ff4e7a3cff4f5866ff4fa3b8ff523664ff523d33ff54301fff543128ff5c3c71ff613f78ff614830ff627aa3ff672824ff6b3d31ff6b3f2aff6b4a30ff6b5041ff6b81a6ff6c967aff6db0beff6e9a4bff6fb0c4ff71512dff7a4e9aff7c5d3bff7c8288ff808488ff81302aff8a332cff8a8378ff8b6140ff8c9298ff8db359ff8fb8c9ff90505aff906737ff906aa5ff93352eff9a6e3aff9ba1a7ff9c3830ff9c8260ff9dbf78ff9e9480ff9fa6aeffa2abbaffa3db75ffa45a66ffa4753dffa53b32ffa8754bffa8d8b0ffa9afb5ffadc7ceffae606cffae7c40ffb0403affb0614affb1b7b0ffb4b9beffb9824affbaad93ffbb926effbcb4a6ffbcc4bcffbfb5a0ffc3c8ccffc7b99dffc8453affc8606fffc86d7cffc9805fffc9a15affc9a77affc9cdd1ffccc1abffcf9b3cffcf9b5cffd06356ffd0d9d0ffd1665affd1b38bffd2c3a7ffd36e62ffd8cfbcffd9b07affd9b98effd9d0c0ffdb3324ffdbcdaeffdce9e4ffddd4c4ffdecfadffdee6dcffe07a8affe0a04fffe2d6bdffe2d9c6ffe3ad68ffe4af6affe6b55cffe6b678ffe9dbbbffeab8b5ffebd9baffedd9a8ffede4cfffefe3c8ffefe4caffefe8d8fff0a9b4fff0e2c2fff3ead8ff
+  m_StreamData:
+    serializedVersion: 2
+    offset: 0
+    size: 0
+    path: 

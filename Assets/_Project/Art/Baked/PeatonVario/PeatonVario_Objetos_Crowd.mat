@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: PeatonVario_Objetos_Crowd
+  m_Shader: {fileID: 4800000, guid: fdb602f1c6170124abfa32afe44ad887, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _CROWD_BONES
+  - _CROWD_STYLED
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 04bdbae8c21f8f1408ec3864778c4881, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetailMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VatNormalTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _VatPositionTex:
+        m_Texture: {fileID: 2800000, guid: ab6c8aa793eec5b48b656ca8fee956fd, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AnimPhase: 0
+    - _Cull: 2
+    - _Cutoff: 0.5
+    - _Fade: 1
+    - _Look: 0
+    - _LookRows: 0
+    - _VatDeathClipCount: 3
+    - _VatFrameCount: 31
+    - _VatGestureFrames: 32
+    - _VatGestureStart: 311
+    - _VatRowsPerFrame: 1
+    - _VatTextureWidth: 447
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _Cut: {r: 0, g: 0, b: 0, a: 0}
+    - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _Grey: {r: 0, g: 0, b: 0, a: 0}
+    - _Section: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionCloth0: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionCloth1: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionCloth2: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionCloth3: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionFront: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionRight: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionRim0: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionRim1: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionRim2: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionRim3: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionSkin0: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionSkin1: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionSkin2: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionSkin3: {r: 0, g: 0, b: 0, a: 0}
+    - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 0.3}
+    - _VatDeathFrameCounts: {r: 130, g: 78, b: 72, a: 0}
+    - _VatDeathStartFrames: {r: 31, g: 161, b: 239, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

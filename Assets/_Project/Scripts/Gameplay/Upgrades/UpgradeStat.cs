@@ -17,8 +17,7 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Almas que da cada muerte.</summary>
         SoulsPerDeath = 2,
 
-        /// <summary>Probabilidad (0..1) de golpe crítico al segar.</summary>
-        CritChance = 3,
+        // 3 era CritChance (crítico de la guadaña, quitado): no reutilizar el número.
 
         /// <summary>1 o más = se puede mantener pulsado para segar sin hacer clic cada vez.</summary>
         HoldToReap = 4,
@@ -50,8 +49,7 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Recarga (s) de la sombra lanzable.</summary>
         ShadowCooldown = 13,
 
-        /// <summary>Multiplicador del radio en un golpe crítico (2 = el doble).</summary>
-        CritPower = 14,
+        // 14 era CritPower (crítico de la guadaña, quitado): no reutilizar el número.
 
         /// <summary>1 o más = cada siega se repite medio segundo después en el mismo sitio (eco).</summary>
         ReapEcho = 15,
@@ -85,6 +83,53 @@ namespace GranVia.Gameplay.Upgrades
 
         /// <summary>1 o más = cada bala que acierta estalla.</summary>
         CursedRounds = 25,
+
+        /// <summary>1 o más = se tiene el cuchillo de caza (tecla 6).</summary>
+        Knife = 26,
+
+        /// <summary>1 o más = se tiene la motosierra (tecla 5).</summary>
+        Chainsaw = 27,
+
+        /// <summary>1 o más = se tiene la minigun (tecla 7).</summary>
+        Minigun = 28,
+
+        /// <summary>1 o más = se tiene el lanzagranadas (tecla 8).</summary>
+        Launcher = 29,
+
+        /// <summary>1 o más = se tiene el imán de almas (tecla 4).</summary>
+        SoulMagnet = 30,
+
+        /// <summary>1 o más = la guadaña se puede lanzar como un búmeran (tecla Q con ella en la mano).</summary>
+        ScytheBoomerang = 31,
+
+        /// <summary>Segundos entre las cazas de la Bandada de la Muerte. 0 = sin bandada.</summary>
+        FlockInterval = 32,
+
+        // ---- Árbol nuevo (el del laboratorio). En el catálogo de la partida se quedan en su valor neutro.
+
+        /// <summary>
+        /// Gente que muere con cada toque de la mano. 0 = como siempre: la mano comparte radio y recarga con la guadaña.
+        /// Con 1 o más, la mano va por su cuenta (rama de magia) y la guadaña no la cambia.
+        /// </summary>
+        HandVictims = 33,
+
+        /// <summary>1 o más = se tiene el báculo de plaga (tecla 4).</summary>
+        PlagueStaff = 34,
+
+        /// <summary>Factor sobre lo que tarda cada golpe de las armas cuerpo a cuerpo (1 = normal).</summary>
+        MeleeTime = 35,
+
+        /// <summary>Metros de más que alcanzan las armas cuerpo a cuerpo.</summary>
+        MeleeReach = 36,
+
+        /// <summary>Factor sobre el cargador de las armas a distancia (1 = normal).</summary>
+        MagazineScale = 37,
+
+        /// <summary>Factor sobre la espera de toda la magia: mano, charco, báculo y cuervos (1 = normal).</summary>
+        MagicWait = 38,
+
+        /// <summary>Niveles de más de la magia: víctimas de la mano, del báculo y de cada cuervo, y metros del charco.</summary>
+        MagicPower = 39,
     }
 
     /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>

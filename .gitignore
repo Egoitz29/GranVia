@@ -140,3 +140,6 @@ crashlytics-build.properties
 # Python (scripts de Blender)
 __pycache__/
 *.pyc
+
+# Capturas para Steam (Tools > Gran Vía > Capturas para Steam)
+/[Cc]apturas/

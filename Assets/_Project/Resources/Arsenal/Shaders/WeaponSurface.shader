@@ -14,6 +14,7 @@ Shader "GranVia/Arsenal/WeaponSurface"
         _Grime("Mugre", Range(0, 1)) = 0.6
         [Enum(Acero, 0, Madera, 1, Hueso, 2, Tela, 3, Cuero, 4, Liso, 5)] _Kind("Material", Float) = 0
         [HDR] _EmissionColor("Emisión", Color) = (0, 0, 0, 1)
+        [HideInInspector] _SinkPlane("", Vector) = (0, 0, 0, 0)
         [HideInInspector] _BaseMap("", 2D) = "white" {}
         [HideInInspector] _Cutoff("", Float) = 0.5
     }
@@ -48,17 +49,8 @@ Shader "GranVia/Arsenal/WeaponSurface"
                 half4 _BaseColor, _WearColor, _GrimeColor, _EmissionColor;
                 half _Metallic, _Smoothness, _Wear, _Grime, _Cutoff;
                 float _Kind;
+                float4 _SinkPlane; // Lo que queda detrás no se pinta (la hoja del cuchillo dentro de un cuerpo); a cero, nada.
             CBUFFER_END
-
-            // Toque de la mano (DeathArmView): un pulso de tinta con filo violeta recorre el brazo hasta la punta del
-            // índice, como la mancha de los muertos (CrowdVatInput.hlsl). Global, porque solo lo usa la mano suelta.
-            // _HandInk: xyz = de dónde sale (mundo), w = radio del frente (m); 0 = nada. _HandInkBand: metros de tinta
-            // por detrás del frente (más atrás el brazo vuelve a su color).
-            // _HandInkDir: hacia dónde avanza (del codo a la punta del dedo, unitario). Solo avanza a lo largo del brazo:
-            // nada por detrás del codo (al estirar mucho la mano, la parte alta del brazo entra en pantalla).
-            float4 _HandInk;
-            float4 _HandInkDir;
-            float _HandInkBand;
 
             struct Attributes
             {
@@ -131,43 +123,9 @@ Shader "GranVia/Arsenal/WeaponSurface"
                 return normalize(abs(area) * normal - slope);
             }
 
-            // Ruido de manchas: suma de senos girados (el mismo que la mancha de los muertos).
-            float InkBlotch(float3 p)
-            {
-                float n = sin(p.x * 1.0 + p.y * 1.7) * sin(p.z * 1.3 - p.y * 0.9);
-                n += 0.55 * sin(p.y * 2.3 + p.x * 1.1 - p.z * 0.7) * sin(p.x * 1.9 + p.z * 2.2);
-                n += 0.30 * sin(p.z * 4.1 + p.y * 3.3) * sin(p.x * 3.7 - p.y * 2.9);
-                return n;
-            }
-
-            float InkCrisp(float value)
-            {
-                return saturate(value / max(fwidth(value) * 0.8, 1e-4) + 0.5);
-            }
-
-            // Cuánto es tinta este píxel (x) y cuánto filo violeta (y).
-            float2 HandInk(float3 world)
-            {
-                if (_HandInk.w <= 0)
-                {
-                    return 0;
-                }
-
-                // El ruido va atado al brazo: medido desde el codo (que avanza con él al estirarse) y girado con la
-                // cámara (el brazo gira con ella). Así la mancha no resbala ni al andar ni al estirar la mano.
-                float3 view = mul((float3x3)UNITY_MATRIX_V, world - _HandInk.xyz);
-                float blotch = InkBlotch(view * 45.0);
-                float spikes = pow(saturate(InkBlotch(view * 110.0 + 3.1) * 0.6), 3.0);
-                float distanceToStart = dot(world - _HandInk.xyz, _HandInkDir.xyz);
-                float front = distanceToStart + blotch * 0.010 + spikes * 0.022 - _HandInk.w;
-                float inside = (1 - InkCrisp(front)) * InkCrisp(distanceToStart);
-                float rim = inside * InkCrisp(front + 0.009);
-                float tail = distanceToStart + InkBlotch(view * 35.0 + 7.7) * 0.014 - (_HandInk.w - _HandInkBand);
-                return float2(inside * max(InkCrisp(tail), rim), rim);
-            }
-
             half4 Fragment(Varyings input, bool front : SV_IsFrontFace) : SV_Target
             {
+                clip(dot(input.world, _SinkPlane.xyz) + _SinkPlane.w);
                 float3 p = input.grain;
                 float3 footprint = fwidth(p);
                 float wear = saturate(input.tint.r);
@@ -248,11 +206,6 @@ Shader "GranVia/Arsenal/WeaponSurface"
                 metallic *= 1 - 0.6 * saturate(dirt);
                 smoothness = saturate(smoothness * (1 - 0.6 * saturate(dirt)));
 
-                // Tinta del toque: negra y mate; el filo brilla violeta (InkFx.ShadowViolet en lineal).
-                float2 ink = HandInk(input.world);
-                albedo = lerp(albedo, float3(0.0080, 0.0056, 0.0060), ink.x);
-                metallic *= 1 - ink.x;
-                smoothness = lerp(smoothness, 0.25, ink.x);
 
                 float3 normal = normalize(input.normal) * (front ? 1 : -1);
                 normal = Bump(input.world, normal, height);
@@ -280,8 +233,7 @@ Shader "GranVia/Arsenal/WeaponSurface"
                 surface.occlusion = lerp(0.35, 1, open);
                 // Reborde: de noche la silueta se recorta con la luz que haya en el cielo.
                 float rim = pow(1 - saturate(dot(normal, lighting.viewDirectionWS)), 3);
-                surface.emission = _EmissionColor.rgb * (1 - ink.x) + rim * open * 0.22 * (lighting.bakedGI + 0.012)
-                    + float3(0.42, 0.25, 1.0) * 1.8 * ink.y;
+                surface.emission = _EmissionColor.rgb + rim * open * 0.22 * (lighting.bakedGI + 0.012);
                 surface.alpha = 1;
 
                 half4 color = UniversalFragmentPBR(lighting, surface);

@@ -34,7 +34,21 @@ CBUFFER_START(UnityPerMaterial)
     float _LookRows;
     float4 _Grey;
     float4 _Cut;
-    half _InkInside;
+    float4 _Section;      // Partido por la guadaña: centro de la sección (mundo); w = +1 mitad de abajo, -1 la de arriba, 0 entero.
+    float4 _SectionRight; // Semieje de la sección hacia la derecha del cuerpo (mundo, m).
+    float4 _SectionFront; // Semieje de la sección hacia delante del cuerpo (mundo, m).
+    float4 _SectionRim0;  // Contorno real del corte: su radio (en semiejes) en 16 direcciones, de 4 en 4.
+    float4 _SectionRim1;
+    float4 _SectionRim2;
+    float4 _SectionRim3;
+    float4 _SectionSkin0; // Hasta dónde llega la piel bajo la ropa en esas 16 direcciones.
+    float4 _SectionSkin1;
+    float4 _SectionSkin2;
+    float4 _SectionSkin3;
+    float4 _SectionCloth0; // Columna del atlas de la ropa cortada por fuera de la piel (-1: no hay) en esas direcciones.
+    float4 _SectionCloth1;
+    float4 _SectionCloth2;
+    float4 _SectionCloth3;
     UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 
@@ -145,6 +159,19 @@ half CrowdCrisp(float value, float width)
 static half3 CrowdCutGlint = 0; // Destello del corte recién hecho (lo fija CrowdGreyTouch; se suma tal cual).
 static const half3 CrowdCutGlintColor = half3(0.85, 0.69, 0.40) * 3.0; // InkFx.BoneWarm (#EDD9A8) en lineal, al rojo.
 
+// Cuerpo desmembrado (lo fija el fragment con _CROWD_CAPS): la tinta no se mide desde _Grey sino desde los cortes de
+// cada trozo, que la malla lleva en cada vértice; así va pegada a los trozos que salen volando, como la del sombrero.
+static bool CrowdInkFromCuts = false;
+static float CrowdInkCutDistance = 0;
+
+// Cuánta tinta queda: 1 mientras se abre; al cubrirle entero (AgentGrey.MaxRadius = 1,9 m) se suelta en
+// AgentGrey.SettleDuration (0,8 s, hasta 2,14 m) hacia el gris del todo, que ya lleva en _BaseColor.
+half CrowdGreyKeep(float radius)
+{
+    float t = saturate((radius - 1.9) / 0.24);
+    return 1.0 - t * t * (3.0 - 2.0 * t);
+}
+
 // Fija CrowdGreyAmount, CrowdInkAmount y CrowdCutGlint, y devuelve cuánto brilla aquí el filo (0..1).
 half CrowdGreyTouch(float3 positionWS)
 {
@@ -157,8 +184,21 @@ half CrowdGreyTouch(float3 positionWS)
     }
 
     float radius = _Grey.w;
-    bool cut = _Cut.w > 0.5;
-    float distanceToTouch = cut ? abs(dot(positionWS - _Grey.xyz, _Cut.xyz)) : distance(positionWS, _Grey.xyz);
+    if (_Cut.w > 1.5) // AgentCut.TouchMode: el dedo de la Muerte.
+    {
+        // Sin mancha: todo el cuerpo pasa a la vez al gris (el radio solo marca el tiempo: hasta 0,8 m, ~1,2 s) y,
+        // al acabar, un pulso violeta lo recorre entero: sube rápido y se apaga despacio.
+        CrowdGreyAmount = smoothstep(0.0, 1.0, saturate(radius / 0.8)) * CrowdGreyKeep(radius);
+        float pulse = saturate((radius - 0.62) / 0.6);
+        half glow = smoothstep(0.0, 0.2, pulse) * (1.0 - smoothstep(0.2, 1.0, pulse));
+        // Un poco de grano de tinta para que el brillo no sea plano.
+        return glow * (0.42 + 0.08 * CrowdInkBlotch(positionWS * 7.0));
+    }
+
+    // Desde los cortes empieza como el tajo: una raya recta con su destello que luego se abre.
+    bool cut = _Cut.w > 0.5 || CrowdInkFromCuts;
+    float distanceToTouch = CrowdInkFromCuts ? CrowdInkCutDistance
+        : cut ? abs(dot(positionWS - _Grey.xyz, _Cut.xyz)) : distance(positionWS, _Grey.xyz);
     // El borde ondula como el de un charco, más cuanto más se ha abierto (al salir del dedo es una gota). El tajo
     // empieza recto como una regla y se va deshilachando al abrirse.
     float blotch = CrowdInkBlotch(positionWS * 7.0);
@@ -184,7 +224,7 @@ half CrowdGreyTouch(float3 positionWS)
     half rim = inside * CrowdCrisp(front + rimWidth, pixel);
 
     // Sin banda de tinta fresca: detrás del filo violeta va directamente el gris de los muertos.
-    CrowdGreyAmount = inside;
+    CrowdGreyAmount = inside * CrowdGreyKeep(radius);
     CrowdInkAmount = inside * rim;
     return rim;
 }
@@ -193,15 +233,216 @@ half CrowdGreyTouch(float3 positionWS)
 
 // Color del atlas del peatón. _BaseColor (AgentTint) es blanco en los vivos; al marcar o morir se
 // vuelve gris: la ropa pierde el color y se apaga.
-half3 CrowdAlbedo(float2 uv)
+// El tinte que lleva de verdad este píxel: el suyo o, donde ya llegó la tinta, el gris de los muertos.
+half3 CrowdTintNow()
 {
     half3 deathTint = _CrowdDeathTint.a > 0 ? _CrowdDeathTint.rgb : half3(0.27, 0.27, 0.31);
-    half3 tint = lerp(_BaseColor.rgb, deathTint, CrowdGreyAmount);
+    return lerp(_BaseColor.rgb, deathTint, CrowdGreyAmount);
+}
+
+half3 CrowdAlbedo(float2 uv)
+{
+    half3 tint = CrowdTintNow();
     half3 color = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
     half alive = saturate(dot(tint, half3(0.2126, 0.7152, 0.0722)));
     half grey = dot(color, half3(0.2126, 0.7152, 0.0722));
     color = lerp(grey.xxx, color, saturate(alive * 1.6 - 0.6));
     return lerp(color * tint, CrowdInkColor, CrowdInkAmount);
+}
+
+// ---------------------------------------------------------------------------- Sección del tajo
+
+// Partido por la guadaña (CrowdRagdoll.Split, palabra clave _CROWD_SECTION): cada mitad acaba recta en el plano del
+// corte y, por el hueco, en vez de ver el cuerpo hueco por dentro se ve su sección, como un corte de anatomía low poly:
+// carne en caras planas, la columna y las tripas, con bordes de tinta. Es el punto de impacto:
+// se queda gris en cuanto empieza la tinta de la Muerte, que desde ahí se abre por fuera.
+
+// Hacia el hueco: sale de esta mitad por el corte.
+float3 CrowdSectionOut()
+{
+    return normalize(cross(_SectionFront.xyz, _SectionRight.xyz)) * _Section.w;
+}
+
+// Coordenadas en la sección: x a la derecha del cuerpo, y hacia delante; ±1 en el borde del tronco.
+float2 CrowdSectionCoordinates(float3 positionWS)
+{
+    float3 offset = positionWS - _Section.xyz;
+    return float2(dot(offset, _SectionRight.xyz) / dot(_SectionRight.xyz, _SectionRight.xyz),
+                  dot(offset, _SectionFront.xyz) / dot(_SectionFront.xyz, _SectionFront.xyz));
+}
+
+// Polígono regular de lados planos (distancia con signo, < 0 dentro): las formas son facetadas, como los modelos.
+float CrowdFacets(float2 p, float2 center, float apothem, float sides, float turn)
+{
+    float2 q = p - center;
+    float angle = atan2(q.y, q.x) + turn;
+    float step = 6.2831853 / sides;
+    float k = angle - step * floor(angle / step + 0.5);
+    return length(q) * cos(k) - apothem;
+}
+
+// Hasta dónde llega el cuerpo en la dirección de p (en semiejes): el contorno real del corte, medido al partir la malla
+// (CrowdRagdoll.Halves) en 16 direcciones y suavizado entre ellas.
+// Un valor por dirección (16, de 4 en 4) en la dirección de p: suavizado entre direcciones o el de la más cercana.
+float CrowdSectionTable(float4 v0, float4 v1, float4 v2, float4 v3, float2 p, bool smooth)
+{
+    float values[16] =
+    {
+        v0.x, v0.y, v0.z, v0.w, v1.x, v1.y, v1.z, v1.w,
+        v2.x, v2.y, v2.z, v2.w, v3.x, v3.y, v3.z, v3.w,
+    };
+    float sector = (atan2(p.y, p.x) + PI) / (2.0 * PI) * 16.0 - 0.5;
+    float first = floor(sector);
+    int a = ((int)first + 16) % 16;
+    int b = (a + 1) % 16;
+    float blend = sector - first;
+    return smooth ? lerp(values[a], values[b], blend) : (blend < 0.5 ? values[a] : values[b]);
+}
+
+float CrowdSectionRim(float2 p)
+{
+    float rim = CrowdSectionTable(_SectionRim0, _SectionRim1, _SectionRim2, _SectionRim3, p, true);
+    return rim > 0.0 ? rim : 1.25; // Sin contorno: el óvalo de la sección, con margen (como antes).
+}
+
+// Si en p el corte pasa por la ropa (por fuera de la piel), la columna del atlas de esa prenda; si es carne, -1.
+float CrowdSectionCloth(float2 p)
+{
+    float skin = CrowdSectionTable(_SectionSkin0, _SectionSkin1, _SectionSkin2, _SectionSkin3, p, true);
+    float column = CrowdSectionTable(_SectionCloth0, _SectionCloth1, _SectionCloth2, _SectionCloth3, p, false);
+    return skin > 0.0 && column >= 0.0 && length(p) > skin ? column : -1.0;
+}
+
+half3 CrowdLinear(half3 srgb)
+{
+    return pow(srgb, 2.2);
+}
+
+// Color de la sección en el punto p (coordenadas de CrowdSectionCoordinates).
+half3 CrowdSectionAlbedo(float2 p, out half ink)
+{
+    const half3 muscle = CrowdLinear(half3(0.54, 0.11, 0.13));     // #8A1C22, algo más oscuro que la sangre del suelo
+    const half3 deepMuscle = CrowdLinear(half3(0.42, 0.07, 0.10)); // #6A1219
+    const half3 bone = CrowdLinear(half3(0.93, 0.85, 0.66));       // InkFx.BoneWarm (#EDD9A8)
+    const half3 liver = CrowdLinear(half3(0.37, 0.12, 0.16));      // #5E1F2A
+    const half3 stomach = CrowdLinear(half3(0.78, 0.42, 0.45));    // #C76A73
+    const half3 gut = CrowdLinear(half3(0.88, 0.60, 0.58));        // #E09A93
+    const half3 gutInside = CrowdLinear(half3(0.61, 0.23, 0.27));  // #9C3B45
+    const half3 artery = CrowdLinear(half3(0.76, 0.09, 0.14));     // #C21824
+
+    float aa = max(fwidth(p.x) + fwidth(p.y), 1e-4);
+    float lines = 1e3; // Distancia al borde más cercano: ahí va la raya de tinta.
+
+    // Carne en gajos planos que salen del centro, como las caras de un modelo low poly.
+    float sector = floor((atan2(p.y, p.x) + 3.14159) / 0.6981);
+    half3 color = muscle * (1.0 + (frac(sin(sector * 12.9898) * 43758.5453) - 0.5) * 0.16);
+
+    // Lomos a los lados de la columna (la carne llega hasta la piel, sin borde de grasa).
+    float d = min(CrowdFacets(p, float2(-0.30, -0.58), 0.20, 6.0, 0.3), CrowdFacets(p, float2(0.30, -0.58), 0.20, 6.0, -0.3));
+    color = lerp(color, deepMuscle, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // Vértebra con el canal de la médula.
+    d = CrowdFacets(p, float2(0.0, -0.60), 0.18, 6.0, 0.52);
+    color = lerp(color, bone, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+    d = CrowdFacets(p, float2(0.0, -0.58), 0.055, 5.0, 0.0);
+    color = lerp(color, CrowdInkColor, 1.0 - CrowdCrisp(d, aa));
+
+    // Aorta, delante de la columna.
+    d = CrowdFacets(p, float2(-0.10, -0.30), 0.075, 6.0, 0.0);
+    color = lerp(color, artery, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+    color = lerp(color, CrowdInkColor, 1.0 - CrowdCrisp(d + 0.04, aa));
+
+    // Hígado a la derecha y estómago a la izquierda.
+    d = CrowdFacets(p, float2(0.36, 0.02), 0.32, 7.0, 0.2);
+    color = lerp(color, liver, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+    d = CrowdFacets(p, float2(-0.36, 0.12), 0.25, 6.0, 0.7);
+    color = lerp(color, stomach, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // Tripas: tubos cortados de través, cada uno con su luz más oscura.
+    const float3 loops[5] =
+    {
+        float3(-0.06, 0.50, 0.12), float3(0.20, 0.52, 0.11), float3(-0.30, 0.48, 0.10),
+        float3(0.06, 0.73, 0.10), float3(-0.18, 0.70, 0.09)
+    };
+    [unroll] for (int i = 0; i < 5; i++)
+    {
+        d = CrowdFacets(p, loops[i].xy, loops[i].z, 6.0, i * 1.3);
+        color = lerp(color, gut, 1.0 - CrowdCrisp(d, aa));
+        lines = min(lines, abs(d));
+        color = lerp(color, gutInside, 1.0 - CrowdCrisp(d + loops[i].z * 0.55, aa));
+    }
+
+    // Rayas de tinta en los bordes, como el contorno de la ciudad (en ink: se ponen después de secar el color).
+    ink = (1.0 - CrowdCrisp(lines - max(0.016, aa * 0.75), aa)) * 0.9;
+    return color;
+}
+
+// Lo que la tinta de la Muerte ya ha secado de la sección (0..1). El tajo es el punto de impacto: la tinta sale de ahí,
+// así que la sección es lo primero en quedarse gris y desde ella crece el gris por fuera. Sin tinta en curso, gris si el
+// cuerpo ya lo es.
+half CrowdSectionDry()
+{
+    if (_Grey.w > 0)
+    {
+        return 1.0;
+    }
+
+    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.6);
+    return 1.0 - alive;
+}
+
+// ---------------------------------------------------------------------------- Sección de un miembro
+
+// La tapa de un miembro cortado (CrowdRagdoll.AddCaps: brazos, piernas, cuello; el disco y la granada), del mismo
+// estilo que la sección del tajo: carne en gajos planos, el hueso en el centro con su médula, una arteria, la piel por
+// el borde y rayas de tinta. p va del centro del corte (0) a su borde (longitud 1).
+half3 CrowdLimbSectionAlbedo(float2 p, out half ink)
+{
+    const half3 muscle = CrowdLinear(half3(0.54, 0.11, 0.13));     // Como la sección del tajo.
+    const half3 deepMuscle = CrowdLinear(half3(0.42, 0.07, 0.10));
+    const half3 bone = CrowdLinear(half3(0.93, 0.85, 0.66));       // InkFx.BoneWarm (#EDD9A8)
+    const half3 marrow = CrowdLinear(half3(0.62, 0.24, 0.22));     // #9E3D38
+    const half3 artery = CrowdLinear(half3(0.76, 0.09, 0.14));     // #C21824
+    const half3 skin = CrowdLinear(half3(0.86, 0.62, 0.52));       // #DB9E85, la piel y la grasa del borde
+
+    float aa = max(fwidth(p.x) + fwidth(p.y), 1e-4);
+    float lines = 1e3;
+
+    // Carne en gajos planos que salen del centro.
+    float sector = floor((atan2(p.y, p.x) + 3.14159) / 0.8976);
+    half3 color = muscle * (1.0 + (frac(sin(sector * 12.9898) * 43758.5453) - 0.5) * 0.18);
+
+    // Dos paquetes de músculo más oscuros.
+    float d = min(CrowdFacets(p, float2(0.38, 0.30), 0.21, 6.0, 0.4), CrowdFacets(p, float2(-0.34, -0.36), 0.19, 6.0, -0.2));
+    color = lerp(color, deepMuscle, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // Piel por el borde.
+    d = 0.86 - length(p);
+    color = lerp(color, skin, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // El hueso con su médula.
+    d = CrowdFacets(p, float2(0.0, 0.0), 0.30, 6.0, 0.52);
+    color = lerp(color, bone, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+    d = CrowdFacets(p, float2(0.0, 0.0), 0.12, 6.0, 0.0);
+    color = lerp(color, marrow, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+
+    // Arteria, a un lado del hueso.
+    d = CrowdFacets(p, float2(0.16, -0.50), 0.075, 6.0, 0.0);
+    color = lerp(color, artery, 1.0 - CrowdCrisp(d, aa));
+    lines = min(lines, abs(d));
+    color = lerp(color, CrowdInkColor, 1.0 - CrowdCrisp(d + 0.04, aa));
+
+    ink = (1.0 - CrowdCrisp(lines - max(0.016, aa * 0.75), aa)) * 0.9;
+    return color;
 }
 
 float _CityNight; // 0 = de día, 1 = de noche (lo pone CityAtmosphere).
@@ -213,7 +454,7 @@ half3 CrowdMoonRim(float3 positionWS, half3 normalWS)
     float3 toCamera = _WorldSpaceCameraPos - positionWS;
     float distance = length(toCamera);
     half rim = pow(1.0 - saturate(dot(normalWS, toCamera / max(distance, 1e-3))), 3.0);
-    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.6);
+    half alive = saturate(dot(CrowdTintNow(), half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.6);
     half above = saturate(normalWS.y * 0.5 + 0.6); // Viene del cielo.
     return half3(0.11, 0.17, 0.31) * rim * above * alive * _CityNight * saturate(1.0 - distance / 140.0);
 }
@@ -230,7 +471,7 @@ inline void InitializeSimpleLitSurfaceData(float2 uv, out SurfaceData outSurface
 #ifdef _CROWD_DETAIL
     // Brillo propio de cada material (B = pulido, A = fuerza), normalizado: el cuero concentra el reflejo y la tela lo reparte.
     half2 gloss = SAMPLE_TEXTURE2D(_DetailMap, sampler_DetailMap, uv).ba;
-    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.3);
+    half alive = saturate(dot(CrowdTintNow(), half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.3);
     half4 specularSmoothness = half4((gloss.y * (0.25 + gloss.x * gloss.x * 2.2) * alive).xxx, gloss.x * 0.85);
 #else
     half4 specularSmoothness = SampleSpecularSmoothness(uv, outSurfaceData.alpha, _SpecColor, TEXTURE2D_ARGS(_SpecGlossMap, sampler_SpecGlossMap));
@@ -279,7 +520,7 @@ half3 CrowdSkyRim(float2 uv, float3 positionWS, half3 normalWS)
     half2 gloss = SAMPLE_TEXTURE2D(_DetailMap, sampler_DetailMap, uv).ba;
     half3 view = (half3)normalize(_WorldSpaceCameraPos - positionWS);
     half rim = pow(1.0 - saturate(dot(normalWS, view)), 4.0);
-    half alive = saturate(dot(_BaseColor.rgb, half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.3);
+    half alive = saturate(dot(CrowdTintNow(), half3(0.2126, 0.7152, 0.0722)) * 1.6 - 0.3);
     return SampleSH(reflect(-view, normalWS)) * gloss.y * (0.04 + 0.6 * rim) * alive;
 }
 #endif
@@ -302,6 +543,37 @@ int2 VatTexel(uint vertexIndex, uint frame)
     return int2(vertexIndex % width, frame * (uint)_VatRowsPerFrame + vertexIndex / width);
 }
 
+#ifdef _CROWD_BONES
+// Los cameos (CrowdCameoBaker.cs): en vez de cada vértice, la textura guarda por fotograma la matriz de cada mezcla de
+// huesos, en tres texels seguidos (una fila de la matriz cada uno). La UV0.x del vértice dice cuál es la suya y su
+// posición es la de reposo. Así cien personajes únicos ocupan un par de megas y no cien.
+float3x4 CrowdBoneMatrix(float2 vatCoordinates, uint frame)
+{
+    uint first = (uint)(vatCoordinates.x + 0.5) * 3u;
+    return float3x4(
+        LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(first, frame), 0),
+        LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(first + 1u, frame), 0),
+        LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(first + 2u, frame), 0));
+}
+#endif
+
+#include "CrowdActions.hlsl"
+
+// Las acciones (mirar el móvil, hacerse un selfie...) solo están en la textura de huesos, que es la de cerca. Con las
+// otras se ve lo más parecido: andar con el mismo paso, mirar de pie o estar sentado.
+float CrowdShownPhase()
+{
+#ifndef _CROWD_BONES
+    float action = -_AnimPhase - 2.0;
+    if (action >= CROWD_FIRST_ACTION)
+    {
+        return action < CROWD_FIRST_STANDING_ACTION ? frac(action)
+            : -(2.0 + (action < CROWD_FIRST_SEATED_ACTION ? 5.0 : 1.0) + frac(action)); // CrowdGesture.StandLook y SitLook.
+    }
+#endif
+    return _AnimPhase;
+}
+
 // Reemplaza la posición y la normal de reposo por las del fotograma actual,
 // interpolando entre los dos fotogramas más cercanos. _AnimPhase va de 0 a 1 por ciclo.
 // Con _SKINNED (ragdolls) la malla ya llega deformada por sus huesos: no se toca.
@@ -314,11 +586,12 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
     uint frame0;
     uint frame1;
     float blend;
-    if (_AnimPhase >= 1.0 && _VatDeathClipCount >= 1.0)
+    float phase = CrowdShownPhase();
+    if (phase >= 1.0 && _VatDeathClipCount >= 1.0)
     {
         // Muerte: _AnimPhase = 1 + 2 * clip + progreso (0..1). Se reproduce una sola vez y
         // se queda en el último fotograma (tumbado).
-        float deathValue = _AnimPhase - 1.0;
+        float deathValue = phase - 1.0;
         uint deathClipIndex = (uint)min(floor(deathValue * 0.5), _VatDeathClipCount - 1.0);
         float progress = saturate(deathValue - 2.0 * deathClipIndex);
         float4 selector = float4(deathClipIndex == 0, deathClipIndex == 1, deathClipIndex == 2, deathClipIndex == 3);
@@ -330,29 +603,35 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
         frame1 = frame0 + 1;
         blend = saturate(deathPosition - deathFrame);
     }
-    else if (_AnimPhase < -1.5 && _VatGestureFrames >= 1.0)
+    else if (phase < -1.5 && _VatGestureFrames >= 1.0)
     {
         // Gesto (sentarse, charlar...): _AnimPhase = -(2 + gesto + progreso). Todos duran los mismos fotogramas.
-        float gestureValue = -_AnimPhase - 2.0;
+        float gestureValue = -phase - 2.0;
         float gesture = floor(gestureValue);
         uint gestureFrames = (uint)_VatGestureFrames;
         uint gestureStart = (uint)_VatGestureStart + (uint)gesture * gestureFrames;
         float gesturePosition = (gestureValue - gesture) * gestureFrames;
         uint gestureFrame = (uint)gesturePosition % gestureFrames;
         frame0 = gestureStart + gestureFrame;
-        frame1 = gestureStart + (gestureFrame + 1) % gestureFrames;
+        // Los que no acaban como empiezan (subir el café, por ejemplo) se quedan en su último fotograma.
+        frame1 = gestureStart + (CROWD_ENDS_ELSEWHERE(gesture) ? min(gestureFrame + 1, gestureFrames - 1) : (gestureFrame + 1) % gestureFrames);
         blend = frac(gesturePosition);
     }
     else
     {
         // Andar: ciclo en bucle.
         uint frameCount = (uint)max(_VatFrameCount, 1.0);
-        float framePosition = frac(_AnimPhase) * frameCount;
+        float framePosition = frac(phase) * frameCount;
         frame0 = (uint)framePosition % frameCount;
         frame1 = (frame0 + 1) % frameCount;
         blend = frac(framePosition);
     }
 
+#ifdef _CROWD_BONES
+    float3x4 bones = CrowdBoneMatrix(vatCoordinates, frame0) * (1.0 - blend) + CrowdBoneMatrix(vatCoordinates, frame1) * blend;
+    positionOS = mul(bones, float4(positionOS, 1.0));
+    float3 normal = mul((float3x3)bones, normalOS);
+#else
     float3 position0 = LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, frame0), 0).xyz;
     float3 position1 = LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, frame1), 0).xyz;
     float3 normal0 = LOAD_TEXTURE2D_LOD(_VatNormalTex, VatTexel(normalIndex, frame0), 0).xyz;
@@ -362,9 +641,34 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
 
     // Normalización segura: una normal nula daría NaN, y el bloom y el SSAO lo extenderían por la imagen.
     float3 normal = lerp(normal0, normal1, blend);
+#endif
     float lengthSquared = dot(normal, normal);
     normalOS = lengthSquared > 1e-8 ? normal * rsqrt(lengthSquared) : float3(0.0, 1.0, 0.0);
 #endif
+}
+
+// Dónde mide la tinta de la Muerte (CrowdGreyTouch) este vértice, en espacio de objeto. La mancha se abre desde un
+// punto fijo del mundo durante varios segundos; si cae con una animación de muerte (sin ragdoll, de 2 a 4 s), el
+// cuerpo salía de la mancha: lo ya gris recuperaba el color y la tinta lo volvía a alcanzar (se veía dos veces).
+// Mientras cae se mide sobre la pose del primer fotograma de la caída, así que la mancha va pegada al cuerpo.
+// restOS: la posición de la malla sin animar (solo la usan los cameos, _CROWD_BONES).
+float3 CrowdInkPositionOS(float2 vatCoordinates, float3 positionOS, float3 restOS)
+{
+#ifndef _SKINNED
+    if (_Grey.w > 0 && _AnimPhase >= 1.0 && _VatDeathClipCount >= 1.0)
+    {
+        uint vertexIndex = (uint)(vatCoordinates.x + 0.5);
+        uint deathClipIndex = (uint)min(floor((_AnimPhase - 1.0) * 0.5), _VatDeathClipCount - 1.0);
+        float4 selector = float4(deathClipIndex == 0, deathClipIndex == 1, deathClipIndex == 2, deathClipIndex == 3);
+        uint deathStart = (uint)dot(_VatDeathStartFrames, selector);
+    #ifdef _CROWD_BONES
+        return mul(CrowdBoneMatrix(vatCoordinates, deathStart), float4(restOS, 1.0));
+    #else
+        return LOAD_TEXTURE2D_LOD(_VatPositionTex, VatTexel(vertexIndex, deathStart), 0).xyz;
+    #endif
+    }
+#endif
+    return positionOS;
 }
 
 // Fundido de aparición/desaparición por tramado (dither): sigue siendo geometría opaca,

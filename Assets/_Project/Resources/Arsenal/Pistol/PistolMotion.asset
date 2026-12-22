@@ -34,7 +34,7 @@ MonoBehaviour:
   hammerAngle: 28
   hammerTimes: {x: 0.05, y: 0.32}
   reloadOffset: {x: -0.02, y: 0.045, z: -0.02}
-  reloadTilt: {x: -16, y: 10, z: 30}
+  reloadTilt: {x: -16, y: 10, z: -30}
   tiltInEnd: 0.16
   tiltOutStart: 0.8
   magazinePart: Mag
@@ -48,3 +48,12 @@ MonoBehaviour:
   supportHand: 
   supportHandReload: {x: 0, y: -0.06, z: -0.07}
   supportHandFollow: {x: 0, y: -0.28, z: 0}
+  animFps: 60
+  animIdleFrame: 1
+  animDrawFrames: {x: 31, y: 91}
+  animDrawSettleEnd: 149
+  animHolsterFrames: {x: 455, y: 563}
+  animAttackFrames: {x: 169, y: 199, z: 287}
+  animReloadFrames: {x: 307, y: 425}
+  animMagazineOutAt: 0.186
+  animMagazineInAt: 0.424

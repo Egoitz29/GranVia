@@ -9,10 +9,13 @@ using UnityEngine.Rendering;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Recoger el alma (T13b). Al morir alguien se le arranca la vida: un puñado de gotas negras,
-    /// como tinta. De ahí sale un hilo de tinta negra que sube en arco, se dobla
-    /// y cae al centro de la cadera de la Muerte, que se lo traga fuera de la vista. Solo negro: sin luces ni colores.
-    /// Nada pasa por delante de la cara ni oscurece la pantalla, y lo que sale pegado a la cámara es más pequeño.
+    /// Recoger el alma (T13b). Al morir alguien se le arranca la vida: del cuerpo sale una bocanada de vapor
+    /// de tinta que se abre y se arremolina. De ahí brota una estela de gas que sube en arco, se dobla y
+    /// cae al centro de la cadera de la Muerte, que se la traga fuera de la vista. Es el hilo de tinta de siempre,
+    /// pero de humo: bordes difuminados y hebras con ruido, y va soltando volutas suaves y poco opacas que se
+    /// hinchan, se deshilachan con turbulencia y pasan de tinta negra a un velo violeta (el del contagio y la
+    /// UI) al disiparse: sin luces.
+    /// Nada pasa por delante de la cara ni oscurece la pantalla: el gas se encoge y se apaga cerca de la cámara.
     /// Al llegar:
     ///  - suena una absorción grave que sube de tono si llegan seguidas (racha),
     ///  - el contador de almas del HUD da un salto (<see cref="ShownSouls"/>, <see cref="Bump"/>).
@@ -25,6 +28,17 @@ namespace GranVia.Gameplay
     [DefaultExecutionOrder(60)]
     public sealed class SoulCollectFx : MonoBehaviour
     {
+        /// <summary>El violeta del contagio, oscurecido: la tinta del alma lo deja ver sin brillar.</summary>
+        private static readonly Color SoulViolet = Color.Lerp(Color.black, InkFx.ShadowViolet, 0.55f);
+
+        /// <summary>Negro con un toque violeta al azar (0..<paramref name="most"/>), para que no todo sea igual.</summary>
+        private static Color InkTint(float most, float alpha)
+        {
+            Color color = Color.Lerp(Color.black, SoulViolet, UnityEngine.Random.Range(0f, most));
+            color.a = alpha;
+            return color;
+        }
+
         private struct Orb
         {
             public uint Id;
@@ -43,8 +57,16 @@ namespace GranVia.Gameplay
             /// <summary>Segundos esperando a que el cuerpo se pare, y los que lleva ya quieto.</summary>
             public float Waited;
             public float StillTime;
-            /// <summary>Salpicadura que soltará al salir (menos si mueren muchos a la vez).</summary>
+            /// <summary>Segundos desde la última vez que miró a su cuerpo (ver <see cref="WaitCheckFrames"/>).</summary>
+            public float Unchecked;
+            /// <summary>Bocanada que soltará al salir (menos si mueren muchos a la vez).</summary>
             public float SplashShare;
+            /// <summary>Dónde estaba el frame anterior y lo recorrido desde la última voluta.</summary>
+            public Vector3 Last;
+            public float Travel;
+            public bool HasLast;
+            /// <summary>Ya ha soltado el remolino del trago al entrar en la vista.</summary>
+            public bool Gulped;
         }
 
         [Header("Vuelo")]
@@ -69,21 +91,68 @@ namespace GranVia.Gameplay
         [Tooltip("Espera máxima (s) a que el cuerpo se pare; pasado esto el alma sale igualmente.")]
         [SerializeField, Min(0.1f)] private float maxSettleWait = 3f;
 
-        [Tooltip("Grosor (m) del hilo de tinta; de lejos engorda un poco para que se siga viendo.")]
-        [SerializeField, Min(0.005f)] private float threadWidth = 0.025f;
+        [Tooltip("Grosor (m) del hilo de humo; de lejos engorda un poco para que se siga viendo.")]
+        [SerializeField, Min(0.005f)] private float threadWidth = 0.04f;
 
-        [Tooltip("Cuánto sube el hilo en su arco (m).")]
-        [SerializeField, Min(0f)] private float arc = 0.5f;
+        [Tooltip("Segundos que tarda en disiparse la cola del hilo.")]
+        [SerializeField, Min(0.05f)] private float threadTail = 0.45f;
 
-        [Tooltip("Gotas negras que va soltando el chorro al volar (por segundo).")]
-        [SerializeField, Min(0f)] private float dripsPerSecond = 0f;
+        [Tooltip("Cuánto sube la estela en su arco (m); de lejos sube algo más para que se siga viendo.")]
+        [SerializeField, Min(0f)] private float arc = 1.5f;
+
+        [Tooltip("Metros por encima de los ojos desde los que cae la estela hacia la cadera.")]
+        [SerializeField, Min(0f)] private float dropHeight = 0.5f;
+
+        [Tooltip("Metros por delante de la cadera por los que cae (más = se ve más rato al bajar).")]
+        [SerializeField, Min(0f)] private float dropForward = 0.45f;
+
+        [Tooltip("Metros a un lado del centro por los que cae (más = más lejos del centro de la vista).")]
+        [SerializeField, Min(0f)] private float dropSide = 0.4f;
 
         [Tooltip("Metros por debajo de los ojos a los que está la cadera, donde entran las almas.")]
         [SerializeField, Min(0.3f)] private float hipDrop = 0.8f;
 
-        [Header("Salpicadura")]
-        [SerializeField, Min(0)] private int splashDrops = 0;
-        [SerializeField, Min(0)] private int splashPuffs = 0;
+        [Header("Gas")]
+        [Tooltip("Metros de recorrido entre voluta y voluta (más = estela más rala). Se abre sola de lejos y con muchas almas a la vez.")]
+        [SerializeField, Min(0.02f)] private float wispSpacing = 0.11f;
+
+        [Tooltip("Tamaño (m) de cada voluta al soltarse; luego se hincha (ver gasGrowth).")]
+        [SerializeField, Min(0.02f)] private float wispSize = 0.08f;
+
+        [Tooltip("Cuánto crece una voluta a lo largo de su vida (veces su tamaño inicial).")]
+        [SerializeField, Min(1f)] private float gasGrowth = 3f;
+
+        [Tooltip("Segundos que tarda en disiparse una voluta.")]
+        [SerializeField, Min(0.1f)] private float wispLife = 0.6f;
+
+        [Tooltip("Opacidad máxima de cada voluta (se suman al solaparse).")]
+        [SerializeField, Range(0.02f, 1f)] private float wispAlpha = 0.2f;
+
+        [Tooltip("Fuerza del remolino (turbulencia) que deshilacha el gas.")]
+        [SerializeField, Min(0f)] private float turbulence = 0.5f;
+
+        [Tooltip("Cuánto de la velocidad del alma se lleva cada voluta al soltarse (0 = se queda donde nace).")]
+        [SerializeField, Range(0f, 1f)] private float inheritVelocity = 0.1f;
+
+        [Tooltip("Volutas por segundo que exhala el cuerpo mientras se le arranca el alma.")]
+        [SerializeField, Min(0f)] private float riseWispsPerSecond = 10f;
+
+        [Tooltip("Volutas de gas como máximo a la vez (todas las almas juntas).")]
+        [SerializeField, Min(100)] private int maxGasParticles = 3500;
+
+        [Header("Trago")]
+        [Tooltip("Volutas del remolino cuando el alma entra en la Muerte (0 = sin remolino).")]
+        [SerializeField, Min(0)] private int gulpWisps = 6;
+
+        [Tooltip("Tamaño (m) de esas volutas.")]
+        [SerializeField, Min(0.01f)] private float gulpSize = 0.07f;
+
+        [Header("Bocanada al morir")]
+        [Tooltip("Bocanadas grandes que suelta el cuerpo al salir el alma.")]
+        [SerializeField, Min(0)] private int releasePuffs = 2;
+
+        [Tooltip("Tamaño (m) de esas bocanadas.")]
+        [SerializeField, Min(0.05f)] private float releaseSize = 0.3f;
 
         [Header("Llegada")]
         [SerializeField, Range(0f, 1f)] private float volume = 0.45f;
@@ -95,12 +164,11 @@ namespace GranVia.Gameplay
         private readonly Dictionary<uint, int> _orbIndexById = new Dictionary<uint, int>();
         private ParticleSystem.Particle[] _particles;
         private ParticleSystem _orbSystem;
-        private ParticleSystem _inkSystem;
-        private ParticleSystem _smokeSystem;
-        private Material _inkMaterial;
+        private ParticleSystem _gasSystem;
+        private Material _gasMaterial;
+        private Texture2D _gasTexture;
         private Material _threadMaterial;
         private Texture2D _threadTexture;
-        private Texture2D _inkTexture;
         private AudioSource _audio;
         private AudioClip[] _absorbClips;
         private AudioClip _ripClip;
@@ -164,12 +232,12 @@ namespace GranVia.Gameplay
         private void Awake()
         {
             Instance = this;
-            CreateTextures();
-            _inkMaterial = CreateMaterial("Tinta de alma", _inkTexture, Color.white);
+            _gasTexture = CreateGasTexture(64);
+            _gasMaterial = CreateMaterial("Gas de alma", _gasTexture, Color.white);
+            _threadTexture = CreateThreadTexture(128, 32);
             _threadMaterial = CreateMaterial("Hilo de alma", _threadTexture, Color.white);
             _orbSystem = CreateOrbSystem();
-            _inkSystem = CreateInkSystem();
-            _smokeSystem = CreateSmokeSystem();
+            _gasSystem = CreateGasSystem();
             _particles = new ParticleSystem.Particle[maxInFlight * 2 + 16];
             CreateAudio();
         }
@@ -186,9 +254,9 @@ namespace GranVia.Gameplay
                 _bank.SoulsChanged -= OnBankChanged;
             }
 
-            Destroy(_inkMaterial);
+            Destroy(_gasMaterial);
+            Destroy(_gasTexture);
             Destroy(_threadMaterial);
-            Destroy(_inkTexture);
             Destroy(_threadTexture);
             Destroy(_ripClip);
             if (_absorbClips != null)
@@ -306,7 +374,7 @@ namespace GranVia.Gameplay
                 Origin = origin,
                 // En una siega masiva salen escalonadas: un chorro, no un bloque.
                 Delay = Mathf.Min(indexInBatch * 0.025f, 0.6f) + random * 0.06f,
-                FlightTime = Mathf.Clamp(0.5f + distance * 0.022f, 0.55f, 1.3f),
+                FlightTime = Mathf.Clamp(0.7f + distance * 0.022f, 0.75f, 1.5f),
                 Height = 0.7f + 0.6f * Hash01(id * 7u + 3u),
                 Lift = 0.2f + 0.2f * Hash01(id * 13u + 5u),
                 Value = value,
@@ -330,12 +398,24 @@ namespace GranVia.Gameplay
             _orbSystem.Emit(emit, 1);
         }
 
+        /// <summary>Oculta dentro del cuerpo no se ve: mira dónde está y si ya se ha parado en uno de cada tantos frames.</summary>
+        private const int WaitCheckFrames = 3;
+
         /// <summary>
         /// Mientras el muerto aún vuela o rueda (empujado, despedido), el alma se queda dentro, oculta, y le
         /// sigue. Sale cuando el cuerpo lleva un momento quieto: entonces se le arranca la vida (salpicadura).
         /// </summary>
         private void WaitForBody(ref Orb orb, float deltaTime)
         {
+            orb.Unchecked += deltaTime;
+            if (orb.Waited > 0f && (Time.frameCount + orb.Id) % WaitCheckFrames != 0)
+            {
+                orb.Age = 0f;
+                return;
+            }
+
+            deltaTime = orb.Unchecked;
+            orb.Unchecked = 0f;
             orb.Waited += deltaTime;
             Vector3 hips = default;
             float speed = 0f;
@@ -356,7 +436,7 @@ namespace GranVia.Gameplay
             }
 
             orb.Released = true;
-            Splash(orb.Origin, Mathf.CeilToInt(splashDrops * orb.SplashShare), Mathf.CeilToInt(splashPuffs * orb.SplashShare));
+            ReleaseBurst(orb.Origin, Mathf.CeilToInt(releasePuffs * orb.SplashShare));
         }
 
         private void UpdateOrbs(float deltaTime)
@@ -368,7 +448,15 @@ namespace GranVia.Gameplay
 
             Camera camera = Camera.main;
             Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
+            Vector3 look = camera != null ? camera.transform.forward : Vector3.forward;
             float time = Time.time;
+
+            // Con muchas almas a la vez (o el gas ya lleno) cada estela se hace más rala: el total no se dispara.
+            float crowd = 1f + _orbs.Count / 30f;
+            if (_gasSystem.particleCount > maxGasParticles * 0.8f)
+            {
+                crowd *= 2.5f;
+            }
 
             int count = _orbSystem.GetParticles(_particles);
             for (int p = 0; p < count; p++)
@@ -400,15 +488,14 @@ namespace GranVia.Gameplay
                 }
 
                 Vector3 position;
-                float size;
+                float size = 0f; // Grosor del hilo (la partícula no se ve: solo su rastro).
                 if (age < 0f)
                 {
                     position = orb.Origin;
-                    size = 0f;
                 }
                 else if (age < riseTime)
                 {
-                    // Se arranca del cuerpo: brota de golpe, tiembla y se hincha, como si tirara de ella.
+                    // Se arranca del cuerpo: el vapor brota, se hincha y sube, como si tirara de él.
                     float k = Mathf.Clamp01(age / riseTime);
                     float ease = 1f - (1f - k) * (1f - k);
                     float shake = 0.02f * (1f - k);
@@ -416,17 +503,52 @@ namespace GranVia.Gameplay
                         + Vector3.up * (orb.Lift * ease)
                         + new Vector3(Mathf.Sin(time * 61f + orb.Id), Mathf.Sin(time * 47f + orb.Id * 3f), Mathf.Cos(time * 53f + orb.Id)) * shake;
                     size = (threadWidth + 0.008f * Vector3.Distance(position, eye)) * k;
+
+                    // El cuerpo exhala volutas que suben (por tiempo: aún casi no se mueve).
+                    if (Hash01(orb.Id * 31u + (uint)Time.frameCount) < riseWispsPerSecond * orb.SplashShare * deltaTime / crowd)
+                    {
+                        Vector3 rise = Vector3.up * UnityEngine.Random.Range(0.35f, 0.8f) + UnityEngine.Random.insideUnitSphere * 0.25f;
+                        EmitWisp(position + UnityEngine.Random.insideUnitSphere * 0.12f, rise, 0.6f + 0.5f * k, 1f, eye, look);
+                    }
                 }
                 else
                 {
-                    // Un hilo que sube en arco hacia un lado, se dobla y cae a la cadera, cada vez más deprisa.
+                    // Sube alto en arco y cae casi en vertical, de arriba abajo, hasta la cadera de la Muerte:
+                    // entra por un lado de la vista y se hunde por el borde de abajo, cada vez más deprisa.
                     float k = Mathf.Clamp01((age - riseTime) / orb.FlightTime);
-                    float u = k * (0.6f + 0.4f * k);
+                    float u = k * (0.55f + 0.45f * k);
                     Vector3 start = orb.Origin + Vector3.up * orb.Lift;
-                    Vector3 target = GetTarget(camera, orb.Origin, out Vector3 bend);
-                    Vector3 control1 = Vector3.Lerp(start, bend, 0.5f) + Vector3.up * (arc * orb.Height);
-                    position = Bezier(start, control1, bend, target, u);
+                    Vector3 target = GetTarget(camera, orb.Origin, out Vector3 drop);
+                    float height = arc * orb.Height * (1f + 0.02f * Vector3.Distance(orb.Origin, eye));
+                    Vector3 control1 = start + Vector3.up * height + (drop - start) * 0.2f;
+                    Vector3 control2 = drop + Vector3.up * (hipDrop + dropHeight + 0.35f * height);
+                    position = Bezier(start, control1, control2, target, u);
                     size = threadWidth + 0.008f * Vector3.Distance(position, eye);
+
+                    // El trago: al entrar en la vista por abajo, un remolino de humo que se mete hacia la Muerte.
+                    if (!orb.Gulped && k >= 0.8f)
+                    {
+                        orb.Gulped = true;
+                        Gulp(position, target, orb.SplashShare);
+                    }
+
+                    // El hilo humea: va soltando volutas finas por el camino, repartidas por distancia (a saltos grandes no se abren huecos).
+                    if (orb.HasLast && deltaTime > 0f)
+                    {
+                        Vector3 step = position - orb.Last;
+                        float length = step.magnitude;
+                        Vector3 velocity = step / deltaTime;
+                        float spacing = wispSpacing * (1f + 0.035f * Vector3.Distance(position, eye)) * crowd;
+                        // La cabeza es más densa y la cola, al acercarse a la cadera, se adelgaza.
+                        float body = Mathf.Lerp(1.15f, 0.55f, k * k);
+                        orb.Travel += length;
+                        while (orb.Travel >= spacing && length > 0.0001f)
+                        {
+                            orb.Travel -= spacing;
+                            Vector3 at = position - step * (orb.Travel / length);
+                            EmitWisp(at, velocity * inheritVelocity, body, 1f - 0.5f * k, eye, look);
+                        }
+                    }
 
                     if (k >= 1f)
                     {
@@ -434,15 +556,12 @@ namespace GranVia.Gameplay
                     }
                 }
 
+                orb.Last = position;
+                orb.HasLast = age >= riseTime;
+
                 particle.position = position;
                 particle.startSize = size;
                 particle.startColor = Color.clear;
-
-                // Va goteando tinta negra mientras vuela.
-                if (age > 0f && size > 0.01f && Hash01(orb.Id * 31u + (uint)Time.frameCount) < dripsPerSecond * deltaTime)
-                {
-                    Drip(position, size);
-                }
                 particle.velocity = Vector3.zero;
                 particle.rotation = (time * 90f + orb.Id * 37f) % 360f;
                 _orbs[index] = orb;
@@ -480,34 +599,27 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// El centro de la cadera de la Muerte, fuera de la vista mirando al frente, y el punto donde se dobla el
-        /// hilo: entre el cuerpo y la Muerte, algo por debajo de los ojos.
+        /// El centro de la cadera de la Muerte, fuera de la vista mirando al frente, y la base de la columna por la
+        /// que cae la estela desde arriba: un poco por delante y a un lado.
         /// </summary>
-        private Vector3 GetTarget(Camera camera, Vector3 origin, out Vector3 bend)
+        private Vector3 GetTarget(Camera camera, Vector3 origin, out Vector3 drop)
         {
             if (camera == null)
             {
-                bend = Vector3.zero;
+                drop = Vector3.zero;
                 return Vector3.zero;
             }
 
             Transform view = camera.transform;
             Vector3 forward = Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
             Vector3 hip = view.position + forward * 0.45f + Vector3.down * hipDrop;
 
-            // Se dobla en la línea que va del cuerpo al centro de la Muerte: entra recto, sin irse a un lado.
-            // Algo por debajo de los ojos, para que el hilo no cruce la cara al pasar por el centro.
-            Vector3 toOrigin = Vector3.ProjectOnPlane(origin - hip, Vector3.up);
-            Vector3 approach = toOrigin.sqrMagnitude > 0.01f ? toOrigin.normalized : forward;
-            bend = hip + approach * 1.05f + Vector3.up * (hipDrop - 0.25f);
+            // Cae siempre por delante, por el lado del que viene el alma (aunque venga de detrás, pasa por
+            // encima y baja por delante): se ve caer sin cruzar el centro de la vista.
+            float side = Vector3.Dot(origin - view.position, right) >= 0f ? 1f : -1f;
+            drop = hip + forward * dropForward + right * (side * dropSide);
             return hip;
-        }
-
-        /// <summary>0..1: lo que se encoge la tinta cerca de la cámara, para no tapar la vista.</summary>
-        private static float Nearby(Vector3 position)
-        {
-            Camera camera = Camera.main;
-            return camera == null ? 1f : Mathf.Clamp((Vector3.Distance(position, camera.transform.position) - 0.6f) / 2f, 0.2f, 1f);
         }
 
         // ------------------------------------------------------------ Llegada
@@ -569,56 +681,106 @@ namespace GranVia.Gameplay
             _spent = false;
         }
 
-        // ------------------------------------------------------------ Partículas
+        // ------------------------------------------------------------ Partículas (gas)
 
-        /// <summary>Gotas negras que saltan del cuerpo y caen, y humo oscuro que se abre.</summary>
-        private void Splash(Vector3 position, int drops, int puffs)
+        /// <summary>
+        /// Al salir el alma el cuerpo suelta unas bocanadas grandes de vapor de tinta que se abren hacia arriba y
+        /// hacia fuera, despacio, y se deshacen en remolinos.
+        /// </summary>
+        private void ReleaseBurst(Vector3 position, int puffs)
         {
-            float nearby = Nearby(position);
-            var emit = new ParticleSystem.EmitParams();
-            for (int i = 0; i < drops; i++)
-            {
-                Vector3 direction = UnityEngine.Random.onUnitSphere;
-                direction.y = Mathf.Abs(direction.y) * 0.8f + 0.25f;
-                emit.position = position + direction * 0.08f;
-                emit.velocity = direction.normalized * UnityEngine.Random.Range(1.6f, 4.2f);
-                emit.startSize = UnityEngine.Random.Range(0.05f, 0.15f) * nearby;
-                emit.startLifetime = UnityEngine.Random.Range(0.45f, 0.8f);
-                emit.startColor = new Color(0f, 0f, 0f, 0.95f);
-                emit.rotation = UnityEngine.Random.Range(0f, 360f);
-                _inkSystem.Emit(emit, 1);
-            }
-
-            var puff = new ParticleSystem.EmitParams();
+            Camera camera = Camera.main;
+            Vector3 eye = camera != null ? camera.transform.position : position + Vector3.back * 10f;
             for (int i = 0; i < puffs; i++)
             {
-                Vector3 drift = UnityEngine.Random.insideUnitSphere * 0.5f;
-                drift.y = Mathf.Abs(drift.y) + 0.3f;
-                puff.position = position + drift * 0.2f;
-                puff.velocity = drift;
-                puff.startSize = UnityEngine.Random.Range(0.45f, 0.8f) * nearby;
-                puff.startLifetime = UnityEngine.Random.Range(0.8f, 1.2f);
-                puff.startColor = new Color(0f, 0f, 0f, 0.65f * nearby);
-                puff.rotation = UnityEngine.Random.Range(0f, 360f);
-                _smokeSystem.Emit(puff, 1);
+                Vector3 direction = UnityEngine.Random.onUnitSphere;
+                direction.y = Mathf.Abs(direction.y) * 0.6f + 0.35f;
+                direction.Normalize();
+                Vector3 at = position + Vector3.up * 0.2f + direction * 0.12f;
+                float distance = Vector3.Distance(at, eye);
+                EmitGas(at, direction * UnityEngine.Random.Range(0.45f, 1.1f),
+                    releaseSize * UnityEngine.Random.Range(0.7f, 1.3f) * (1f + 0.02f * distance),
+                    wispLife * UnityEngine.Random.Range(1.3f, 1.9f), wispAlpha * 0.85f, eye);
             }
         }
 
-        /// <summary>Una gota que se desprende del chorro en vuelo y cae.</summary>
-        private void Drip(Vector3 position, float size)
+        /// <summary>
+        /// El trago: cuando el alma cae por el borde de la vista, unas volutas pequeñas giran en remolino y se
+        /// meten hacia la cadera, como si la Muerte la aspirara. Pequeñas y a un lado: no tapan nada.
+        /// </summary>
+        private void Gulp(Vector3 at, Vector3 target, float share)
         {
-            var emit = new ParticleSystem.EmitParams
+            Vector3 inward = target - at;
+            float distance = inward.magnitude;
+            inward = distance > 0.001f ? inward / distance : Vector3.down;
+            Vector3 swirlAxis = Vector3.Cross(inward, Vector3.up);
+            if (swirlAxis.sqrMagnitude < 0.001f)
             {
-                position = position + UnityEngine.Random.insideUnitSphere * (size * 0.3f),
-                velocity = UnityEngine.Random.insideUnitSphere * 0.6f,
-                startSize = size * UnityEngine.Random.Range(0.15f, 0.3f),
-                startLifetime = UnityEngine.Random.Range(0.35f, 0.6f),
-                startColor = new Color(0f, 0f, 0f, 0.9f),
-                rotation = UnityEngine.Random.Range(0f, 360f),
-            };
-            _inkSystem.Emit(emit, 1);
+                swirlAxis = Vector3.right;
+            }
+
+            swirlAxis.Normalize();
+            int count = Mathf.Max(2, Mathf.RoundToInt(gulpWisps * share));
+            var emit = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+            for (int i = 0; i < count; i++)
+            {
+                // Repartidas en corona alrededor del hilo, girando hacia dentro mientras caen a la cadera.
+                float angle = (i + UnityEngine.Random.value * 0.5f) / count * Mathf.PI * 2f;
+                Vector3 ring = Quaternion.AngleAxis(angle * Mathf.Rad2Deg, inward) * swirlAxis;
+                emit.position = at + ring * 0.07f;
+                emit.velocity = inward * UnityEngine.Random.Range(1.2f, 2f) + Vector3.Cross(inward, ring) * 0.8f - ring * 0.25f;
+                emit.startSize = gulpSize * UnityEngine.Random.Range(0.7f, 1.2f);
+                emit.startLifetime = UnityEngine.Random.Range(0.3f, 0.45f);
+                Color tint = Color.Lerp(Color.black, SoulViolet, UnityEngine.Random.Range(0.5f, 1f));
+                tint.a = Mathf.Clamp01(wispAlpha * 1.8f);
+                emit.startColor = tint;
+                emit.rotation = UnityEngine.Random.Range(0f, 360f);
+                emit.angularVelocity = UnityEngine.Random.Range(180f, 320f) * (i % 2 == 0 ? 1f : -1f);
+                _gasSystem.Emit(emit, 1);
+            }
         }
 
+        /// <summary>Una voluta de la estela: <paramref name="body"/> escala su tamaño y <paramref name="strength"/> su opacidad.</summary>
+        private void EmitWisp(Vector3 at, Vector3 velocity, float body, float strength, Vector3 eye, Vector3 look)
+        {
+            float distance = Vector3.Distance(at, eye);
+
+            // Lo que nacería pegado a la cara, delante de la vista, no se suelta (al final cae a la cadera, por debajo).
+            if (distance < 1.1f && Vector3.Dot(at - eye, look) > 0.35f * distance)
+            {
+                return;
+            }
+
+            EmitGas(at, velocity + UnityEngine.Random.insideUnitSphere * 0.3f + Vector3.up * 0.1f,
+                wispSize * body * UnityEngine.Random.Range(0.7f, 1.3f) * (1f + 0.025f * distance),
+                wispLife * UnityEngine.Random.Range(0.75f, 1.25f), wispAlpha * strength, eye);
+        }
+
+        private void EmitGas(Vector3 at, Vector3 velocity, float size, float life, float alpha, Vector3 eye)
+        {
+            float near = Nearby(eye, at);
+            var emit = new ParticleSystem.EmitParams
+            {
+                position = at,
+                velocity = velocity,
+                startSize = size * near,
+                startLifetime = life,
+                // Velo violeta, más o menos fuerte: el color sobre la vida lo lleva de casi negro (tinta) a este tono.
+                startColor = InkTint(1f, alpha * near) * new Color(0.55f, 0.55f, 0.55f, 1f) + new Color(SoulViolet.r, SoulViolet.g, SoulViolet.b, 0f) * 0.45f,
+                rotation = UnityEngine.Random.Range(0f, 360f),
+                angularVelocity = UnityEngine.Random.Range(-80f, 80f), // Se arremolina.
+                applyShapeToPosition = false,
+            };
+            _gasSystem.Emit(emit, 1);
+        }
+
+        /// <summary>0..1: lo que se encoge el gas cerca de la cámara, para no tapar la vista.</summary>
+        private static float Nearby(Vector3 eye, Vector3 position)
+        {
+            return Mathf.Clamp((Vector3.Distance(position, eye) - 0.6f) / 2f, 0.2f, 1f);
+        }
+
+        /// <summary>Las cabezas de las almas: invisibles, solo llevan la posición (el gas sale de ellas).</summary>
         private ParticleSystem CreateOrbSystem()
         {
             var orbObject = new GameObject("Almas");
@@ -637,26 +799,30 @@ namespace GranVia.Gameplay
             ParticleSystem.ShapeModule shape = system.shape;
             shape.enabled = false;
 
-            // Rastro de humo negro: dura 0,35 s (la vida del rastro va en fracción de la de la partícula).
+            // El hilo, como antes (negro en la cabeza que se vuelve violeta hacia la cola), pero de humo: bordes
+            // difuminados, hebras con ruido, la cola se hincha un poco y se aclara al deshacerse.
+            // La vida del rastro va en fracción de la de la partícula.
             ParticleSystem.TrailModule trails = system.trails;
             trails.enabled = true;
             trails.mode = ParticleSystemTrailMode.PerParticle;
             trails.ratio = 1f;
-            trails.lifetime = 0.35f / 30f;
+            trails.lifetime = threadTail / 30f;
             trails.minVertexDistance = 0.03f;
             trails.worldSpace = true;
             trails.dieWithParticles = false;
             trails.sizeAffectsWidth = true;
             trails.inheritParticleColor = false;
-            trails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(0.25f, 1f), new Keyframe(1f, 0f)));
+            trails.textureMode = ParticleSystemTrailTextureMode.Stretch;
+            trails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.6f), new Keyframe(0.2f, 1f), new Keyframe(0.65f, 1.35f), new Keyframe(1f, 0.9f)));
             var trailGradient = new Gradient();
             trailGradient.SetKeys(
-                new[] { new GradientColorKey(Color.black, 0f), new GradientColorKey(Color.black, 1f) },
-                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.9f, 0.6f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientColorKey(Color.black, 0f), new GradientColorKey(Color.Lerp(Color.black, SoulViolet, 0.5f), 0.3f), new GradientColorKey(SoulViolet, 0.75f) },
+                new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0.7f, 0.35f), new GradientAlphaKey(0.35f, 0.7f), new GradientAlphaKey(0f, 1f) });
             trails.colorOverTrail = trailGradient;
 
             var renderer = system.GetComponent<ParticleSystemRenderer>();
-            renderer.sharedMaterial = _inkMaterial;
+            renderer.sharedMaterial = _gasMaterial;
             renderer.trailMaterial = _threadMaterial;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
@@ -665,90 +831,88 @@ namespace GranVia.Gameplay
             return system;
         }
 
-        private ParticleSystem CreateInkSystem()
+        /// <summary>
+        /// El gas de todas las almas: volutas suaves que nacen pequeñas y oscuras, se hinchan, frenan (arrastre), se
+        /// arremolinan con turbulencia y se disipan hacia el violeta. Sin luces ni sombras.
+        /// </summary>
+        private ParticleSystem CreateGasSystem()
         {
-            var inkObject = new GameObject("Salpicadura de alma");
-            inkObject.transform.SetParent(transform, false);
-            var system = inkObject.AddComponent<ParticleSystem>();
+            var gasObject = new GameObject("Gas de alma");
+            gasObject.transform.SetParent(transform, false);
+            var system = gasObject.AddComponent<ParticleSystem>();
             system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
             ParticleSystem.MainModule main = system.main;
             main.loop = false;
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 4000;
-            main.gravityModifier = 1.1f;
+            main.maxParticles = maxGasParticles;
+            main.gravityModifier = -0.025f; // Sube un poco al disiparse, como el vapor.
             ParticleSystem.EmissionModule emission = system.emission;
             emission.enabled = false;
             ParticleSystem.ShapeModule shape = system.shape;
             shape.enabled = false;
 
+            // Casi negro al nacer (tinta) y velo violeta al apagarse; entra suave y se va despacio.
             ParticleSystem.ColorOverLifetimeModule colorOverLifetime = system.colorOverLifetime;
             colorOverLifetime.enabled = true;
             var gradient = new Gradient();
             gradient.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.6f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientColorKey(new Color(0.18f, 0.18f, 0.18f), 0f), new GradientColorKey(new Color(0.55f, 0.55f, 0.55f), 0.4f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.1f), new GradientAlphaKey(0.7f, 0.45f), new GradientAlphaKey(0f, 1f) });
             colorOverLifetime.color = gradient;
 
+            // Se hincha deprisa al principio y luego se abre despacio.
+            float grow = 1f / gasGrowth;
+            float slope = 2.2f * (1f - grow);
             ParticleSystem.SizeOverLifetimeModule sizeOverLifetime = system.sizeOverLifetime;
             sizeOverLifetime.enabled = true;
-            sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.35f));
+            sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(gasGrowth,
+                new AnimationCurve(new Keyframe(0f, grow, slope, slope), new Keyframe(1f, 1f, 0f, 0f)));
+
+            // Arrastre: lo que hereda del alma se frena pronto y el gas se queda flotando.
+            ParticleSystem.LimitVelocityOverLifetimeModule drag = system.limitVelocityOverLifetime;
+            drag.enabled = true;
+            drag.limit = 100f;
+            drag.dampen = 0f;
+            drag.drag = 2.2f;
+            drag.multiplyDragByParticleSize = false;
+            drag.multiplyDragByParticleVelocity = false;
+
+            // Turbulencia: lo que deshilacha y retuerce las volutas.
+            ParticleSystem.NoiseModule noise = system.noise;
+            noise.enabled = true;
+            noise.strength = turbulence;
+            noise.frequency = 0.9f;
+            noise.scrollSpeed = 0.5f;
+            noise.octaveCount = 2;
+            noise.damping = true;
+            noise.quality = ParticleSystemNoiseQuality.Medium;
+
+            // Cuatro formas de jirón (2 × 2), una al azar por voluta.
+            ParticleSystem.TextureSheetAnimationModule sheet = system.textureSheetAnimation;
+            sheet.enabled = true;
+            sheet.numTilesX = 2;
+            sheet.numTilesY = 2;
+            sheet.animation = ParticleSystemAnimationType.WholeSheet;
+            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
+            sheet.startFrame = new ParticleSystem.MinMaxCurve(0f, 3.999f);
+            sheet.cycleCount = 1;
 
             var renderer = system.GetComponent<ParticleSystemRenderer>();
-            renderer.sharedMaterial = _inkMaterial;
-            renderer.renderMode = ParticleSystemRenderMode.Stretch;
-            renderer.velocityScale = 0.01f;
-            renderer.lengthScale = 1f;
+            renderer.sharedMaterial = _gasMaterial;
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.maxParticleSize = 0.3f; // Ninguna voluta ocupa más de un 30 % de la pantalla.
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             system.Play();
             return system;
         }
 
-        private ParticleSystem CreateSmokeSystem()
-        {
-            var smokeObject = new GameObject("Humo de alma");
-            smokeObject.transform.SetParent(transform, false);
-            var system = smokeObject.AddComponent<ParticleSystem>();
-            system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-
-            ParticleSystem.MainModule main = system.main;
-            main.loop = false;
-            main.playOnAwake = false;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 1500;
-            main.gravityModifier = -0.04f;
-            ParticleSystem.EmissionModule emission = system.emission;
-            emission.enabled = false;
-            ParticleSystem.ShapeModule shape = system.shape;
-            shape.enabled = false;
-
-            ParticleSystem.ColorOverLifetimeModule colorOverLifetime = system.colorOverLifetime;
-            colorOverLifetime.enabled = true;
-            var gradient = new Gradient();
-            gradient.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.12f), new GradientAlphaKey(0f, 1f) });
-            colorOverLifetime.color = gradient;
-
-            ParticleSystem.SizeOverLifetimeModule sizeOverLifetime = system.sizeOverLifetime;
-            sizeOverLifetime.enabled = true;
-            sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.6f, 1f, 1.8f));
-
-            ParticleSystem.RotationOverLifetimeModule rotation = system.rotationOverLifetime;
-            rotation.enabled = true;
-            rotation.z = new ParticleSystem.MinMaxCurve(-0.8f, 0.8f);
-
-            var renderer = system.GetComponent<ParticleSystemRenderer>();
-            renderer.sharedMaterial = _inkMaterial;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            system.Play();
-            return system;
-        }
-
-        /// <summary>Material con mezcla alfa: lo negro tapa (oscurece) y lo rojo del rescoldo brilla.</summary>
+        /// <summary>
+        /// Material con mezcla alfa (lo negro oscurece, nada brilla) que además se apaga al acercarse a la cámara,
+        /// para que el gas nunca tape la vista.
+        /// </summary>
         private static Material CreateMaterial(string name, Texture2D texture, Color baseColor)
         {
             Shader particles = Shader.Find("Universal Render Pipeline/Particles/Unlit");
@@ -771,6 +935,19 @@ namespace GranVia.Gameplay
                 material.renderQueue = (int)RenderQueue.Transparent;
                 material.SetTexture("_BaseMap", texture);
                 material.SetColor("_BaseColor", baseColor);
+
+                // Se desvanece entre 0,8 m y 0,3 m de la cámara (el hilo entra por abajo y debe verse llegar).
+                if (material.HasProperty("_CameraFadingEnabled"))
+                {
+                    const float nearFade = 0.3f;
+                    const float farFade = 0.8f;
+                    material.SetFloat("_CameraFadingEnabled", 1f);
+                    material.SetFloat("_CameraNearFadeDistance", nearFade);
+                    material.SetFloat("_CameraFarFadeDistance", farFade);
+                    material.SetVector("_CameraFadeParams", new Vector4(nearFade, 1f / (farFade - nearFade), 0f, 0f));
+                    material.EnableKeyword("_FADING_ON");
+                }
+
                 return material;
             }
 
@@ -778,39 +955,90 @@ namespace GranVia.Gameplay
             return material;
         }
 
-        private void CreateTextures()
+        /// <summary>
+        /// Cuatro jirones de gas (2 × 2): una mancha muy suave torcida con ruido para que salgan hebras y huecos en
+        /// vez de un círculo. Solo alfa (el color va en la partícula).
+        /// </summary>
+        private static Texture2D CreateGasTexture(int tile)
         {
-            // Tinta: mancha negra suave, algo irregular (gotas, humo y rastro).
-            const int inkSize = 32;
-            _inkTexture = new Texture2D(inkSize, inkSize, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var inkPixels = new Color32[inkSize * inkSize];
-            for (int y = 0; y < inkSize; y++)
+            int size = tile * 2;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "Gas de alma", wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[size * size];
+            for (int t = 0; t < 4; t++)
             {
-                for (int x = 0; x < inkSize; x++)
+                int ox = (t % 2) * tile;
+                int oy = (t / 2) * tile;
+                float seed = 17.3f * t + 3.1f;
+                for (int y = 0; y < tile; y++)
                 {
-                    float dx = (x + 0.5f) / inkSize * 2f - 1f;
-                    float dy = (y + 0.5f) / inkSize * 2f - 1f;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float angle = Mathf.Atan2(dy, dx);
-                    float edge = 0.85f + 0.1f * Mathf.Sin(angle * 4f + 0.7f);
-                    float alpha = Mathf.Clamp01((edge - r) / 0.35f);
-                    inkPixels[y * inkSize + x] = new Color32(255, 255, 255, (byte)(255f * alpha * alpha));
+                    for (int x = 0; x < tile; x++)
+                    {
+                        float u = (x + 0.5f) / tile * 2f - 1f;
+                        float v = (y + 0.5f) / tile * 2f - 1f;
+
+                        // El ruido tuerce las coordenadas: jirones y no un disco.
+                        float wu = u + 0.6f * (Fbm(u * 1.5f + seed, v * 1.5f + seed * 0.7f) - 0.5f);
+                        float wv = v + 0.6f * (Fbm(u * 1.5f + seed * 1.9f + 5.2f, v * 1.5f + seed) - 0.5f);
+                        float r2 = wu * wu + wv * wv;
+                        float falloff = Mathf.Exp(-r2 * 3.4f);
+                        float detail = Fbm(wu * 3.3f + seed * 2.3f, wv * 3.3f - seed);
+                        float alpha = Mathf.Clamp01(falloff * (0.2f + 1.15f * detail) - 0.07f);
+                        float border = Mathf.Clamp01((1f - Mathf.Max(Mathf.Abs(u), Mathf.Abs(v))) * 6f);
+                        alpha *= border;
+                        pixels[(oy + y) * size + ox + x] = new Color32(255, 255, 255, (byte)(255f * alpha));
+                    }
                 }
             }
 
-            _inkTexture.SetPixels32(inkPixels);
-            _inkTexture.Apply();
+            texture.SetPixels32(pixels);
+            texture.Apply(true, true);
+            return texture;
+        }
 
-            // Hilo: negro macizo a lo largo, con los dos cantos algo suaves.
-            const int threadSize = 16;
-            _threadTexture = new Texture2D(1, threadSize, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            for (int y = 0; y < threadSize; y++)
+        /// <summary>
+        /// Textura del hilo de humo: a lo largo (u) se repite sin costura; de lado (v) es una franja con los bordes
+        /// muy difuminados cuyo ancho ondula con el ruido, con hebras más densas y huecos dentro. Solo alfa.
+        /// </summary>
+        private static Texture2D CreateThreadTexture(int width, int height)
+        {
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, true)
             {
-                float edge = 1f - Mathf.Abs((y + 0.5f) / threadSize * 2f - 1f);
-                _threadTexture.SetPixel(0, y, new Color(1f, 1f, 1f, Mathf.Clamp01(edge * 2.5f)));
+                name = "Hilo de alma",
+                wrapModeU = TextureWrapMode.Repeat,
+                wrapModeV = TextureWrapMode.Clamp,
+            };
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                float v = (y + 0.5f) / height * 2f - 1f;
+                for (int x = 0; x < width; x++)
+                {
+                    // El ruido se muestrea en un círculo para que u se repita sin costura.
+                    float angle = (x + 0.5f) / width * Mathf.PI * 2f;
+                    float cx = Mathf.Cos(angle) * 1.6f;
+                    float cy = Mathf.Sin(angle) * 1.6f;
+                    float wobble = Fbm(cx + 3.7f, cy + 9.1f) - 0.5f;
+                    float halfWidth = 0.55f + 0.35f * (Fbm(cx * 0.7f + 21f, cy * 0.7f + 4f) - 0.3f);
+                    float across = (v - wobble * 0.6f) / Mathf.Max(0.2f, halfWidth);
+                    float core = Mathf.Exp(-across * across * 2.2f);
+                    float strands = Fbm(cx * 2.2f + v * 2.5f + 40f, cy * 2.2f - v * 1.5f + 13f);
+                    float alpha = Mathf.Clamp01(core * (0.35f + 0.95f * strands) - 0.04f);
+                    alpha *= Mathf.Clamp01((1f - Mathf.Abs(v)) * 5f);
+                    pixels[y * width + x] = new Color32(255, 255, 255, (byte)(255f * alpha));
+                }
             }
 
-            _threadTexture.Apply();
+            texture.SetPixels32(pixels);
+            texture.Apply(true, true);
+            return texture;
+        }
+
+        /// <summary>Ruido de Perlin en tres octavas, más o menos de 0 a 1.</summary>
+        private static float Fbm(float x, float y)
+        {
+            return 0.5f * Mathf.PerlinNoise(x, y)
+                + 0.3f * Mathf.PerlinNoise(x * 2.03f + 11.7f, y * 2.03f + 7.1f)
+                + 0.2f * Mathf.PerlinNoise(x * 4.1f + 23.3f, y * 4.1f + 5.9f);
         }
 
         // ------------------------------------------------------------ Sonido

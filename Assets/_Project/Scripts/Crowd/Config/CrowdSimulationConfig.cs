@@ -225,6 +225,9 @@ namespace GranVia.Crowd
                 DeathFallDuration = deathFallDuration,
                 KeepBodies = keepBodies,
                 DeathTint = new float4(deathTint.linear.r, deathTint.linear.g, deathTint.linear.b, 1f),
+                // El que se veía de cerca: la copia quieta de un cuerpo (un material) pasaba el color a lineal otra vez.
+                // Ahora es el de todos los muertos, de cerca y de lejos.
+                DeadTint = new float4(deathTint.linear.linear.r, deathTint.linear.linear.g, deathTint.linear.linear.b, 1f),
                 CorpseThickness = corpseThickness,
                 CorpseStepHeight = corpseStepHeight,
                 CorpseSlowdown = corpseSlowdown,

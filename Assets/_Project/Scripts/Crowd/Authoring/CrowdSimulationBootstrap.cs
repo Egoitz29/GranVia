@@ -31,6 +31,9 @@ namespace GranVia.Crowd
         private BlobAssetReference<CrowdPlaceSet> _places;
         private Mesh _generatedMesh;
         private CrowdLookBook _looks;
+
+        /// <summary>La gente de esta partida, o null si el modelo no va por piezas.</summary>
+        public CrowdLookBook Looks => _looks;
         private Rect _walkableBounds;
 
         private int _appliedSimulationVersion;
@@ -80,7 +83,9 @@ namespace GranVia.Crowd
             {
                 // Personaje por piezas: se combina la gente de esta partida.
                 _looks = new CrowdLookBook(renderConfig);
-                entityManager.AddComponentData(_stateEntity, _looks.ToLookSet());
+                CrowdLookSet lookSet = _looks.ToLookSet();
+                lookSet.CameoMaterial = CrowdAgentPrototypeFactory.CameoIndex(renderConfig);
+                entityManager.AddComponentData(_stateEntity, lookSet);
             }
 
             _prototype = CrowdAgentPrototypeFactory.Create(entityManager, mesh, material, renderConfig, _looks);
@@ -90,7 +95,7 @@ namespace GranVia.Crowd
             _world.GetExistingSystemManaged<CrowdBloodEventSystem>()?.Configure(renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile : null);
 
             // Malla detallada cerca de la cámara (si el perfil VAT la tiene).
-            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig, _looks?.SilhouetteCount ?? 1);
+            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig, _looks?.SilhouetteCount ?? 1, _looks?.FirstCameo ?? int.MaxValue, _looks?.Props);
 
             _appliedSimulationVersion = simulationConfig.Version;
             _appliedFlowVersion = flowConfig.Version;
@@ -114,6 +119,14 @@ namespace GranVia.Crowd
             for (int i = 0; i < CrowdGestures.Count; i++)
             {
                 gestures.Durations.Add(math.max(profile.GestureDuration((CrowdGesture)i), 0.1f));
+            }
+
+            if (renderConfig.UsesWardrobe && profile.Wardrobe.Props != null)
+            {
+                foreach (float duration in CrowdActionTable.Durations)
+                {
+                    gestures.Durations.Add(math.max(duration, 0.1f));
+                }
             }
 
             entityManager.AddComponentData(_stateEntity, new CrowdPlaces { Value = _places });

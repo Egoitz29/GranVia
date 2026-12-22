@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_Reload
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: reload
+  displayName: "Manos sin carne"
+  description: "Todas las armas a distancia recargan un 12 % más rápido por nivel."
+  icon: {fileID: 0}
+  branch: 7
+  nodePosition: {x: 1.9, y: 2.1}
+  glyph: 10
+  keystone: 0
+  flavor: "Los dedos finos enredan menos."
+  displayNameEn: "Fleshless Hands"
+  descriptionEn: "All ranged weapons reload 12% faster per level."
+  flavorEn: "Thin fingers fumble less."
+  baseCost: 150
+  costGrowth: 2.6
+  maxLevel: 5
+  stat: 23
+  mode: 1
+  firstLevelValue: 0.88
+  perLevelValue: 0
+  requirements:
+  - upgrade: {fileID: 11400000, guid: cf0b5b45c9a09156ab2e4ee052f476cd, type: 2}
+    minLevel: 1

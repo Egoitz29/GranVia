@@ -39,11 +39,13 @@ namespace GranVia.Crowd
             _aliveQuery = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent>()
                 .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>()
                 .Build(ref state);
 
             _killQuery = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform>()
                 .WithPresentRW<AgentDeath>()
+                .WithNone<AgentUntouchable>()
                 .Build(ref state);
 
             _dyingQuery = new EntityQueryBuilder(Allocator.Temp)
@@ -51,6 +53,7 @@ namespace GranVia.Crowd
                 .WithAllRW<AgentDeath, AgentFade>()
                 .WithAllRW<AgentTint, LocalTransform>()
                 .WithNone<AgentRagdolled>() // De esos se encarga CrowdRagdollSystem.
+                .WithNone<AgentSettled>() // Ya en el suelo y gris: nada que hacer (ver AgentSettled).
                 .Build(ref state);
 
             _settingsQuery = new EntityQueryBuilder(Allocator.Temp)
@@ -108,9 +111,35 @@ namespace GranVia.Crowd
                     var commands = commandBuffer.ToNativeArray(state.WorldUpdateAllocator);
                     commandBuffer.Clear();
 
+                    // Las que llevan tope necesitan antes una pasada para saber quiénes son los más a mano.
+                    int maxVictims = 0;
+                    foreach (CrowdKillCommand command in commands)
+                    {
+                        maxVictims = math.max(maxVictims, command.Mode == CrowdKillMode.Random ? 0 : command.Count);
+                    }
+
+                    NativeArray<float> best = CollectionHelper.CreateNativeArray<float>(
+                        commands.Length * maxVictims, state.WorldUpdateAllocator, NativeArrayOptions.UninitializedMemory);
+                    if (maxVictims > 0)
+                    {
+                        for (int i = 0; i < best.Length; i++)
+                        {
+                            best[i] = float.MaxValue;
+                        }
+
+                        state.Dependency = new RankVictimsJob
+                        {
+                            Commands = commands,
+                            Best = best,
+                            Stride = maxVictims,
+                        }.Schedule(_killQuery, state.Dependency);
+                    }
+
                     state.Dependency = new ApplyKillCommandsJob
                     {
                         Commands = commands,
+                        Best = best,
+                        Stride = maxVictims,
                         AliveCount = alive,
                         Seed = settings.RandomSeed ^ math.hash(new double2(SystemAPI.Time.ElapsedTime, 0.0)),
                     }.ScheduleParallel(_killQuery, state.Dependency);
@@ -122,6 +151,7 @@ namespace GranVia.Crowd
             }
 
             // 2. Avanzar a los que están muriendo.
+            SystemAPI.TryGetSingleton(out CrowdViewpoint viewpoint); // Sin cámara: Valid = false (nadie cuenta como cercano).
             EntityCommandBuffer.ParallelWriter commandsWriter = _commandBufferSystemQuery
                 .GetSingleton<BeginSimulationEntityCommandBufferSystem.Singleton>()
                 .CreateCommandBuffer(state.WorldUnmanaged)
@@ -142,11 +172,63 @@ namespace GranVia.Crowd
                 FadeDuration = math.max(settings.DeathFadeDuration, 0.01f),
                 FallDuration = math.max(settings.DeathFallDuration, 0.01f),
                 KeepBodies = settings.KeepBodies,
-                DeathTint = settings.DeathTint,
+                DeadTint = settings.DeadTint,
                 Seed = settings.RandomSeed,
                 Commands = commandsWriter,
                 RagdollMode = !_ragdollModeQuery.IsEmptyIgnoreFilter,
+                Viewpoint = viewpoint.Position,
+                HasViewpoint = viewpoint.Valid,
             }.ScheduleParallel(_dyingQuery, state.Dependency);
+        }
+    }
+
+    /// <summary>
+    /// Para las órdenes con tope (<see cref="CrowdKillCommand.Count"/> en área o sector): apunta lo a mano que quedan sus
+    /// mejores víctimas, de menor a mayor. La última de la lista es la nota de corte de <see cref="ApplyKillCommandsJob"/>.
+    /// </summary>
+    [BurstCompile]
+    [WithAll(typeof(CrowdAgent))]
+    [WithPresent(typeof(AgentDeath))]
+    [WithNone(typeof(AgentUntouchable))]
+    public partial struct RankVictimsJob : IJobEntity
+    {
+        [ReadOnly] public NativeArray<CrowdKillCommand> Commands;
+
+        /// <summary><see cref="Stride"/> huecos por orden; los que no se llenan se quedan en float.MaxValue.</summary>
+        public NativeArray<float> Best;
+        public int Stride;
+
+        private void Execute(EnabledRefRO<AgentDeath> isDying, in LocalTransform transform)
+        {
+            if (isDying.ValueRO)
+            {
+                return;
+            }
+
+            for (int i = 0; i < Commands.Length; i++)
+            {
+                CrowdKillCommand command = Commands[i];
+                if (command.Mode == CrowdKillMode.Random || command.Count <= 0
+                    || !command.Reaches(transform.Position.xz, out float score))
+                {
+                    continue;
+                }
+
+                // Inserción en orden: la lista es corta (unos pocos por golpe).
+                int start = i * Stride;
+                int slot = start + command.Count - 1;
+                if (score >= Best[slot])
+                {
+                    continue;
+                }
+
+                for (; slot > start && Best[slot - 1] > score; slot--)
+                {
+                    Best[slot] = Best[slot - 1];
+                }
+
+                Best[slot] = score;
+            }
         }
     }
 
@@ -154,9 +236,14 @@ namespace GranVia.Crowd
     [BurstCompile]
     [WithAll(typeof(CrowdAgent))]
     [WithPresent(typeof(AgentDeath))]
+    [WithNone(typeof(AgentUntouchable))] // Ni las explosiones le alcanzan (el político y el líder).
     public partial struct ApplyKillCommandsJob : IJobEntity
     {
         [ReadOnly] public NativeArray<CrowdKillCommand> Commands;
+
+        /// <summary>Las mejores víctimas de cada orden con tope (ver <see cref="RankVictimsJob"/>).</summary>
+        [ReadOnly] public NativeArray<float> Best;
+        public int Stride;
         public int AliveCount;
         public uint Seed;
 
@@ -187,17 +274,10 @@ namespace GranVia.Crowd
                         break;
                     }
                     case CrowdKillMode.Area:
-                        killed = math.distancesq(position, command.Center) <= command.Radius * command.Radius;
-                        break;
                     case CrowdKillMode.Arc:
-                    {
-                        float2 offset = position - command.Center;
-                        float distance = math.length(offset);
-                        // Pegado a la Muerte cae siempre, aunque quede algo de lado.
-                        killed = distance <= command.Radius
-                                 && (distance < 0.7f || math.dot(offset / distance, command.Direction) >= command.MinCos);
+                        killed = command.Reaches(position, out float score)
+                                 && (command.Count <= 0 || score <= Best[i * Stride + command.Count - 1]);
                         break;
-                    }
                 }
 
                 if (killed && command.Impulse > 0f)
@@ -208,6 +288,8 @@ namespace GranVia.Crowd
                 if (killed)
                 {
                     death.Bloodless = command.Bloodless;
+                    death.Shot |= command.Shot;
+                    death.Blasted |= command.Shot; // Solo la onda de una bala maldita manda órdenes de muerte «de bala».
                 }
             }
 
@@ -240,14 +322,32 @@ namespace GranVia.Crowd
             death.ImpactVelocity = new float3(planar.x, command.Lift * random.NextFloat(0.8f, 1.3f), planar.y) * strength;
             float height = command.Height;
             death.CutNormal = float3.zero;
+            death.Gibbed = command.Mode == CrowdKillMode.Area && distance < command.GibRadius;
+            float lowest = bottom + 0.3f;
+            float highest = bottom + 1.5f * transform.Scale;
             if (command.Mode == CrowdKillMode.Arc && math.lengthsq(command.CutNormal) > 0.5f)
             {
-                // El tajo: a cada uno a una altura y con una inclinación algo distintas (unos 8°), del vientre al pecho.
-                height += random.NextFloat(-0.14f, 0.16f) * transform.Scale;
+                float3 blade = command.BladeNormal;
+                if (math.lengthsq(blade) > 0.5f && math.abs(blade.y) > 0.2f)
+                {
+                    // Donde la hoja cruza su cuerpo: la altura del plano de la hoja en su sitio. Puede ir de los tobillos al
+                    // cuello (ver DismemberPlanner: qué se corta sale de ahí).
+                    float2 offset = transform.Position.xz - command.BladePoint.xz;
+                    height = command.BladePoint.y - math.dot(blade.xz, offset) / blade.y;
+                    lowest = bottom + 0.25f * transform.Scale;
+                    highest = bottom + 1.68f * transform.Scale;
+                }
+                else
+                {
+                    // Sin plano: a cada uno a una altura algo distinta, del vientre al pecho.
+                    height += random.NextFloat(-0.14f, 0.16f) * transform.Scale;
+                }
+
+                // La raya del corte, con una inclinación algo distinta en cada uno (unos 8°).
                 death.CutNormal = math.normalize(command.CutNormal + random.NextFloat3(-0.14f, 0.14f));
             }
 
-            death.ImpactPoint = new float3(transform.Position.x, math.clamp(height, bottom + 0.3f, bottom + 1.5f * transform.Scale), transform.Position.z);
+            death.ImpactPoint = new float3(transform.Position.x, math.clamp(height, lowest, highest), transform.Position.z);
         }
     }
 
@@ -259,7 +359,7 @@ namespace GranVia.Crowd
     /// </summary>
     [BurstCompile]
     [WithAll(typeof(CrowdAgent))]
-    [WithNone(typeof(AgentRagdolled))]
+    [WithNone(typeof(AgentRagdolled), typeof(AgentSettled))]
     public partial struct AdvanceDyingAgentsJob : IJobEntity
     {
         /// <summary>Parte del tiempo de apagado dedicada a oscurecerse antes de desvanecerse (si no se conservan los cuerpos).</summary>
@@ -278,7 +378,7 @@ namespace GranVia.Crowd
         public float FadeDuration;
         public float FallDuration;
         public bool KeepBodies;
-        public float4 DeathTint;
+        public float4 DeadTint;
         public uint Seed;
         public EntityCommandBuffer.ParallelWriter Commands;
 
@@ -289,8 +389,32 @@ namespace GranVia.Crowd
         /// </summary>
         public bool RagdollMode;
 
+        /// <summary>Cámara este frame (ver <see cref="CrowdViewpoint"/>): cerca de ella nadie cae con la animación horneada.</summary>
+        public float3 Viewpoint;
+        public bool HasViewpoint;
+
+        /// <summary>
+        /// Velocidad de las animaciones de muerte horneadas (sin ragdoll): a su ritmo (2,4 a 4,3 s) parecían a
+        /// cámara lenta al lado de los ragdolls.
+        /// </summary>
+        public const float DeathAnimationSpeed = 4f;
+
         /// <summary>Segundos que un muerto espera su ragdoll antes de caer sin él.</summary>
         private const float RagdollPatience = 0.1f;
+
+        /// <summary>
+        /// Lo mismo para un muerto de bala: va antes que los demás y casi siempre lo tiene en un frame, pero con el pool
+        /// lleno de cuerpos partidos (que no ceden el suyo) podría no llegar nunca y se quedaría de pie.
+        /// </summary>
+        private const float ShotRagdollPatience = 0.5f;
+
+        /// <summary>
+        /// Ley del juego: de cerca (a menos de <see cref="CrowdRagdollSystem.RagdollDistance"/> de la cámara) se muere siempre
+        /// con ragdoll; la animación horneada es solo para los lejanos. Uno cercano espera a su ragdoll (CrowdRagdollSystem le
+        /// hace sitio aunque tenga que crecer el pool); solo si en todo este tiempo no llegara, cae sin él para no quedarse de
+        /// pie para siempre.
+        /// </summary>
+        private const float NearRagdollPatience = 3f;
 
         /// <summary>Fase de animación (solo modelos animados). Cada agente escribe solo la suya.</summary>
         [NativeDisableParallelForRestriction] public ComponentLookup<AgentAnimationPhase> Phases;
@@ -396,11 +520,17 @@ namespace GranVia.Crowd
             {
                 float4 grey = Greys[entity].Value;
                 grey.w = AgentGrey.Grow(grey.w, DeltaTime);
-                greying = grey.w < AgentGrey.MaxRadius;
+                greying = grey.w < AgentGrey.SettleRadius;
+                if (greying && grey.w >= AgentGrey.MaxRadius)
+                {
+                    // Ya cubierto entero: lleva el gris del todo y el shader funde la tinta hacia él (ver AgentGrey.SettleDuration).
+                    tint.Value = DeadTint;
+                }
+
                 if (!greying)
                 {
                     grey.w = 0f;
-                    tint.Value = DeathTint;
+                    tint.Value = DeadTint;
                     if (Cuts.HasComponent(entity))
                     {
                         Cuts[entity] = default;
@@ -413,7 +543,13 @@ namespace GranVia.Crowd
             if (RagdollMode && !death.Rigid)
             {
                 death.Elapsed += DeltaTime;
-                if (death.Elapsed < RagdollPatience)
+                // Un cortado nunca cae rígido ni con la animación horneada: espera a su ragdoll (siempre lo tiene). Uno de
+                // bala espera más que los demás, pero no siempre: sin ragdoll libre acaba cayendo con la animación. Uno cercano
+                // a la cámara tampoco cae con la animación (ver NearRagdollPatience).
+                bool near = HasViewpoint
+                            && math.distancesq(transform.Position, Viewpoint) < CrowdRagdollSystem.RagdollDistance * CrowdRagdollSystem.RagdollDistance;
+                float patience = near ? NearRagdollPatience : death.Shot ? ShotRagdollPatience : RagdollPatience;
+                if (death.Elapsed < patience || death.IsBroken)
                 {
                     return;
                 }
@@ -425,13 +561,20 @@ namespace GranVia.Crowd
             // Con animaciones de muerte horneadas, la caída la hace la animación; si no, cae rígido.
             AgentAnimationGait gait = Gaits.HasComponent(entity) ? Gaits[entity] : default;
             bool animated = gait.DeathClipCount > 0 && Phases.HasComponent(entity);
-            float deathAnimationDuration = animated ? math.max(gait.DeathDurations[math.clamp(death.DeathClip, 0, 3)], 0.01f) : 0f;
+            float deathAnimationDuration = animated ? math.max(gait.DeathDurations[math.clamp(death.DeathClip, 0, 3)] / DeathAnimationSpeed, 0.01f) : 0f;
             float fallDuration = animated ? deathAnimationDuration : FallDuration;
 
             bool alreadySettled = KeepBodies && death.Elapsed >= math.max(fallDuration, FadeDuration);
             if (alreadySettled)
             {
-                return; // Cuerpo ya en el suelo: nada que hacer.
+                // Cuerpo ya en el suelo: nada que hacer. Si además la tinta ya le ha cubierto, no va a cambiar nunca: se
+                // aparta (AgentSettled) para que nadie vuelva a tocar su chunk.
+                if (!greying)
+                {
+                    Commands.AddComponent<AgentSettled>(chunkIndex, entity);
+                }
+
+                return;
             }
 
             death.Elapsed += DeltaTime;
@@ -445,29 +588,51 @@ namespace GranVia.Crowd
             else
             {
                 // Sin animación: pivota sobre los pies, levantado lo justo para no hundirse en el suelo.
+                LocalTransform before = transform;
                 float angle = FallAngle(fallProgress);
                 transform.Rotation = math.mul(quaternion.AxisAngle(death.FallAxis, angle), death.StartRotation);
                 float lift = LyingLift * transform.Scale * math.sin(math.min(angle, 0.5f * math.PI));
                 transform.Position.y = death.StartHeight + lift;
+                if (greying)
+                {
+                    CarryInk(entity, before, transform);
+                }
             }
 
             float fadeProgress = math.saturate(death.Elapsed / FadeDuration);
             if (KeepBodies)
             {
                 // Se apaga y, si estaba a medio desvanecer al morir, vuelve a verse entero.
-                tint.Value = greying ? tint.Value : math.lerp(tint.Value, DeathTint, fadeProgress);
+                tint.Value = greying ? tint.Value : math.lerp(tint.Value, DeadTint, fadeProgress);
                 fade.Value = math.lerp(death.StartFade, 1f, fadeProgress);
                 return;
             }
 
             float darken = math.saturate(fadeProgress / DarkenFraction);
-            tint.Value = greying ? tint.Value : math.lerp(tint.Value, DeathTint, darken);
+            tint.Value = greying ? tint.Value : math.lerp(tint.Value, DeadTint, darken);
             float vanish = math.saturate((fadeProgress - DarkenFraction) / (1f - DarkenFraction));
             fade.Value = death.StartFade * (1f - vanish);
 
             if (fadeProgress >= 1f && fallProgress >= 1f)
             {
                 Commands.DestroyEntity(chunkIndex, entity);
+            }
+        }
+
+        /// <summary>
+        /// La mancha de tinta acompaña al cuerpo que cae rígido: si se quedase quieta en el mundo, lo ya gris saldría
+        /// de ella, recuperaría el color y la tinta lo volvería a alcanzar. (Con animación de muerte lo hace el shader.)
+        /// </summary>
+        private void CarryInk(Entity entity, in LocalTransform before, in LocalTransform after)
+        {
+            float4 grey = Greys[entity].Value;
+            float3 point = after.TransformPoint(before.InverseTransformPoint(grey.xyz));
+            Greys[entity] = new AgentGrey { Value = new float4(point, grey.w) };
+            if (Cuts.HasComponent(entity) && Cuts[entity].Value.w > 0f)
+            {
+                float4 cut = Cuts[entity].Value;
+                float3 normal = math.mul(math.mul(after.Rotation, math.inverse(before.Rotation)), cut.xyz);
+                Cuts[entity] = new AgentCut { Value = new float4(normal, cut.w) };
             }
         }
 

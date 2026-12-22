@@ -19,6 +19,18 @@ namespace GranVia.Environment
         Clock = 9,
         Neon = 10,
         Gold = 11,
+
+        /// <summary>Pantalla de LED (Times Square): anuncios animados que pinta el shader. uv 0..1; uv1 = (semilla, ancho, alto, programa).</summary>
+        Screen = 12,
+
+        /// <summary>Celosía de hierro recortada (Torre Eiffel). uv en metros; uv1.y = lado de la celda, uv1.w = 1 si se ilumina de noche.</summary>
+        Lattice = 13,
+
+        /// <summary>Muro cortina o fachada de ventanas en rejilla (rascacielos). uv en metros; uv1 = (semilla, ancho de ventana, alto de planta, 0 cristal / 1 obra).</summary>
+        Curtain = 14,
+
+        /// <summary>Seto recortado (jardines de París).</summary>
+        Hedge = 15,
     }
 
     /// <summary>
@@ -70,6 +82,11 @@ namespace GranVia.Environment
             Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, FacadeMaterial material, Color color,
             Vector2 uvMin, Vector2 uvMax, Vector4 extra = default)
         {
+            if (extra == default)
+            {
+                extra = DefaultExtra;
+            }
+
             int start = _vertices.Count;
             _vertices.Add(a);
             _vertices.Add(b);
@@ -123,7 +140,7 @@ namespace GranVia.Environment
             for (int i = 0; i < 3; i++)
             {
                 _normals.Add(normal);
-                _uv1.Add(Vector4.zero);
+                _uv1.Add(DefaultExtra);
                 _colors.Add(packed);
                 _triangles.Add(start + i);
             }
@@ -153,7 +170,7 @@ namespace GranVia.Environment
         /// <summary>
         /// Bisel máximo de las cajas (0 = aristas vivas). Con él, cada <see cref="Box"/> achaflana a 45° el
         /// contorno de su frente: el chaflán recoge la luz y da el acabado pulido de la guía de estilo. El
-        /// bisel crece con la pieza (15 % del lado menor) hasta este tope.
+        /// bisel crece con la pieza (24 % del lado menor) hasta este tope.
         /// </summary>
         public float AutoBevel { get; set; }
 
@@ -163,7 +180,7 @@ namespace GranVia.Environment
             Color color, bool bottom = true, bool sides = true)
         {
             float smallest = Mathf.Min(Mathf.Min(u1 - u0, v1 - v0), o1 - o0);
-            float b = AutoBevel > 0f ? Mathf.Min(Mathf.Clamp(0.15f * smallest, 0.025f, AutoBevel), 0.3f * smallest) : 0f;
+            float b = AutoBevel > 0f ? Mathf.Min(Mathf.Clamp(0.24f * smallest, 0.03f, AutoBevel), 0.34f * smallest) : 0f;
             if (b < 0.008f)
             {
                 b = 0f;
@@ -246,7 +263,7 @@ namespace GranVia.Environment
                         {
                             _normals.Add(normal);
                             _uv.Add(new Vector2((s + (k >> 1)) / (float)segments, k & 1));
-                            _uv1.Add(Vector4.zero);
+                            _uv1.Add(DefaultExtra);
                             _colors.Add(packed);
                         }
 
@@ -272,7 +289,7 @@ namespace GranVia.Environment
                     {
                         _normals.Add(normal);
                         _uv.Add(new Vector2((float)s / segments, k));
-                        _uv1.Add(Vector4.zero);
+                        _uv1.Add(DefaultExtra);
                         _colors.Add(packed);
                     }
                 }
@@ -290,8 +307,47 @@ namespace GranVia.Environment
             }
         }
 
+        /// <summary>
+        /// Cuánto se mueve cada vértice (m): nada sale a escuadra perfecta, como los peatones, que tienen los vértices
+        /// movidos un 1 %. Sale de la posición, así que lo que se toca sigue tocándose y los dos LOD coinciden.
+        /// </summary>
+        public float Wonk { get; set; }
+
+        private const float WonkCell = 2.3f; // Lado de la retícula del ruido: ventanas vecinas se tuercen distinto.
+
+        private static Vector3 WonkCorner(int x, int y, int z)
+        {
+            unchecked
+            {
+                uint h = (uint)x * 1597334677u ^ (uint)y * 3812015801u ^ (uint)z * 2798796415u;
+                h = (h ^ (h >> 15)) * 2246822519u;
+                h ^= h >> 13;
+                return new Vector3((h & 1023u) / 511.5f - 1f, ((h >> 10) & 1023u) / 511.5f - 1f, ((h >> 20) & 1023u) / 511.5f - 1f);
+            }
+        }
+
+        private static Vector3 WonkAt(Vector3 p)
+        {
+            p /= WonkCell;
+            int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y), z = Mathf.FloorToInt(p.z);
+            float fx = p.x - x, fy = p.y - y, fz = p.z - z;
+            Vector3 Edge(int j, int k) => Vector3.LerpUnclamped(WonkCorner(x, y + j, z + k), WonkCorner(x + 1, y + j, z + k), fx);
+            return Vector3.LerpUnclamped(
+                Vector3.LerpUnclamped(Edge(0, 0), Edge(1, 0), fy), Vector3.LerpUnclamped(Edge(0, 1), Edge(1, 1), fy), fz);
+        }
+
         public Mesh ToMesh(string name)
         {
+            if (Wonk > 0f)
+            {
+                for (int i = 0; i < _vertices.Count; i++)
+                {
+                    // A lo ancho, la mitad: las piezas pegadas a la pared no se despegan ni se hunden en ella.
+                    Vector3 d = WonkAt(_vertices[i]) * Wonk;
+                    _vertices[i] += new Vector3(0.5f * d.x, d.y, 0.5f * d.z);
+                }
+            }
+
             var mesh = new Mesh
             {
                 name = name,
@@ -315,6 +371,88 @@ namespace GranVia.Environment
             _uv1.Clear();
             _colors.Clear();
             _triangles.Clear();
+            DefaultExtra = Vector4.zero;
+        }
+
+        /// <summary>
+        /// uv1 de las caras que no traen uno propio (cajas, gajos, triángulos). Piedra con w = 1: iluminada de noche
+        /// con focos (monumentos). Se vuelve a cero en <see cref="Clear"/>.
+        /// </summary>
+        public Vector4 DefaultExtra { get; set; }
+
+        /// <summary>
+        /// Cuadrilátero (a, b, c, d en orden alrededor) vuelto hacia <paramref name="facing"/>: si el orden lo deja de
+        /// espaldas, se da la vuelta. Para piezas en las que es fácil equivocarse de sentido.
+        /// </summary>
+        public void QuadFacing(
+            Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 facing, FacadeMaterial material, Color color,
+            Vector2 uvMin, Vector2 uvMax, Vector4 extra = default)
+        {
+            Vector3 normal = Vector3.Cross(d - a, c - a);
+            if (Vector3.Dot(normal, facing) < 0f)
+            {
+                Quad(b, a, d, c, -normal.normalized, material, color, new Vector2(uvMax.x, uvMin.y), new Vector2(uvMin.x, uvMax.y), extra);
+                return;
+            }
+
+            Quad(a, b, c, d, normal.normalized, material, color, uvMin, uvMax, extra);
+        }
+
+        /// <summary>Cuadrilátero visible por las dos caras (celosías, banderas, carteles sueltos).</summary>
+        public void DoubleQuad(
+            Vector3 a, Vector3 b, Vector3 c, Vector3 d, FacadeMaterial material, Color color, Vector2 uvMin, Vector2 uvMax,
+            Vector4 extra = default, bool readableBack = false)
+        {
+            Vector3 normal = Vector3.Cross(d - a, c - a);
+            if (normal.sqrMagnitude < 1e-8f)
+            {
+                normal = Vector3.Cross(c - a, b - a);
+            }
+
+            normal.Normalize();
+            Quad(a, b, c, d, normal, material, color, uvMin, uvMax, extra);
+            // Por detrás se ve en espejo, como una bandera; con readableBack se lee igual que por delante (rótulos).
+            Quad(b, a, d, c, -normal, material, color, readableBack ? uvMin : new Vector2(uvMax.x, uvMin.y),
+                readableBack ? uvMax : new Vector2(uvMin.x, uvMax.y), extra);
+        }
+
+        /// <summary>
+        /// Caja cerrada exenta (todo menos la base): pie en <paramref name="foot"/> (centro de la base), frente hacia
+        /// <paramref name="forward"/>. Con bisel en el frente y por detrás, como las demás.
+        /// </summary>
+        public void Solid(Vector3 foot, Vector3 forward, float width, float height, float depth, FacadeMaterial material, Color color)
+        {
+            forward.y = 0f;
+            forward.Normalize();
+            var right = Vector3.Cross(forward, Vector3.up);
+            var front = new CityFace(foot - right * (0.5f * width), forward);
+            Box(front, 0f, width, 0f, height, 0f, 0.5f * depth, material, color, false);
+            var back = new CityFace(foot + right * (0.5f * width), -forward);
+            Box(back, 0f, width, 0f, height, 0f, 0.5f * depth, material, color, false);
+        }
+
+        /// <summary>Tronco de pirámide de base cuadrada (cara a cara con sus tapas de arriba), para pilares y peanas.</summary>
+        public void Frustum(Vector3 foot, float bottomHalf, float topHalf, float height, FacadeMaterial material, Color color, bool cap = true)
+        {
+            Vector3[] low = new Vector3[4], high = new Vector3[4];
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = (i * 90f + 45f) * Mathf.Deg2Rad;
+                var d = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 1.41421356f;
+                low[i] = foot + d * bottomHalf;
+                high[i] = foot + d * topHalf + Vector3.up * height;
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                int j = (i + 1) % 4;
+                Quad(low[i], low[j], high[j], high[i], material, color);
+            }
+
+            if (cap)
+            {
+                Quad(high[0], high[1], high[2], high[3], material, color);
+            }
         }
     }
 }

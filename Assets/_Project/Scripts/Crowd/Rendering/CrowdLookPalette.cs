@@ -11,6 +11,8 @@ namespace GranVia.Crowd
     {
         Skin, Nose, Hair, Eye, Pupil, Mouth, Hat, HatBand, Torso, TorsoTrim, Shirt, Accent, Legs, Stockings, Shoe, Sole,
         Button, Glasses, Bag, Scarf, BagTrim, Buckle,
+        // Solo las usan los cameos.
+        Stripe, Number, Tooth, Gold, Glove, Cane, Ribbon, Flower,
     }
 
     /// <summary>
@@ -50,12 +52,39 @@ namespace GranVia.Crowd
         private static readonly Color32 Brass = new Color32(232, 206, 148, 255);
 
         /// <summary>
+        /// Los colores del personaje especial (<see cref="CrowdLookRecipes.Special"/>), en el orden de <see cref="CrowdLookZone"/>:
+        /// piel anaranjada, cardado rubio, traje azul marino, camisa blanca y corbata roja.
+        /// </summary>
+        public static readonly Color32[] Special = Hex("E8955A", "E07F52", "EEC860", "FCFAF2", "1A161A", "A0453F", "382F38", "9E2A30",
+            "26324F", "33426A", "F6F3EC", "D3222C", "222C46", "222C46", "1E1B1E", "36261E", "151B2C", "221E24", "96603A", "C9805F",
+            "5E3A26", "E8CE94");
+
+        /// <summary>
+        /// Los colores del político (<see cref="CrowdLookRecipes.Politician"/>): pelo canoso, orejas sonrosadas, traje azul
+        /// noche, camisa blanca y corbata azul.
+        /// </summary>
+        public static readonly Color32[] Politician = Hex("F0C4A2", "E39A84", "D2CEC6", "FCFAF2", "1A161A", "8A3A3A", "382F38", "9E2A30",
+            "1F2840", "2C3757", "F6F3EC", "4A7FC1", "1B2236", "1B2236", "1E1B1E", "36261E", "121826", "221E24", "96603A", "C9805F",
+            "5E3A26", "E8CE94");
+
+        /// <summary>
+        /// Los colores del líder (<see cref="CrowdLookRecipes.Leader"/>): pelo negro, chaqueta Mao y pantalón casi negros,
+        /// botones grises.
+        /// </summary>
+        public static readonly Color32[] Leader = Hex("EBC29C", "DEA286", "1C191B", "FCFAF2", "1A161A", "70222A", "382F38", "9E2A30",
+            "2A2A2E", "37373C", "2A2A2E", "2A2A2E", "232327", "232327", "161416", "36261E", "5A5A62", "221E24", "96603A", "C9805F",
+            "5E3A26", "E8CE94");
+
+        /// <summary>
         /// Crea la textura con <paramref name="rows"/> conjuntos: los <paramref name="formalRows"/> primeros, de vestir; el resto, de calle.
         /// </summary>
-        public static Texture2D Create(int rows, int formalRows, uint seed)
+        /// <remarks>Detrás, una fila más por cada personaje especial de <paramref name="specials"/>, con sus colores.</remarks>
+        public static Texture2D Create(int rows, int formalRows, uint seed, System.Collections.Generic.IReadOnlyList<Color32[]> specials = null)
         {
             var random = new Random(Unity.Mathematics.math.hash(new Unity.Mathematics.uint2(seed, 0xC2B2AE35u)) | 1u);
-            var pixels = new Color32[Columns * rows];
+            int extra = specials?.Count ?? 0;
+            int total = rows + extra;
+            var pixels = new Color32[Columns * total];
             var row = new Color32[Columns];
             for (int r = 0; r < rows; r++)
             {
@@ -63,7 +92,14 @@ namespace GranVia.Crowd
                 row.CopyTo(pixels, r * Columns);
             }
 
-            return Build(pixels, rows);
+            for (int k = 0; k < extra; k++)
+            {
+                System.Array.Clear(row, 0, row.Length);
+                specials[k].CopyTo(row, 0);
+                row.CopyTo(pixels, (rows + k) * Columns);
+            }
+
+            return Build(pixels, total);
         }
 
         /// <summary>Una sola fila con el señor de azul de siempre (la variedad está apagada).</summary>
@@ -96,7 +132,8 @@ namespace GranVia.Crowd
 
             // De vestir, más de la mitad llevan el pantalón a juego.
             Set(row, CrowdLookZone.Legs, formal && random.NextFloat() < 0.6f ? Darken(torso, 0.78f) : PickOther(Trousers, torso, ref random));
-            Set(row, CrowdLookZone.Stockings, random.NextFloat() < 0.55f ? skin : Pick(Tights, ref random));
+            // Las piernas al aire, solo con ropa de calle: con abrigo o falda de vestir, siempre medias.
+            Set(row, CrowdLookZone.Stockings, random.NextFloat() < 0.55f && !formal ? skin : Pick(Tights, ref random));
             Set(row, CrowdLookZone.Shoe, Pick(formal || random.NextFloat() < 0.4f ? Shoes : Sneakers, ref random));
             Set(row, CrowdLookZone.Sole, SoleBrown);
 
@@ -161,7 +198,7 @@ namespace GranVia.Crowd
             return texture;
         }
 
-        private static Color32[] Hex(params string[] codes) => System.Array.ConvertAll(codes, code =>
+        internal static Color32[] Hex(params string[] codes) => System.Array.ConvertAll(codes, code =>
         {
             int value = System.Convert.ToInt32(code, 16);
             return new Color32((byte)(value >> 16), (byte)(value >> 8), (byte)value, 255);

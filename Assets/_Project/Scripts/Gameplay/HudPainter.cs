@@ -19,8 +19,8 @@ namespace GranVia.Gameplay
         public static readonly Color BoneDim = Hex(0x9E9480);
         public static readonly Color Ink = Hex(0x171112);
         public static readonly Color InkBrown = Hex(0x231A17);
-        public static readonly Color Gold = Hex(0xE6B55C);
-        public static readonly Color OldGold = Hex(0xB88A3E);
+        public static readonly Color Violet = Hex(0xAD8AFF); // El filo violeta del contagio (InkFx.ShadowViolet): sustituye al oro de la UI.
+        public static readonly Color VioletDeep = Hex(0x7A5BC4);
         public static readonly Color Ember = Hex(0xFF4D1F);
         public static readonly Color Crimson = Hex(0xDB3324);
         public static readonly Color Parchment = Hex(0xEDDEBD);
@@ -87,7 +87,36 @@ namespace GranVia.Gameplay
         public static void Glyph(UpgradeGlyph glyph, Vector2 center, float size, Color color, float degrees = 0f, float additive = 0f) =>
             _batch.Glyph(glyph, center, size, color, additive, degrees);
 
+        /// <summary>
+        /// Un trozo de una pieza del atlas (<c>TreeAtlas.Uv</c>), en su sitio dentro de la pieza entera, que iría en
+        /// <paramref name="center"/> con tamaño <paramref name="size"/>. <paramref name="part"/> va de 0 a 1 con el origen abajo a la izquierda.
+        /// </summary>
+        public static void Part(Rect uv, Rect part, Vector2 center, Vector2 size, Color color, float additive = 0f)
+        {
+            if (part.width <= 0f || part.height <= 0f)
+            {
+                return;
+            }
+
+            var cut = new Rect(uv.x + part.x * uv.width, uv.y + part.y * uv.height, part.width * uv.width, part.height * uv.height);
+            Vector2 offset = part.center - new Vector2(0.5f, 0.5f);
+            _batch.Sprite(cut, center + new Vector2(offset.x * size.x, -offset.y * size.y), new Vector2(part.width * size.x, part.height * size.y), 0f, color, additive);
+        }
+
         public static void Line(Vector2 a, Vector2 b, float width, Color color, float additive = 0f) => _batch.Line(a, b, width, color, additive);
+
+        /// <summary>Raya cuyo grosor pasa de <paramref name="widthA"/> en a hasta <paramref name="widthB"/> en b.</summary>
+        public static void Taper(Vector2 a, Vector2 b, float widthA, float widthB, Color color, float additive = 0f) =>
+            _batch.Taper(a, b, widthA, widthB, color, additive);
+
+        /// <summary>Arco suave; grados desde arriba, en el sentido de las agujas del reloj.</summary>
+        public static void Arc(Vector2 center, float radius, float width, float fromDegrees, float sweepDegrees, Color color, float additive = 0f) =>
+            _batch.Arc(center, radius, width, fromDegrees, sweepDegrees, color, additive);
+
+        /// <summary>Arco de pluma ancha (grueso y fino como la letra gótica, con los extremos afilados). Ver <see cref="TreeBatch.PenArc"/>.</summary>
+        public static void PenArc(Vector2 center, float radius, float thick, float thin, float nibDegrees, float taperIn, float taperOut,
+            float fromDegrees, float sweepDegrees, Color color, float additive = 0f) =>
+            _batch.PenArc(center, radius, thick, thin, nibDegrees, taperIn, taperOut, fromDegrees, sweepDegrees, color, additive);
 
         public static void NineSlice(TreeSprite sprite, Rect rect, float sourceBorder, float border, Color color) =>
             _batch.NineSlice(sprite, rect, sourceBorder, border, color);
@@ -170,10 +199,14 @@ namespace GranVia.Gameplay
         /// <summary>Tamaño de letra en píxeles para un tamaño de diseño (a 1080 de alto).</summary>
         public static int FontSize(float size) => Mathf.Max(8, Mathf.RoundToInt(size * Unit));
 
+        // Uno reutilizado: medir el texto en cada OnGUI creaba un GUIContent nuevo (basura cada frame).
+        private static readonly GUIContent MeasureContent = new GUIContent();
+
         public static Vector2 Measure(string text, float size, FontStyle font = FontStyle.Normal)
         {
             GUIStyle style = Style(size, font, TextAnchor.UpperLeft);
-            return style.CalcSize(new GUIContent(text));
+            MeasureContent.text = text;
+            return style.CalcSize(MeasureContent);
         }
 
         /// <summary>
@@ -208,7 +241,6 @@ namespace GranVia.Gameplay
         {
             _style ??= new GUIStyle(GUI.skin.label)
             {
-                font = GameFonts.Serif,
                 wordWrap = false,
                 richText = false,
                 clipping = TextClipping.Overflow,
@@ -216,8 +248,10 @@ namespace GranVia.Gameplay
                 margin = new RectOffset(0, 0, 0, 0),
             };
 
+            // Cada estilo es su propia letra (GameFonts.For): negrita = New Rocker, el resto Grenze.
+            _style.font = GameFonts.For(font);
+            _style.fontStyle = FontStyle.Normal;
             _style.fontSize = FontSize(size);
-            _style.fontStyle = font;
             _style.alignment = anchor;
             return _style;
         }

@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 23
   keystone: 0
   flavor: "La Muerte no tiene prisa, pero siempre llega."
+  displayNameEn: "Stride"
+  descriptionEn: "You walk 8% faster per level."
+  flavorEn: "Death is in no hurry, but it always arrives."
   baseCost: 70
   costGrowth: 1.6
   maxLevel: 8

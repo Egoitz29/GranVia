@@ -176,7 +176,11 @@ namespace GranVia.Gameplay.Upgrades.Tree
         }
 
         /// <summary>Línea suave de <paramref name="width"/> píxeles (núcleo sólido, bordes difuminados).</summary>
-        public void Line(Vector2 a, Vector2 b, float width, Color color, float additive = 0f)
+        public void Line(Vector2 a, Vector2 b, float width, Color color, float additive = 0f) =>
+            Taper(a, b, width, width, color, additive);
+
+        /// <summary>Como <see cref="Line"/>, pero el grosor pasa de <paramref name="widthA"/> en a hasta <paramref name="widthB"/> en b.</summary>
+        public void Taper(Vector2 a, Vector2 b, float widthA, float widthB, Color color, float additive = 0f)
         {
             Vector2 direction = b - a;
             float length = direction.magnitude;
@@ -185,18 +189,95 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 return;
             }
 
-            Vector2 normal = new Vector2(-direction.y, direction.x) * (0.5f * width / length);
+            Vector2 side = new Vector2(-direction.y, direction.x) / length;
+            Vector2 normalA = side * (0.5f * widthA), normalB = side * (0.5f * widthB);
             Rect uv = TreeAtlas.Uv(TreeSprite.Line);
             float u = uv.center.x;
             SetColor(color, additive);
             GL.TexCoord2(u, uv.yMax);
-            GL.Vertex3(a.x + normal.x, a.y + normal.y, 0f);
+            GL.Vertex3(a.x + normalA.x, a.y + normalA.y, 0f);
             GL.TexCoord2(u, uv.yMax);
-            GL.Vertex3(b.x + normal.x, b.y + normal.y, 0f);
+            GL.Vertex3(b.x + normalB.x, b.y + normalB.y, 0f);
             GL.TexCoord2(u, uv.yMin);
-            GL.Vertex3(b.x - normal.x, b.y - normal.y, 0f);
+            GL.Vertex3(b.x - normalB.x, b.y - normalB.y, 0f);
             GL.TexCoord2(u, uv.yMin);
-            GL.Vertex3(a.x - normal.x, a.y - normal.y, 0f);
+            GL.Vertex3(a.x - normalA.x, a.y - normalA.y, 0f);
+        }
+
+        /// <summary>
+        /// Arco de <paramref name="width"/> píxeles de grosor, de bordes suaves como <see cref="Line"/> pero sin juntas:
+        /// cada trozo es un sector de corona. Los ángulos en grados, 0 arriba y creciendo en el sentido de las agujas
+        /// del reloj (en pantalla, con la Y hacia abajo).
+        /// </summary>
+        public void Arc(Vector2 center, float radius, float width, float fromDegrees, float sweepDegrees, Color color, float additive = 0f) =>
+            PenArc(center, radius, width, width, 0f, 0f, 0f, fromDegrees, sweepDegrees, color, additive);
+
+        /// <summary>
+        /// Arco trazado con pluma ancha, como las letras góticas: el grosor va de <paramref name="thin"/> (donde el trazo
+        /// corre paralelo a la pluma, inclinada <paramref name="nibDegrees"/>) a <paramref name="thick"/>, y los extremos se
+        /// afilan a lo largo de <paramref name="taperInDegrees"/> y <paramref name="taperOutDegrees"/> grados. Mismos
+        /// ángulos que <see cref="Arc"/>.
+        /// </summary>
+        public void PenArc(Vector2 center, float radius, float thick, float thin, float nibDegrees, float taperInDegrees, float taperOutDegrees,
+            float fromDegrees, float sweepDegrees, Color color, float additive = 0f)
+        {
+            if (sweepDegrees <= 0f || radius <= 0f)
+            {
+                return;
+            }
+
+            // En un arco corto los afilados no pueden comerse todo el trazo.
+            float taperTotal = taperInDegrees + taperOutDegrees;
+            if (taperTotal > sweepDegrees && taperTotal > 0f)
+            {
+                taperInDegrees *= sweepDegrees / taperTotal;
+                taperOutDegrees *= sweepDegrees / taperTotal;
+            }
+
+            int segments = Mathf.Max(2, Mathf.CeilToInt(sweepDegrees / 4f));
+            Rect uv = TreeAtlas.Uv(TreeSprite.Line);
+            float u = uv.center.x;
+            SetColor(color, additive);
+            float previousAngle = fromDegrees;
+            float previousWidth = PenWidth(0f);
+            for (int i = 1; i <= segments; i++)
+            {
+                float along = sweepDegrees * i / segments;
+                float angle = fromDegrees + along;
+                float width = PenWidth(along);
+                var d0 = new Vector2(Mathf.Sin(previousAngle * Mathf.Deg2Rad), -Mathf.Cos(previousAngle * Mathf.Deg2Rad));
+                var d1 = new Vector2(Mathf.Sin(angle * Mathf.Deg2Rad), -Mathf.Cos(angle * Mathf.Deg2Rad));
+                float outer0 = radius + 0.5f * previousWidth, inner0 = Mathf.Max(0f, radius - 0.5f * previousWidth);
+                float outer1 = radius + 0.5f * width, inner1 = Mathf.Max(0f, radius - 0.5f * width);
+                GL.TexCoord2(u, uv.yMax);
+                GL.Vertex3(center.x + d0.x * outer0, center.y + d0.y * outer0, 0f);
+                GL.TexCoord2(u, uv.yMax);
+                GL.Vertex3(center.x + d1.x * outer1, center.y + d1.y * outer1, 0f);
+                GL.TexCoord2(u, uv.yMin);
+                GL.Vertex3(center.x + d1.x * inner1, center.y + d1.y * inner1, 0f);
+                GL.TexCoord2(u, uv.yMin);
+                GL.Vertex3(center.x + d0.x * inner0, center.y + d0.y * inner0, 0f);
+                previousAngle = angle;
+                previousWidth = width;
+            }
+
+            float PenWidth(float along)
+            {
+                float angle = (fromDegrees + along - nibDegrees) * Mathf.Deg2Rad;
+                float width = Mathf.Lerp(thin, thick, Mathf.Abs(Mathf.Sin(angle)));
+                if (taperInDegrees > 0f && along < taperInDegrees)
+                {
+                    width *= Mathf.SmoothStep(0.15f, 1f, along / taperInDegrees);
+                }
+
+                float left = sweepDegrees - along;
+                if (taperOutDegrees > 0f && left < taperOutDegrees)
+                {
+                    width *= Mathf.SmoothStep(0.15f, 1f, left / taperOutDegrees);
+                }
+
+                return width;
+            }
         }
 
         /// <summary>Circunferencia de trazos (o a trozos, con <paramref name="dash"/> &lt; 1).</summary>

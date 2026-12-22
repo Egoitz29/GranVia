@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_Shadow
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: shadow
+  displayName: "Charco de sombra"
+  description: "Clic derecho, con cualquier arma: un charco de sombra donde apuntas que siega solo a quien lo pisa."
+  icon: {fileID: 0}
+  branch: 8
+  nodePosition: {x: 2.8, y: -1.2}
+  glyph: 8
+  keystone: 0
+  flavor: "Tu sombra trabaja mientras miras a otro lado."
+  displayNameEn: "Shadow Pool"
+  descriptionEn: "Right click, with any weapon: a pool of shadow where you aim that reaps whoever steps in it."
+  flavorEn: "Your shadow works while you look the other way."
+  baseCost: 1000
+  costGrowth: 1
+  maxLevel: 1
+  stat: 11
+  mode: 0
+  firstLevelValue: 5
+  perLevelValue: 0
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 064305b9a50f9b6c4ef19072bbfff385, type: 2}
+    minLevel: 1

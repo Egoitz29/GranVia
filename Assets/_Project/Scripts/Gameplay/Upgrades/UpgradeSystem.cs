@@ -18,7 +18,7 @@ namespace GranVia.Gameplay.Upgrades
     /// de <see cref="SoulBank"/> y aplica los valores a la siega (<see cref="ScytheAttack"/>) y a las
     /// almas por muerte. Lo usará el árbol de mejoras (T6).
     ///
-    /// Carga <see cref="UpgradeCatalog"/> de Resources. Se crea sola al cargar la escena.
+    /// Carga <see cref="UpgradeCatalog"/> de Resources (en el laboratorio, el del árbol nuevo). Se crea sola al cargar la escena.
     /// </summary>
     [DefaultExecutionOrder(-20)]
     public sealed class UpgradeSystem : MonoBehaviour
@@ -59,10 +59,11 @@ namespace GranVia.Gameplay.Upgrades
             }
 
             Instance = this;
-            _catalog = Resources.Load<UpgradeCatalog>(UpgradeCatalog.ResourcePath);
+            string path = Laboratorio.Active ? UpgradeCatalog.LabResourcePath : UpgradeCatalog.ResourcePath;
+            _catalog = Resources.Load<UpgradeCatalog>(path);
             if (_catalog == null)
             {
-                Debug.LogError($"{nameof(UpgradeSystem)}: no hay ningún {nameof(UpgradeCatalog)} en Resources/{UpgradeCatalog.ResourcePath}.", this);
+                Debug.LogError($"{nameof(UpgradeSystem)}: no hay ningún {nameof(UpgradeCatalog)} en Resources/{path}.", this);
             }
         }
 
@@ -174,6 +175,20 @@ namespace GranVia.Gameplay.Upgrades
             return true;
         }
 
+        /// <summary>Pone una mejora a un nivel sin gastar ni devolver almas (el laboratorio, para probar).</summary>
+        public void SetLevel(UpgradeDefinition upgrade, int level)
+        {
+            if (upgrade == null)
+            {
+                return;
+            }
+
+            level = Mathf.Max(0, upgrade.HasMaxLevel ? Mathf.Min(level, upgrade.MaxLevel) : level);
+            Progress.SetLevel(upgrade.Id, level);
+            ApplyStats();
+            Changed?.Invoke();
+        }
+
         /// <summary>Sustituye el progreso (p. ej. al cargar una partida) y aplica sus valores.</summary>
         public void LoadProgress(UpgradeProgress progress)
         {
@@ -200,13 +215,19 @@ namespace GranVia.Gameplay.Upgrades
                 _bank = SoulBank.Instance;
             }
 
+            float magicWait = GetStat(UpgradeStat.MagicWait);
+            int magicPower = Mathf.RoundToInt(GetStat(UpgradeStat.MagicPower));
+            int handVictims = Mathf.RoundToInt(GetStat(UpgradeStat.HandVictims));
             if (_scythe != null)
             {
                 _scythe.Radius = GetStat(UpgradeStat.ScytheRadius);
-                _scythe.Cooldown = GetStat(UpgradeStat.ScytheCooldown);
-                _scythe.CritChance = GetStat(UpgradeStat.CritChance);
+                _scythe.Cooldown = GetStat(UpgradeStat.ScytheCooldown) * GetStat(UpgradeStat.MeleeTime);
+                _scythe.ExtraReach = GetStat(UpgradeStat.MeleeReach);
+
+                // Con 1 víctima (la mano sin comprar) la zona no cuenta: empieza a sumar con la mano mejorada.
+                _scythe.HandVictims = handVictims > 1 ? handVictims + magicPower : handVictims;
+                _scythe.HandCooldown = GetStat(UpgradeStat.ScytheCooldown) * magicWait;
                 _scythe.HoldToReap = GetStat(UpgradeStat.HoldToReap) >= 1f;
-                _scythe.CritRadiusMultiplier = GetStat(UpgradeStat.CritPower);
                 _scythe.ReapEcho = GetStat(UpgradeStat.ReapEcho) >= 1f;
             }
 
@@ -231,20 +252,38 @@ namespace GranVia.Gameplay.Upgrades
             if (ShadowPower.Instance != null)
             {
                 ShadowPower.Instance.Duration = GetStat(UpgradeStat.ShadowDuration);
-                ShadowPower.Instance.Radius = GetStat(UpgradeStat.ShadowRadius);
-                ShadowPower.Instance.Cooldown = GetStat(UpgradeStat.ShadowCooldown);
+                ShadowPower.Instance.Radius = GetStat(UpgradeStat.ShadowRadius) + magicPower;
+                ShadowPower.Instance.Cooldown = GetStat(UpgradeStat.ShadowCooldown) * magicWait;
                 ShadowPower.Instance.KillInterval = GetStat(UpgradeStat.ShadowKillInterval);
             }
 
             if (Arsenal.Instance != null)
             {
-                Arsenal.Instance.ApplyUnlocks(
-                    GetStat(UpgradeStat.Pistol) >= 1f, GetStat(UpgradeStat.Smg) >= 1f, Mathf.RoundToInt(GetStat(UpgradeStat.Grenades)));
+                Arsenal.Instance.ApplyUnlocks(new Arsenal.Unlocks
+                {
+                    Pistol = GetStat(UpgradeStat.Pistol) >= 1f,
+                    Smg = GetStat(UpgradeStat.Smg) >= 1f,
+                    Grenades = Mathf.RoundToInt(GetStat(UpgradeStat.Grenades)),
+                    Knife = GetStat(UpgradeStat.Knife) >= 1f,
+                    Chainsaw = GetStat(UpgradeStat.Chainsaw) >= 1f,
+                    Minigun = GetStat(UpgradeStat.Minigun) >= 1f,
+                    Launcher = GetStat(UpgradeStat.Launcher) >= 1f,
+                    SoulMagnet = GetStat(UpgradeStat.SoulMagnet) >= 1f,
+                    ScytheBoomerang = GetStat(UpgradeStat.ScytheBoomerang) >= 1f,
+                    PlagueStaff = GetStat(UpgradeStat.PlagueStaff) >= 1f,
+                });
+                Arsenal.Instance.MeleeTime = GetStat(UpgradeStat.MeleeTime);
+                Arsenal.Instance.MeleeReach = GetStat(UpgradeStat.MeleeReach);
+                Arsenal.Instance.MagazineScale = GetStat(UpgradeStat.MagazineScale);
+                Arsenal.Instance.MagicWait = magicWait;
+                Arsenal.Instance.MagicPower = magicPower;
                 Arsenal.Instance.Pierce = Mathf.RoundToInt(GetStat(UpgradeStat.BulletPierce));
                 Arsenal.Instance.ReloadScale = GetStat(UpgradeStat.ReloadScale);
                 Arsenal.Instance.BlastRadius = GetStat(UpgradeStat.BlastRadius);
                 Arsenal.Instance.CursedRounds = GetStat(UpgradeStat.CursedRounds) >= 1f;
             }
+
+            CityLife.ApplyUpgrade(GetStat(UpgradeStat.FlockInterval) * magicWait, magicPower);
 
             if (_player == null)
             {

@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 9
   keystone: 0
   flavor: "Se extiende como una mancha de tinta."
+  displayNameEn: "Spreading Shadow"
+  descriptionEn: "The shadow covers 1 m more radius per level."
+  flavorEn: "It spreads like an ink stain."
   baseCost: 90
   costGrowth: 1.6
   maxLevel: 8

@@ -56,8 +56,24 @@ Material:
     - _VatTextureWidth: 2048
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _Cut: {r: 0, g: 0, b: 0, a: 0}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _Grey: {r: 0, g: 0, b: 0, a: 0}
+    - _Section: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionCloth0: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionCloth1: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionCloth2: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionCloth3: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionFront: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionRight: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionRim0: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionRim1: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionRim2: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionRim3: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionSkin0: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionSkin1: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionSkin2: {r: 0, g: 0, b: 0, a: 0}
+    - _SectionSkin3: {r: 0, g: 0, b: 0, a: 0}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 0.3}
     - _VatDeathFrameCounts: {r: 130, g: 78, b: 72, a: 0}
     - _VatDeathStartFrames: {r: 31, g: 161, b: 239, a: 0}

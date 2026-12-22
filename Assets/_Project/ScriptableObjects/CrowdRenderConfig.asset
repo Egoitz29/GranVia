@@ -22,7 +22,7 @@ MonoBehaviour:
   variety: 1
   silhouettes: 64
   outfits: 512
-  lookSeed: 1
+  lookSeed: 1661
   hatChance: 0.5
   beardChance: 0.45
   glassesChance: 0.2
@@ -36,5 +36,6 @@ MonoBehaviour:
   nearDetailHysteresis: 3
   lowDetailDistance: 45
   maxRenderDistance: 260
+  freeCameraRenderDistance: 1000
   shadowCasting: 1
   receiveShadows: 1

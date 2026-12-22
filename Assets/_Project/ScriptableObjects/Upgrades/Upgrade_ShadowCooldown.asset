@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 10
   keystone: 0
   flavor: "Apenas se ha ido y ya vuelve."
+  displayNameEn: "Prompt Shadow"
+  descriptionEn: "The shadow recharges 12% sooner per level."
+  flavorEn: "It has barely left and it's already back."
   baseCost: 100
   costGrowth: 1.6
   maxLevel: 10

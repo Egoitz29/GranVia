@@ -13,19 +13,22 @@ MonoBehaviour:
   m_Name: Upgrade_ScytheRadius
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: scythe_radius
-  displayName: "Guadaña ancha"
-  description: "La siega alcanza a todos los que rodean a tu víctima. El primer nivel abre un radio de 1,5 m; cada nivel más, 0,5 m."
+  displayName: "La guadaña"
+  description: "La herramienta de la Muerte. Cada tajo siega de golpe a varios de los que tienes delante, empezando por los más cercanos."
   icon: {fileID: 0}
   branch: 0
-  nodePosition: {x: -0.55, y: 1.23}
+  nodePosition: {x: 0, y: 1.23}
   glyph: 2
   keystone: 0
-  flavor: "Donde cae uno, caen todos."
+  flavor: "Donde cae uno, caen unos cuantos."
+  displayNameEn: "The Scythe"
+  descriptionEn: "Death's own tool. Each swing reaps several of the people in front of you at once, nearest first."
+  flavorEn: "Where one falls, a few more follow."
   baseCost: 15
-  costGrowth: 1.6
-  maxLevel: 10
+  costGrowth: 1
+  maxLevel: 1
   stat: 0
   mode: 0
   firstLevelValue: 1.5
-  perLevelValue: 0.5
+  perLevelValue: 0
   requirements: []

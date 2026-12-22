@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_SoulMagnet
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: soul_magnet
+  displayName: "Imán de almas"
+  description: "En la tecla 4: lanza un remolino que arrastra a la gente en espiral, se traga a los del centro y al final revienta."
+  icon: {fileID: 0}
+  branch: 3
+  nodePosition: {x: 0.1, y: -2.55}
+  glyph: 18
+  keystone: 0
+  flavor: "Las almas vienen solas, si sabes llamarlas."
+  displayNameEn: "Soul Magnet"
+  descriptionEn: "On key 4: throw a whirlpool that drags people in a spiral, swallows those at its heart and finally bursts."
+  flavorEn: "Souls come on their own, if you know how to call them."
+  baseCost: 2500
+  costGrowth: 1
+  maxLevel: 1
+  stat: 30
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 0
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 4f154c90a0c44cc29bd921e9f91c9bf6, type: 2}
+    minLevel: 4

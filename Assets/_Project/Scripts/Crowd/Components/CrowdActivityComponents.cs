@@ -26,7 +26,10 @@ namespace GranVia.Crowd
     {
         public const int Count = 6;
 
-        public FixedList32Bytes<float> Durations;
+        /// <summary>Los gestos y, detrás, las acciones (<see cref="CrowdAction"/>) si el modelo las trae.</summary>
+        public FixedList512Bytes<float> Durations;
+
+        public readonly bool HasActions => Durations.Length >= CrowdActionTable.First + CrowdActionTable.Count;
     }
 
     /// <summary>En qué punto está quien usa un sitio de la ciudad.</summary>
@@ -88,7 +91,7 @@ namespace GranVia.Crowd
 
         /// <summary>¿Está sentado, o casi?</summary>
         public bool IsSeated =>
-            (Stage == ActivityStage.Using && Gesture <= CrowdGesture.SitDrink)
+            (Stage == ActivityStage.Using && (Gesture <= CrowdGesture.SitDrink || (int)Gesture >= CrowdActionTable.FirstSeated))
             || ((Stage == ActivityStage.Sitting || Stage == ActivityStage.Rising) && Time > 0.6f);
     }
 
@@ -101,6 +104,9 @@ namespace GranVia.Crowd
         public int2 Cells;
         public int Groups;
         public BlobArray<StreetPlace> Places;
+
+        /// <summary>Por grupo, el sitio de quien da un espectáculo callejero (el resto lo mira), o -1 si es un corrillo normal.</summary>
+        public BlobArray<int> Performer;
 
         /// <summary>Por celda, dónde empiezan sus sitios en <see cref="Sorted"/>; uno más al final.</summary>
         public BlobArray<int> CellStart;
@@ -129,6 +135,24 @@ namespace GranVia.Crowd
                 int2 cell = root.CellOf(places[i].Access);
                 cells[i] = cell.y * root.Cells.x + cell.x;
                 next[cells[i] + 1]++;
+            }
+
+            // Uno de cada tres corrillos de tres o más es un espectáculo: actúa el primero y los demás lo rodean.
+            BlobBuilderArray<int> performers = builder.Allocate(ref root.Performer, math.max(root.Groups, 1));
+            var members = new int[performers.Length];
+            for (int g = 0; g < performers.Length; g++)
+            {
+                performers[g] = -1;
+            }
+
+            for (int i = places.Count - 1; i >= 0; i--)
+            {
+                int group = places[i].Group;
+                members[group] += places[i].Kind == StreetPlaceKind.Chat ? 1 : 0;
+                if (members[group] >= 3 && math.hash(new int2(group, 77)) % 3 == 0)
+                {
+                    performers[group] = i; // Se queda el último en escribir, que es el primero del grupo.
+                }
             }
 
             for (int c = 1; c < next.Length; c++)

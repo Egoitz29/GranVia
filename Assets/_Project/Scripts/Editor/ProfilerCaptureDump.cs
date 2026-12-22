@@ -103,6 +103,92 @@ namespace GranVia.EditorTools
         }
 
         /// <summary>
+        /// Los tirones sueltos de la última captura: los frames que tardan bastante más que la mediana, con el árbol del
+        /// hilo principal recortado a las muestras de más de 0,4 ms. Para cazar parones de un frame que no bajan la media.
+        /// Escribe Temp/GranViaEditor/tirones.txt.
+        /// </summary>
+        [MenuItem("Gran Vía/Perfil/Tirones de la última captura")]
+        private static void DumpHitches()
+        {
+            string capture = Captures().LastOrDefault();
+            if (capture == null || !ProfilerDriver.LoadProfile(Path.GetFullPath(capture), false))
+            {
+                File.WriteAllText("Temp/GranViaEditor/tirones.txt", "captura no encontrada");
+                return;
+            }
+
+            int first = ProfilerDriver.firstFrameIndex;
+            int last = ProfilerDriver.lastFrameIndex;
+            var times = new List<(int frame, float ms)>();
+            for (int frame = first; frame <= last; frame++)
+            {
+                using RawFrameDataView view = ProfilerDriver.GetRawFrameDataView(frame, 0);
+                if (view != null && view.valid)
+                {
+                    times.Add((frame, view.frameTimeMs));
+                }
+            }
+
+            var sorted = times.Select(t => t.ms).OrderBy(t => t).ToList();
+            float median = sorted.Count > 0 ? sorted[sorted.Count / 2] : 0f;
+            float threshold = Mathf.Max(median * 1.5f, median + 5f);
+            var text = new StringBuilder($"Captura {capture}\n{times.Count} frames, mediana {Ms(median)} ms, tirón > {Ms(threshold)} ms\n");
+            foreach ((int frame, float ms) in times.Where(t => t.ms > threshold).Take(60))
+            {
+                text.AppendLine($"\n### frame {frame - first} ({Ms(ms)} ms)");
+                using RawFrameDataView view = ProfilerDriver.GetRawFrameDataView(frame, 0);
+                long start = (long)view.frameStartTimeNs;
+                int index = 0;
+                while (index < view.sampleCount)
+                {
+                    index = HitchWalk(view, index, 0, start, text);
+                }
+            }
+
+            File.WriteAllText("Temp/GranViaEditor/tirones.txt", text.ToString());
+        }
+
+        private static int HitchWalk(RawFrameDataView view, int index, int depth, long frameStart, StringBuilder text)
+        {
+            double ms = view.GetSampleTimeMs(index);
+            int children = view.GetSampleChildrenCount(index);
+            bool show = ms >= 0.4 && depth <= 14;
+            if (show)
+            {
+                string name = view.GetSampleName(index) ?? $"marker#{view.GetSampleMarkerId(index)}";
+                double begin = ((long)view.GetSampleStartTimeNs(index) - frameStart) / 1e6;
+                text.AppendLine($"{new string(' ', 2 + depth * 2)}@{Ms(begin)} +{Ms(ms)}  {name}");
+            }
+
+            int next = index + 1;
+            for (int i = 0; i < children; i++)
+            {
+                if (show)
+                {
+                    next = HitchWalk(view, next, depth + 1, frameStart, text);
+                }
+                else
+                {
+                    next = SkipSubtree(view, next);
+                }
+            }
+
+            return next;
+        }
+
+        private static int SkipSubtree(RawFrameDataView view, int index)
+        {
+            int children = view.GetSampleChildrenCount(index);
+            int next = index + 1;
+            for (int i = 0; i < children; i++)
+            {
+                next = SkipSubtree(view, next);
+            }
+
+            return next;
+        }
+
+        /// <summary>
         /// Línea de tiempo de unos frames en todos los hilos: para cada job (y cada marcador pedido), cuándo empieza el
         /// primero y acaba el último respecto al inicio del frame, cuánto suman y cuántas veces sale. Sirve para ver la
         /// cadena de jobs que marca cuánto espera el hilo principal. Lee Temp/GranViaEditor/detail_request.txt

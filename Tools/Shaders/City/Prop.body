@@ -11,6 +11,8 @@ Shader "GranVia/City/Prop"
         [MainTexture] _BaseMap("Paleta", 2D) = "white" {}
         [MainColor] _BaseColor("Tinte", Color) = (1, 1, 1, 1)
         _InkRim("Borde de tinta", Range(0, 1)) = 0.35
+        _SunSoftness("Suavidad del sol (x la de la ciudad; la gente, 3)", Range(1, 4)) = 1
+        _FaceTone("Tono por cara", Range(0, 1)) = 0
         _GlowColor("Luz propia", Color) = (1, 0.72, 0.42, 1)
         _DayGlow("Luz propia de día", Float) = 0
         _NightGlow("Luz propia de noche", Float) = 4
@@ -26,7 +28,7 @@ Shader "GranVia/City/Prop"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST, _BaseColor, _GlowColor, _OutlineColor;
-            float _InkRim, _DayGlow, _NightGlow, _OutlineWidth;
+            float _InkRim, _DayGlow, _NightGlow, _OutlineWidth, _SunSoftness, _FaceTone;
         CBUFFER_END
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         #include "CityCore.hlsl"
@@ -38,14 +40,16 @@ Shader "GranVia/City/Prop"
             float4 cell = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
             float metal = step(0.502, cell.a);
             SurfaceData surface = (SurfaceData)0;
-            surface.albedo = cell.rgb * _BaseColor.rgb;
-            surface.metallic = metal;
+            float3 normalWS = normalize(input.normalWS);
+            surface.albedo = cell.rgb * _BaseColor.rgb * lerp(1.0, CityFaceTone(normalWS), _FaceTone);
+            // En la calle, el metal es un color plano con brillo, no un espejo: de metal entero, el latón se veía negro.
+            surface.metallic = metal * lerp(1.0, 0.3, _FaceTone);
             surface.smoothness = metal > 0 ? 2.0 * (cell.a - 0.5) : 2.0 * cell.a;
             surface.occlusion = input.color.r;
             surface.alpha = 1;
             surface.normalTS = float3(0, 0, 1);
             surface.emission = surface.albedo * _GlowColor.rgb * input.color.g * lerp(_DayGlow, _NightGlow, _CityNight);
-            return CityShadeStyled(input, normalize(input.normalWS), surface, _InkRim);
+            return CityShadeStyled(input, normalWS, surface, _InkRim, _SunSoftness);
         }
 
         // Casco invertido: la malla, inflada por la normal y vista por detrás, de color tinta. El grosor se

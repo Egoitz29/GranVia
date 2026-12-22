@@ -14,6 +14,11 @@ namespace GranVia.Environment
     public sealed class StreetEnvironment : MonoBehaviour, IWalkableSurfaceProvider
     {
         private static readonly int SideStreetsId = Shader.PropertyToID("_SideStreets");
+        private static readonly int SideStreets2Id = Shader.PropertyToID("_SideStreets2");
+        private static readonly int StreetAxisId = Shader.PropertyToID("_StreetAxis");
+        private static readonly int CrossingsId = Shader.PropertyToID("_Crossings");
+        private static readonly int ThemeId = Shader.PropertyToID("_Theme");
+        private static readonly int ThemeParamsId = Shader.PropertyToID("_ThemeParams");
 
         [SerializeField] private StreetEnvironmentConfig config;
 
@@ -94,6 +99,11 @@ namespace GranVia.Environment
                     Destroy(mesh);
                 }
             }
+
+            if (_localFacade != null)
+            {
+                Destroy(_localFacade);
+            }
         }
 
         /// <summary>Genera la geometría si aún no existe. Idempotente.</summary>
@@ -116,6 +126,7 @@ namespace GranVia.Environment
             Layout = new StreetLayout(config, _profile, street, WalkableBounds);
             _kit = Resources.Load<StreetKit>(StreetKit.ResourcePath);
             bool dressed = _kit != null && _kit.ground != null;
+            Material facade = FacadeFor(config);
 
             BuildGround(street, dressed);
 
@@ -126,7 +137,9 @@ namespace GranVia.Environment
                 if (_kit != null && _kit.facade != null)
                 {
                     buildingsRoot.position = Vector3.zero; // Las mallas ya están en coordenadas de mundo.
-                    _buildingMeshes = new CityBlocks(config, Layout, buildingsRoot, _kit.facade).Build();
+                    _buildingMeshes = config.Theme == StreetTheme.TimesSquare
+                        ? new TimesBlocks(config, Layout, buildingsRoot, facade).Build()
+                        : new CityBlocks(config, Layout, buildingsRoot, facade).Build();
                 }
                 else
                 {
@@ -139,12 +152,41 @@ namespace GranVia.Environment
                 var propsRoot = new GameObject("Mobiliario").transform;
                 propsRoot.SetParent(transform, false);
                 propsRoot.position = Vector3.zero;
-                Dresser = new StreetDresser(_kit, Layout, propsRoot, config.BuildingRandomSeed);
+                CityPieces pieces = null;
+                if (_kit.facade != null && config.Theme != StreetTheme.GranVia)
+                {
+                    _buildingMeshes ??= new List<Mesh>();
+                    var piecesRoot = new GameObject("Monumentos").transform;
+                    piecesRoot.SetParent(transform, false);
+                    piecesRoot.position = Vector3.zero;
+                    pieces = new CityPieces(piecesRoot, facade, _buildingMeshes);
+                }
+
+                Dresser = new StreetDresser(_kit, Layout, propsRoot, config.BuildingRandomSeed, pieces);
                 Dresser.Dress();
                 CityLights.Create(Dresser.Lamps, propsRoot);
             }
 
             _isBuilt = true;
+        }
+
+        private Material _localFacade;
+
+        /// <summary>
+        /// El material de fachada con los rótulos en el idioma del mapa: una copia del de la Gran Vía con otro atlas
+        /// (los mismos dibujos en inglés en Times Square y en francés en los Campos Elíseos).
+        /// </summary>
+        private Material FacadeFor(StreetEnvironmentConfig config)
+        {
+            Material shared = _kit != null ? _kit.facade : null;
+            if (shared == null || config.Signs == null)
+            {
+                return shared;
+            }
+
+            _localFacade = new Material(shared) { name = shared.name + " (" + config.Signs.name + ")" };
+            _localFacade.SetTexture("_Signs", config.Signs);
+            return _localFacade;
         }
 
         public BlobAssetReference<WalkableHeightField> BuildHeightField()
@@ -167,6 +209,19 @@ namespace GranVia.Environment
             var groundArea = new Rect(
                 street.xMin - margin, street.yMin - margin,
                 street.width + 2f * margin, street.height + 2f * margin);
+            if (config.Theme == StreetTheme.CamposEliseos)
+            {
+                // El césped hasta la Torre Eiffel (-X) y la plaza del Arco (+X).
+                groundArea.xMin -= ParisPlan.WestGround;
+                groundArea.xMax += ParisPlan.EastGround;
+            }
+            else if (config.Theme == StreetTheme.TimesSquare)
+            {
+                groundArea.xMin -= TimesPlan.ExtraGround;
+                groundArea.xMax += TimesPlan.ExtraGround;
+                groundArea.yMin -= TimesPlan.ExtraGround * 0.5f; // Las calles transversales llegan más lejos.
+                groundArea.yMax += TimesPlan.ExtraGround * 0.5f;
+            }
 
             _groundMesh = dressed
                 ? StreetGeometryBuilder.BuildStreetMesh(_profile, Layout, groundArea, config.GroundMeshResolution)
@@ -195,6 +250,21 @@ namespace GranVia.Environment
             var properties = new MaterialPropertyBlock();
             properties.SetVector(SideStreetsId, new Vector4(
                 streets.Count > 0 ? streets[0] : nowhere, streets.Count > 1 ? streets[1] : nowhere, Layout.SideHalfWidth, 0f));
+            if (config.Theme != StreetTheme.GranVia)
+            {
+                // El resto de medidas de esta ciudad (las de la Gran Vía son las del material).
+                properties.SetVector(SideStreets2Id, new Vector4(
+                    streets.Count > 2 ? streets[2] : nowhere, streets.Count > 3 ? streets[3] : nowhere, 0f, 0f));
+                properties.SetVector(StreetAxisId, new Vector4(
+                    Layout.AxisZ, 0.5f * Layout.Walkable.height, Layout.Promenade, Layout.Road));
+                IReadOnlyList<float> crossings = Layout.StreetCrossings;
+                properties.SetVector(CrossingsId, new Vector4(crossings[0], crossings[1], crossings[2], crossings[3]));
+                properties.SetFloat(ThemeId, (float)config.Theme);
+                Rect street = Layout.Street;
+                properties.SetVector(ThemeParamsId, new Vector4(
+                    ParisPlan.GardenEnd(street), ParisPlan.EiffelX(street), Layout.Walkable.xMin, Layout.Walkable.xMax));
+            }
+
             ground.SetPropertyBlock(properties);
         }
 

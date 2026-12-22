@@ -51,6 +51,24 @@ namespace GranVia.Gameplay
         /// <summary>Está haciendo algo que no deja usar el arma (recargar, lanzar).</summary>
         public virtual bool Busy => false;
 
+        /// <summary>Saca y guarda el arma con su propia animación (sin el giro desde abajo de <see cref="WeaponView.Place"/>).</summary>
+        public virtual bool AnimatesRaise => false;
+
+        /// <summary>La sangre que lleva encima (0 limpia); <see cref="WeaponView"/> la quita al cambiar de arma. Las que no se manchan, siempre 0.</summary>
+        public virtual int BloodLevel
+        {
+            get => 0;
+            set { }
+        }
+
+        /// <summary>Al cambiar de arma, sin ninguna a la vista: queda limpia.</summary>
+        public virtual void CleanBlood() => BloodLevel = 0;
+
+        /// <summary>Lo que tarda en sacarse y en guardarse (segundos).</summary>
+        public virtual float RaiseTime => 1f / 4.6f;
+
+        public virtual float LowerTime => 1f / 9f;
+
         /// <summary>La pieza <c>&lt;Arma&gt;_&lt;suffix&gt;</c>, o el cuerpo del arma sin sufijo; null si no está.</summary>
         protected WeaponPart Part(string suffix = null)
         {
@@ -82,6 +100,16 @@ namespace GranVia.Gameplay
         public virtual void Dispose()
         {
         }
+
+        /// <summary>0 → 1 pasándose un poco al final.</summary>
+        internal static float BackOut(float x, float overshoot = 1.4f)
+        {
+            x = Mathf.Clamp01(x) - 1f;
+            return 1f + x * x * ((overshoot + 1f) * x + overshoot);
+        }
+
+        /// <summary>Sube y baja (0 → 1 → 0) mientras x va de 0 a 1.</summary>
+        protected static float Hump(float x) => x <= 0f || x >= 1f ? 0f : Mathf.Sin(x * Mathf.PI);
 
         protected static T LoadMotion<T>(string weapon) where T : ScriptableObject
         {

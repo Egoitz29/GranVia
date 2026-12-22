@@ -40,11 +40,36 @@ namespace GranVia.Crowd
         private readonly int _outfits;
         private readonly int _formalOutfits;
         private readonly uint _seed;
+
+        /// <summary>La silueta del primer personaje especial (los especiales van al final de <see cref="_recipes"/>), o -1.</summary>
+        private readonly int _special = -1;
+
+        /// <summary>Cuántos personajes especiales hay (las últimas siluetas y las últimas filas de color).</summary>
+        private readonly int _specialCount;
+
+        /// <summary>Bit k: el especial k es intocable (<see cref="AgentUntouchable"/>).</summary>
+        private readonly int _untouchableMask;
         private Mesh[] _fallen;
+        private Mesh[] _cameos;
         private readonly Dictionary<int, CrowdLoosePiece> _loose = new Dictionary<int, CrowdLoosePiece>();
         private Source _skinned;
 
         public int SilhouetteCount => _recipes.Count;
+
+        /// <summary>La primera silueta de los cameos (llegan hasta la última); sin cameos, <see cref="SilhouetteCount"/>.</summary>
+        public int FirstCameo { get; }
+
+        /// <summary>Material de los cameos, con huesos en vez de VAT, o null si no hay.</summary>
+        public Material CameoMaterial => FirstCameo < _recipes.Count ? _wardrobe.BoneMaterial : null;
+
+        /// <summary>Los objetos de las acciones, o null si la gente no hace ninguna.</summary>
+        public CrowdPropSet Props => _wardrobe.Props;
+
+        /// <summary>El material con huesos: el de los cameos y el de quien hace alguna acción cerca de la cámara.</summary>
+        public Material BoneMaterial => CameoMaterial != null || Props != null ? _wardrobe.BoneMaterial : null;
+
+        /// <summary>El nombre de una silueta si es un cameo, o null.</summary>
+        public string CameoName(int silhouette) => _recipes[silhouette].Cameo;
 
         public CrowdLookBook(CrowdRenderConfig config)
         {
@@ -55,7 +80,20 @@ namespace GranVia.Crowd
                 _recipes = CrowdLookRecipes.Create(_wardrobe, config.Silhouettes, _seed, config.LookOdds);
                 _outfits = math.max(config.Outfits, 2);
                 _formalOutfits = _outfits / 2;
-                _colors = CrowdLookPalette.Create(_outfits, _formalOutfits, _seed);
+                List<CrowdLookRecipe> specials = CrowdLookRecipes.CreateSpecials(_wardrobe);
+                if (specials.Count > 0)
+                {
+                    _special = _recipes.Count;
+                    _specialCount = specials.Count;
+                    for (int k = 0; k < specials.Count; k++)
+                    {
+                        _untouchableMask |= k < 32 && specials[k].Untouchable ? 1 << k : 0;
+                    }
+
+                    _recipes.AddRange(specials);
+                }
+
+                _colors = CrowdLookPalette.Create(_outfits, _formalOutfits, _seed, specials.ConvertAll(recipe => recipe.Colors));
             }
             else
             {
@@ -65,17 +103,63 @@ namespace GranVia.Crowd
             }
 
             _owned.Add(_colors);
+            int firstCameo = _recipes.FindIndex(recipe => recipe.Cameo != null);
+            FirstCameo = firstCameo >= 0 ? firstCameo : _recipes.Count;
         }
 
         /// <summary>Cómo repartir siluetas y colores entre los agentes al crearlos.</summary>
         public CrowdLookSet ToLookSet() => new CrowdLookSet
         {
             Silhouettes = _recipes.Count,
-            FormalSilhouettes = _recipes.FindAll(recipe => recipe.Formal).Count,
+            FormalSilhouettes = _recipes.FindAll(recipe => recipe.Formal && recipe.Colors == null).Count,
             Outfits = _outfits,
             FormalOutfits = _formalOutfits,
             Seed = _seed,
+            Special = _special,
+            SpecialCount = _specialCount,
+            SpecialOutfit = _outfits,
+            UntouchableSpecials = _untouchableMask,
+            FirstCameo = FirstCameo,
+            HasActions = Props != null,
+            CameoActions = CameoActions(),
         };
+
+        private Unity.Collections.FixedList512Bytes<CrowdAction> CameoActions()
+        {
+            var actions = new Unity.Collections.FixedList512Bytes<CrowdAction>();
+            for (int i = FirstCameo; i < _recipes.Count && actions.Length < actions.Capacity; i++)
+            {
+                actions.Add(AgentActionSystem.CameoAction(_recipes[i].Cameo));
+            }
+
+            return actions;
+        }
+
+        /// <summary>
+        /// Las siluetas con huesos, para quien hace una acción cerca de la cámara (sus animaciones solo están en la textura
+        /// de huesos). Las de los cameos son las de siempre.
+        /// </summary>
+        public Mesh[] BuildActionLevel(Bounds bounds)
+        {
+            _skinned ??= new Source(_wardrobe.SkinnedMesh, true);
+            var meshes = new Mesh[_recipes.Count];
+            for (int i = 0; i < meshes.Length; i++)
+            {
+                if (i >= FirstCameo)
+                {
+                    meshes[i] = CameoMesh(i, bounds);
+                    continue;
+                }
+
+                meshes[i] = _skinned.CombineBoneAnimated(_recipes[i].Living, $"Acciones {i}");
+                Bounds grown = bounds;
+                grown.Expand(0.8f); // Los brazos en alto y los objetos se salen de lo que ocupa quien anda.
+                meshes[i].bounds = grown;
+                _owned.Add(meshes[i]);
+            }
+
+            return meshes;
+        }
 
         /// <summary>Las siluetas en un nivel de detalle, a partir de la malla con todas las piezas.</summary>
         public Mesh[] BuildLevel(Mesh allPieces)
@@ -84,6 +168,12 @@ namespace GranVia.Crowd
             var meshes = new Mesh[_recipes.Count];
             for (int i = 0; i < meshes.Length; i++)
             {
+                if (i >= FirstCameo)
+                {
+                    meshes[i] = CameoMesh(i, allPieces.bounds);
+                    continue;
+                }
+
                 meshes[i] = source.Combine(_recipes[i].Living, $"{allPieces.name} {i}");
                 _owned.Add(meshes[i]);
             }
@@ -91,15 +181,55 @@ namespace GranVia.Crowd
             return meshes;
         }
 
+        /// <summary>
+        /// La malla de un cameo vivo, la misma en todos los niveles de detalle: solo hay uno de cada, así que no compensa
+        /// tener más. Sale de la malla con huesos, en reposo; la UV0 dice qué matriz mueve cada vértice.
+        /// </summary>
+        private Mesh CameoMesh(int silhouette, Bounds bounds)
+        {
+            _cameos ??= new Mesh[_recipes.Count];
+            if (_cameos[silhouette] == null)
+            {
+                _skinned ??= new Source(_wardrobe.SkinnedMesh, true);
+                Mesh mesh = _skinned.CombineBoneAnimated(_recipes[silhouette].Living, $"Cameo {_recipes[silhouette].Cameo}");
+                bounds.Expand(0.8f); // Raquetas, bastones y guitarras se salen de lo que ocupa la gente.
+                mesh.bounds = bounds;
+                _cameos[silhouette] = mesh;
+                _owned.Add(mesh);
+            }
+
+            return _cameos[silhouette];
+        }
+
         /// <summary>Copia del material que lee los colores de cada persona en vez del atlas fijo.</summary>
         public Material Colorize(Material material)
         {
             var copy = new Material(material) { name = material.name + " (gente)", hideFlags = HideFlags.DontSave };
             copy.SetTexture(BaseMapId, _colors);
-            copy.SetFloat(LookRowsId, _outfits);
+            copy.SetFloat(LookRowsId, _colors.height); // Con la fila del personaje especial, si la hay.
             _owned.Add(copy);
             return copy;
         }
+
+        /// <summary>Pieza que no se parte con el tajo: va entera con la mitad de arriba.</summary>
+        private const string WholeUpperPiece = "Extra_Mochila";
+
+        /// <summary>La piel, bajo la ropa: en el corte, lo de dentro de ella es carne y lo de fuera, ropa.</summary>
+        private const string SkinPiece = "Cuerpo_Base";
+
+        private static readonly Dictionary<Mesh, RangeInt> WholeUpper = new Dictionary<Mesh, RangeInt>();
+        private static readonly Dictionary<Mesh, RangeInt> Skin = new Dictionary<Mesh, RangeInt>();
+
+        /// <summary>
+        /// Los vértices de un cuerpo caído que no se parten con el tajo (la mochila): van enteros con la mitad de arriba.
+        /// Longitud 0 si no hay.
+        /// </summary>
+        public static RangeInt WholeUpperVertices(Mesh fallenBody) =>
+            fallenBody != null && WholeUpper.TryGetValue(fallenBody, out RangeInt range) ? range : default;
+
+        /// <summary>Los vértices de la piel de un cuerpo caído (lo que va bajo la ropa). Longitud 0 si no se sabe.</summary>
+        public static RangeInt SkinVertices(Mesh fallenBody) =>
+            fallenBody != null && Skin.TryGetValue(fallenBody, out RangeInt range) ? range : default;
 
         /// <summary>El cuerpo caído de una silueta, con huesos. Se crea la primera vez que muere alguien así.</summary>
         public Mesh FallenBody(int silhouette)
@@ -108,7 +238,19 @@ namespace GranVia.Crowd
             if (_fallen[silhouette] == null)
             {
                 _skinned ??= new Source(_wardrobe.SkinnedMesh, true);
-                _fallen[silhouette] = _skinned.Combine(_recipes[silhouette].Fallen, $"Cuerpo {silhouette}");
+                int[] marked = { _wardrobe.FindPiece(WholeUpperPiece), _wardrobe.FindPiece(SkinPiece) };
+                var ranges = new RangeInt[marked.Length];
+                _fallen[silhouette] = _skinned.Combine(_recipes[silhouette].Fallen, $"Cuerpo {silhouette}", marked, ranges);
+                if (ranges[0].length > 0)
+                {
+                    WholeUpper[_fallen[silhouette]] = ranges[0];
+                }
+
+                if (ranges[1].length > 0)
+                {
+                    Skin[_fallen[silhouette]] = ranges[1];
+                }
+
                 _owned.Add(_fallen[silhouette]);
             }
 
@@ -158,6 +300,7 @@ namespace GranVia.Crowd
             private readonly Vector3[] _normals;
             private readonly Vector2[] _uv0;
             private readonly Vector2[] _uv1;
+            private readonly Vector2[] _bones; // UV2: qué matriz de la textura de los cameos mueve cada vértice.
             private readonly BoneWeight[] _weights;
             private readonly Matrix4x4[] _bindposes;
             private readonly Bounds _bounds;
@@ -169,6 +312,7 @@ namespace GranVia.Crowd
                 _normals = mesh.normals;
                 _uv0 = mesh.uv;
                 _uv1 = mesh.uv2;
+                _bones = skinned ? mesh.uv3 : null;
                 _weights = skinned ? mesh.boneWeights : null;
                 _bindposes = skinned ? mesh.bindposes : null;
                 _bounds = mesh.bounds;
@@ -179,14 +323,34 @@ namespace GranVia.Crowd
                 }
             }
 
+            /// <summary>Una combinación sin huesos para el material de los cameos: UV0, su matriz; UV1, el color.</summary>
+            public Mesh CombineBoneAnimated(int[] pieces, string name)
+            {
+                Mesh mesh = Combine(pieces, name, null, null, out List<int> kept);
+                mesh.boneWeights = null;
+                mesh.bindposes = null;
+                mesh.SetUVs(0, Gather(_bones, kept));
+                mesh.SetUVs(1, Gather(_uv0, kept));
+                return mesh;
+            }
+
             /// <summary>Solo las piezas pedidas y solo sus vértices, en una submalla.</summary>
-            public Mesh Combine(int[] pieces, string name)
+            public Mesh Combine(int[] pieces, string name) => Combine(pieces, name, null, null);
+
+            /// <summary>
+            /// Como el otro, y dice en <paramref name="ranges"/> qué vértices son de cada pieza de <paramref name="marked"/>
+            /// (van seguidos; longitud 0 si no está).
+            /// </summary>
+            public Mesh Combine(int[] pieces, string name, int[] marked, RangeInt[] ranges) => Combine(pieces, name, marked, ranges, out _);
+
+            private Mesh Combine(int[] pieces, string name, int[] marked, RangeInt[] ranges, out List<int> kept)
             {
                 var remap = new Dictionary<int, int>();
-                var kept = new List<int>();
+                kept = new List<int>();
                 var triangles = new List<int>();
                 foreach (int piece in pieces)
                 {
+                    int first = kept.Count;
                     foreach (int index in _pieces[piece])
                     {
                         if (!remap.TryGetValue(index, out int target))
@@ -197,6 +361,12 @@ namespace GranVia.Crowd
                         }
 
                         triangles.Add(target);
+                    }
+
+                    int at = marked != null ? Array.IndexOf(marked, piece) : -1;
+                    if (at >= 0)
+                    {
+                        ranges[at] = new RangeInt(first, kept.Count - first);
                     }
                 }
 

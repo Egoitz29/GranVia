@@ -17,15 +17,19 @@ MonoBehaviour:
   - Barba_Manillar
   - Barba_Perilla
   - Barba_Poblada
+  - Boca_Morro
   - Boca_Seria
   - Boca_Sonrisa
   - Boca_Susto
+  - Cara_Papada
   - Cejas_Enfadadas
+  - Cejas_Pobladas
   - Cejas_Preocupadas
   - Cejas_Rectas
   - Coronilla_Pelo
   - Cuerpo_Base
   - Extra_Bufanda
+  - Extra_Corbata
   - Extra_Mochila
   - Gafas_Redondas
   - Gafas_Sol
@@ -36,13 +40,17 @@ MonoBehaviour:
   - Ojos_Pestanas
   - Ojos_Susto
   - Ojos_Tranquilos
+  - Orejas_Grandes
   - Pelo_Afro
+  - Pelo_Barrido
   - Pelo_Coleta
   - Pelo_Corto
   - Pelo_Cresta
   - Pelo_Flequillo
   - Pelo_Melena
   - Pelo_Mono
+  - Pelo_Rapado
+  - Pelo_Raya
   - Pelo_Tupe
   - Piernas_Corto
   - Piernas_Medias
@@ -61,6 +69,7 @@ MonoBehaviour:
   - Torso_Cuadros
   - Torso_Falda
   - Torso_Jersey
+  - Torso_Mao
   - Torso_Marinera
   - Torso_Polo
   - Torso_Sudadera
@@ -70,8 +79,154 @@ MonoBehaviour:
   - Zapatos_Bota
   - Zapatos_Deportiva
   - Zapatos_Zapato
+  - Extra_AbrigoLargo
+  - Extra_Americana
+  - Extra_Aros
+  - Extra_BarbaCorta
+  - Extra_BarbaLarga
+  - Extra_BarbaLarga2
+  - Extra_Baston
+  - Extra_Batuta
+  - Extra_Bigotazo
+  - Extra_BigoteDale
+  - Extra_BigoteFino
+  - Extra_Bigotito
+  - Extra_Bombilla
+  - Extra_Camiseta
+  - Extra_Camiseta2
+  - Extra_Camiseta3
+  - Extra_Camiseta4
+  - Extra_Camiseta5
+  - Extra_Camiseta6
+  - Extra_Camiseta7
+  - Extra_Camiseta8
+  - Extra_Camiseta9
+  - Extra_Camiseta10
+  - Extra_Camiseta11
+  - Extra_Camiseta12
+  - Extra_Camiseta13
+  - Extra_Camiseta14
+  - Extra_Camiseta15
+  - Extra_Camiseta16
+  - Extra_Casaca
+  - Extra_Casaca2
+  - Extra_Casaca3
+  - Extra_ChaquetaFredi
+  - Extra_CintaPelo
+  - Extra_ColetaAtras
+  - Extra_CollarOro
+  - Extra_Colmena
+  - Extra_Diadema
+  - Extra_Espacial
+  - Extra_Falda
+  - Extra_Falda2
+  - Extra_Falda3
+  - Extra_Falda4
+  - Extra_Falda5
+  - Extra_Falda6
+  - Extra_Falda7
+  - Extra_Falda8
+  - Extra_Falda9
+  - Extra_Falda10
+  - Extra_Falda11
+  - Extra_Falda12
+  - Extra_Falda13
+  - Extra_Falda14
+  - Extra_Falda15
+  - Extra_Flores
+  - Extra_FlorLado
+  - Extra_Futbol
+  - Extra_Futbol2
+  - Extra_Gafas
+  - Extra_Gorguera
+  - Extra_Guante
+  - Extra_Guantes
+  - Extra_GuantesBoxeo
+  - Extra_Guitarra
+  - Extra_Labios
+  - Extra_Laurel
+  - Extra_Lunares
+  - Extra_Matraz
+  - Extra_Mechones
+  - Extra_Mechones2
+  - Extra_Medalla
+  - Extra_MelenaAtras
+  - Extra_MelenaCalva
+  - Extra_MelenaOndas
+  - Extra_Micro
+  - Extra_Mono
+  - Extra_Mono2
+  - Extra_Morrazos
+  - Extra_PaloGolf
+  - Extra_Patillas
+  - Extra_PeloCristino
+  - Extra_PeloDale
+  - Extra_PeloElvus
+  - Extra_PeloPuas
+  - Extra_PeloPuas2
+  - Extra_PeloPuas3
+  - Extra_PeloUnapiedra
+  - Extra_PeloYakson
+  - Extra_Peluca
+  - Extra_Peluca2
+  - Extra_Perlas
+  - Extra_PiernasBajas
+  - Extra_PiernasCampana
+  - Extra_PiernasFredi
+  - Extra_PiernasFutbol
+  - Extra_PiernasTobillo
+  - Extra_Pincel
+  - Extra_Pluma
+  - Extra_Raqueta
+  - Extra_Rizado
+  - Extra_Rizado2
+  - Extra_Rizado3
+  - Extra_Rizado4
+  - Extra_Rizado5
+  - Extra_Rizado6
+  - Extra_Rizado7
+  - Extra_Rizado8
+  - Extra_Rizado9
+  - Extra_Rizado10
+  - Extra_Rizado11
+  - Extra_Rizos
+  - Extra_SonrisaGrande
+  - Extra_TatuajeRayo
+  - Extra_TorsoDesnudo
+  - Extra_TrajeElvus
+  - Extra_TrajePajarita
+  - Extra_Tunica
+  - Extra_Tupe
+  - Extra_Tupe2
+  - Extra_Tupe3
+  - Extra_Tupe4
+  - Extra_Tupe5
+  - Extra_Tupe6
+  - Extra_Tupe7
+  - Extra_Tupe8
+  - Extra_Tupe9
+  - Extra_Uniceja
+  - Extra_Volantes
+  - Gafas_GafasElvus
+  - Gafas_GafasGrandes
+  - Ojos_Pestanas
+  - Sombrero_Bicornio
+  - Sombrero_Corona
+  - Sombrero_GorraCiclista
+  - Sombrero_GorraPlana
+  - Sombrero_GorroPieles
+  - Sombrero_SombreroYakson
+  - Sombrero_Tricornio
   skinnedMesh: {fileID: 4300000, guid: 8d65fb6f27a479047aeb2cd5057d35da, type: 2}
   looseHats:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}
@@ -129,3 +284,197 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 4300000, guid: 7e4b90e475b2f30479c78b9a645f53f5, type: 2}
+  - {fileID: 4300000, guid: 347e8850f6aa6394da3bc4018af8bbbe, type: 2}
+  - {fileID: 4300000, guid: 60980653847590949836c6022ebdf191, type: 2}
+  - {fileID: 4300000, guid: 98ed2b7f3e7cb4c43913183b8a791a3f, type: 2}
+  - {fileID: 4300000, guid: 5b1b49854ce08de489596863a0abd36a, type: 2}
+  - {fileID: 4300000, guid: adf68c561f5de884d82a386b3c346a74, type: 2}
+  - {fileID: 4300000, guid: e33da6a750639a54dab79e0ad4a2168b, type: 2}
+  bones:
+  - mixamorig:Hips
+  - mixamorig:LeftUpLeg
+  - mixamorig:LeftLeg
+  - mixamorig:LeftFoot
+  - mixamorig:LeftToeBase
+  - mixamorig:RightUpLeg
+  - mixamorig:RightLeg
+  - mixamorig:RightFoot
+  - mixamorig:RightToeBase
+  - mixamorig:Spine
+  - mixamorig:Spine1
+  - mixamorig:Spine2
+  - mixamorig:LeftShoulder
+  - mixamorig:LeftArm
+  - mixamorig:LeftForeArm
+  - mixamorig:LeftHand
+  - mixamorig:LeftHandIndex1
+  - mixamorig:LeftHandIndex2
+  - mixamorig:LeftHandIndex3
+  - mixamorig:LeftHandMiddle1
+  - mixamorig:LeftHandMiddle2
+  - mixamorig:LeftHandMiddle3
+  - mixamorig:LeftHandPinky1
+  - mixamorig:LeftHandPinky2
+  - mixamorig:LeftHandPinky3
+  - mixamorig:LeftHandRing1
+  - mixamorig:LeftHandRing2
+  - mixamorig:LeftHandRing3
+  - mixamorig:LeftHandThumb1
+  - mixamorig:LeftHandThumb2
+  - mixamorig:LeftHandThumb3
+  - mixamorig:Neck
+  - mixamorig:Head
+  - mixamorig:RightShoulder
+  - mixamorig:RightArm
+  - mixamorig:RightForeArm
+  - mixamorig:RightHand
+  - mixamorig:RightHandIndex1
+  - mixamorig:RightHandIndex2
+  - mixamorig:RightHandIndex3
+  - mixamorig:RightHandMiddle1
+  - mixamorig:RightHandMiddle2
+  - mixamorig:RightHandMiddle3
+  - mixamorig:RightHandPinky1
+  - mixamorig:RightHandPinky2
+  - mixamorig:RightHandPinky3
+  - mixamorig:RightHandRing1
+  - mixamorig:RightHandRing2
+  - mixamorig:RightHandRing3
+  - mixamorig:RightHandThumb1
+  - mixamorig:RightHandThumb2
+  - mixamorig:RightHandThumb3
+  boneMaterial: {fileID: 2100000, guid: 52c796ef8d13eb34d9905b58cb7f3649, type: 2}
+  props: {fileID: 11400000, guid: d7f14a6d2094d6149a23632d15694684, type: 2}

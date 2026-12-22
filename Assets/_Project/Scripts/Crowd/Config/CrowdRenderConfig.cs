@@ -79,11 +79,17 @@ namespace GranVia.Crowd
         [Tooltip("Margen (m) para no alternar de malla en el límite: se pasa a detallada a la distancia de arriba y se vuelve a la reducida a esa distancia más este margen.")]
         [SerializeField, Range(0f, 20f)] private float nearDetailHysteresis = 3f;
 
+        [Tooltip("Hasta esta distancia (m) a la cámara se ve lo que hace la gente (el móvil, el café, los selfies...). Más lejos se la ve andar o parada.")]
+        [SerializeField, Range(0f, 100f)] private float actionDistance = 30f;
+
         [Tooltip("A partir de esta distancia (m) a la cámara un peatón usa la malla mínima (si el perfil la tiene).")]
         [SerializeField, Range(10f, 400f)] private float lowDetailDistance = 45f;
 
         [Tooltip("Más allá de esta distancia (m) a la cámara los peatones no se dibujan (0 = siempre). A esa distancia ocupan uno o dos píxeles.")]
         [SerializeField, Range(0f, 2000f)] private float maxRenderDistance = 260f;
+
+        [Tooltip("Lo mismo con la cámara libre (F): se ve la multitud desde más lejos (0 = siempre).")]
+        [SerializeField, Range(0f, 2000f)] private float freeCameraRenderDistance = 1000f;
 
         [Header("Sombras")]
         [SerializeField] private ShadowCastingMode shadowCasting = ShadowCastingMode.On;
@@ -112,9 +118,11 @@ namespace GranVia.Crowd
         public bool UsesNearDetail => UsesAnimatedModel && animationProfile.HasNearLevel;
         public float NearDetailDistance => nearDetailDistance;
         public float NearDetailHysteresis => nearDetailHysteresis;
+        public float ActionDistance => actionDistance;
         public bool UsesLowDetail => UsesAnimatedModel && animationProfile.HasLowLevel;
         public float LowDetailDistance => Mathf.Max(lowDetailDistance, nearDetailDistance + nearDetailHysteresis);
         public float MaxRenderDistance => maxRenderDistance;
+        public float FreeCameraRenderDistance => freeCameraRenderDistance;
         public ShadowCastingMode ShadowCasting => shadowCasting;
         public bool ReceiveShadows => receiveShadows;
     }

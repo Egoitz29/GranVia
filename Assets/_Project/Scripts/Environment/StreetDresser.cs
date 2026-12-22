@@ -9,7 +9,7 @@ namespace GranVia.Environment
     /// marquesinas, bocas de metro, la fuente de la plaza y el monumento ecuestre. El reparto es siempre
     /// el mismo para la misma semilla. Apunta lo que ocupa cada pieza para que la gente lo rodee.
     /// </summary>
-    public sealed class StreetDresser
+    public sealed partial class StreetDresser
     {
         private const float TreeLine = 8.1f;
         private const float SidewalkLine = 31.9f;
@@ -23,9 +23,11 @@ namespace GranVia.Environment
         private readonly List<Vector3> _lamps = new List<Vector3>();
         private readonly List<Vector3> _trees = new List<Vector3>();
         private readonly List<Collider> _colliders = new List<Collider>();
+        private readonly CityPieces _pieces;
 
-        public StreetDresser(StreetKit kit, StreetLayout layout, Transform root, int seed)
+        public StreetDresser(StreetKit kit, StreetLayout layout, Transform root, int seed, CityPieces pieces = null)
         {
+            _pieces = pieces;
             _kit = kit;
             _layout = layout;
             _root = root;
@@ -47,7 +49,20 @@ namespace GranVia.Environment
         public IReadOnlyList<Vector3> Trees => _trees;
 
         /// <summary>Centro de la fuente, a ras de suelo.</summary>
-        public Vector3 FountainPosition { get; private set; }
+        public Vector3 FountainPosition
+        {
+            get => _fountain;
+            private set
+            {
+                _fountain = value;
+                HasFountain = true;
+            }
+        }
+
+        /// <summary>¿Hay fuente? (En Times Square no.)</summary>
+        public bool HasFountain { get; private set; }
+
+        private Vector3 _fountain;
 
         /// <summary>Sitios con nombre, para los encargos de la Lista.</summary>
         public List<(string name, Vector3 position)> Spots { get; } = new List<(string, Vector3)>();
@@ -57,6 +72,22 @@ namespace GranVia.Environment
 
         public void Dress()
         {
+            if (_layout.Theme == StreetTheme.CamposEliseos)
+            {
+                DressParis();
+                Sightseeing();
+                Gatherings();
+                return;
+            }
+
+            if (_layout.Theme == StreetTheme.TimesSquare)
+            {
+                DressTimesSquare();
+                Sightseeing();
+                Gatherings();
+                return;
+            }
+
             Monuments();
             Landmarks();
             Promenade();
@@ -97,11 +128,17 @@ namespace GranVia.Environment
                 Spots.Add(("La fuente de la plaza", FountainPosition));
             }
 
+            // En el paseo central, entre las dos filas de árboles (no en la calzada) y lejos de los pasos de cebra.
             float mound = walkable.xMin + 0.15f * walkable.width;
-            if (Place(_kit.horseMonument, mound, -0.25f * walkable.height, 90f) != null)
+            if (StreetLayout.CrossingDistance(mound) < 8f)
             {
-                Occupy(mound, -0.25f * walkable.height, 2.9f);
-                Spot("El monumento al jinete", mound, -0.25f * walkable.height);
+                mound += 12f;
+            }
+
+            if (Place(_kit.horseMonument, mound, 0f, 90f) != null)
+            {
+                Occupy(mound, 0f, 2.9f);
+                Spot("El monumento al jinete", mound, 0f);
             }
 
             // Un cerco de macetas y bancos alrededor de la fuente.
@@ -120,9 +157,9 @@ namespace GranVia.Environment
                 {
                     Bench(x, z, yaw);
                 }
-                else if (Place(_kit.planter, x, z, yaw) != null)
+                else
                 {
-                    Occupy(x, z, 0.7f);
+                    Planter(x, z, yaw, 0.7f);
                 }
             }
         }
@@ -162,7 +199,7 @@ namespace GranVia.Environment
                         Places.BusStop(stop.transform.position, side > 0 ? 180f : 0f);
                         for (int i = -2; i <= 2; i++)
                         {
-                            Occupy(shifted + i * 0.95f, z, 0.75f, true);
+                            Occupy(shifted + i * 0.95f, z, 0.75f);
                         }
 
                         Seating(stop.transform.position, side > 0 ? 180f : 0f, -0.32f, new Vector2(2.6f, 0.4f));
@@ -215,7 +252,7 @@ namespace GranVia.Environment
                             }
                             else
                             {
-                                Single(_kit.planter, x - 2.1f, z, 0f, 0.6f);
+                                Planter(x - 2.1f, z, 0f, 0.6f);
                             }
 
                             break;
@@ -320,7 +357,7 @@ namespace GranVia.Environment
                 }
 
                 Places.Terrace(table.transform.position, yaw);
-                Occupy(px, z, 1.25f, true);
+                Occupy(px, z, 1.25f);
                 Furniture(table.transform.position, yaw, new Vector3(0f, 0.38f, 0f), new Vector3(0.5f, 0.76f, 0.5f));
                 for (int chair = Places.All.Count - 3; chair < Places.All.Count; chair++)
                 {
@@ -328,11 +365,11 @@ namespace GranVia.Environment
                     Vector3 foot = new Vector3(place.Position.x, table.transform.position.y, place.Position.z);
                     Seating(foot, Mathf.Atan2(place.Facing.x, place.Facing.y) * Mathf.Rad2Deg, 0f, new Vector2(0.46f, 0.43f));
                 }
-                Place(_kit.parasol, px, z, Range(0f, 360f));
+                Place(_kit.parasol, px, z, Range(0f, 360f), solid: false); // Nadie se queda encima de la sombrilla.
             }
 
-            Single(_kit.planter, x - 2.4f, side * 44.2f, 90f, 0.6f);
-            Single(_kit.planter, x + sets * 3.5f - 1.1f, side * 44.2f, 90f, 0.6f);
+            Planter(x - 2.4f, side * 44.2f, 90f, 0.6f);
+            Planter(x + sets * 3.5f - 1.1f, side * 44.2f, 90f, 0.6f);
         }
 
         /// <summary>
@@ -357,7 +394,7 @@ namespace GranVia.Environment
                         else if (i % 4 == 3)
                         {
                             Bench(x, side * 6.7f, side > 0 ? 180f : 0f);
-                            Single(_kit.planter, x - 2.1f, side * TreeLine, 0f, 0.6f);
+                            Planter(x - 2.1f, side * TreeLine, 0f, 0.6f);
                         }
                         else
                         {
@@ -410,6 +447,18 @@ namespace GranVia.Environment
                 else if (name.Contains("carrito"))
                 {
                     Around(position, 2.3f, 4);
+                }
+                else if (name.Contains("columna"))
+                {
+                    Around(position, 1.9f, 4);
+                }
+                else if (name.Contains("estatua"))
+                {
+                    Around(position, 7.3f, 10); // Por fuera de su cuadro de setos.
+                }
+                else if (name.Contains("escalinata"))
+                {
+                    Around(position, 6.5f, 10);
                 }
             }
 
@@ -467,7 +516,7 @@ namespace GranVia.Environment
         {
             const float Spacing = 13f;
             Rect walkable = _layout.Walkable;
-            foreach (float band in new[] { -40f, -35.5f, 0f, 35.5f, 40f })
+            foreach (float band in GatheringBands())
             {
                 for (float x = walkable.xMin + 14f; x < walkable.xMax - 14f; x += Spacing)
                 {
@@ -475,7 +524,7 @@ namespace GranVia.Environment
                     float cz = band + Mathf.Lerp(-1.8f, 1.8f, (float)_placeRandom.NextDouble());
                     int people = 2 + _placeRandom.Next(3);
                     float turn = 2f * Mathf.PI * (float)_placeRandom.NextDouble();
-                    if (_placeRandom.NextDouble() < 0.45 || StreetLayout.CrossingDistance(cx) < 6f || !Free(cx, cz, 1.1f))
+                    if (_placeRandom.NextDouble() < 0.45 || _layout.CrossingDistanceAt(cx) < 6f || !Free(cx, cz, 1.1f))
                     {
                         continue;
                     }
@@ -497,6 +546,20 @@ namespace GranVia.Environment
                         _obstacles.Add(new Vector3(cx, _layout.AxisZ + cz, radius + GatheringEdge));
                     }
                 }
+            }
+        }
+
+        /// <summary>Distancias al eje donde se forman corrillos: el paseo (si lo hay) y las aceras, nunca la calzada.</summary>
+        private float[] GatheringBands()
+        {
+            switch (_layout.Theme)
+            {
+                case StreetTheme.CamposEliseos:
+                    return new[] { -40f, -35.5f, -25.2f, 25.2f, 35.5f, 40f };
+                case StreetTheme.TimesSquare:
+                    return new[] { -40f, -35.5f, -8f, 0f, 8f, 35.5f, 40f };
+                default:
+                    return new[] { -40f, -35.5f, 0f, 35.5f, 40f };
             }
         }
 
@@ -563,7 +626,7 @@ namespace GranVia.Environment
             Vector3 along = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
             for (int i = -1; i <= 1; i++)
             {
-                Occupy(x + along.x * 0.6f * i, z + along.z * 0.6f * i, 0.42f, true);
+                Occupy(x + along.x * 0.6f * i, z + along.z * 0.6f * i, 0.42f);
             }
         }
 
@@ -575,8 +638,32 @@ namespace GranVia.Environment
             }
         }
 
-        /// <summary>Coloca una pieza; z se mide desde el eje de la avenida.</summary>
-        private GameObject Place(GameObject prefab, float x, float z, float yaw)
+        /// <summary>
+        /// Jardinera (Tools/Blender/City/props.py): caja de piedra de 1,18 × 0,62 m y 0,53 m de alto con la mata
+        /// encima hasta 1,14 m. La gente la rodea por el círculo de <paramref name="radius"/>, pero lo que choca
+        /// (jugador, muertos, granadas) son dos cajas con su forma: el cilindro de <see cref="Occupy"/> sobresalía
+        /// 0,3 m por delante y por detrás y subía hasta 3 m, y los cuerpos se quedaban flotando sobre la mata.
+        /// </summary>
+        private void Planter(float x, float z, float yaw, float radius)
+        {
+            GameObject planter = Free(x, z, radius) ? Place(_kit.planter, x, z, yaw, solid: false) : null; // Choca con sus dos cajas.
+            if (planter == null)
+            {
+                return;
+            }
+
+            _obstacles.Add(new Vector3(x, _layout.AxisZ + z, radius));
+            Vector3 foot = planter.transform.position;
+            Block(foot, yaw, new Vector3(0f, 0.265f, 0f), new Vector3(1.18f, 0.53f, 0.62f), ~0); // Piedra.
+            Block(foot, yaw, new Vector3(0f, 0.84f, 0f), new Vector3(1.2f, 0.6f, 0.56f), ~0);    // Mata.
+        }
+
+        /// <summary>
+        /// Coloca una pieza; z se mide desde el eje de la avenida. Con <paramref name="solid"/>, la forma de la pieza
+        /// (la malla de StreetArtPreparer) también choca: jugador, muertos y granadas dan con la pieza tal cual es, y no
+        /// con un cilindro más gordo y más alto que ella (los cuerpos se quedaban flotando encima, en el aire).
+        /// </summary>
+        private GameObject Place(GameObject prefab, float x, float z, float yaw, bool solid = true)
         {
             if (prefab == null)
             {
@@ -596,9 +683,33 @@ namespace GranVia.Environment
                 }
 
                 _colliders.Add(shape);
+                if (solid && Solid(shape.transform.parent))
+                {
+                    Body(shape);
+                }
             }
 
             return piece;
+        }
+
+        /// <summary>
+        /// ¿Choca esta parte? Las copas de los árboles y las luces (el globo de la farola, el letrero del metro) no:
+        /// un cuerpo que cae no se queda colgado de las hojas a cinco metros.
+        /// </summary>
+        private static bool Solid(Transform part) =>
+            part == null || (!part.name.Contains("Copa") && !part.name.Contains("Luz"));
+
+        /// <summary>Copia de la forma que sí choca con todo, en una capa que los disparos se saltan (ya los para la otra).</summary>
+        private void Body(MeshCollider shape)
+        {
+            var holder = new GameObject("Choque") { layer = UnseenLayer };
+            holder.transform.SetParent(shape.transform.parent, false);
+            holder.transform.SetLocalPositionAndRotation(shape.transform.localPosition, shape.transform.localRotation);
+            holder.transform.localScale = shape.transform.localScale;
+            var body = holder.AddComponent<MeshCollider>();
+            body.sharedMesh = shape.sharedMesh;
+            body.enabled = false;
+            _colliders.Add(body);
         }
 
         /// <summary>¿Cabe algo de ese radio sin pisar lo ya puesto ni el sitio donde aparece el jugador?</summary>
@@ -625,28 +736,13 @@ namespace GranVia.Environment
         }
 
         /// <summary>
-        /// Lo que ocupa una pieza. Con <paramref name="bodiesFit"/> los muertos no chocan con ese cilindro, sino con las
-        /// cajas de <see cref="Furniture"/>: quien muere sentado se queda en el asiento en vez de salir despedido.
-        /// Los disparos lo atraviesan siempre (es más gordo que la pieza): los para la forma de la pieza (StreetArtPreparer).
+        /// Lo que ocupa una pieza para la gente, que rodea ese círculo. No choca: con lo que se choca es con la forma
+        /// de la pieza (<see cref="Place"/>) o con sus cajas (<see cref="Furniture"/>). Antes era un cilindro de
+        /// 3,5 m de alto y tan gordo como el círculo, y los muertos se quedaban encima, flotando.
         /// </summary>
-        private void Occupy(float x, float z, float radius, bool bodiesFit = false)
+        private void Occupy(float x, float z, float radius)
         {
-            float worldZ = _layout.AxisZ + z;
-            _obstacles.Add(new Vector3(x, worldZ, radius));
-            var holder = new GameObject("Obstáculo");
-            holder.transform.SetParent(_root, false);
-            holder.transform.position = new Vector3(x, _layout.GroundHeight(x, worldZ) + 1.25f, worldZ);
-            var capsule = holder.AddComponent<CapsuleCollider>();
-            capsule.radius = radius;
-            capsule.height = Mathf.Max(3.5f, 2f * radius + 1f);
-            capsule.enabled = false;
-            holder.layer = UnseenLayer;
-            if (bodiesFit)
-            {
-                capsule.excludeLayers = BodyMask;
-            }
-
-            _colliders.Add(capsule);
+            _obstacles.Add(new Vector3(x, _layout.AxisZ + z, radius));
         }
 
         /// <summary>Capa que se saltan los rayos (disparos, mirilla) pero contra la que sí se choca.</summary>
@@ -654,9 +750,6 @@ namespace GranVia.Environment
 
         /// <summary>Capa de la forma de cada pieza (TagManager): la ven los rayos y no choca con nada.</summary>
         private static int ShotLayer => LayerMask.NameToLayer("Impactos");
-
-        /// <summary>Capa de los muertos (TagManager).</summary>
-        private static int BodyMask => LayerMask.GetMask("Muertos");
 
         /// <summary>Asiento y respaldo: centrado a <paramref name="z"/> del origen y mirando a +Z.</summary>
         private void Seating(Vector3 position, float yaw, float z, Vector2 size)
@@ -666,8 +759,20 @@ namespace GranVia.Environment
             Furniture(position, yaw, new Vector3(0f, 0.5f, z - 0.5f * size.y - 0.5f * Back), new Vector3(size.x, 1f, Back));
         }
 
-        /// <summary>Caja con la forma del mueble, solo para los cuerpos que caen encima.</summary>
+        /// <summary>
+        /// Caja con la forma del mueble (bancos, terrazas, marquesinas: no llevan forma propia que choque, ver
+        /// StreetArtPreparer). Choca con todo: quien muere sentado se queda en el asiento.
+        /// </summary>
         private void Furniture(Vector3 position, float yaw, Vector3 center, Vector3 size)
+        {
+            Block(position, yaw, center, size, ~0);
+        }
+
+        /// <summary>
+        /// Caja invisible con la forma de una pieza que choca solo con las capas de <paramref name="hits"/>.
+        /// Los disparos pasan: los para la forma de la pieza (StreetArtPreparer).
+        /// </summary>
+        private void Block(Vector3 position, float yaw, Vector3 center, Vector3 size, int hits)
         {
             var holder = new GameObject("Mueble");
             holder.transform.SetParent(_root, false);
@@ -675,7 +780,7 @@ namespace GranVia.Environment
             var box = holder.AddComponent<BoxCollider>();
             box.center = center;
             box.size = size;
-            box.excludeLayers = ~BodyMask;
+            box.excludeLayers = ~hits;
             holder.layer = UnseenLayer; // Los disparos pasan: si no, la silla de enfrente protege a quien está sentado.
             box.enabled = false;
             _colliders.Add(box);

@@ -60,6 +60,12 @@ namespace GranVia.EditorTools.Animation
                 return;
             }
 
+            if (request == "acciones")
+            {
+                PrepareActions();
+                return;
+            }
+
             Prepare(request == LowPoly || request == Varied ? request : Realistic);
         }
 
@@ -71,6 +77,33 @@ namespace GranVia.EditorTools.Animation
 
         [MenuItem("Tools/Gran Vía/Preparar los peatones variados")]
         public static void PrepareVaried() => Prepare(Varied);
+
+        /// <summary>
+        /// Solo lo que hace la gente (Tools/Blender/Acciones): sus animaciones y los objetos que llevan. No vuelve a hornear
+        /// la multitud, que tarda mucho más.
+        /// </summary>
+        [MenuItem("Tools/Gran Vía/Preparar las acciones de la gente")]
+        public static void PrepareActions()
+        {
+            string folder = FolderOf(Varied);
+            string result = "error";
+            try
+            {
+                ImportModels(folder, "*_Accion*.fbx", true);
+                var profile = AssetDatabase.LoadAssetAtPath<CrowdAnimationProfile>($"Assets/_Project/Art/Baked/{Varied}/{Varied}_AnimationProfile.asset");
+                CrowdCameoBaker.Bake(SettingsFor(Varied), profile);
+                CrowdRagdollBuilder.AssignGestures(Varied, folder);
+                result = "bien";
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+            finally
+            {
+                File.WriteAllText(DonePath, result);
+            }
+        }
 
         [MenuItem("Tools/Gran Vía/Usar el peatón realista")]
         public static void UseRealistic() => Use(Realistic);
@@ -106,7 +139,7 @@ namespace GranVia.EditorTools.Animation
             string result = "error";
             try
             {
-                ImportModels(folder);
+                ImportModels(folder, "*.fbx", false);
                 ImportTexture($"{folder}/{character}_Color.png", true);
                 if (File.Exists(detailPath))
                 {
@@ -121,17 +154,13 @@ namespace GranVia.EditorTools.Animation
                 }
 
                 EditorUtility.DisplayProgressBar("Preparar el peatón", "Muestreando andar y muertes…", 0.3f);
-                CrowdAnimationProfile profile = CrowdVatBaker.Bake(new CrowdVatBakeSettings
-                {
-                    model = model,
-                    clip = CrowdVatBakerWindow.FindClip(model),
-                    deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
-                    gestureClips = CrowdVatBakerWindow.FindGestureClipsInFolder(folder),
-                    faceted = character != Realistic,
-                });
+                CrowdVatBakeSettings settings = SettingsFor(character);
+                CrowdAnimationProfile profile = CrowdVatBaker.Bake(settings);
                 CrowdVatBakerWindow.AssignToRenderConfig(profile);
                 EditorUtility.DisplayProgressBar("Preparar el peatón", "Ragdoll…", 0.9f);
                 CrowdRagdollBuilder.Build(character);
+                CrowdCameoBaker.Bake(settings, profile);
+                CrowdRagdollBuilder.AssignGestures(character, folder);
                 result = "bien";
             }
             catch (System.Exception exception)
@@ -145,11 +174,32 @@ namespace GranVia.EditorTools.Animation
             }
         }
 
-        private static void ImportModels(string folder)
+        private static CrowdVatBakeSettings SettingsFor(string character)
         {
-            foreach (string path in Directory.GetFiles(folder, "*.fbx").Select(file => file.Replace('\\', '/')))
+            string folder = FolderOf(character);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>($"{folder}/{character}.fbx");
+            return new CrowdVatBakeSettings
+            {
+                model = model,
+                clip = CrowdVatBakerWindow.FindClip(model),
+                deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
+                gestureClips = CrowdVatBakerWindow.FindGestureClipsInFolder(folder),
+                faceted = character != Realistic,
+            };
+        }
+
+        /// <param name="onlyNew">Deja como están los que ya se importaron con estos ajustes.</param>
+        private static void ImportModels(string folder, string pattern, bool onlyNew)
+        {
+            foreach (string path in Directory.GetFiles(folder, pattern).Select(file => file.Replace('\\', '/')))
             {
                 if (!(AssetImporter.GetAtPath(path) is ModelImporter importer))
+                {
+                    continue;
+                }
+
+                if (onlyNew && importer.preserveHierarchy && importer.animationType == ModelImporterAnimationType.Generic
+                    && importer.animationCompression == ModelImporterAnimationCompression.Off)
                 {
                     continue;
                 }

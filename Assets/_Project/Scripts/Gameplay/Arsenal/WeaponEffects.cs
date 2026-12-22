@@ -10,7 +10,7 @@ namespace GranVia.Gameplay
     ///
     /// Estilo (B7, familia de <see cref="InkFx"/>): pocas partículas, grandes y bien animadas, con las formas
     /// pintadas del shader <c>Arsenal/WeaponFx</c>: el fuego es una rampa limpia (brasa, oro y hueso) que se encoge
-    /// desde el borde, el humo es de dibujo (sombra en media luna lila y filo de tinta), el fogonazo es una estrella
+    /// desde el borde, el humo es de dibujo y de la tinta violácea de la Muerte (como las almas; sombra en media luna violeta y filo de tinta), el fogonazo es una estrella
     /// de puntas desiguales y la quemadura es una mancha de tinta cuyo filo de brasa se enfría. Colores de la
     /// paleta de la guía (los de las partículas van en sRGB).
     /// </summary>
@@ -22,6 +22,14 @@ namespace GranVia.Gameplay
         private const float ScorchCoolTime = 5f;
 
         private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
+
+        // El humo de las armas es de la Muerte: tinta violácea (la del humo de InkFx y las almas), no gris de ciudad.
+        private static readonly Color SmokeInk = InkFx.Hex(0x2A2236);
+        private static readonly Color SmokeViolet = InkFx.Hex(0x6A5A86);
+        private static readonly Color SmokeLight = InkFx.Hex(0xA898C8);
+
+        /// <summary>Las chispas de la granada en el aire, al latir al final de la mecha: lila casi blanco.</summary>
+        private static readonly Color SparkLilac = InkFx.Hex(0xE6DAFF);
 
         private readonly LineRenderer[] _tracers = new LineRenderer[TracerCount];
         private readonly float[] _tracerAge = new float[TracerCount];
@@ -52,10 +60,12 @@ namespace GranVia.Gameplay
         private Light _muzzleLight;
         private Light _blastLight;
         private float _muzzleGlow;
+        private Transform _muzzleLightEye;
+        private Vector3 _muzzleLightLocal;
         private float _blastGlow;
 
-        /// <summary>Material aditivo con forma de mancha suave (también lo usa la estela de la guadaña).</summary>
-        public Material GlowMaterial => _glowMaterial;
+        /// <summary>Estela de la guadaña: mancha suave de tinta negra, como las almas (tapa, no suma luz).</summary>
+        public Material ScytheTrailMaterial => _glowMaterial;
 
         /// <summary>Pincelada de tinta para la estela de la granada (TrailRenderer).</summary>
         public Material InkTrailMaterial => _inkTrailMaterial;
@@ -69,8 +79,9 @@ namespace GranVia.Gameplay
                 return false;
             }
 
-            // La estela de la guadaña: como siempre (colores lineales, mancha suave).
-            _glowMaterial = InkFx.Additive("Brillo", InkFx.Glow, 5f, false);
+            // La estela de la guadaña: tinta negra como las almas (mancha suave con mezcla alfa, no aditiva).
+            _glowMaterial = InkFx.Additive("Estela de la guadaña", InkFx.Glow, 1f, false);
+            _glowMaterial.SetFloat("_Additive", 0f);
             _tracerMaterial = InkFx.Additive("Estela de bala", InkFx.Glow, 3.2f, true);
             _sparkMaterial = InkFx.Additive("Chispas", InkFx.Drop, 4f, true);
 
@@ -87,8 +98,8 @@ namespace GranVia.Gameplay
             _fireMaterial.SetFloat("_Soft", 0.5f);
             SetFireRamp(_fireMaterial);
 
-            // Humo y polvo de dibujo: sombra lila (la de las sombras de la ciudad) y filo de tinta.
-            _smokeMaterial = InkFx.PaintedSmoke("Humo", InkFx.Hex(0xC4B8E0), 0.55f, InkFx.Ink);
+            // Humo y polvo de dibujo: sombra violeta (la del humo de la Muerte) y filo de tinta.
+            _smokeMaterial = InkFx.PaintedSmoke("Humo", SmokeViolet, 0.65f, InkFx.Ink);
             _dustRingMaterial = InkFx.Painted("Onda de polvo", InkFx.Ring, 1f, 1f);
             _dustRingMaterial.SetFloat("_Edge", 0.5f);
             _dustRingMaterial.SetColor("_EdgeColor", InkFx.InkBrown);
@@ -99,7 +110,7 @@ namespace GranVia.Gameplay
 
             _inkTrailMaterial = InkFx.Painted("Estela de tinta", InkFx.Stroke);
             _inkTrailMaterial.SetFloat("_Edge", 1f);
-            _inkTrailMaterial.SetColor("_EdgeColor", InkFx.Ember);
+            _inkTrailMaterial.SetColor("_EdgeColor", InkFx.ShadowViolet); // Filo violeta, como la tinta de la Muerte.
             _inkTrailMaterial.SetFloat("_EdgeWidth", 0.05f);
             _inkTrailMaterial.SetFloat("_EdgeGlow", 2.2f);
 
@@ -184,6 +195,11 @@ namespace GranVia.Gameplay
             _muzzleGlow = Mathf.MoveTowards(_muzzleGlow, 0f, Time.deltaTime * 16f);
             _muzzleLight.enabled = _muzzleGlow > 0f;
             _muzzleLight.intensity = 15f * _muzzleGlow;
+            if (_muzzleLight.enabled && _muzzleLightEye != null)
+            {
+                _muzzleLight.transform.position = _muzzleLightEye.TransformPoint(_muzzleLightLocal);
+            }
+
             _blastGlow = Mathf.MoveTowards(_blastGlow, 0f, Time.deltaTime * 2.6f);
             _blastLight.enabled = _blastGlow > 0f;
             _blastLight.intensity = 420f * _blastGlow * _blastGlow;
@@ -191,18 +207,30 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Disparos
 
-        public void Muzzle(Vector3 position, Vector3 forward, float size)
+        /// <summary>
+        /// Fogonazo en la boca del arma. La estrella vive en el espacio de <paramref name="eye"/> (la cámara de los
+        /// brazos): si fuese en el mundo, al moverse de lado se quedaría atrás, fuera del cañón.
+        /// </summary>
+        public void Muzzle(Vector3 position, Vector3 forward, float size, Transform eye)
         {
             // Estrella grande girada al azar y un corazón pequeño encima.
-            Emit(_flash, position, Vector3.zero, size * Random.Range(0.9f, 1.3f), 0.05f, Color.white);
-            Emit(_flash, position + forward * 0.03f, Vector3.zero, size * 0.45f, 0.06f, InkFx.BoneWarm);
+            ParticleSystem.MainModule flashMain = _flash.main;
+            flashMain.simulationSpace = ParticleSystemSimulationSpace.Custom;
+            flashMain.customSimulationSpace = eye;
+            Vector3 local = eye.InverseTransformPoint(position);
+            Vector3 localForward = eye.InverseTransformDirection(forward);
+            Emit(_flash, local, Vector3.zero, size * Random.Range(0.9f, 1.3f), 0.05f, Color.white);
+            Emit(_flash, local + localForward * 0.03f, Vector3.zero, size * 0.45f, 0.06f, InkFx.BoneWarm);
             for (int i = 0; i < 2; i++)
             {
                 Emit(_smoke, position + forward * 0.1f, forward * Random.Range(0.6f, 1.5f) + Random.insideUnitSphere * 0.2f + Vector3.up * 0.15f,
-                    Random.Range(0.1f, 0.17f), Random.Range(0.45f, 0.75f), InkFx.Slab, true);
+                    Random.Range(0.1f, 0.17f), Random.Range(0.45f, 0.75f), Color.Lerp(SmokeViolet, SmokeLight, Random.value), true);
             }
 
-            _muzzleLight.transform.position = position + forward * 1.1f; // Adelantada: de cerca quemaba la mano.
+            // Adelantada: de cerca quemaba la mano. Sigue al ojo mientras brilla.
+            _muzzleLightEye = eye;
+            _muzzleLightLocal = eye.InverseTransformPoint(position + forward * 1.1f);
+            _muzzleLight.transform.position = position + forward * 1.1f;
             _muzzleGlow = 1f;
         }
 
@@ -226,6 +254,10 @@ namespace GranVia.Gameplay
             EmitMesh(_casings, position, velocity, new Vector3(0.009f, 0.009f, 0.022f), 0.75f, 1400f);
         }
 
+        /// <summary>El casquillo gordo de una granada del lanzagranadas.</summary>
+        public void HeavyCasing(Vector3 position, Vector3 velocity) =>
+            EmitMesh(_casings, position, velocity, new Vector3(0.033f, 0.033f, 0.046f), 1.2f, 500f);
+
         /// <summary>Bala en piedra o asfalto: unas chispas, una bocanada de polvo y algún cascote.</summary>
         public void StoneHit(Vector3 point, Vector3 normal)
         {
@@ -247,12 +279,28 @@ namespace GranVia.Gameplay
             }
         }
 
+        /// <summary>Bocanada del escape de la motosierra: más oscura y grande cuanto más caliente (0..1).</summary>
+        public void Exhaust(Vector3 position, Vector3 forward, float heat)
+        {
+            Vector3 velocity = Vector3.up * Random.Range(0.25f, 0.5f) + forward * Random.Range(0.2f, 0.6f) + Random.insideUnitSphere * 0.15f;
+            Emit(_smoke, position, velocity, Mathf.Lerp(0.04f, 0.1f, heat) * Random.Range(0.8f, 1.2f), Random.Range(0.35f, 0.6f),
+                Color.Lerp(InkFx.Slab, InkFx.Asphalt, heat), true);
+        }
+
         // ------------------------------------------------------------ Explosión
 
-        public void Explosion(Vector3 ground, float radius)
+        /// <summary>
+        /// Explosión en <paramref name="point"/>. Si <paramref name="grounded"/>, el punto es el suelo y sale la onda
+        /// de polvo; si no (una bala en un cuerpo o una pared), el fuego nace en el mismo punto, sin polvo a ras de suelo.
+        /// </summary>
+        public void Explosion(Vector3 point, float radius, bool grounded = true)
         {
-            Vector3 center = ground + Vector3.up * 0.35f;
+            Vector3 ground = point;
+            Vector3 center = grounded ? point + Vector3.up * 0.35f : point;
             float share = Mathf.Clamp01(radius / 6f);
+
+            // Las explosiones pequeñas (balas malditas) se disipan mucho antes: si no, a ráfagas la calle se llena de humo.
+            float smokeLife = radius > 2.5f ? 1f : 0.12f;
 
             // Destello: una bocanada enorme de puro corazón que dura un suspiro.
             Emit(_fire, center + Vector3.up * (0.3f * radius), Vector3.zero, radius * 2.1f, 0.12f, Color.white, true);
@@ -266,25 +314,29 @@ namespace GranVia.Gameplay
                     Random.Range(0.32f, 0.6f), Color.white, true);
             }
 
-            // Humo de dibujo: granito y losa, con el filo de tinta; sube y se abre despacio.
+            // Humo de dibujo: tinta y violetas, con el filo de tinta; sube y se abre despacio.
             int puffs = Mathf.RoundToInt(Mathf.Lerp(4f, 10f, share));
             for (int i = 0; i < puffs; i++)
             {
                 Vector3 direction = Dome();
-                Color grey = i % 3 == 0 ? InkFx.Granite : Color.Lerp(InkFx.Slab, InkFx.Cornice, Random.value * 0.6f);
+                Color grey = i % 3 == 0 ? SmokeInk : Color.Lerp(SmokeViolet, SmokeLight, Random.value);
                 Emit(_smoke, center + direction * (0.35f * radius), direction * (Random.Range(0.25f, 0.6f) * radius) + Vector3.up * Random.Range(0.9f, 1.6f),
-                    radius * Random.Range(0.55f, 0.95f), Random.Range(1.6f, 2.8f), grey, true);
+                    radius * Random.Range(0.55f, 0.95f), Random.Range(1.6f, 2.8f) * smokeLife, grey, true);
             }
 
-            // Polvo a ras de suelo: una onda que se abre y unas bocanadas que salen hacia fuera.
-            Emit(_dustRing, ground + Vector3.up * 0.08f, Vector3.zero, radius * 3f, 0.42f, Color.Lerp(InkFx.Sand, InkFx.Cornice, 0.4f), false);
-            int skirt = Mathf.RoundToInt(Mathf.Lerp(4f, 8f, share));
+            // Polvo a ras de suelo: una onda que se abre y unas bocanadas que salen hacia fuera. Solo en el suelo.
+            if (grounded)
+            {
+                Emit(_dustRing, ground + Vector3.up * 0.08f, Vector3.zero, radius * 3f, 0.42f, Color.Lerp(InkFx.Sand, InkFx.Cornice, 0.4f), false);
+            }
+
+            int skirt = grounded ? Mathf.RoundToInt(Mathf.Lerp(4f, 8f, share)) : 0;
             for (int i = 0; i < skirt; i++)
             {
                 float angle = (i + Random.value * 0.5f) / skirt * Mathf.PI * 2f;
                 var outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                 Emit(_smoke, ground + outward * (0.4f * radius) + Vector3.up * 0.25f, outward * (Random.Range(1.4f, 2.2f) * radius) + Vector3.up * 0.3f,
-                    radius * Random.Range(0.3f, 0.45f), Random.Range(0.8f, 1.3f), InkFx.Slab, true);
+                    radius * Random.Range(0.3f, 0.45f), Random.Range(0.8f, 1.3f) * smokeLife, Color.Lerp(InkFx.Slab, SmokeLight, 0.6f), true);
             }
 
             int chunks = Mathf.RoundToInt(Mathf.Lerp(6f, 16f, share));
@@ -300,14 +352,10 @@ namespace GranVia.Gameplay
                     Random.value < 0.5f ? InkFx.Gold : InkFx.Ember);
             }
 
-            // Es una granada de la Muerte: también salta tinta.
-            InkFx.Instance.Splash(center, Vector3.up, Mathf.RoundToInt(Mathf.Lerp(5f, 10f, share)), new Vector2(2.5f, 5f) * Mathf.Sqrt(Mathf.Max(radius, 0.5f) / 3f),
-                new Vector2(0.06f, 0.14f), InkFx.Ink, 0.9f);
-
             _blastLight.transform.position = center + Vector3.up * 0.8f;
             _blastLight.range = radius * 5f;
             _blastGlow = Mathf.Max(_blastGlow, Mathf.Clamp01(radius / 4.5f));
-            if (radius > 2.5f)
+            if (grounded && radius > 2.5f)
             {
                 Scorch(ground, radius * 1.25f);
             }
@@ -384,17 +432,17 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// La granada en el aire: una brasa que chisporrotea y una bocanada de humo pardo de vez en cuando.
-        /// <paramref name="urgency"/> (0..1) es cuánto se ha consumido la mecha: al final la brasa late más fuerte.
+        /// La granada en el aire: chispas violetas que chisporrotean y una bocanada de humo de tinta violácea de vez en cuando.
+        /// <paramref name="urgency"/> (0..1) es cuánto se ha consumido la mecha: al final las chispas laten más fuerte y más claras.
         /// </summary>
         public void Ember(Vector3 position, float urgency)
         {
             _emberCount++;
             float beat = urgency > 0.6f ? 0.5f + 0.5f * Mathf.Sin(Time.time * Mathf.Lerp(10f, 28f, urgency)) : 0f;
-            Emit(_sparks, position, Random.insideUnitSphere * 0.4f, Random.Range(0.03f, 0.05f) * (1f + beat * 1.5f), 0.2f, Color.Lerp(InkFx.Ember, InkFx.Gold, beat));
+            Emit(_sparks, position, Random.insideUnitSphere * 0.4f, Random.Range(0.03f, 0.05f) * (1f + beat * 1.5f), 0.2f, Color.Lerp(InkFx.ShadowViolet, SparkLilac, beat));
             if (_emberCount % 2 == 0)
             {
-                Emit(_smoke, position, Random.insideUnitSphere * 0.15f + Vector3.up * 0.2f, Random.Range(0.1f, 0.15f), Random.Range(0.45f, 0.65f), InkFx.Asphalt, true);
+                Emit(_smoke, position, Random.insideUnitSphere * 0.15f + Vector3.up * 0.2f, Random.Range(0.1f, 0.15f), Random.Range(0.45f, 0.65f), Color.Lerp(SmokeInk, SmokeViolet, Random.value * 0.6f), true);
             }
         }
 

@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 22
   keystone: 0
   flavor: "Cada paso, un nombre menos."
+  displayNameEn: "Death's Pace"
+  descriptionEn: "The aura claims a life 15% more often per level."
+  flavorEn: "Every step, one name fewer."
   baseCost: 80
   costGrowth: 1.6
   maxLevel: 12

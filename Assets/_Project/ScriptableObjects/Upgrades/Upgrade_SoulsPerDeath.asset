@@ -21,6 +21,9 @@ MonoBehaviour:
   glyph: 18
   keystone: 0
   flavor: "Cada alma cuenta. Tú las cuentas todas."
+  displayNameEn: "Harvest"
+  descriptionEn: "Each death gives one more soul per level."
+  flavorEn: "Every soul counts. You count them all."
   baseCost: 25
   costGrowth: 1.8
   maxLevel: 0

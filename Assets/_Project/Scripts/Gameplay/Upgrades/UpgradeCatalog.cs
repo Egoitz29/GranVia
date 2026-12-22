@@ -22,12 +22,14 @@ namespace GranVia.Gameplay.Upgrades
     {
         public const string ResourcePath = "UpgradeCatalog";
 
+        /// <summary>El árbol nuevo, en pruebas: solo en la escena del laboratorio (ver <see cref="Laboratorio"/>).</summary>
+        public const string LabResourcePath = "UpgradeCatalogLab";
+
         [SerializeField] private List<UpgradeStatBase> baseStats = new List<UpgradeStatBase>
         {
             new UpgradeStatBase { stat = UpgradeStat.ScytheRadius, value = 0f },
             new UpgradeStatBase { stat = UpgradeStat.ScytheCooldown, value = 0.8f },
             new UpgradeStatBase { stat = UpgradeStat.SoulsPerDeath, value = 1f },
-            new UpgradeStatBase { stat = UpgradeStat.CritChance, value = 0f },
             new UpgradeStatBase { stat = UpgradeStat.HoldToReap, value = 0f },
             new UpgradeStatBase { stat = UpgradeStat.ContagionChance, value = 0f },
             new UpgradeStatBase { stat = UpgradeStat.ContagionRadius, value = 1.6f },
@@ -38,7 +40,6 @@ namespace GranVia.Gameplay.Upgrades
             new UpgradeStatBase { stat = UpgradeStat.ShadowDuration, value = 0f },
             new UpgradeStatBase { stat = UpgradeStat.ShadowRadius, value = 4f },
             new UpgradeStatBase { stat = UpgradeStat.ShadowCooldown, value = 20f },
-            new UpgradeStatBase { stat = UpgradeStat.CritPower, value = 2f },
             new UpgradeStatBase { stat = UpgradeStat.ReapEcho, value = 0f },
             new UpgradeStatBase { stat = UpgradeStat.ShadowKillInterval, value = 0.3f },
             new UpgradeStatBase { stat = UpgradeStat.AuraVictims, value = 1f },
@@ -77,12 +78,14 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeStat.ScytheCooldown => 0.8f,
                 UpgradeStat.SoulsPerDeath => 1f,
                 UpgradeStat.ContagionDelayScale => 1f,
-                UpgradeStat.CritPower => 2f,
                 UpgradeStat.ShadowKillInterval => 0.3f,
                 UpgradeStat.AuraVictims => 1f,
                 UpgradeStat.MoveSpeed => 1f,
                 UpgradeStat.ReloadScale => 1f,
                 UpgradeStat.BlastRadius => 4f,
+                UpgradeStat.MeleeTime => 1f,
+                UpgradeStat.MagazineScale => 1f,
+                UpgradeStat.MagicWait => 1f,
                 _ => 0f,
             };
         }

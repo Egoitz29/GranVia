@@ -6,33 +6,39 @@ using UnityEngine.Rendering;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// La granada: sale, se le quita la anilla y se lanza, con el arma que haya guardada mientras tanto.
-    /// No es un arma que se lleve en la mano (no tiene <see cref="WeaponId"/>). Los números están en
-    /// <see cref="GrenadeMotion"/>.
+    /// La granada, con el arma que haya guardada mientras tanto: suben las dos manos, la izquierda le arranca la anilla y la derecha
+    /// coge impulso y la lanza. Es una toma de Blender (<see cref="WeaponTakes"/>, Tools/Blender/tomas_grenade.py). No es un arma que
+    /// se lleve en la mano (no tiene <see cref="WeaponId"/>). Los números están en <see cref="GrenadeMotion"/>.
     /// </summary>
     internal sealed class GrenadeRig : WeaponRig
     {
+        private const string ThrowTake = "Throw";
+
         private readonly GrenadeMotion _motion;
-        private float _throwTime = -1f;
+        private readonly WeaponTakes _takes;
         private Action _throwRelease;
 
         public GrenadeRig(WeaponView view, Transform holder, Dictionary<string, WeaponPart> parts)
             : base(view, "Grenade", holder, parts)
         {
             _motion = LoadMotion<GrenadeMotion>(Name);
+            _takes = new WeaponTakes(view, Name, null, name => name == "Body" ? Part() : Part(name), ThrowTake);
         }
 
         public GrenadeMotion Motion => _motion;
 
         public override bool Busy => IsThrowing;
 
-        public bool IsThrowing => _throwTime >= 0f;
+        public bool IsThrowing { get; private set; }
 
         /// <summary>Saca una granada, le quita la anilla y la lanza; <paramref name="release"/> al soltarla.</summary>
         public void Throw(Action release)
         {
-            _throwTime = 0f;
+            IsThrowing = true;
             _throwRelease = release;
+            _takes.Play(ThrowTake, _motion.duration, null, 0f);
+            Part().Transform.gameObject.SetActive(true);
+            Part("Lever")?.Transform.gameObject.SetActive(true);
         }
 
         /// <summary>Una copia de la granada (sin mano ni anilla) para lanzarla al mundo.</summary>
@@ -44,53 +50,37 @@ namespace GranVia.Gameplay
             GameObject copy = UnityEngine.Object.Instantiate(body.Transform.gameObject, grenade.transform);
             copy.transform.SetLocalPositionAndRotation(Vector3.zero, body.Rotation);
             copy.layer = 0;
+            copy.SetActive(true);
             copy.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.On;
             return grenade;
         }
 
         public override void Tick(float deltaTime)
         {
-            if (_throwTime < 0f)
+            if (!IsThrowing)
             {
                 return;
             }
 
-            GrenadeMotion m = _motion;
-            _throwTime += deltaTime;
-            float t = _throwTime / m.duration;
-            Holder.gameObject.SetActive(t > m.appearStart && t < 1f);
-            float appear = Mathf.SmoothStep(0f, 1f, (t - m.appearStart) / m.appearDuration);
-            float wind = Mathf.SmoothStep(0f, 1f, (t - m.windStart) / m.windDuration);
-            float fling = Mathf.SmoothStep(0f, 1f, (t - m.flingStart) / m.flingDuration);
-            float leave = Mathf.SmoothStep(0f, 1f, (t - m.leaveStart) / m.leaveDuration);
-            Vector3 position = m.holdPosition + m.hiddenOffset * (1f - appear) + m.windOffset * (wind * (1f - fling))
-                               + m.flingOffset * fling + m.leaveOffset * leave;
-            Quaternion rotation = Quaternion.Euler(m.windPitch * wind + m.flingPitch * fling, m.yaw, 0f);
-            Holder.SetLocalPositionAndRotation(position, rotation);
-
-            bool released = t >= m.release;
-            Part().Transform.gameObject.SetActive(!released);
-            Part("Lever")?.Transform.gameObject.SetActive(!released);
-            float pulled = Mathf.Clamp01((t - m.pinPullStart) / m.pinPullDuration);
-            WeaponPart pin = Part("Pin");
-            if (pin != null)
-            {
-                pin.Transform.gameObject.SetActive(pulled < 1f);
-                pin.Move(m.pinPull * pulled);
-            }
-
-            if (released && _throwRelease != null)
+            _takes.Step(deltaTime);
+            bool over = !_takes.Is(ThrowTake);
+            if (_throwRelease != null && (over || _takes.At("suelta")))
             {
                 Action release = _throwRelease;
                 _throwRelease = null;
                 release();
+                Part().Transform.gameObject.SetActive(false); // Ya vuela la copia.
             }
 
-            if (t >= 1f)
+            if (_takes.At("fuera"))
             {
-                _throwTime = -1f;
-                Holder.gameObject.SetActive(false);
+                Part("Lever")?.Transform.gameObject.SetActive(false); // Ha saltado y se ha ido de la pantalla.
             }
+
+            IsThrowing = !over;
+            Holder.gameObject.SetActive(IsThrowing);
+            Holder.SetLocalPositionAndRotation(_motion.restPosition, Quaternion.Euler(_motion.restRotation));
+            _takes.Pose(Holder);
         }
     }
 }
