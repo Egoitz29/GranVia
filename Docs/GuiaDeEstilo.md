@@ -45,6 +45,9 @@ La tinta **no es negro puro**: es `#171112`, y así se usa en viñeta, contornos
 |---|---|---|---|---|---|---|---|---|
 | `#D2C3A7` | `#B4A386` | `#9C958A` | `#4B4A55` | `#EFE8D8` | `#34322F` | `#3E5248` | `#C9A15A` | `#A8754B` |
 
+Fachadas pintadas (para que las casas vecinas no compartan color): salmón `#DB9A7C` · salvia `#9FB08C` · niebla
+`#8AA5B8` · mostaza `#DDAF5A`.
+
 Toldos `#C8453A` `#3F7A5A` `#EFE3C8` · cristal `#8FB8C9` · hoja `#6E9A4B` `#8DB359` `#4E7A3C` · tronco `#6B5041`
 · agua `#4FA3B8` · otoño `#C9773E` `#E0A04F`.
 
@@ -72,7 +75,15 @@ tinta). El oro y la brasa son de la Muerte: en la ciudad, el latón (`#C9A15A`) 
   bombín un 30 % más grande. Se lee desde arriba por el bombín y los hombros. Sin dedos sueltos en LOD1/2.
 - **Mano de la Muerte y armas**: las ve el jugador siempre; huesos gruesos y redondeados, falanges marcadas,
   manga de tela pesada con pliegues grandes (3–4, no 20).
-- **Edificios**: cornisas, balcones y miradores salientes y gordos (30–60 cm). Ventanas hundidas 15 cm.
+- **Edificios**: como la gente, **pocas piezas, grandes y cada una de su color**. Plantas de 4,5 m y vanos de 4–5 m
+  (4 a 6 plantas, no 8 de ventanitas), ventanas de 2,2 m hundidas 28 cm con marco gordo de color, contraventanas o
+  toldos, cornisa en escalones que sale 1,25 m, balcones con barrotes de 8 cm. Cada casa es un **esquema de cuatro
+  colores** (`Scheme` en `CityBlocks`: muro, bajos, acento y tejado) y dos vecinas nunca repiten.
+- **Nada a escuadra perfecta**: los vértices de la ciudad tiemblan un poco según su posición (6 cm en edificios,
+  `CityMesh.Wonk`; 1,5–3 cm en mobiliario, `estilo.facetar`), como los de los peatones. Va por posición: las
+  piezas siguen encajando y los LOD coinciden.
+- **Rascacielos y monumentos**: lo mismo a su escala. Un relieve son tres figuras de 5 m, no veinte de 1 m; una
+  celosía, aspas de 3–6 m que se ven desde el otro extremo de la avenida.
 - **Árboles**: copa en 3–5 volúmenes redondeados y facetados, no tarjetas de hojas.
 
 ## 4. Triángulos y LOD
@@ -96,6 +107,10 @@ Topes por LOD (los comprueba `estilo.lods`; pasarse obliga a simplificar):
 
 ## 5. Biseles y normales
 
+- **La ciudad va en caras planas** (`calle.terminar` marca la pieza y `estilo.facetar` lo hace al montar el LOD), como
+  los peatones: 6–10 lados en lo redondo y cada cara con su tono. LOD2 se suaviza para que no parpadee de lejos.
+  Lo que sigue sobre normales ponderadas vale para la mano y las armas.
+
 - **Bisel en todas las aristas vivas** de más de 30°: 6 % del lado menor, **entre 1,5 y 4 cm**, 1 segmento
   (`estilo.biselar` / `caja`). En mano y armas, 2 segmentos. En piezas de torno, el chaflán va en el perfil.
 - **Normales**: suavizado con aristas vivas por ángulo (35° en LOD0, 50° en LOD1, 65° en LOD2) y **normales
@@ -108,8 +123,9 @@ Topes por LOD (los comprueba `estilo.lods`; pasarse obliga a simplificar):
 - **Sí al atlas de paleta**: `Assets/_Project/Art/Estilo/Paleta.png`, 256 × 256, celdas de 16 px (lo escribe
   `estilo.escribir_paleta`). Cada cara lleva la UV al centro de su celda; la **v** dentro de la celda da el
   degradado (arriba el hex, abajo un 20 % más oscuro; `estilo` lo reparte por la altura de la pieza).
-- **Un solo material para todo**: `Art/Estilo/Paleta.mat` (shader `GranVia/City/Prop`). Mil piezas distintas
-  comparten material y se agrupan bien. Sin texturas pintadas, sin mapas de normales, sin mapas de rugosidad.
+- **Un material para la ciudad y otro para las armas**, los dos con el atlas y el shader `GranVia/City/Prop`:
+  `Art/Estilo/PaletaCiudad.mat` (luz de los peatones: `_SunSoftness` 3 y `_FaceTone` 1; lo pone `StreetArtPreparer` en
+  los prefabs) y `Art/Estilo/Paleta.mat` (sin eso, el que pone el importador). Mil piezas distintas comparten material y se agrupan bien. Sin texturas pintadas, sin mapas de normales, sin mapas de rugosidad.
 - **Acabado** en el alfa de la celda: mate (suavidad 0,15, la mayoría), satinado (0,4: hierro pintado, hueso),
   brillo (0,7: luces, zapatos), cristal (0,9), metal (0,55: latón, acero) y metal mate (0,3: zinc). Nada de
   metal fuera de esos colores.
@@ -128,6 +144,11 @@ luces, pájaros y `Prop`):
   cálida** en el terminador.
 - **Brillos recortados** (una mancha limpia) y reflejos del cielo solo en lo pulido (cristal, charcos, metal).
 - **Farolas** con charcos de luz de paso suave. Las luces propias suben con `_CityNight`.
+- **Tono por cara** (`CityFaceTone`): cada cara, un pelo más clara u oscura según hacia dónde mira, también a la
+  sombra. Es lo que hace que un edificio en sombra siga teniendo volumen. En las fachadas, además, `FacetTone`
+  parte los paños lisos en triángulos grandes casi del mismo color.
+- **Los cristales son planos**: color liso con uno o dos reflejos en diagonal; cortinas y género, manchas grandes.
+- En la ciudad el metal cuenta solo un 30 % (`_FaceTone`): el latón entero de metal se veía negro.
 - Ambiente aplanado hacia arriba para que las caras de un objeto no se ensucien entre sí. SSAO sí, flojo.
 
 ## 8. Contorno y tinta
@@ -202,6 +223,8 @@ La oscuridad (0 → 1, lo que lleva segado la Muerte) recorre seis etapas, que s
   muestra) de día, de lejos (LOD), al 50 % y al 90 %. `bolardo_blender.png`: sus tres LOD en Blender.
   C9 borró el FBX de muestra (`Art/Estilo/Muestra`), que ya nada usaba. `Tools/Blender/City/muestra_bolardo.py`
   se queda como patrón y lo vuelve a exportar si hace falta.
+- `ciudad_*_antes_despues.jpg`: los edificios y el mobiliario de los tres mapas antes y después de hacerlos con el
+  estilo de los peatones (diciembre de 2026).
 - `final/`: la pasada final de C9 (de la mañana a la medianoche, armas, árbol, rincones de la calle) y su
   `RESUMEN.md`, con lo que quedó pendiente.
 - `referencia_arbol.jpg`: el árbol de habilidades, la referencia de hueso, tinta, oro y brasa.

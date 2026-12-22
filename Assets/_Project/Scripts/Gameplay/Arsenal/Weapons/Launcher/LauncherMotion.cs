@@ -18,6 +18,21 @@ namespace GranVia.Gameplay
         [Tooltip("Grados que entra el gatillo.")]
         public float triggerAngle = 14f;
 
+        [Tooltip("Grados que se dobla el índice con él.")]
+        public float fingerAngle = 8f;
+
+        [Header("Al sacarlo (el gesto, en Tools/Blender/tomas_launcher.py)")]
+        public TakeMotion draw = new TakeMotion
+        {
+            time = 0.32f,
+            holsterTime = 0.17f,
+            awayPosition = new Vector3(0.08f, -0.36f, -0.10f),
+            awayRotation = new Vector3(48f, -14f, -42f),
+        };
+
+        [Tooltip("Segundos que tarda en pararse el tambor después del manotazo (da una vuelta entera).")]
+        [Min(0.1f)] public float drumSpin = 0.45f;
+
         [Header("Disparo")]
         [Tooltip("Segundos entre disparos (lo que tarda el tambor en girar a la siguiente recámara).")]
         [Min(0.1f)] public float interval = 0.55f;
@@ -56,17 +71,11 @@ namespace GranVia.Gameplay
         [Tooltip("Segundos que tarda el tambor en pasar a la recámara siguiente.")]
         [Min(0.02f)] public float cylinderTurn = 0.16f;
 
-        [Header("Recarga")]
+        [Tooltip("Lo mismo en la recarga, a cada granada que entra.")]
+        [Min(0.02f)] public float loadTurn = 0.13f;
+
+        [Header("Recarga (el gesto, en Tools/Blender/tomas_launcher.py)")]
+        [Tooltip("Segundos hasta que puede volver a disparar, llenándolo entero.")]
         [Min(0.3f)] public float reloadTime = 2.8f;
-
-        [Tooltip("Entre estas fracciones de la recarga se meten las granadas, una por recámara, con el tambor girando.")]
-        [Range(0f, 1f)] public float loadStart = 0.22f;
-
-        [Range(0f, 1f)] public float loadEnd = 0.82f;
-
-        [Tooltip("Durante la recarga el arma se ladea para mirar el tambor.")]
-        public Vector3 reloadOffset = new Vector3(-0.025f, 0.03f, 0.02f);
-
-        public Vector3 reloadRotation = new Vector3(8f, 14f, -20f);
     }
 }

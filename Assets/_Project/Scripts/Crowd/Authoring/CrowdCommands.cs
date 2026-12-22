@@ -284,6 +284,19 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
+        /// Granada (o bala maldita, con <paramref name="shot"/>): los cadáveres enteros a menos de <paramref name="radius"/> del centro salen en trozos, con un tope por
+        /// explosión (ver <see cref="CrowdRagdollSystem.GibBodies"/>). No mata a nadie: eso es <see cref="KillInBlast(float3, float, float, float, float, bool, World)"/>.
+        /// </summary>
+        public static void GibBodies(float3 center, float radius, float speed, float lift, bool shot = false, World world = null)
+        {
+            world ??= World.DefaultGameObjectInjectionWorld;
+            if (world != null && world.IsCreated)
+            {
+                world.GetExistingSystemManaged<CrowdRagdollSystem>()?.GibBodies(center, radius, speed, lift, shot);
+            }
+        }
+
+        /// <summary>
         /// Tajo: mata a los que están delante, a menos de <paramref name="reach"/> y dentro de
         /// <paramref name="halfAngleDegrees"/>, y los arrastra en la dirección <paramref name="sweep"/>.
         /// Con <paramref name="cutNormal"/> (normal del plano del barrido) les queda la raya del corte y la tinta se abre
@@ -368,8 +381,9 @@ namespace GranVia.Crowd
 
         /// <summary>
         /// Los peatones vivos que atraviesa el rayo antes de <paramref name="maxDistance"/>, del más cercano al
-        /// más lejano (las balas atraviesan a varios). Recorre a todos: una vez por disparo, no por frame. Los mira donde
-        /// están, sin copiarlos antes: con 50 000, las copias costaban 1,5 ms por bala, y la minigun dispara 40 por segundo.
+        /// más lejano (las balas atraviesan a varios). Recorre a todos, repartidos entre los núcleos: una vez por disparo, no
+        /// por frame. Los mira donde están, sin copiarlos antes: con 50 000, las copias costaban 1,5 ms por bala, y la minigun
+        /// dispara 40 por segundo.
         /// </summary>
         public static void PickAgentsAlongRay(Ray ray, float maxDistance, System.Collections.Generic.List<RayHit> hits, World world = null)
         {
@@ -383,7 +397,7 @@ namespace GranVia.Crowd
                 .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
                 .WithDisabled<AgentDeath>()
                 .WithNone<AgentUntouchable>());
-            using var found = new NativeList<RayHit>(16, Allocator.TempJob);
+            using var found = new NativeQueue<RayHit>(Allocator.TempJob);
             aliveQuery.CompleteDependency();
             new PickAlongRayJob
             {
@@ -394,15 +408,16 @@ namespace GranVia.Crowd
                 Origin = ray.origin,
                 Direction = math.normalizesafe((float3)ray.direction),
                 MaxDistance = maxDistance,
-                Found = found,
-            }.Run(aliveQuery);
+                Found = found.AsParallelWriter(),
+            }.ScheduleParallel(aliveQuery, default).Complete();
 
-            for (int i = 0; i < found.Length; i++)
+            while (found.TryDequeue(out RayHit hit))
             {
-                hits.Add(found[i]);
+                hits.Add(hit);
             }
 
-            hits.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            // A igual distancia, siempre en el mismo orden: los núcleos los encuentran en cualquiera.
+            hits.Sort((a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : a.Agent.Index.CompareTo(b.Agent.Index));
         }
 
         [Unity.Burst.BurstCompile]
@@ -415,7 +430,7 @@ namespace GranVia.Crowd
             public float3 Origin;
             public float3 Direction;
             public float MaxDistance;
-            public NativeList<RayHit> Found;
+            public NativeQueue<RayHit>.ParallelWriter Found;
 
             public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
             {
@@ -430,7 +445,57 @@ namespace GranVia.Crowd
                     if (RayHitsVerticalCylinder(Origin, Direction, feet, bodies[i].Radius * PickRadiusFactor, height, out float distance)
                         && distance < MaxDistance)
                     {
-                        Found.Add(new RayHit { Agent = entities[i], Distance = distance });
+                        Found.Enqueue(new RayHit { Agent = entities[i], Distance = distance });
+                    }
+                }
+            }
+        }
+
+        /// <summary>Un peatón cerca de un punto (ver <see cref="CollectNearby"/>).</summary>
+        private struct Nearby
+        {
+            public Entity Agent;
+            public LocalTransform Transform;
+        }
+
+        /// <summary>
+        /// Los peatones de <paramref name="query"/> a menos de <paramref name="radius"/> m de <paramref name="center"/> en planta,
+        /// en cualquier orden: quien pregunta mira luego solo a esos pocos. Antes se copiaba a los 50 000 en cada golpe y en
+        /// cada bala que estalla, y eran 3-4 ms por frame con la minigun.
+        /// </summary>
+        private static void CollectNearby(EntityManager entityManager, EntityQuery query, float2 center, float radius,
+            NativeQueue<Nearby> found)
+        {
+            query.CompleteDependency();
+            new CollectNearbyJob
+            {
+                Entities = entityManager.GetEntityTypeHandle(),
+                Transforms = entityManager.GetComponentTypeHandle<LocalTransform>(true),
+                Center = center,
+                RadiusSq = radius * radius,
+                Found = found.AsParallelWriter(),
+            }.ScheduleParallel(query, default).Complete();
+        }
+
+        [Unity.Burst.BurstCompile]
+        private struct CollectNearbyJob : IJobChunk
+        {
+            [ReadOnly] public EntityTypeHandle Entities;
+            [ReadOnly] public ComponentTypeHandle<LocalTransform> Transforms;
+            public float2 Center;
+            public float RadiusSq;
+            public NativeQueue<Nearby>.ParallelWriter Found;
+
+            public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
+            {
+                NativeArray<Entity> entities = chunk.GetNativeArray(Entities);
+                NativeArray<LocalTransform> transforms = chunk.GetNativeArray(ref Transforms);
+                var matching = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
+                while (matching.NextEntityIndex(out int i))
+                {
+                    if (math.distancesq(transforms[i].Position.xz, Center) <= RadiusSq)
+                    {
+                        Found.Enqueue(new Nearby { Agent = entities[i], Transform = transforms[i] });
                     }
                 }
             }
@@ -546,14 +611,14 @@ namespace GranVia.Crowd
                 .WithAll<CrowdAgent, LocalTransform>()
                 .WithDisabled<AgentDeath>()
                 .WithNone<AgentUntouchable>());
-            using NativeArray<Entity> entities = aliveQuery.ToEntityArray(Allocator.Temp);
-            using NativeArray<LocalTransform> transforms = aliveQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using var close = new NativeQueue<Nearby>(Allocator.TempJob);
+            CollectNearby(entityManager, aliveQuery, origin.xz, maxDistance, close);
 
             float maxDistanceSq = maxDistance * maxDistance;
             float bestScore = float.MaxValue;
-            for (int i = 0; i < entities.Length; i++)
+            while (close.TryDequeue(out Nearby candidate))
             {
-                float3 feet = transforms[i].Position;
+                float3 feet = candidate.Transform.Position;
                 float2 offset = feet.xz - origin.xz;
                 float distanceSq = math.lengthsq(offset);
                 if (distanceSq >= maxDistanceSq || distanceSq < 1e-6f)
@@ -569,17 +634,38 @@ namespace GranVia.Crowd
                 }
 
                 bestScore = score;
-                agent = entities[i];
+                agent = candidate.Agent;
                 position = feet;
             }
 
             return agent != Entity.Null;
         }
 
+        /// <summary>¿Hay algún peatón vivo y sin marcar a menos de <paramref name="radius"/> (en XZ) de <paramref name="center"/>?</summary>
+        public static bool AnyAgentInRadius(float3 center, float radius, World world = null)
+        {
+            if (radius <= 0f || !TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return false;
+            }
+
+            using EntityQuery query = UnmarkedQuery(entityManager);
+            using var close = new NativeQueue<Nearby>(Allocator.TempJob);
+            CollectNearby(entityManager, query, center.xz, radius, close);
+            return !close.IsEmpty();
+        }
+
+        private static EntityQuery UnmarkedQuery(EntityManager entityManager) =>
+            entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform>()
+                .WithDisabled<AgentDeath, AgentMark>()
+                .WithNone<AgentUntouchable>());
+
         /// <summary>
         /// Un peatón vivo y sin marcar al azar a menos de <paramref name="radius"/> (en XZ) de
         /// <paramref name="center"/>. Los marcados se saltan: ya van a caer. Recorre a todos los vivos en
-        /// el hilo principal, así que es para llamadas sueltas (el aura, unas pocas veces por segundo).
+        /// el hilo principal, así que es para llamadas sueltas (el aura, unas pocas veces por segundo). Para saber solo si
+        /// hay alguien, <see cref="AnyAgentInRadius"/>.
         /// </summary>
         public static bool TryFindRandomAgentInRadius(
             float3 center, float radius, uint seed,
@@ -592,34 +678,19 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform>()
-                .WithDisabled<AgentDeath, AgentMark>()
-                .WithNone<AgentUntouchable>());
-            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
-            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
-
-            // Muestreo de reserva: cada candidato tiene la misma probabilidad sin guardar la lista.
-            var random = Unity.Mathematics.Random.CreateFromIndex(seed);
-            float radiusSq = radius * radius;
-            int found = 0;
-            for (int i = 0; i < entities.Length; i++)
+            using EntityQuery query = UnmarkedQuery(entityManager);
+            using var close = new NativeQueue<Nearby>(Allocator.TempJob);
+            CollectNearby(entityManager, query, center.xz, radius, close);
+            if (close.IsEmpty())
             {
-                float3 feet = transforms[i].Position;
-                if (math.distancesq(feet.xz, center.xz) > radiusSq)
-                {
-                    continue;
-                }
-
-                found++;
-                if (random.NextInt(found) == 0)
-                {
-                    agent = entities[i];
-                    position = feet;
-                }
+                return false;
             }
 
-            return agent != Entity.Null;
+            using NativeArray<Nearby> candidates = close.ToArray(Allocator.Temp);
+            Nearby pick = candidates[Unity.Mathematics.Random.CreateFromIndex(seed).NextInt(candidates.Length)];
+            agent = pick.Agent;
+            position = pick.Transform.Position;
+            return true;
         }
 
         /// <summary>
@@ -764,6 +835,9 @@ namespace GranVia.Crowd
             return true;
         }
 
+        /// <summary>Holgura (m) al buscar a quién puede tocar un disco: su propio radio y lo que se echa atrás quien está sentado.</summary>
+        private const float SweepSlack = 1f;
+
         /// <summary>
         /// Los peatones vivos que toca un disco horizontal de radio <paramref name="radius"/> al ir de
         /// <paramref name="from"/> a <paramref name="to"/> (una hoja que gira: la guadaña búmeran). El disco cubre
@@ -783,18 +857,15 @@ namespace GranVia.Crowd
             using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
                 .WithDisabled<AgentDeath>());
-            using NativeArray<Entity> entities = aliveQuery.ToEntityArray(Allocator.Temp);
-            using NativeArray<AgentActivity> activities = aliveQuery.ToComponentDataArray<AgentActivity>(Allocator.Temp);
-            using NativeArray<LocalTransform> transforms = aliveQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
-            using NativeArray<AgentLocomotion> bodies = aliveQuery.ToComponentDataArray<AgentLocomotion>(Allocator.Temp);
-
             float2 start = from.xz;
             float2 segment = to.xz - start;
             float segmentSq = math.lengthsq(segment);
-            for (int i = 0; i < entities.Length; i++)
+            using var close = new NativeQueue<Nearby>(Allocator.TempJob);
+            CollectNearby(entityManager, aliveQuery, start + 0.5f * segment, 0.5f * math.sqrt(segmentSq) + radius + SweepSlack, close);
+            while (close.TryDequeue(out Nearby candidate))
             {
-                float3 feet = PickBody(transforms[i], activities[i], out float height);
-                float reach = radius + bodies[i].Radius;
+                float3 feet = PickBody(candidate.Transform, entityManager.GetComponentData<AgentActivity>(candidate.Agent), out float height);
+                float reach = radius + entityManager.GetComponentData<AgentLocomotion>(candidate.Agent).Radius;
 
                 // El punto del tramo más cercano a su eje, en planta.
                 float t = segmentSq > 1e-8f ? math.saturate(math.dot(feet.xz - start, segment) / segmentSq) : 0f;
@@ -811,7 +882,7 @@ namespace GranVia.Crowd
                     continue; // Le pasa por encima de la cabeza o por debajo de los pies.
                 }
 
-                found.Add((entities[i], new float3(feet.x, math.clamp(bladeY, bottom, top), feet.z), t));
+                found.Add((candidate.Agent, new float3(feet.x, math.clamp(bladeY, bottom, top), feet.z), t));
             }
 
             found.Sort((a, b) => a.along.CompareTo(b.along));

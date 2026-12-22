@@ -11,17 +11,35 @@ namespace GranVia.Environment
     /// </summary>
     public sealed class CityBlocks
     {
-        // Fachadas de la paleta (Docs/GuiaDeEstilo.md): revocos cálidos, ladrillo y algún edificio blanco.
-        private static readonly Color[] Walls =
+        /// <summary>
+        /// Los bloques de color de un edificio, pensados como la ropa de un peatón: paño, bajos con la primera planta,
+        /// contraventanas y toldos, y tejado. Todos de la paleta (Docs/GuiaDeEstilo.md).
+        /// </summary>
+        private readonly struct Scheme
         {
-            CityPalette.Crema, CityPalette.Arena, CityPalette.Ocre, CityPalette.Terracota, CityPalette.Ladrillo,
-            CityPalette.Crema, CityPalette.Arena, CityPalette.Terracota, CityPalette.Cornisa, CityPalette.Ladrillo,
-        };
+            public readonly Color Wall, Base, Accent, Roof;
 
-        // Molduras: casi siempre blanco de cornisa; a veces crema o granito.
-        private static readonly Color[] Trims =
+            public Scheme(Color wall, Color bottom, Color accent, Color roof)
+            {
+                Wall = wall;
+                Base = bottom;
+                Accent = accent;
+                Roof = roof;
+            }
+        }
+
+        private static readonly Scheme[] Schemes =
         {
-            CityPalette.Cornisa, CityPalette.Cornisa, CityPalette.Crema, CityPalette.Granito,
+            new Scheme(CityPalette.Crema, CityPalette.Terracota, CityPalette.ToldoVerde, CityPalette.Pizarra),
+            new Scheme(CityPalette.Mostaza, CityPalette.Crema, CityPalette.VerdeForja, CityPalette.LadrilloOscuro),
+            new Scheme(CityPalette.Salmon, CityPalette.Ladrillo, CityPalette.CartelAzul, CityPalette.Pizarra),
+            new Scheme(CityPalette.Terracota, CityPalette.Arena, CityPalette.ToldoVerde, CityPalette.Zinc),
+            new Scheme(CityPalette.Ladrillo, CityPalette.LadrilloOscuro, CityPalette.ToldoCrudo, CityPalette.Pizarra),
+            new Scheme(CityPalette.Salvia, CityPalette.Crema, CityPalette.MaderaOscura, CityPalette.LadrilloOscuro),
+            new Scheme(CityPalette.Arena, CityPalette.Ladrillo, CityPalette.CartelAzul, CityPalette.Zinc),
+            new Scheme(CityPalette.Niebla, CityPalette.Cornisa, CityPalette.Ladrillo, CityPalette.Pizarra),
+            new Scheme(CityPalette.Cornisa, CityPalette.Ocre, CityPalette.ToldoRojo, CityPalette.LadrilloOscuro),
+            new Scheme(CityPalette.Ocre, CityPalette.LadrilloOscuro, CityPalette.VerdeForja, CityPalette.Zinc),
         };
 
         private readonly StreetEnvironmentConfig _config;
@@ -33,6 +51,7 @@ namespace GranVia.Environment
         private readonly List<Mesh> _meshes = new List<Mesh>();
         private int _count;
         private int _neon;
+        private int _scheme = -1;
 
         public CityBlocks(StreetEnvironmentConfig config, StreetLayout layout, Transform root, Material material)
         {
@@ -122,7 +141,7 @@ namespace GranVia.Environment
                 if (spec.CornerTower)
                 {
                     spec.Roof = RoofStyle.Mansard;
-                    spec.Floors = 7;
+                    spec.Floors = 6;
                     spec.Balconies = 3;
                     spec.Neon = -1;
                 }
@@ -153,7 +172,7 @@ namespace GranVia.Environment
 
             BuildingSpec closing = RandomSpec(34f, 14f);
             closing.Normal = new Vector3(0f, 0f, -sign);
-            closing.Floors = 8;
+            closing.Floors = 6;
             closing.Neon = -1;
             float z = start + sign * 2f * length;
             Centered(ref closing, new Vector3(x, Baseline(x - 17f, x + 17f, z, z), z));
@@ -171,12 +190,12 @@ namespace GranVia.Environment
             {
                 BuildingSpec spec = RandomSpec(width, 22f);
                 spec.Normal = normal;
-                spec.Floors = 8;
+                spec.Floors = 6;
                 spec.Roof = RoofStyle.Mansard;
                 spec.Balconies = 3;
                 spec.Pilasters = true;
-                spec.Wall = Walls[0];
-                spec.Trim = Trims[0];
+                spec.Shutters = false;
+                Dress(ref spec, Schemes[0]);
                 spec.Neon = -1;
                 Centered(ref spec, new Vector3(x, y, axis + side * (0.5f * gap + 0.5f * width)));
                 Place(spec);
@@ -184,8 +203,8 @@ namespace GranVia.Environment
 
             BuildingSpec middle = RandomSpec(gap, 22f);
             middle.Normal = normal;
-            middle.Wall = Walls[3];
-            middle.Trim = Trims[0];
+            middle.Shutters = false;
+            Dress(ref middle, Schemes[3]);
             middle.Pilasters = true;
             if (clock)
             {
@@ -194,7 +213,7 @@ namespace GranVia.Environment
                 return;
             }
 
-            middle.Floors = 12;
+            middle.Floors = 9;
             middle.Roof = RoofStyle.Terrace;
             middle.Neon = 0;
             Centered(ref middle, new Vector3(x, y, axis));
@@ -209,11 +228,9 @@ namespace GranVia.Environment
             {
                 Width = width,
                 Depth = depth,
-                Floors = 5 + _random.Next(4),
+                Floors = FloorCounts[_random.Next(FloorCounts.Length)],
                 Seed = _random.Next(),
                 Roof = roof < 5 ? RoofStyle.Mansard : roof < 8 ? RoofStyle.Terrace : RoofStyle.Stepped,
-                Wall = Walls[_random.Next(Walls.Length)],
-                Trim = Trims[_random.Next(Trims.Length)],
                 Pilasters = _random.NextDouble() < 0.4,
                 Balconies = _random.Next(4),
                 Neon = -1,
@@ -223,10 +240,15 @@ namespace GranVia.Environment
             var style = new System.Random(spec.Seed ^ 0x5A17);
             spec.Miradores = style.NextDouble() < 0.45 ? 1 + style.Next(2) : 0;
             spec.Crest = style.NextDouble() < 0.35;
-            if (spec.Trim == spec.Wall || spec.Trim == CityPalette.Crema && spec.Wall == CityPalette.Cornisa)
-            {
-                spec.Trim = CityPalette.Granito; // Fachada blanca: molduras de granito para que se lean.
-            }
+            double windows = style.NextDouble();
+            spec.Shutters = !spec.Pilasters && windows < 0.55;
+            spec.WindowAwnings = !spec.Shutters && windows < 0.85;
+            spec.Crown = (WindowCrown)style.Next(4);
+
+            // Dos vecinos nunca van vestidos igual.
+            int scheme = style.Next(Schemes.Length - 1);
+            _scheme = scheme >= _scheme && _scheme >= 0 ? scheme + 1 : scheme;
+            Dress(ref spec, Schemes[_scheme]);
             if (neon)
             {
                 spec.Neon = _neon++ % 4;
@@ -241,6 +263,19 @@ namespace GranVia.Environment
             return spec;
         }
 
+        /// <summary>Alturas en plantas de 4,5 m: de 23 a 32 m de cornisa.</summary>
+        private static readonly int[] FloorCounts = { 4, 5, 5, 6 };
+
+        private static void Dress(ref BuildingSpec spec, in Scheme scheme)
+        {
+            spec.Wall = scheme.Wall;
+            spec.Base = scheme.Base;
+            spec.Accent = scheme.Accent;
+            spec.RoofTint = scheme.Roof;
+            // Molduras claras con una gota del color del paño: casan con él y no son todas el mismo blanco.
+            spec.Trim = scheme.Wall == CityPalette.Cornisa ? CityPalette.Crema : Color.Lerp(CityPalette.Cornisa, scheme.Wall, 0.2f);
+        }
+
         // ---------------------------------------------------------------- Campos Elíseos
 
         /// <summary>Radio de la fachada de la plaza de la Estrella (desde el centro del Arco).</summary>
@@ -249,26 +284,30 @@ namespace GranVia.Environment
         /// <summary>Ángulo (desde el eje de la avenida, hacia -X) donde empieza la primera casa de la plaza.</summary>
         private const float EtoileFirst = 62f;
 
-        // Piedra de París: crema, blanco de cornisa y algo de arena; molduras claras.
-        private static readonly Color[] ParisWalls =
+        // París: piedra clara toda la avenida; el color lo ponen los bajos, las contraventanas y los toldos.
+        private static readonly Scheme[] ParisSchemes =
         {
-            CityPalette.Crema, CityPalette.Cornisa, CityPalette.Crema, CityPalette.Arena, CityPalette.Cornisa,
-            Color.Lerp(CityPalette.Crema, CityPalette.Arena, 0.5f),
+            new Scheme(CityPalette.Crema, CityPalette.Arena, CityPalette.Niebla, CityPalette.Zinc),
+            new Scheme(CityPalette.Cornisa, Color.Lerp(CityPalette.Crema, CityPalette.Arena, 0.6f), CityPalette.Salvia, CityPalette.Pizarra),
+            new Scheme(Color.Lerp(CityPalette.Crema, CityPalette.Mostaza, 0.2f), Color.Lerp(CityPalette.Arena, CityPalette.Ocre, 0.4f), CityPalette.VerdeForja, CityPalette.Zinc),
+            new Scheme(CityPalette.Arena, Color.Lerp(CityPalette.Arena, CityPalette.Terracota, 0.45f), CityPalette.ToldoCrudo, CityPalette.Pizarra),
+            new Scheme(Color.Lerp(CityPalette.Crema, CityPalette.Salmon, 0.35f), CityPalette.Arena, CityPalette.CartelAzul, CityPalette.Zinc),
         };
 
         /// <summary>Inmueble haussmanniano: misma altura de cornisa en toda la avenida, balcones corridos y mansarda.</summary>
         private void Parisian(ref BuildingSpec spec, System.Random style)
         {
             spec.Haussmann = true;
-            spec.Floors = style.NextDouble() < 0.8 ? 6 : 5;
+            spec.Floors = style.NextDouble() < 0.8 ? 5 : 4;
             spec.Roof = RoofStyle.Mansard;
             spec.Balconies = 3;
             spec.Miradores = 0;
             spec.Pilasters = style.NextDouble() < 0.12;
             spec.Crest = style.NextDouble() < 0.22;
             spec.Neon = -1;
-            spec.Wall = ParisWalls[style.Next(ParisWalls.Length)];
-            spec.Trim = spec.Wall == CityPalette.Cornisa ? CityPalette.Crema : CityPalette.Cornisa;
+            spec.Shutters = !spec.Pilasters && style.NextDouble() < 0.7;
+            spec.WindowAwnings = false;
+            Dress(ref spec, ParisSchemes[style.Next(ParisSchemes.Length)]);
         }
 
         /// <summary>
@@ -291,9 +330,9 @@ namespace GranVia.Environment
                     float width = 2f * EtoileRadius * Mathf.Sin(0.5f * span * Mathf.Deg2Rad);
                     BuildingSpec spec = RandomSpec(width, 18f);
                     spec.Normal = -outward;
-                    spec.Floors = 6;
-                    spec.Wall = CityPalette.Crema;
-                    spec.Trim = CityPalette.Cornisa;
+                    spec.Floors = 5;
+                    Dress(ref spec, ParisSchemes[0]);
+                    spec.Shutters = false;
                     spec.Crest = false;
                     spec.Pilasters = true; // Los «hôtels des Maréchaux»: todos iguales, con pilastras.
                     front.y = Baseline(front.x - 3f, front.x + 3f, front.z - 3f, front.z + 3f);
@@ -342,7 +381,8 @@ namespace GranVia.Environment
         private MeshRenderer AddLevel(Transform parent, string name, System.Action<CityMesh, bool> build, bool detailed)
         {
             _builder.Clear();
-            _builder.AutoBevel = detailed ? 0.1f : 0f; // De lejos el bisel no se ve: sin él, la mitad de caras.
+            _builder.AutoBevel = detailed ? 0.14f : 0f; // De lejos el bisel no se ve: sin él, la mitad de caras.
+            _builder.Wonk = 0.06f; // Los dos niveles se tuercen igual: no hay salto al cambiar de uno a otro.
             build(_builder, detailed);
             Mesh mesh = _builder.ToMesh(parent.name + " " + name);
             _meshes.Add(mesh);

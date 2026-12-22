@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GranVia.Core;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -156,6 +157,10 @@ namespace GranVia.Crowd
         private bool _still;
 
         private MaterialPropertyBlock _properties;
+
+        /// <summary>Lo que lleva cada malla (su aspecto, el color y la tinta), guardado para no volver a pedírselo a Unity al teñirla.</summary>
+        private MaterialPropertyBlock[] _blocks = new MaterialPropertyBlock[0];
+
         private Transform[] _bones;
         private Vector3[] _bindPositions;
         private Quaternion[] _bindRotations;
@@ -220,7 +225,12 @@ namespace GranVia.Crowd
 
             _initialized = true;
             _properties = new MaterialPropertyBlock();
-
+            _brakes = new Brake[bodies.Length];
+            if (bodies.Length > 0)
+            {
+                _freeLinear = bodies[0].linearDamping;
+                _freeAngular = bodies[0].angularDamping;
+            }
 
             // Pose de reposo (pose T del prefab) de todos los huesos, para restaurarla antes de cada uso.
             // Sin la raíz: su posición es la del peatón, no forma parte de la pose.
@@ -288,18 +298,17 @@ namespace GranVia.Crowd
         /// </summary>
         public void Dress(Mesh body, Mesh hatMesh, CrowdLoosePiece glasses, float look)
         {
-            _properties ??= new MaterialPropertyBlock();
             PrepareGlasses(glasses); // Antes de los colores: también son suyos.
-            foreach (Renderer part in renderers)
+            for (int i = 0; i < renderers.Length; i++)
             {
-                if (part is SkinnedMeshRenderer skinned)
+                if (renderers[i] is SkinnedMeshRenderer skinned)
                 {
                     skinned.sharedMesh = body;
                 }
 
-                part.GetPropertyBlock(_properties);
-                _properties.SetFloat(LookId, look);
-                part.SetPropertyBlock(_properties);
+                MaterialPropertyBlock block = Block(i);
+                block.SetFloat(LookId, look);
+                renderers[i].SetPropertyBlock(block);
             }
 
             if (hat != null)
@@ -311,6 +320,17 @@ namespace GranVia.Crowd
                     hat.GetComponent<MeshFilter>().sharedMesh = hatMesh;
                 }
             }
+        }
+
+        /// <summary>El de la malla <paramref name="index"/> (las gafas se suman a las mallas la primera vez que se llevan).</summary>
+        private MaterialPropertyBlock Block(int index)
+        {
+            if (_blocks.Length < renderers.Length)
+            {
+                System.Array.Resize(ref _blocks, renderers.Length);
+            }
+
+            return _blocks[index] ??= new MaterialPropertyBlock();
         }
 
         private void PrepareGlasses(CrowdLoosePiece piece)
@@ -372,6 +392,7 @@ namespace GranVia.Crowd
         {
             Initialize();
             _inkBone = null; // Lo de una puñalada anterior no vale para este muerto.
+            ReleaseBrakes();
             SetDormant(false);
             HideShadowsFar(false);
             ShowStill(false);
@@ -711,11 +732,16 @@ namespace GranVia.Crowd
             return Mathf.Sqrt(maxSqr);
         }
 
-        private static readonly RaycastHit[] AirHits = new RaycastHit[8];
+        /// <summary>
+        /// Metros por encima de cada pieza desde los que se busca lo que tiene debajo: apoyada, su centro puede quedar un poco
+        /// por debajo del suelo, y un rayo que sale de ahí no lo encuentra. Contaba como en el aire y el cuerpo, ya quieto,
+        /// seguía 12 s en la física.
+        /// </summary>
+        private const float AirLift = 0.5f;
 
         /// <summary>
-        /// ¿Alguna pieza está en el aire (nada suyo no, otra cosa: suelo, mueble, otro cuerpo) a menos de
-        /// <paramref name="clearance"/> m por debajo? Lanzado hacia arriba por una granada, en lo más alto del vuelo el
+        /// ¿Alguna pieza está en el aire (sin suelo ni mueble a menos de <paramref name="clearance"/> m por debajo; los demás
+        /// muertos no cuentan, que entre ellos se atraviesan)? Lanzado hacia arriba por una granada, en lo más alto del vuelo el
         /// cuerpo apenas se desplaza entre dos muestras de <see cref="DriftSinceSample"/> y se daba por quieto: se
         /// congelaba flotando en el cielo.
         /// </summary>
@@ -723,27 +749,98 @@ namespace GranVia.Crowd
         {
             foreach (Rigidbody piece in bodies)
             {
-                if (piece == null)
-                {
-                    continue;
-                }
-
-                Vector3 from = piece.worldCenterOfMass;
-                int count = Physics.RaycastNonAlloc(from, Vector3.down, AirHits, clearance, Physics.AllLayers, QueryTriggerInteraction.Ignore);
-                bool supported = false;
-                for (int i = 0; i < count && !supported; i++)
-                {
-                    Rigidbody owner = AirHits[i].rigidbody;
-                    supported = owner == null || System.Array.IndexOf(bodies, owner) < 0;
-                }
-
-                if (!supported)
+                if (piece != null && !Physics.Raycast(piece.worldCenterOfMass + Vector3.up * AirLift, Vector3.down, clearance + AirLift,
+                        ~(1 << BodyLayer), QueryTriggerInteraction.Ignore))
                 {
                     return true;
                 }
             }
 
             return false;
+        }
+
+        // ------------------------------------------------------------ Freno en el suelo
+
+        /// <summary>Cuánto se frena una pieza (ver <see cref="BrakeOnGround"/>).</summary>
+        private enum Brake : byte
+        {
+            /// <summary>Lo del prefab: vuela, cae o sigue de pie.</summary>
+            None,
+
+            /// <summary>De un cuerpo entero, ya en el suelo y casi quieta, con muchos cayendo a la vez.</summary>
+            Settling,
+
+            /// <summary>De un cuerpo roto, rodando.</summary>
+            Rolling,
+
+            /// <summary>De un cuerpo roto, rodando ya despacio.</summary>
+            Stopping,
+        }
+
+        /// <summary>Por debajo de esta altura (m) sobre la calle y sin apenas subir ni bajar (m/s), la pieza va por el suelo.</summary>
+        private const float GroundedHeight = 0.35f;
+        private const float GroundedFallSpeed = 0.6f;
+
+        /// <summary>Velocidad (m/s) por debajo de la que se frena del todo una pieza de un cuerpo entero y una que rueda.</summary>
+        private const float SettlingSpeed = 1f;
+        private const float StoppingSpeed = 0.6f;
+
+        private Brake[] _brakes;
+        private float _freeLinear;
+        private float _freeAngular;
+
+        /// <summary>
+        /// Frena las piezas que ya van por el suelo y devuelve la velocidad (m/s) de la más rápida. Una cabeza suelta es una bola, y un
+        /// muslo o un brazo, un rodillo: en la cuesta de la Gran Vía no se paraban nunca, y al acabarse su tiempo se quedaban clavados
+        /// de golpe, aún rodando. Con <paramref name="crowded"/> (muchos cayendo a la vez) también se frenan los cuerpos enteros
+        /// casi quietos, para que suelten antes la física. Lo que vuela o sigue de pie (unas piernas sin tronco) cae como siempre.
+        /// </summary>
+        /// <param name="street">Altura de la calle.</param>
+        public float BrakeOnGround(ref WalkableHeightField street, bool crowded)
+        {
+            float fastest = 0f;
+            bool broken = IsBroken;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                Vector3 velocity = bodies[i].linearVelocity;
+                float speed = velocity.magnitude;
+                fastest = Mathf.Max(fastest, speed);
+
+                Brake brake = broken ? (speed < StoppingSpeed ? Brake.Stopping : Brake.Rolling)
+                    : crowded && speed < SettlingSpeed ? Brake.Settling : Brake.None;
+                SetBrake(i, brake != Brake.None && Mathf.Abs(velocity.y) < GroundedFallSpeed && IsOnStreet(bodies[i].position, ref street)
+                    ? brake : Brake.None);
+            }
+
+            return fastest;
+        }
+
+        private static bool IsOnStreet(Vector3 position, ref WalkableHeightField street) =>
+            position.y - street.SampleHeight(new Unity.Mathematics.float2(position.x, position.z)) < GroundedHeight;
+
+        private void SetBrake(int index, Brake brake)
+        {
+            if (_brakes[index] == brake)
+            {
+                return;
+            }
+
+            _brakes[index] = brake;
+            (bodies[index].linearDamping, bodies[index].angularDamping) = brake switch
+            {
+                Brake.Settling => (3f, 6f),
+                Brake.Rolling => (0.8f, 5f),
+                Brake.Stopping => (3f, 15f),
+                _ => (_freeLinear, _freeAngular),
+            };
+        }
+
+        private void ReleaseBrakes()
+        {
+            for (int i = 0; i < _brakes.Length; i++)
+            {
+                SetBrake(i, Brake.None);
+            }
         }
 
         // Dónde estaba cada pieza en la última muestra de DriftSinceSample.
@@ -816,6 +913,29 @@ namespace GranVia.Crowd
         {
             ShowStill(true);
             enabled = _wearsHat || _wearsGlasses; // Sin nada que llevar puesto, LateUpdate no tiene nada que hacer.
+        }
+
+        /// <summary>
+        /// Devuelve a la física un cuerpo ya parado (<see cref="Hold"/> o <see cref="Freeze"/>), en la postura en la que
+        /// quedó. Solo para reventarlo justo después con <see cref="Dismember(DismemberPlan, DismemberCause, Vector3, uint)"/>:
+        /// a un muerto no lo mueve nada más, y roto ya no se puede volver a romper, así que pasa una vez por cuerpo.
+        /// </summary>
+        public void Loosen()
+        {
+            ReleaseBrakes();
+            HideShadowsFar(false);
+            SetDormant(false);
+            ShowStill(false);
+            enabled = true;
+            SetFarPhysics(false); // Hold le quitó la interpolación; el sistema se la vuelve a quitar si está lejos.
+            SetKinematic(false);
+            foreach (Rigidbody body in bodies)
+            {
+                body.WakeUp();
+            }
+
+            IsSimulating = true;
+            _driftSampled = false;
         }
 
         /// <summary>Alcance (m) del golpe alrededor del punto: más lejos, el cuerpo solo se deja arrastrar.</summary>
@@ -1145,9 +1265,8 @@ namespace GranVia.Crowd
 
                     skinned.BakeMesh(_stillMeshes[i], true);
                     _stillMeshes[i].RecalculateBounds();
-                    skinned.GetPropertyBlock(_properties);
                     _stillRenderers[i].sharedMaterials = StillMaterials(i, skinned.sharedMaterials); // Partido, lleva el material de tinta por dentro.
-                    CopyToStill(i, _properties);
+                    CopyToStill(i, Block(i));
                 }
 
                 if (_stillRenderers[i] != null)
@@ -1171,40 +1290,36 @@ namespace GranVia.Crowd
         /// </summary>
         public void SetTint(Color linearTint, Vector4 grey, Vector4 cut)
         {
-            _properties ??= new MaterialPropertyBlock();
-            Color bodyTint = linearTint;
-            Vector4 bodyGrey = grey;
-            Vector4 bodyCut = cut;
             _lastTint = linearTint;
             _lastGrey = grey;
             _lastCut = cut;
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer meshRenderer = renderers[i];
-                if (meshRenderer == null)
-                {
-                    continue;
-                }
-
-                linearTint = bodyTint;
-                grey = bodyGrey;
-                cut = bodyCut;
                 LooseGrey loose = meshRenderer == _hatGrey.Renderer ? _hatGrey
                     : meshRenderer == _glassesGrey.Renderer ? _glassesGrey : null;
-                if (loose != null && loose.Active)
+                if (meshRenderer == null || (loose == _hatGrey && !_hasHat) || (loose == _glassesGrey && _glassesPiece == null))
                 {
-                    loose.Tint(bodyTint, bodyGrey, out linearTint, out grey, out cut);
+                    continue; // El sombrero o las gafas que este no lleva.
                 }
 
-                meshRenderer.GetPropertyBlock(_properties);
+                Color partTint = linearTint;
+                Vector4 partGrey = grey;
+                Vector4 partCut = cut;
+                if (loose != null && loose.Active)
+                {
+                    loose.Tint(linearTint, grey, out partTint, out partGrey, out partCut);
+                }
+
+                MaterialPropertyBlock block = Block(i);
                 // SetVector no convierte de gamma a lineal: el valor ya es lineal.
-                _properties.SetVector(BaseColorId, new Vector4(linearTint.r, linearTint.g, linearTint.b, linearTint.a));
-                _properties.SetVector(GreyId, grey);
-                _properties.SetVector(CutId, cut);
-                meshRenderer.SetPropertyBlock(_properties);
+                block.SetVector(BaseColorId, new Vector4(partTint.r, partTint.g, partTint.b, partTint.a));
+                block.SetVector(GreyId, partGrey);
+                block.SetVector(CutId, partCut);
+                meshRenderer.SetPropertyBlock(block);
                 if (_still && _stillRenderers != null && i < _stillRenderers.Length && _stillRenderers[i] != null)
                 {
-                    CopyToStill(i, _properties);
+                    CopyToStill(i, block);
                 }
             }
         }
@@ -1319,6 +1434,19 @@ namespace GranVia.Crowd
             }
 
             return plan;
+        }
+
+        /// <summary>
+        /// Deja hechas las mallas de todas las maneras de reventar de esos cuerpos (ver <see cref="CrowdCutMesh.PrebuildBlasts"/>).
+        /// Los huesos son los mismos en todos los muñecos: basta con pedírselo a uno.
+        /// </summary>
+        public void PrebuildBlasts(List<Mesh> fallenBodies)
+        {
+            Initialize();
+            if (_body != null && _skeleton != null)
+            {
+                CrowdCutMesh.PrebuildBlasts(fallenBodies, _body.bones, _skeleton, _forwardInMesh);
+            }
         }
 
         /// <summary>Lo rompe con un plan ya decidido.</summary>

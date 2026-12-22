@@ -21,6 +21,18 @@ namespace GranVia.Gameplay
 
         public Vector3 fireRotation = new Vector3(-1f, -7f, 2f);
 
+        [Header("Al sacarla (el gesto, en Tools/Blender/tomas_minigun.py)")]
+        public TakeMotion draw = new TakeMotion
+        {
+            time = 0.36f,
+            holsterTime = 0.2f,
+            awayPosition = new Vector3(0.10f, -0.36f, -0.14f),
+            awayRotation = new Vector3(42f, -16f, -34f),
+        };
+
+        [Tooltip("El tirón que dan los cañones al agarrarla y al encajarle la caja (fracción de su velocidad).")]
+        [Range(0f, 1f)] public float drawSpin = 0.4f;
+
         [Header("Cañones")]
         [Tooltip("Vueltas por segundo a toda velocidad.")]
         [Min(0f)] public float spinRate = 9f;
@@ -75,20 +87,8 @@ namespace GranVia.Gameplay
         [Min(0f)] public float shakeSpin = 0.0012f;
         [Min(0f)] public float shakeFire = 0.0045f;
 
-        [Header("Recarga")]
+        [Header("Recarga (el gesto, en Tools/Blender/tomas_minigun.py)")]
+        [Tooltip("Segundos hasta que puede volver a disparar.")]
         [Min(0.3f)] public float reloadTime = 2.6f;
-
-        [Tooltip("Hasta dónde cae la caja vacía.")]
-        public Vector3 magazineDrop = new Vector3(0.05f, -0.30f, -0.04f);
-
-        [Tooltip("Cuándo se suelta la caja, cuándo encaja la nueva (fracción de la recarga).")]
-        [Range(0f, 1f)] public float magazineOutAt = 0.15f;
-
-        [Range(0f, 1f)] public float magazineInAt = 0.78f;
-
-        [Tooltip("Durante la recarga el arma se ladea para mirar la caja.")]
-        public Vector3 reloadOffset = new Vector3(-0.03f, 0.03f, -0.02f);
-
-        public Vector3 reloadRotation = new Vector3(8f, 12f, -22f);
     }
 }

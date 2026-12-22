@@ -75,6 +75,7 @@ namespace GranVia.Gameplay
         private float _bobWeight;
         private Vector3 _bob;
         private float _lowered; // 0..1: la mano baja mientras está abierto el árbol de mejoras.
+        private float _away = 1f; // 0..1: lo apartada que está por haber un arma en su lugar.
         private Vector3 _fingertipAtContact;
         private bool _hasTarget;
         private Vector3 _targetWorld;
@@ -92,7 +93,7 @@ namespace GranVia.Gameplay
         /// </summary>
         public event Action<bool> Contact;
 
-        /// <summary>Esconde la mano suelta: hay un arma en su lugar (<see cref="WeaponView"/>).</summary>
+        /// <summary>Aparta la mano suelta: hay un arma en su lugar (<see cref="WeaponView"/>).</summary>
         public bool HandHidden { get; set; }
 
         /// <summary>Dónde llegan las almas cuando la mano suelta está escondida.</summary>
@@ -131,7 +132,7 @@ namespace GranVia.Gameplay
         /// <summary>Dónde está ahora la punta del índice en el mundo (la cámara de brazos va en la misma pose que la principal).</summary>
         public bool TryGetFingertip(out Vector3 fingertip, out Vector3 direction)
         {
-            if (_indexTip == null || _indexMid == null || !_pivot.gameObject.activeInHierarchy)
+            if (_indexTip == null || _indexMid == null || HandHidden || !_pivot.gameObject.activeInHierarchy)
             {
                 fingertip = direction = Vector3.zero;
                 return false;
@@ -174,7 +175,7 @@ namespace GranVia.Gameplay
         /// </summary>
         public bool TryStartTouch(Vector3? target)
         {
-            if (!IsReady || IsTouching || !_pivot.gameObject.activeInHierarchy)
+            if (!IsReady || IsTouching || HandHidden || !_pivot.gameObject.activeInHierarchy)
             {
                 return false;
             }
@@ -201,9 +202,11 @@ namespace GranVia.Gameplay
 
             // Con el árbol abierto la mano baja y se aparta (no tapa los nodos).
             _lowered = Mathf.MoveTowards(_lowered, GameInput.MenuOpen ? 1f : 0f, Time.unscaledDeltaTime * (GameInput.MenuOpen ? 5f : 3.5f));
+            // Al sacar un arma se aparta girando desde el hombro, y al guardarla vuelve a subir: lo que tarda WeaponView en cambiar.
+            _away = Mathf.MoveTowards(_away, HandHidden ? 1f : 0f, Time.deltaTime * (HandHidden ? 9f : 4.6f));
             bool visible = _player != null && _player.isActiveAndEnabled && _player.IsFirstPerson && _lowered < 0.999f;
             _armsCamera.enabled = visible;
-            _pivot.gameObject.SetActive(visible && !HandHidden);
+            _pivot.gameObject.SetActive(visible && _away < 1f);
             if (!visible)
             {
                 _touchTime = -1f;
@@ -212,7 +215,8 @@ namespace GranVia.Gameplay
 
             if (HandHidden)
             {
-                _touchTime = -1f;
+                _contactSent = true; // Si estaba tocando, ya no llega: se retira con el gesto a medias.
+                _touchTime = _away < 1f ? _touchTime : -1f;
             }
 
             // Sigue a la cámara principal (que el jugador coloca en sus ojos en su LateUpdate), con su
@@ -223,7 +227,11 @@ namespace GranVia.Gameplay
             UpdateBob();
             Animate(Time.deltaTime);
             float lower = _lowered * _lowered * (3f - 2f * _lowered);
-            _pivot.localPosition = _bob + ReachOffset() + new Vector3(0.05f, -0.45f, -0.05f) * lower;
+            float away = _away * _away; // Se va acelerando y llega frenando.
+            var shoulder = new Vector3(0.22f, -0.25f, 0f);
+            Quaternion turn = Quaternion.Euler(44f * away, 6f * away, -14f * away);
+            _pivot.localRotation = turn;
+            _pivot.localPosition = _bob + ReachOffset() + new Vector3(0.05f, -0.45f, -0.05f) * lower + shoulder - turn * shoulder + new Vector3(0.02f, -0.10f, -0.04f) * away;
             UpdateGlow();
         }
 

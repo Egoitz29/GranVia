@@ -57,6 +57,7 @@ namespace GranVia.Gameplay
 
         public event Action MagazineOut;
         public event Action MagazineIn;
+        public event Action MagazineSlap;
         public event Action BoltBack;
         public event Action BoltHome;
 
@@ -432,6 +433,9 @@ namespace GranVia.Gameplay
         internal void NotifyMagazineOut() => MagazineOut?.Invoke();
 
         internal void NotifyMagazineIn() => MagazineIn?.Invoke();
+
+        /// <summary>La palmada que lo asienta.</summary>
+        internal void NotifyMagazineSlap() => MagazineSlap?.Invoke();
 
         /// <summary>Se ha tirado del todo de la palanca de carga (al sacar el arma).</summary>
         internal void NotifyBoltBack() => BoltBack?.Invoke();

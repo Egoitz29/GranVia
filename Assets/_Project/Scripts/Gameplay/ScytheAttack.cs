@@ -210,6 +210,7 @@ namespace GranVia.Gameplay
         private void Update()
         {
             UpdateEchoes();
+            HearScythe();
             Mouse mouse = Mouse.current;
             Camera camera = Camera.main;
 
@@ -269,6 +270,18 @@ namespace GranVia.Gameplay
         }
 
         // ------------------------------------------------------------ Barrido de la guadaña
+
+        /// <summary>Que suene al sacarla: entra barriendo y la izquierda agarra el mástil.</summary>
+        private static void HearScythe()
+        {
+            Arsenal arsenal = Arsenal.Instance;
+            ScytheRig scythe = arsenal != null && arsenal.View != null ? arsenal.View.Scythe : null;
+            if (scythe != null)
+            {
+                scythe.Swept ??= arsenal.Sounds.ScytheDraw;
+                scythe.Grabbed ??= arsenal.Sounds.ScytheGrab;
+            }
+        }
 
         private int _swings;
 

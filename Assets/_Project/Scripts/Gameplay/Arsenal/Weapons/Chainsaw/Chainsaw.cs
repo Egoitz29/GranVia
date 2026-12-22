@@ -107,12 +107,18 @@ namespace GranVia.Gameplay
         {
             WeaponView view = _arsenal.View;
             ChainsawRig rig = view.Chainsaw;
+            rig.Pulled ??= _sound.Pull;
+            rig.Caught ??= OnCaught;
             bool ready = inHand && view.CanAct;
             bool press = trigger && !_held;
             _held = trigger;
             if (ready && Stalled)
             {
-                rig.StartEngine(StartTime, OnPull);
+                if (!rig.Cold) // Recién sacada ya la está arrancando.
+                {
+                    rig.StartEngine(StartTime);
+                }
+
                 ready = false;
                 _queued = false;
             }
@@ -160,10 +166,10 @@ namespace GranVia.Gameplay
                 }
             }
 
-            bool running = inHand && !Stalled;
+            bool running = inHand && !Stalled && !rig.Cold;
             if (running && view.CanAct && Time.time >= _nextSmoke)
             {
-                _nextSmoke = Time.time + Mathf.Lerp(0.45f, 0.09f, _throttle);
+                _nextSmoke = Time.time + Mathf.Lerp(0.45f, 0.09f, Mathf.Max(_throttle, rig.StartRev));
                 _arsenal.Effects.Exhaust(rig.Exhaust, view.Eye.forward, Mathf.Max(_throttle * 0.6f, Heat));
             }
 
@@ -171,19 +177,23 @@ namespace GranVia.Gameplay
             rig.Throttle = _throttle;
             rig.Bite = _bite;
             _player.Slowdown = _bite * BiteSlowdown;
-            _sound.Tick(running, _throttle, _bite, Heat, Time.unscaledDeltaTime);
+            _sound.Tick(running, Mathf.Max(_throttle, rig.StartRev), _bite, Heat, Time.unscaledDeltaTime);
         }
 
-        private void OnPull(int step)
+        /// <summary>El motor arranca de un tirón de la cuerda: humo, y deja de estar calada.</summary>
+        private void OnCaught()
         {
-            if (step < 3)
+            if (Stalled)
             {
-                _sound.Pull(step == 2);
-                return;
+                Stalled = false;
+                Heat = Mathf.Min(Heat, HeatAfterStart);
             }
 
-            Stalled = false;
-            Heat = Mathf.Min(Heat, HeatAfterStart);
+            WeaponView view = _arsenal.View;
+            for (int i = 0; i < 3; i++)
+            {
+                _arsenal.Effects.Exhaust(view.Chainsaw.Exhaust, view.Eye.forward, 0.7f);
+            }
         }
 
         /// <summary>

@@ -101,6 +101,16 @@ namespace GranVia.Gameplay
         {
         }
 
+        /// <summary>0 → 1 pasándose un poco al final.</summary>
+        internal static float BackOut(float x, float overshoot = 1.4f)
+        {
+            x = Mathf.Clamp01(x) - 1f;
+            return 1f + x * x * ((overshoot + 1f) * x + overshoot);
+        }
+
+        /// <summary>Sube y baja (0 → 1 → 0) mientras x va de 0 a 1.</summary>
+        protected static float Hump(float x) => x <= 0f || x >= 1f ? 0f : Mathf.Sin(x * Mathf.PI);
+
         protected static T LoadMotion<T>(string weapon) where T : ScriptableObject
         {
             string path = $"Arsenal/{weapon}/{weapon}Motion";

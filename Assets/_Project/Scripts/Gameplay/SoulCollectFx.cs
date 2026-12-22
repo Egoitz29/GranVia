@@ -57,6 +57,8 @@ namespace GranVia.Gameplay
             /// <summary>Segundos esperando a que el cuerpo se pare, y los que lleva ya quieto.</summary>
             public float Waited;
             public float StillTime;
+            /// <summary>Segundos desde la última vez que miró a su cuerpo (ver <see cref="WaitCheckFrames"/>).</summary>
+            public float Unchecked;
             /// <summary>Bocanada que soltará al salir (menos si mueren muchos a la vez).</summary>
             public float SplashShare;
             /// <summary>Dónde estaba el frame anterior y lo recorrido desde la última voluta.</summary>
@@ -396,12 +398,24 @@ namespace GranVia.Gameplay
             _orbSystem.Emit(emit, 1);
         }
 
+        /// <summary>Oculta dentro del cuerpo no se ve: mira dónde está y si ya se ha parado en uno de cada tantos frames.</summary>
+        private const int WaitCheckFrames = 3;
+
         /// <summary>
         /// Mientras el muerto aún vuela o rueda (empujado, despedido), el alma se queda dentro, oculta, y le
         /// sigue. Sale cuando el cuerpo lleva un momento quieto: entonces se le arranca la vida (salpicadura).
         /// </summary>
         private void WaitForBody(ref Orb orb, float deltaTime)
         {
+            orb.Unchecked += deltaTime;
+            if (orb.Waited > 0f && (Time.frameCount + orb.Id) % WaitCheckFrames != 0)
+            {
+                orb.Age = 0f;
+                return;
+            }
+
+            deltaTime = orb.Unchecked;
+            orb.Unchecked = 0f;
             orb.Waited += deltaTime;
             Vector3 hips = default;
             float speed = 0f;

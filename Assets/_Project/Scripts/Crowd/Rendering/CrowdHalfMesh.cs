@@ -43,6 +43,21 @@ namespace GranVia.Crowd
             return false;
         }
 
+        /// <summary>Destruye todas las medias mallas, al acabar la partida (ver <see cref="CrowdCutMesh.Clear"/>).</summary>
+        public static void Clear()
+        {
+            foreach (Mesh half in Cache.Values)
+            {
+                if (half != null)
+                {
+                    Object.DestroyImmediate(half);
+                }
+            }
+
+            Cache.Clear();
+            Planes.Clear();
+        }
+
         /// <param name="side">1: la mitad derecha del cuerpo; -1: la izquierda.</param>
         public static Mesh Get(Mesh source, Transform[] bones, CrowdSkeleton skeleton, Vector3 forwardInMesh, int side)
         {

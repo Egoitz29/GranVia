@@ -5,24 +5,27 @@ using UnityEngine;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// La minigun en la mano: los cañones giran (Minigun_Barrels, sobre su eje), el arma se sube y tiembla al girar y
-    /// disparar, y en la recarga se ladea, la caja vacía cae y sube la nueva. Los números están en
-    /// <see cref="MinigunMotion"/>; cuándo dispara lo lleva <see cref="Minigun"/>.
+    /// La minigun en la mano: los cañones giran (Minigun_Barrels, sobre su eje) y el arma se sube y tiembla al girar y disparar.
+    /// Al sacarla la derecha la sube a pulso por el asa y la izquierda llega a agarrar el puño de delante; en la recarga la derecha
+    /// arranca la caja vacía, la tira, encaja la nueva y le da una palmada: son tomas de Blender (<see cref="WeaponTakes"/>,
+    /// Tools/Blender/tomas_minigun.py). Los números están en <see cref="MinigunMotion"/>; cuándo dispara lo lleva <see cref="Minigun"/>.
     /// </summary>
     internal sealed class MinigunRig : WeaponRig
     {
+        private const string ReloadTake = "Reload";
+
         private readonly MinigunMotion _motion;
+        private readonly WeaponTakes _takes;
+        private readonly float _reloaded; // Cuándo tiene ya la mano en el asa: lo que queda de toma es asentarse.
         private float _angle;
-        private float _reloadTime = -1f;
-        private float _reloadDuration;
-        private bool _outSent;
-        private bool _inSent;
         private Action _onMagazineIn;
 
         public MinigunRig(WeaponView view, Transform holder, Dictionary<string, WeaponPart> parts)
             : base(view, "Minigun", holder, parts)
         {
             _motion = LoadMotion<MinigunMotion>(Name);
+            _takes = new WeaponTakes(view, Name, _motion.draw, Part, ReloadTake);
+            _reloaded = _takes.Moment(ReloadTake, "lista");
         }
 
         public MinigunMotion Motion => _motion;
@@ -36,131 +39,103 @@ namespace GranVia.Gameplay
         /// <summary>Gatillo apretado.</summary>
         public bool Trigger { get; set; }
 
+        /// <summary>0..1: el tirón que dan los cañones al agarrarla (giran y suenan, pero no dispara).</summary>
+        public float DrawSpin { get; private set; }
+
+        /// <summary>En la recarga: la caja nueva toca el arma, y la palmada que la asienta (para que suenen).</summary>
+        public Action Touched { get; set; }
+
+        public Action Slapped { get; set; }
+
         public override bool Busy => IsReloading;
 
-        public bool IsReloading => _reloadTime >= 0f;
+        public override bool AnimatesRaise => true;
 
-        public float ReloadProgress => _reloadTime < 0f ? 1f : Mathf.Clamp01(_reloadTime / _reloadDuration);
+        public override float RaiseTime => _motion.draw.time;
+
+        public override float LowerTime => _motion.draw.holsterTime;
+
+        public bool IsReloading => _takes.Is(ReloadTake) && _takes.Time < _reloaded;
+
+        public float ReloadProgress => IsReloading ? Mathf.Clamp01(_takes.Time / _reloaded) : 1f;
 
         public Vector3 Muzzle => MarkerPosition("Muzzle");
 
         public Vector3 Ejector => MarkerPosition("Eject");
 
-        /// <summary>Cambia la caja; <paramref name="magazineIn"/> se llama cuando encaja la nueva.</summary>
+        /// <summary>Cambia la caja; <paramref name="magazineIn"/> se llama cuando encaja la nueva. En <paramref name="duration"/> segundos se puede volver a usar.</summary>
         public void Reload(float duration, Action magazineIn)
         {
-            _reloadTime = 0f;
-            _reloadDuration = Mathf.Max(duration, 0.3f);
-            _outSent = false;
-            _inSent = false;
             _onMagazineIn = magazineIn;
+            _takes.Play(ReloadTake, Mathf.Max(duration, 0.3f), "lista");
         }
 
         public override void Cancel()
         {
-            _reloadTime = -1f;
             _onMagazineIn = null;
-            PoseMagazine(0f, true);
+            _takes.Stop();
         }
 
         public override void Animate(float deltaTime)
         {
             MinigunMotion m = _motion;
-            float spin = Mathf.SmoothStep(0f, 1f, Spin);
-            float reload = AnimateReload(deltaTime);
+            _takes.Step(deltaTime);
+            DrawSpin = Mathf.MoveTowards(DrawSpin, 0f, deltaTime * 0.6f);
+            Follow();
 
+            float spin = Mathf.SmoothStep(0f, 1f, Spin);
             float shake = (m.shakeSpin * spin + m.shakeFire * Firing) * Mathf.Min(Time.timeScale, 1f); // En pausa no tiembla.
             Vector3 rattle = UnityEngine.Random.insideUnitSphere * shake;
-            Vector3 position = Vector3.Lerp(m.restPosition, m.firePosition, spin) + m.reloadOffset * reload + rattle;
+            Vector3 position = Vector3.Lerp(m.restPosition, m.firePosition, spin) + rattle;
             Quaternion rotation = Quaternion.Slerp(Quaternion.Euler(m.restRotation), Quaternion.Euler(m.fireRotation), spin)
-                                  * Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(m.reloadRotation), reload)
                                   * Quaternion.Euler(rattle.y * 300f, 0f, rattle.x * 300f);
-            View.Place(Holder, position, rotation);
+            _takes.Stow(ref position, ref rotation);
+            View.Place(Holder, position, rotation, true);
+            _takes.Pose(Holder);
 
             // Los cañones no giran más de 1/12 de vuelta por fotograma: con más parecerían parados o marcha atrás.
-            float turn = Mathf.Min(Spin * m.spinRate * 360f * deltaTime, 30f);
+            float turn = Mathf.Min(Mathf.Max(Spin, DrawSpin) * m.spinRate * 360f * deltaTime, 30f);
             _angle = Mathf.Repeat(_angle + turn, 360f);
             WeaponPart barrels = Part("Barrels");
             barrels?.Transform.SetLocalPositionAndRotation(barrels.Position, Quaternion.AngleAxis(_angle, Vector3.forward) * barrels.Rotation);
             Part("Trigger")?.Turn(Trigger ? m.triggerAngle : 0f);
         }
 
-        /// <summary>La recarga: se ladea, suelta la caja, sube la nueva. Devuelve cuánto está ladeada (0..1).</summary>
-        private float AnimateReload(float deltaTime)
+        /// <summary>Lo que suena y lo que pasa en las tomas.</summary>
+        private void Follow()
         {
-            if (_reloadTime < 0f)
+            if (_takes.At("coge")) // La izquierda se cierra en el puño: los cañones dan un tirón.
             {
-                return 0f;
+                DrawSpin = _motion.drawSpin;
+                View.NotifyBoltHome();
             }
 
-            MinigunMotion m = _motion;
-            _reloadTime += deltaTime;
-            float t = _reloadTime / _reloadDuration;
-            if (!_outSent && t >= m.magazineOutAt)
+            if (_takes.At("fuera"))
             {
-                _outSent = true;
                 View.NotifyMagazineOut();
-                View.Nudge(1.5f); // Sin el peso de la caja salta un poco.
             }
 
-            if (!_inSent && t >= m.magazineInAt)
+            if (_takes.At("toca"))
             {
-                _inSent = true;
-                View.Nudge(-2.5f);
+                Touched?.Invoke();
+            }
+
+            if (_onMagazineIn != null && (_takes.At("dentro") || !_takes.Is(ReloadTake)))
+            {
                 Action done = _onMagazineIn;
                 _onMagazineIn = null;
-                done?.Invoke();
+                done();
             }
 
-            if (t >= 1f)
+            if (_takes.At("palmada"))
             {
-                _reloadTime = -1f;
-                PoseMagazine(0f, true);
-                return 0f;
+                Slapped?.Invoke();
+                DrawSpin = _motion.drawSpin; // Ya tiene balas: los cañones prueban a girar.
             }
 
-            // La caja cae acelerando, desaparece abajo y la nueva sube decelerando hasta encajar.
-            float fallEnd = m.magazineOutAt + 0.18f;
-            float riseStart = Mathf.Max(fallEnd, m.magazineInAt - 0.22f);
-            if (t < m.magazineOutAt)
+            if (_takes.At("asa"))
             {
-                PoseMagazine(0f, true);
-            }
-            else if (t < fallEnd)
-            {
-                float k = (t - m.magazineOutAt) / (fallEnd - m.magazineOutAt);
-                PoseMagazine(k * k, true);
-            }
-            else if (t < riseStart)
-            {
-                PoseMagazine(1f, false);
-            }
-            else if (t < m.magazineInAt)
-            {
-                float k = (t - riseStart) / Mathf.Max(m.magazineInAt - riseStart, 0.01f);
-                PoseMagazine(1f - (1f - (1f - k) * (1f - k)), true);
-            }
-            else
-            {
-                PoseMagazine(0f, true);
-            }
-
-            return Mathf.SmoothStep(0f, 1f, t / 0.18f) * (1f - Mathf.SmoothStep(0f, 1f, (t - 0.85f) / 0.15f));
-        }
-
-        /// <param name="out">0 puesta, 1 abajo del todo.</param>
-        private void PoseMagazine(float @out, bool visible)
-        {
-            WeaponPart mag = Part("Mag");
-            if (mag == null)
-            {
-                return;
-            }
-
-            mag.Move(_motion.magazineDrop * @out);
-            if (mag.Transform.gameObject.activeSelf != visible)
-            {
-                mag.Transform.gameObject.SetActive(visible);
+                View.NotifyBoltHome();
             }
         }
     }

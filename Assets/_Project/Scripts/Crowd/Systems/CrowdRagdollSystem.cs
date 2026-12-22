@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GranVia.Core;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
@@ -20,7 +21,8 @@ namespace GranVia.Crowd
     /// Ciclo de un ragdoll:
     ///  1. Cae con física hasta que se para (o pasa <see cref="CrowdRenderConfig.RagdollMaxSimulationTime"/>).
     ///  2. Se congela en el suelo para siempre: sin colliders ni física, pero sigue viéndose. Nada vuelve a moverlo: ni
-    ///     balas ni explosiones (antes cada explosión despertaba decenas de cuerpos y hundía los fotogramas).
+    ///     balas ni explosiones (antes cada explosión despertaba decenas de cuerpos y hundía los fotogramas). Excepción:
+    ///     una granada o una bala maldita revienta en trozos a unos pocos de los más cercanos, una sola vez cada uno (<see cref="GibBodies"/>).
     ///  3. Si los cuerpos se conservan, se queda ahí. Cuando se llega a
     ///     <see cref="CrowdRenderConfig.MaxRagdolls"/>, el cuerpo en el suelo más lejano a la cámara
     ///     cede su ragdoll a la muerte nueva y pasa a ser una malla VAT tumbada en el mismo sitio.
@@ -45,12 +47,6 @@ namespace GranVia.Crowd
     [UpdateAfter(typeof(CrowdViewpointSystem))]
     public partial class CrowdRagdollSystem : SystemBase
     {
-        /// <summary>
-        /// Ragdolls creados de antemano al empezar; el resto se van creando de uno en uno en los fotogramas
-        /// siguientes (ver OnUpdate): crearlos en plena matanza, 24 a la vez, daba tirones.
-        /// </summary>
-        private const int PrewarmCount = 32;
-
         /// <summary>
         /// Ragdolls que se activan como mucho por frame, para no dar tirones con muertes masivas (los cortados y los de
         /// bala no cuentan). Con 24, una granada del lanzagranadas activaba 24 de golpe (~16 ms en el editor) y se notaba
@@ -82,15 +78,10 @@ namespace GranVia.Crowd
 
         /// <summary>
         /// Hasta cuántas veces <see cref="CrowdRenderConfig.MaxRagdolls"/> crece el pool para los muertos de bala antes
-        /// de quitarle el suyo a un cuerpo en el suelo más cercano que ellos (que pasaría a la malla VAT tumbada).
+        /// de quitarle el suyo a un cuerpo en el suelo más cercano que ellos (que pasaría a la malla VAT tumbada). Se crean
+        /// todos al cargar (ver <see cref="Prepare"/>): una matanza los pide todos, y crear uno en ese momento cuesta 1 ms.
         /// </summary>
         private const int ShotPoolGrowth = 4;
-
-        /// <summary>
-        /// Ragdolls de más (sobre <see cref="CrowdRenderConfig.MaxRagdolls"/>) que se dejan hechos en los ratos tranquilos:
-        /// una ráfaga larga los pide todos, y crear cada uno en ese momento cuesta 1 ms.
-        /// </summary>
-        private const int SpareRagdolls = 96;
 
         /// <summary>Segundos seguidos por debajo de la velocidad de reposo para dar el cuerpo por parado.</summary>
         private const float RestConfirmTime = 0.5f;
@@ -171,6 +162,12 @@ namespace GranVia.Crowd
 
         private float _nextSweep;
 
+        /// <summary>
+        /// Con demasiados cayendo, los que están a más de esto (m) de la cámara cambian de color en un frame sí y otro no: teñirlos
+        /// a todos se llevaba 1,5 ms por frame.
+        /// </summary>
+        private const float SmoothTintDistance = 10f;
+
         /// <summary>Si en el último repaso había demasiados cayendo (ver <see cref="Crowded"/>).</summary>
         private bool _crowded;
 
@@ -218,6 +215,9 @@ namespace GranVia.Crowd
             public bool AwaitsFreeze;
 
             public float4 StartTint;
+
+            /// <summary>A menos de <see cref="SmoothTintDistance"/> de la cámara en el último repaso (recién caído, siempre).</summary>
+            public bool NearCamera;
 
             /// <summary>Ya se ha apuntado dónde cayó (ver <see cref="AgentDeath.HasLanded"/>).</summary>
             public bool Landed;
@@ -267,6 +267,10 @@ namespace GranVia.Crowd
         private static readonly int DeathTintId = Shader.PropertyToID("_CrowdDeathTint");
         private static readonly int DeadTintId = Shader.PropertyToID("_CrowdDeadTint");
         private readonly List<Slot> _slots = new List<Slot>();
+
+        /// <summary>El ragdoll de cada peatón que tiene uno (de un partido de arriba abajo, el principal): las almas lo preguntan sin parar.</summary>
+        private readonly Dictionary<Entity, Slot> _slotOf = new Dictionary<Entity, Slot>();
+
         private readonly List<Candidate> _candidates = new List<Candidate>();
         private readonly List<(float distanceSq, Slot slot)> _falling = new List<(float, Slot)>();
         private CrowdRenderConfig _config;
@@ -312,17 +316,40 @@ namespace GranVia.Crowd
             _normalStep = UnityEngine.Time.fixedDeltaTime;
             _config = config;
             _looks = looks;
-            _warmSilhouettes = 0;
             _lookMaterial = looks?.Colorize(config.RagdollPrefab.BaseMaterial);
             _poolRoot = new GameObject("CrowdRagdollPool").transform;
             _corpseRoot = new GameObject("CrowdCorpses").transform;
-            for (int i = 0; i < math.min(PrewarmCount, config.MaxRagdolls); i++)
+            Prepare();
+
+            _modeEntity = EntityManager.CreateEntity(typeof(CrowdRagdollMode));
+            EntityManager.SetName(_modeEntity, "CrowdRagdollMode");
+        }
+
+        /// <summary>
+        /// Deja hecho en la carga (uno o dos segundos) lo que piden las muertes: todos los ragdolls, el cuerpo caído de cada
+        /// silueta y las mallas de todas las maneras de reventar. Hacerlo durante la partida costaba 7-20 ms cada vez, en
+        /// mitad de la matanza, y esperar a un rato tranquilo no servía: con el aura siempre hay alguien cayendo.
+        /// </summary>
+        private void Prepare()
+        {
+            for (int i = _slots.Count; i < _config.MaxRagdolls * ShotPoolGrowth; i++)
             {
                 CreateSlot();
             }
 
-            _modeEntity = EntityManager.CreateEntity(typeof(CrowdRagdollMode));
-            EntityManager.SetName(_modeEntity, "CrowdRagdollMode");
+            if (_looks == null)
+            {
+                return;
+            }
+
+            var bodies = new List<Mesh>(_looks.SilhouetteCount);
+            for (int i = 0; i < _looks.SilhouetteCount; i++)
+            {
+                bodies.Add(_looks.FallenBody(i));
+            }
+
+            _slots[0].Ragdoll.PrebuildBlasts(bodies);
+            System.GC.Collect(); // Lo que ha sobrado de hacerlas, ahora y no a media partida.
         }
 
         /// <summary>Destruye el pool y vuelve a las muertes sin ragdoll.</summary>
@@ -340,6 +367,7 @@ namespace GranVia.Crowd
 
             _corpseRoot = null;
             _corpses.Clear();
+            _bodyBlasts.Clear();
 
             if (_modeEntity != Entity.Null && EntityManager.Exists(_modeEntity))
             {
@@ -350,9 +378,12 @@ namespace GranVia.Crowd
             _modeEntity = Entity.Null;
             _poolRoot = null;
             _slots.Clear();
+            _slotOf.Clear();
             _config = null;
             _looks = null;
             _lookMaterial = null;
+            CrowdCutMesh.Clear();
+            CrowdHalfMesh.Clear();
         }
 
         protected override void OnCreate()
@@ -365,6 +396,11 @@ namespace GranVia.Crowd
 
             _settingsQuery = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdSimulationSettings>()
+                .Build(this);
+
+            _lyingQuery = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, AgentDeath, AgentSettled, LocalTransform, AgentVelocity>()
+                .WithNone<AgentRagdolled>()
                 .Build(this);
 
             RequireForUpdate(_settingsQuery);
@@ -394,35 +430,10 @@ namespace GranVia.Crowd
             SweepRestingByDistance(cameraPosition);
             using (MarkerNewDeaths.Auto())
             {
+                _activations = 0;
                 RagdollNewDeaths(settings, cameraPosition);
+                GibFallenBodies(settings, cameraPosition); // Después de los recién muertos, que van antes.
                 BreakPending();
-            }
-
-            if (_falling.Count == 0 && _slots.Count < _config.MaxRagdolls + SpareRagdolls)
-            {
-                CreateSlot(); // Va llenando el pool sin prisa y con nadie cayendo, para tenerlo listo antes de la primera matanza.
-            }
-
-            WarmNextSilhouette();
-        }
-
-        private int _warmSilhouettes;
-
-        /// <summary>
-        /// Deja hecho, de uno en uno y en frames sin muertes, el cuerpo caído de cada silueta y lo que se lee de él para
-        /// cortarlo (<see cref="CrowdCutMesh.Warm"/>). Si no, se hacía al morir el primero de cada silueta: 7-20 ms en
-        /// mitad del tajo, que se notaban como un parón.
-        /// </summary>
-        private void WarmNextSilhouette()
-        {
-            if (_looks == null || _warmSilhouettes >= _looks.SilhouetteCount || !_waitingQuery.IsEmpty)
-            {
-                return;
-            }
-
-            using (MarkerWarm.Auto())
-            {
-                CrowdCutMesh.Warm(_looks.FallenBody(_warmSilhouettes++));
             }
         }
 
@@ -437,6 +448,7 @@ namespace GranVia.Crowd
             int petrified = 0;
             float restConfirm = _crowded ? CrowdedRestConfirmTime : RestConfirmTime;
             int turn = UnityEngine.Time.frameCount;
+            ref WalkableHeightField street = ref SystemAPI.GetSingleton<CrowdEnvironment>().HeightField.Value;
             foreach (Slot slot in _slots)
             {
                 turn++;
@@ -524,7 +536,8 @@ namespace GranVia.Crowd
                 // Gris del todo: su color ya no cambia. Se le pone una vez y no se le vuelve a poner cada frame (con decenas
                 // cayendo a la vez, al disparar, se notaba); quieto, además, se salta entero (ver arriba).
                 bool tintFinal = slot.GreyRadius <= 0f && slot.Age >= fadeDuration;
-                if (!tintFinal || !slot.TintFinal)
+                bool skipTint = _crowded && !tintFinal && !slot.NearCamera && turn % 2 != 0;
+                if ((!tintFinal || !slot.TintFinal) && !skipTint)
                 {
                     slot.Ragdoll.SetTint(new Color(tint.x, tint.y, tint.z, tint.w), grey, cut);
                 }
@@ -547,7 +560,8 @@ namespace GranVia.Crowd
                         StoreLanding(slot, false);
                     }
 
-                    slot.RestTime = slot.Ragdoll.MaxSpeed() < _config.RagdollRestSpeed ? slot.RestTime + elapsed : 0f;
+                    float speed = slot.Ragdoll.BrakeOnGround(ref street, _crowded);
+                    slot.RestTime = speed < _config.RagdollRestSpeed ? slot.RestTime + elapsed : 0f;
                     slot.DriftTime += elapsed;
                     if (slot.DriftTime >= restConfirm)
                     {
@@ -629,6 +643,7 @@ namespace GranVia.Crowd
                 }
 
                 float distance = Vector3.Distance(slot.Ragdoll.Hips.position, cameraPosition);
+                slot.NearCamera = distance < SmoothTintDistance;
                 if (slot.State == SlotState.Falling)
                 {
                     if (distance > nearPhysics + DistanceHysteresis)
@@ -843,8 +858,15 @@ namespace GranVia.Crowd
             slot.AwaitsFreeze = false;
             slot.Ragdoll.Deactivate();
             slot.State = SlotState.Free;
+            if (FindSlot(slot.Agent) == slot)
+            {
+                _slotOf.Remove(slot.Agent);
+            }
+
             slot.Agent = Entity.Null;
         }
+
+        private Slot FindSlot(Entity agent) => _slotOf.TryGetValue(agent, out Slot slot) ? slot : null;
 
         /// <summary>Quita el cuerpo del todo: destruye el peatón y libera su ragdoll.</summary>
         private void RemoveBody(Slot slot)
@@ -875,17 +897,9 @@ namespace GranVia.Crowd
         /// <summary>Dónde está ahora la cadera del ragdoll de ese peatón, si cae como ragdoll.</summary>
         public bool TryGetBodyPosition(Entity agent, out Vector3 hips)
         {
-            foreach (Slot slot in _slots)
-            {
-                if (slot.State != SlotState.Free && slot.Agent == agent)
-                {
-                    hips = slot.Ragdoll.Hips.position;
-                    return true;
-                }
-            }
-
-            hips = default;
-            return false;
+            Slot slot = FindSlot(agent);
+            hips = slot != null ? slot.Ragdoll.Hips.position : default;
+            return slot != null;
         }
 
         /// <summary>
@@ -894,24 +908,19 @@ namespace GranVia.Crowd
         /// </summary>
         public bool TryGetBodyMotion(Entity agent, out Vector3 hips, out float speed)
         {
-            foreach (Slot slot in _slots)
+            speed = 0f;
+            if (!TryGetBodyPosition(agent, out hips))
             {
-                if (slot.State != SlotState.Free && slot.Agent == agent)
-                {
-                    hips = slot.Ragdoll.Hips.position;
-                    speed = 0f;
-                    if (slot.State == SlotState.Falling)
-                    {
-                        slot.Ragdoll.Center(out speed);
-                    }
-
-                    return true;
-                }
+                return false;
             }
 
-            hips = default;
-            speed = 0f;
-            return false;
+            Slot slot = FindSlot(agent);
+            if (slot.State == SlotState.Falling)
+            {
+                slot.Ragdoll.Center(out speed);
+            }
+
+            return true;
         }
 
         // ------------------------------------------------------------ Muertes nuevas
@@ -983,6 +992,7 @@ namespace GranVia.Crowd
 
                 StartRagdoll(slot, candidate.Agent, cameraPosition);
                 activations++;
+                _activations++;
                 falling++;
 
                 // Desde el primer paso: si caen muchos a la vez, solo los más cercanos con la física buena.
@@ -1133,7 +1143,6 @@ namespace GranVia.Crowd
         private static readonly ProfilerMarker MarkerDress = new ProfilerMarker("Ragdoll.Dress");
         private static readonly ProfilerMarker MarkerActivate = new ProfilerMarker("Ragdoll.Activate");
         private static readonly ProfilerMarker MarkerBreak = new ProfilerMarker("Ragdoll.Break");
-        private static readonly ProfilerMarker MarkerWarm = new ProfilerMarker("Ragdoll.WarmSilhouette");
         private static readonly ProfilerMarker MarkerApply = new ProfilerMarker("Ragdoll.ApplyBreak");
         private static readonly ProfilerMarker MarkerPlan = new ProfilerMarker("Ragdoll.PlanBreak");
         private static readonly ProfilerMarker MarkerGrey = new ProfilerMarker("Ragdoll.StartGrey");
@@ -1238,12 +1247,7 @@ namespace GranVia.Crowd
             float3 push = death.HasImpact ? float3.zero : fallDirection * _config.RagdollPush;
 
             var feet = new Vector3(transform.Position.x, death.StartHeight, transform.Position.z);
-            if (_looks != null && EntityManager.HasComponent<AgentLook>(agent))
-            {
-                int silhouette = EntityManager.GetComponentData<AgentSilhouette>(agent).Index;
-                using var dress = MarkerDress.Auto();
-                slot.Ragdoll.Dress(_looks.FallenBody(silhouette), _looks.LooseHat(silhouette), _looks.LooseGlasses(silhouette), EntityManager.GetComponentData<AgentLook>(agent).Value);
-            }
+            DressBody(slot, agent);
 
             using (MarkerActivate.Auto())
             {
@@ -1285,6 +1289,12 @@ namespace GranVia.Crowd
             slot.SimulationTime = 0f;
             slot.State = SlotState.Falling;
             slot.Agent = agent;
+            slot.NearCamera = true;
+            if (half <= 0)
+            {
+                _slotOf[agent] = slot;
+            }
+
             slot.Age = 0f;
             slot.TintFinal = false;
             slot.RestTime = 0f;
@@ -1295,6 +1305,280 @@ namespace GranVia.Crowd
             slot.Landed = false;
             slot.Twin = null;
             slot.IsTwin = false;
+        }
+
+        /// <summary>El cuerpo, el sombrero, las gafas y los colores de ese peatón.</summary>
+        private void DressBody(Slot slot, Entity agent)
+        {
+            if (_looks != null && EntityManager.HasComponent<AgentLook>(agent))
+            {
+                int silhouette = EntityManager.GetComponentData<AgentSilhouette>(agent).Index;
+                using var dress = MarkerDress.Auto();
+                slot.Ragdoll.Dress(_looks.FallenBody(silhouette), _looks.LooseHat(silhouette), _looks.LooseGlasses(silhouette), EntityManager.GetComponentData<AgentLook>(agent).Value);
+            }
+        }
+
+        // ------------------------------------------------------------ Granadas sobre los ya caídos
+
+        /// <summary>Cadáveres que revienta como mucho una granada: los más cercanos al centro.</summary>
+        private const int MaxBodiesPerBlast = 12;
+
+        /// <summary>
+        /// Lo mismo para cada bala maldita. Son más de diez por segundo: pocos por bala y, con tantos cuerpos cayendo ya
+        /// (<see cref="MaxFallingForShotBodies"/>), ninguno. Así disparar a un montón de muertos no hunde los fotogramas.
+        /// </summary>
+        private const int MaxBodiesPerShot = 2;
+        private const int MaxFallingForShotBodies = 24;
+
+        /// <summary>Muertos sin ragdoll (malla VAT tumbada) a los que se les pone uno como mucho por frame para reventarlos.</summary>
+        private const int MaxLyingPerFrame = 6;
+
+        /// <summary>Frames que dura el reparto de una granada; el primero espera a sus víctimas, que caen en el siguiente.</summary>
+        private const int BodyBlastFrames = 5;
+
+        /// <summary>Metros por encima o por debajo de la explosión en los que un cadáver ya no cuenta (otro nivel).</summary>
+        private const float BodyBlastHeight = 2f;
+
+        private sealed class BodyBlast
+        {
+            public float3 Center;
+            public float Radius;
+            public float Speed;
+            public float Lift;
+            public int Left;
+            public int MaxFalling;
+            public int Frame;
+        }
+
+        private struct FallenBody
+        {
+            public float DistanceSq;
+            public Entity Agent;
+            public float3 Center;
+
+            /// <summary>Su ragdoll, si aún lo tiene; -1 = malla VAT tumbada.</summary>
+            public int Slot;
+        }
+
+        private readonly List<BodyBlast> _bodyBlasts = new List<BodyBlast>();
+        private readonly List<FallenBody> _fallen = new List<FallenBody>();
+        private EntityQuery _lyingQuery;
+        private int _activations;
+        private static readonly ProfilerMarker MarkerGibFallen = new ProfilerMarker("Ragdoll.GibFallen");
+
+        /// <summary>
+        /// Una granada o, con <paramref name="shot"/>, una bala maldita: los cadáveres enteros a menos de
+        /// <paramref name="radius"/> del centro salen en trozos, con un tope por explosión (<see cref="MaxBodiesPerBlast"/>,
+        /// <see cref="MaxBodiesPerShot"/>). Es lo único que mueve a un muerto, y una sola vez: los ya rotos
+        /// no se tocan y los que quedan fuera del tope siguen quietos.
+        /// </summary>
+        public void GibBodies(float3 center, float radius, float speed, float lift, bool shot = false)
+        {
+            if (_config != null && radius > 0f)
+            {
+                _bodyBlasts.Add(new BodyBlast
+                {
+                    Center = center,
+                    Radius = radius,
+                    Speed = speed,
+                    Lift = lift,
+                    Left = shot ? MaxBodiesPerShot : MaxBodiesPerBlast,
+                    MaxFalling = shot ? MaxFallingForShotBodies : MaxFallingForMassDeaths,
+                });
+            }
+        }
+
+        private void GibFallenBodies(in CrowdSimulationSettings settings, Vector3 cameraPosition)
+        {
+            if (_bodyBlasts.Count == 0)
+            {
+                return;
+            }
+
+            using var marker = MarkerGibFallen.Auto();
+            int falling = 0;
+            foreach (Slot slot in _slots)
+            {
+                falling += slot.State == SlotState.Falling ? 1 : 0;
+            }
+
+            int lyingLeft = math.min(MaxLyingPerFrame, MaxActivationsPerFrame - _activations);
+            for (int i = _bodyBlasts.Count - 1; i >= 0; i--)
+            {
+                BodyBlast blast = _bodyBlasts[i];
+                if (blast.Frame++ > 0)
+                {
+                    GibFallenBodies(blast, settings, cameraPosition, ref falling, ref lyingLeft);
+                }
+
+                if (blast.Left <= 0 || blast.Frame >= BodyBlastFrames)
+                {
+                    _bodyBlasts.RemoveAt(i);
+                }
+            }
+        }
+
+        private void GibFallenBodies(BodyBlast blast, in CrowdSimulationSettings settings, Vector3 cameraPosition, ref int falling, ref int lyingLeft)
+        {
+            _fallen.Clear();
+            float radiusSq = blast.Radius * blast.Radius;
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                Slot slot = _slots[i];
+                // Con la tinta aún abriéndose no: el gris sale de un hueso y se vería saltar.
+                if (slot.State != SlotState.Resting || slot.Ragdoll.IsBroken || !slot.TintFinal || slot.Ragdoll.Hips == null)
+                {
+                    continue;
+                }
+
+                float3 hips = slot.Ragdoll.Hips.position;
+                float distanceSq = math.distancesq(hips.xz, blast.Center.xz);
+                if (distanceSq < radiusSq && math.abs(hips.y - blast.Center.y) < BodyBlastHeight)
+                {
+                    _fallen.Add(new FallenBody { DistanceSq = distanceSq, Agent = slot.Agent, Center = hips, Slot = i });
+                }
+            }
+
+            if (lyingLeft > 0 && !_lyingQuery.IsEmpty)
+            {
+                using var found = new NativeList<FallenBody>(32, Allocator.TempJob);
+                new FindLyingJob { Center = blast.Center, Radius = blast.Radius, Found = found }.Run(_lyingQuery);
+                for (int i = 0; i < found.Length; i++)
+                {
+                    _fallen.Add(found[i]);
+                }
+            }
+
+            _fallen.Sort((a, b) => a.DistanceSq.CompareTo(b.DistanceSq));
+            foreach (FallenBody body in _fallen)
+            {
+                if (blast.Left <= 0 || falling >= blast.MaxFalling)
+                {
+                    return; // Con muchos cayendo ya, los recién muertos van antes.
+                }
+
+                Slot slot;
+                if (body.Slot >= 0)
+                {
+                    slot = _slots[body.Slot];
+                    if (slot.State != SlotState.Resting || slot.Agent != body.Agent)
+                    {
+                        continue; // Acaba de ceder su ragdoll a otro.
+                    }
+
+                    slot.Ragdoll.Loosen();
+                }
+                else
+                {
+                    if (lyingLeft <= 0)
+                    {
+                        continue;
+                    }
+
+                    // Solo un ragdoll libre o el de un cuerpo más lejano: por un cadáver no crece el pool más allá del máximo.
+                    slot = AcquireSlot(cameraPosition, math.distancesq(body.Center, (float3)cameraPosition), false, false, false);
+                    if (slot == null)
+                    {
+                        continue;
+                    }
+
+                    LayRagdoll(slot, body.Agent);
+                    lyingLeft--;
+                }
+
+                GibBody(slot, body, blast, settings);
+                blast.Left--;
+                falling++;
+                float nearPhysics = NearPhysicsDistance(falling);
+                float cameraDistanceSq = math.distancesq(body.Center, (float3)cameraPosition);
+                slot.Ragdoll.SetFarPhysics(cameraDistanceSq > nearPhysics * nearPhysics, Crowded(falling));
+            }
+        }
+
+        /// <summary>
+        /// Pone un ragdoll donde está la malla VAT tumbada de ese muerto. El que cedió el suyo (<see cref="LeaveBody"/>)
+        /// queda clavado: es la misma pose de pie, girada. El que cayó lejos con la animación horneada se tumba hacia donde
+        /// caía, que no es su postura exacta: el fuego y la sangre de la granada tapan el cambio.
+        /// </summary>
+        private void LayRagdoll(Slot slot, Entity agent)
+        {
+            AgentDeath death = EntityManager.GetComponentData<AgentDeath>(agent);
+            LocalTransform transform = EntityManager.GetComponentData<LocalTransform>(agent);
+            float4 tint = _settingsQuery.GetSingleton<CrowdSimulationSettings>().DeadTint;
+            Vector3 position = transform.Position;
+            Quaternion rotation = transform.Rotation;
+            if (math.mul(transform.Rotation, new float3(0f, 1f, 0f)).y > 0.5f)
+            {
+                float3 along = math.cross(death.FallAxis, new float3(0f, 1f, 0f));
+                rotation = math.mul(quaternion.AxisAngle(death.FallAxis, 0.5f * math.PI), death.StartRotation);
+                position = new float3(transform.Position.x, death.StartHeight + AdvanceDyingAgentsJob.LyingLift * transform.Scale, transform.Position.z)
+                           - along * (0.9f * transform.Scale);
+            }
+
+            DressBody(slot, agent);
+            using (MarkerActivate.Auto())
+            {
+                slot.Ragdoll.Activate(position, rotation, transform.Scale, death.WalkPhase, Vector3.zero, Vector3.zero,
+                    new Color(tint.x, tint.y, tint.z, tint.w));
+            }
+
+            slot.Agent = agent;
+            slot.NearCamera = true;
+            _slotOf[agent] = slot;
+            slot.GreyRadius = 0f;
+            slot.GreyBone = null;
+            slot.CutLocal = Vector3.zero;
+            slot.Touched = false;
+            slot.Twin = null;
+            slot.IsTwin = false;
+            EntityManager.AddComponentData(agent, new AgentRagdolled { Slot = _slots.IndexOf(slot) });
+            EntityManager.AddComponent<DisableRendering>(agent);
+        }
+
+        /// <summary>Revienta un cadáver que ya tiene su ragdoll suelto: el empujón desde el centro y los trozos.</summary>
+        private void GibBody(Slot slot, in FallenBody body, BodyBlast blast, in CrowdSimulationSettings settings)
+        {
+            uint seed = math.hash(new int2(body.Agent.Index, body.Agent.Version));
+            var random = new Unity.Mathematics.Random(seed | 1u);
+            float2 away = math.normalizesafe(body.Center.xz - blast.Center.xz, random.NextFloat2Direction());
+            float strength = blast.Speed * random.NextFloat(0.85f, 1.15f) * (1f - 0.55f * math.saturate(math.sqrt(body.DistanceSq) / blast.Radius));
+            Vector3 velocity = new float3(away.x, blast.Lift * random.NextFloat(0.8f, 1.3f), away.y) * strength;
+            slot.Ragdoll.ApplyImpact(body.Center, velocity);
+            PlanBreak(slot, DismemberCause.Blast, body.Center, Vector3.zero, velocity, seed);
+
+            slot.State = SlotState.Falling;
+            slot.AwaitsFreeze = false;
+            slot.StartTint = settings.DeadTint;
+            slot.Age = math.max(settings.DeathFadeDuration, 0.01f); // Ya estaba gris del todo.
+            slot.TintFinal = false; // Que se tiña una vez más: el corte le cambia el material.
+            slot.SimulationTime = 0f;
+            slot.RestTime = 0f;
+            slot.DriftTime = 0f;
+            slot.Unchecked = 0f;
+            slot.NextHoldCheck = 0f;
+            slot.Settled = false;
+            slot.Landed = true; // Su charco ya está donde cayó al morir.
+        }
+
+        /// <summary>Muertos sin ragdoll, ya asentados en el suelo, dentro de la explosión.</summary>
+        [BurstCompile]
+        private partial struct FindLyingJob : IJobEntity
+        {
+            public float3 Center;
+            public float Radius;
+            public NativeList<FallenBody> Found;
+
+            private void Execute(Entity entity, in AgentDeath death, in LocalTransform transform)
+            {
+                // Girado (cedió su ragdoll) la posición son los pies: el centro del cuerpo está a 0,9 m hacia la cabeza.
+                float3 up = math.mul(transform.Rotation, new float3(0f, 1f, 0f));
+                float3 center = up.y > 0.5f ? transform.Position : transform.Position + up * (0.9f * transform.Scale);
+                float distanceSq = math.distancesq(center.xz, Center.xz);
+                if (distanceSq < Radius * Radius && math.abs(center.y - Center.y) < BodyBlastHeight)
+                {
+                    Found.Add(new FallenBody { DistanceSq = distanceSq, Agent = entity, Center = center, Slot = -1 });
+                }
+            }
         }
 
         /// <summary>Si le tocó la Muerte, el gris sigue creciendo en el muñeco desde el hueso más cercano al dedo.</summary>

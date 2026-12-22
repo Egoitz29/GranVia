@@ -74,7 +74,7 @@ namespace GranVia.Gameplay
         [Tooltip("Lo que tarda en caer y lo que tarda en volver a quedarse amartillado (segundos).")]
         public Vector2 hammerTimes = new Vector2(0.05f, 0.32f);
 
-        [Header("Recarga (tiempos: fracción de la recarga, 0..1)")]
+        [Header("Recarga por código: sin FBX animado ni toma <Arma>Reload (tiempos: fracción de la recarga, 0..1)")]
         [Tooltip("Cuánto se acerca el arma mientras se recarga.")]
         public Vector3 reloadOffset = new Vector3(-0.02f, 0.045f, -0.02f);
 
@@ -106,10 +106,10 @@ namespace GranVia.Gameplay
         [Tooltip("Cuándo encaja el nuevo (suena y da un golpe).")]
         [Range(0f, 1f)] public float magazineInAt = 0.62f;
 
-        [Tooltip("Golpe hacia arriba al encajar (grados).")]
+        [Tooltip("Golpe hacia arriba al encajar (grados); con la toma <Arma>Reload, en la palmada.")]
         public float magazineInKick = 3f;
 
-        [Header("Recarga con sacudidas (sin FBX animado; muelles: velocidades en m/s y grados/s)")]
+        [Header("Recarga por código: sacudidas (muelles: velocidades en m/s y grados/s)")]
         [Tooltip("Lo duro del muelle de las sacudidas: más, se asientan antes.")]
         public float joltStiffness = 230f;
 

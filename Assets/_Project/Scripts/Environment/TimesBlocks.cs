@@ -61,14 +61,15 @@ namespace GranVia.Environment
 
         private static readonly Color[] GlassTints =
         {
-            CityPalette.Zinc, CityPalette.Pizarra, Color.Lerp(CityPalette.Zinc, CityPalette.CartelAzul, 0.45f),
-            Color.Lerp(CityPalette.Pizarra, CityPalette.Granito, 0.4f), Color.Lerp(CityPalette.Zinc, CityPalette.Laton, 0.25f),
+            // Azules, verdes de agua y malvas: se distinguen unos de otros y dejan los cálidos para la obra y la gente.
+            CityPalette.Niebla, Color.Lerp(CityPalette.Zinc, CityPalette.CartelAzul, 0.55f), CityPalette.Cristal,
+            Color.Lerp(CityPalette.Zinc, CityPalette.ToldoVerde, 0.4f), Color.Lerp(CityPalette.Niebla, CityPalette.NeonRosa, 0.18f),
         };
 
         private static readonly Color[] Masonry =
         {
-            CityPalette.Ladrillo, CityPalette.Terracota, CityPalette.Arena, CityPalette.Crema, CityPalette.Granito,
-            CityPalette.Ocre, Color.Lerp(CityPalette.Ladrillo, CityPalette.Fundicion, 0.25f),
+            CityPalette.Ladrillo, CityPalette.Terracota, CityPalette.Arena, CityPalette.Crema, CityPalette.Salmon,
+            CityPalette.Ocre, CityPalette.LadrilloOscuro, Color.Lerp(CityPalette.Mostaza, CityPalette.Arena, 0.55f),
         };
 
         private readonly StreetEnvironmentConfig _config;
@@ -309,12 +310,12 @@ namespace GranVia.Environment
                 {
                     // Medianera o trasera: obra lisa oscura (asoma por encima de los vecinos más bajos).
                     mesh.Panel(faces[k], 0f, widths[k], -2f, spec.Podium, 0f, FacadeMaterial.Curtain, spec.PodiumColor,
-                        new Vector2(0f, -2f), new Vector2(widths[k], spec.Podium), new Vector4(seed + k * 0.31f, 2.2f, 4.2f, 1f));
+                        new Vector2(0f, -2f), new Vector2(widths[k], spec.Podium), new Vector4(seed + k * 0.31f, Fit(widths[k], 3.4f), 4.2f, 1f));
                 }
             }
 
             // Cornisa del podio y su azotea.
-            mesh.Box(front, -0.2f, spec.Width + 0.2f, spec.Podium - 0.7f, spec.Podium, 0f, 0.7f, FacadeMaterial.Stone, CityPalette.GranitoOscuro);
+            mesh.Box(front, -0.2f, spec.Width + 0.2f, spec.Podium - 1f, spec.Podium + 0.2f, 0f, 1f, FacadeMaterial.Stone, CityPalette.GranitoOscuro);
             Top(mesh, origin, n, r, spec.Width, spec.Depth, spec.Podium, CityPalette.Fundicion);
 
             // Fuste: tramos que se van retranqueando.
@@ -327,9 +328,10 @@ namespace GranVia.Environment
             int tiers = spec.Setbacks + 1;
             float y = spec.Podium;
             float front0 = spec.Screens > 0f ? 2.5f : 0.5f; // El fuste, algo detrás de las pantallas.
-            float bay = spec.Glass ? 1.55f : 1.75f;
-            float floor = spec.Glass ? 3.9f : 3.6f;
-            var skin = new Vector4(seed, bay, floor, spec.Glass ? 0f : 1f);
+            // Ventanas grandes, a la medida de la gente: pocas por planta y siempre enteras (el hueco se ajusta a cada cara).
+            float bay = spec.Glass ? 3f : 3.4f;
+            float floor = spec.Glass ? 4.8f : 4.5f;
+            Color pier = spec.Glass ? spec.Tint * 0.8f : Color.Lerp(spec.Tint, CityPalette.Cornisa, 0.45f);
             float topWidth = spec.Width, topDepth = spec.Depth;
             Vector3 topLeft = origin;
             for (int t = 0; t < tiers; t++)
@@ -353,14 +355,21 @@ namespace GranVia.Environment
                 float[] tierWidths = { w, d, w, d };
                 for (int k = 0; k < 4; k++)
                 {
+                    float cell = Fit(tierWidths[k], bay);
                     mesh.Panel(tierFaces[k], 0f, tierWidths[k], y, y1, 0f, FacadeMaterial.Curtain, spec.Tint,
-                        new Vector2(k * 7.3f, y), new Vector2(k * 7.3f + tierWidths[k], y1), skin);
-                    if (detailed && spec.Glass && t == 0 && k == 0 && random.NextDouble() < 0.5)
+                        Vector2.zero, new Vector2(tierWidths[k], y1 - y), new Vector4(seed + t * 0.137f + k * 0.071f, cell, Fit(y1 - y, floor), spec.Glass ? 0f : 1f));
+
+                    // Pilastras gordas en las esquinas y, en algunos frentes, cada dos huecos: el fuste se lee en bloques.
+                    float corner = spec.Glass ? 0.55f : 0.8f;
+                    mesh.Box(tierFaces[k], -0.12f, corner, y, y1, 0f, 0.4f, FacadeMaterial.Stone, pier, false);
+                    mesh.Box(tierFaces[k], tierWidths[k] - corner, tierWidths[k] + 0.12f, y, y1, 0f, 0.4f, FacadeMaterial.Stone, pier, false);
+                    if (k == 0 && (spec.Seed & 3) != 0)
                     {
-                        // Aletas verticales en el frente.
-                        for (float u = 3f; u < tierWidths[k] - 1f; u += 3.1f)
+                        int cells = Mathf.RoundToInt(tierWidths[k] / cell);
+                        for (int i = 2; i < cells - 1; i += 2)
                         {
-                            mesh.Box(tierFaces[k], u - 0.12f, u + 0.12f, y + 0.5f, y1 - 0.3f, 0f, 0.45f, FacadeMaterial.Iron, spec.Tint * 0.8f, false);
+                            float u = i * cell;
+                            mesh.Box(tierFaces[k], u - 0.34f, u + 0.34f, y, y1, 0f, 0.5f, FacadeMaterial.Stone, pier, false);
                         }
                     }
                 }
@@ -369,8 +378,8 @@ namespace GranVia.Environment
                 Color edge = spec.Glass ? Color.Lerp(spec.Tint, CityPalette.Cornisa, 0.3f) : CityPalette.Cornisa;
                 for (int k = 0; k < 4; k++)
                 {
-                    mesh.Box(tierFaces[k], -0.25f, tierWidths[k] + 0.25f, y1 - (spec.Glass ? 0.6f : 1.1f), y1, 0f, spec.Glass ? 0.25f : 0.55f,
-                        spec.Glass ? FacadeMaterial.Iron : FacadeMaterial.Stone, edge, false);
+                    mesh.Box(tierFaces[k], -0.4f, tierWidths[k] + 0.4f, y1 - (spec.Glass ? 1.2f : 1.9f), y1 + 0.25f, 0f, spec.Glass ? 0.6f : 1f,
+                        spec.Glass ? FacadeMaterial.Iron : FacadeMaterial.Stone, edge);
                 }
 
                 Top(mesh, fl, n, r, w, d, y1, CityPalette.Zinc);
@@ -380,7 +389,7 @@ namespace GranVia.Environment
                     // Pantalla grande en lo alto, con su marco (se ve desde toda la plaza).
                     float sh = Mathf.Min(26f, (y1 - y) * 0.55f);
                     float v0 = Mathf.Max(y + 3f, Mathf.Min(y1 - sh - 4f, y + 10f));
-                    ScreenPanel(mesh, tf, 1.2f, w - 1.2f, v0, v0 + sh, 0.35f, seed + 0.77f, 0f, detailed);
+                    ScreenPanel(mesh, tf, 1.2f, w - 1.2f, v0, v0 + sh, 0.55f, seed + 0.77f, 0f, detailed);
                 }
 
                 topLeft = fl;
@@ -398,18 +407,29 @@ namespace GranVia.Environment
             int bays = Mathf.Max(1, Mathf.RoundToInt(width / 6f));
             float bay = width / bays;
             const float inset = 0.3f;
-            Color stone = CityPalette.GranitoOscuro;
+            // Pilares gordos del color del edificio, dintel saliente y, entre medias, tiendas con toldo de color.
+            Color stone = Color.Lerp(spec.Tint, CityPalette.Granito, 0.35f);
+            Color band = Color.Lerp(stone, CityPalette.Cornisa, 0.45f);
+            const float half = 0.5f;
+            float awningTop = GroundFloor - 0.95f;
             for (int i = 0; i < bays; i++)
             {
                 float u0 = i * bay;
-                mesh.Box(face, u0, u0 + 0.7f, -0.6f, GroundFloor, -inset, 0.15f, FacadeMaterial.Stone, stone, false);
-                Color frame = random.NextDouble() < 0.5 ? CityPalette.Fundicion : CityPalette.Laton;
-                mesh.Panel(face, u0 + 0.7f, u0 + bay, 0f, GroundFloor - 0.7f, -inset, FacadeMaterial.Shop, frame,
-                    new Vector4((spec.Seed % 977) / 977f + i * 0.13f, bay - 0.7f, GroundFloor - 0.7f, 0f));
+                float left = u0 + (i == 0 ? 2f * half : half), right = u0 + bay - (i == bays - 1 ? 2f * half : half);
+                Pier(mesh, face, i == 0 ? 0f : u0 - half, u0 + (i == 0 ? 2f * half : half), stone, band, inset, detailed);
+                Color frame = ShopFrames[random.Next(ShopFrames.Length)];
+                bool awning = random.NextDouble() < 0.45;
+                Color cloth = Awnings[random.Next(Awnings.Length)];
+                mesh.Panel(face, left, right, 0f, GroundFloor - 0.8f, -inset, FacadeMaterial.Shop, frame,
+                    new Vector4(Mathf.Repeat((spec.Seed % 977) / 977f + i * 0.13f, 1f), right - left, GroundFloor - 0.8f, 0f));
+                if (awning && !(main && spec.Marquee && u0 + bay > width * 0.22f && u0 < width * 0.78f))
+                {
+                    BuildingGenerator.Awning(mesh, face, left - 0.1f, right + 0.1f, awningTop - 0.95f, awningTop, 1.7f, cloth, 0.42f);
+                }
             }
 
-            mesh.Box(face, width - 0.7f, width, -0.6f, GroundFloor, -inset, 0.15f, FacadeMaterial.Stone, stone, false);
-            mesh.Box(face, 0f, width, GroundFloor - 0.7f, GroundFloor, -inset, 0.25f, FacadeMaterial.Stone, stone, false, false);
+            Pier(mesh, face, width - 2f * half, width, stone, band, inset, detailed);
+            mesh.Box(face, 0f, width, GroundFloor - 0.8f, GroundFloor + 0.1f, -inset, 0.55f, FacadeMaterial.Stone, band, true, false);
 
             if (!main || !spec.Marquee)
             {
@@ -423,18 +443,44 @@ namespace GranVia.Environment
             ScreenPanel(mesh, new CityFace(face.At(0f, 0f, 2.6f), face.Normal), a + 0.15f, b - 0.15f, 4.28f, 5.02f, 0.02f, seed, 3f, false);
             if (detailed)
             {
-                var right = new CityFace(face.At(b, 0f, 2.6f), face.Right);
-                ScreenPanel(mesh, right, 0.1f, 2.5f, 4.28f, 5.02f, 0.02f, seed + 0.3f, 3f, false);
-                var left = new CityFace(face.At(a, 0f, 0f), -face.Right);
-                ScreenPanel(mesh, left, 0.1f, 2.5f, 4.28f, 5.02f, 0.02f, seed + 0.6f, 3f, false);
+                var rightFace = new CityFace(face.At(b, 0f, 2.6f), face.Right);
+                ScreenPanel(mesh, rightFace, 0.1f, 2.5f, 4.28f, 5.02f, 0.02f, seed + 0.3f, 3f, false);
+                var leftFace = new CityFace(face.At(a, 0f, 0f), -face.Right);
+                ScreenPanel(mesh, leftFace, 0.1f, 2.5f, 4.28f, 5.02f, 0.02f, seed + 0.6f, 3f, false);
             }
+        }
+
+        private static readonly Color[] ShopFrames =
+        {
+            CityPalette.Fundicion, CityPalette.CartelAzul, CityPalette.VerdeForja, CityPalette.LadrilloOscuro, CityPalette.MaderaOscura,
+        };
+
+        private static readonly Color[] Awnings =
+        {
+            CityPalette.ToldoRojo, CityPalette.CartelAzul, CityPalette.ToldoVerde, CityPalette.Mostaza, CityPalette.Pizarra,
+        };
+
+        /// <summary>Pilar de los bajos, con basa y capitel de un bloque.</summary>
+        private static void Pier(CityMesh mesh, in CityFace face, float u0, float u1, Color stone, Color band, float inset, bool detailed)
+        {
+            mesh.Box(face, u0, u1, -0.6f, GroundFloor - 0.8f, -inset, 0.35f, FacadeMaterial.Stone, stone, false);
+            if (detailed)
+            {
+                mesh.Box(face, u0 - 0.1f, u1 + 0.1f, -0.6f, 0.55f, 0f, 0.48f, FacadeMaterial.Stone, band, false);
+            }
+        }
+
+        /// <summary>El tamaño más parecido a <paramref name="size"/> que cabe un número entero de veces en <paramref name="length"/>.</summary>
+        private static float Fit(float length, float size)
+        {
+            return length / Mathf.Max(1, Mathf.RoundToInt(length / size));
         }
 
         /// <summary>Podio: muro oscuro forrado de pantallas (una grande, dos, o grande con cinta de noticias).</summary>
         private static void PodiumFace(CityMesh mesh, in CityFace face, float width, in TowerSpec spec, System.Random random, float seed, bool detailed)
         {
             mesh.Panel(face, 0f, width, GroundFloor, spec.Podium, 0f, FacadeMaterial.Curtain, spec.PodiumColor,
-                new Vector2(0f, GroundFloor), new Vector2(width, spec.Podium), new Vector4(seed, 2.2f, 4.2f, 1f));
+                Vector2.zero, new Vector2(width, spec.Podium - GroundFloor), new Vector4(seed, Fit(width, 3.4f), Fit(spec.Podium - GroundFloor, 4.2f), 1f));
             if (spec.Screens <= 0f)
             {
                 return;
@@ -477,7 +523,7 @@ namespace GranVia.Environment
                 float bv0 = v0 + 1f, bv1 = Mathf.Min(v1 + 6f, spec.Podium + 8f);
                 Vector3 a = face.At(u, bv0, 0.5f), b = face.At(u, bv0, 3.8f), c = face.At(u, bv1, 3.8f), d = face.At(u, bv1, 0.5f);
                 mesh.DoubleQuad(a, b, c, d, FacadeMaterial.Screen, Color.white, Vector2.zero, Vector2.one,
-                    new Vector4(seed + 0.57f, 3.3f, bv1 - bv0, 0f));
+                    new Vector4(seed + 0.57f, 3.3f, bv1 - bv0, 0f), readableBack: true);
                 mesh.Box(face, u - 0.12f, u + 0.12f, bv0 - 0.3f, bv0, 0.4f, 3.9f, FacadeMaterial.Iron, CityPalette.Fundicion);
                 mesh.Box(face, u - 0.12f, u + 0.12f, bv1, bv1 + 0.3f, 0.4f, 3.9f, FacadeMaterial.Iron, CityPalette.Fundicion);
             }
@@ -493,10 +539,20 @@ namespace GranVia.Environment
 
             if (o > 0.05f)
             {
-                mesh.Box(face, u0 - 0.25f, u1 + 0.25f, v0 - 0.25f, v1 + 0.25f, 0f, o, FacadeMaterial.Iron, CityPalette.Fundicion, true, detailed);
+                mesh.Box(face, u0 - 0.35f, u1 + 0.35f, v0 - 0.35f, v1 + 0.35f, 0f, o, FacadeMaterial.Iron, CityPalette.Fundicion, true, detailed);
+                if (detailed && o > 0.3f)
+                {
+                    // Marco gordo que sobresale, como el de una tele vieja.
+                    const float rim = 0.38f;
+                    float o1 = o + 0.32f;
+                    mesh.Box(face, u0 - 0.35f, u0 - 0.35f + rim, v0 - 0.35f, v1 + 0.35f, o - 0.05f, o1, FacadeMaterial.Iron, CityPalette.FundicionLuz);
+                    mesh.Box(face, u1 + 0.35f - rim, u1 + 0.35f, v0 - 0.35f, v1 + 0.35f, o - 0.05f, o1, FacadeMaterial.Iron, CityPalette.FundicionLuz);
+                    mesh.Box(face, u0 - 0.35f + rim, u1 + 0.35f - rim, v1 + 0.35f - rim, v1 + 0.35f, o - 0.05f, o1, FacadeMaterial.Iron, CityPalette.FundicionLuz, true, false);
+                    mesh.Box(face, u0 - 0.35f + rim, u1 + 0.35f - rim, v0 - 0.35f, v0 - 0.35f + rim, o - 0.05f, o1, FacadeMaterial.Iron, CityPalette.FundicionLuz, true, false);
+                }
             }
 
-            mesh.Panel(face, u0, u1, v0, v1, o + 0.012f, FacadeMaterial.Screen, Color.white,
+            mesh.Panel(face, u0, u1, v0, v1, o + 0.05f, FacadeMaterial.Screen, Color.white,
                 Vector2.zero, Vector2.one, new Vector4(Mathf.Repeat(seed, 1f), u1 - u0, v1 - v0, hint));
         }
 
@@ -513,16 +569,30 @@ namespace GranVia.Environment
                     {
                         for (int i = 0; i < 4; i++)
                         {
-                            Vector3 leg = foot + Quaternion.Euler(0f, 45f + 90f * i, 0f) * Vector3.forward * 2.1f;
-                            mesh.Solid(leg, n, 0.3f, 3.2f, 0.3f, FacadeMaterial.Iron, CityPalette.Fundicion);
+                            Vector3 leg = foot + Quaternion.Euler(0f, 45f + 90f * i, 0f) * Vector3.forward * 2.3f;
+                            mesh.Solid(leg, n, 0.55f, 3.2f, 0.55f, FacadeMaterial.Iron, CityPalette.Fundicion);
                         }
                     }
 
                     mesh.Revolve(foot + Vector3.up * 3.2f, new[]
                     {
-                        new Vector2(0f, 0f), new Vector2(2.6f, 0f), new Vector2(2.75f, 0.2f), new Vector2(2.75f, 4.6f),
-                        new Vector2(2.9f, 4.7f), new Vector2(1.2f, 6.4f), new Vector2(0.3f, 6.7f), new Vector2(0f, 6.8f),
-                    }, detailed ? 12 : 6, FacadeMaterial.Wall, CityPalette.MaderaOscura, true);
+                        new Vector2(0f, 0f), new Vector2(3f, 0f), new Vector2(3.2f, 0.3f), new Vector2(3f, 5f),
+                    }, 8, FacadeMaterial.Stone, CityPalette.Madera, true);
+                    if (detailed)
+                    {
+                        // Dos zunchos gordos.
+                        for (int i = 0; i < 2; i++)
+                        {
+                            float band = 4.4f + 2f * i;
+                            mesh.Revolve(foot + Vector3.up * band, new[] { new Vector2(3.05f, 0f), new Vector2(3.4f, 0.08f), new Vector2(3.4f, 0.42f), new Vector2(3f, 0.5f) },
+                                8, FacadeMaterial.Iron, CityPalette.Fundicion, true);
+                        }
+                    }
+
+                    mesh.Revolve(foot + Vector3.up * 8.2f, new[]
+                    {
+                        new Vector2(3f, -0.15f), new Vector2(3.6f, 0f), new Vector2(1.5f, 1.9f), new Vector2(0f, 2.6f),
+                    }, 8, FacadeMaterial.Roof, CityPalette.LadrilloOscuro, true);
                     break;
                 }
 
@@ -550,7 +620,7 @@ namespace GranVia.Environment
                     mesh.Frustum(center, s, s * 0.15f, s * 1.6f, FacadeMaterial.Iron, Color.Lerp(spec.Tint, CityPalette.Cornisa, 0.25f));
                     mesh.Revolve(center + Vector3.up * (s * 1.6f), new[]
                     {
-                        new Vector2(0.5f, 0f), new Vector2(0.35f, 6f), new Vector2(0.15f, 18f), new Vector2(0f, 22f),
+                        new Vector2(0.95f, 0f), new Vector2(0.7f, 6f), new Vector2(0.4f, 18f), new Vector2(0f, 22f),
                     }, 6, FacadeMaterial.Iron, CityPalette.Zinc, true);
                     break;
                 }
@@ -561,7 +631,7 @@ namespace GranVia.Environment
                     mesh.Solid(center, n, w * 0.45f, 5f, d * 0.45f, FacadeMaterial.Curtain, spec.Tint * 0.85f);
                     mesh.Revolve(center + Vector3.up * 5f, new[]
                     {
-                        new Vector2(0.35f, 0f), new Vector2(0.25f, 9f), new Vector2(0.1f, 16f), new Vector2(0f, 17f),
+                        new Vector2(0.7f, 0f), new Vector2(0.5f, 9f), new Vector2(0.3f, 16f), new Vector2(0f, 17f),
                     }, 6, FacadeMaterial.Iron, CityPalette.Zinc, true);
                     break;
                 }
@@ -596,7 +666,7 @@ namespace GranVia.Environment
                 }
 
                 mesh.Panel(faces[k], 0f, widths[k], k == 2 ? -1f : GroundFloor, height, 0f, FacadeMaterial.Curtain, CityPalette.Crema,
-                    new Vector2(0f, 0f), new Vector2(widths[k], height), new Vector4(0.37f + k * 0.1f, 1.8f, 3.6f, 1f));
+                    new Vector2(0f, 0f), new Vector2(widths[k], height), new Vector4(0.37f + k * 0.1f, Fit(widths[k], 3.4f), Fit(height, 4.5f), 1f));
             }
 
             // Pantallas apiladas de abajo arriba, de alturas distintas; en los costados, la mitad delantera.
@@ -699,7 +769,8 @@ namespace GranVia.Environment
         private MeshRenderer AddLevel(Transform parent, string name, System.Action<CityMesh, bool> build, bool detailed)
         {
             _builder.Clear();
-            _builder.AutoBevel = detailed ? 0.1f : 0f;
+            _builder.AutoBevel = detailed ? 0.14f : 0f;
+            _builder.Wonk = 0.06f;
             build(_builder, detailed);
             Mesh mesh = _builder.ToMesh(parent.name + " " + name);
             _meshes.Add(mesh);

@@ -49,6 +49,8 @@ namespace GranVia.Gameplay
             WeaponView view = _arsenal.View;
             MinigunRig rig = view.Minigun;
             MinigunMotion m = rig.Motion;
+            rig.Touched ??= _arsenal.Sounds.CylinderClick;
+            rig.Slapped ??= _arsenal.Sounds.Slap;
             if (Ammo < 0)
             {
                 Ammo = m.magazine;
@@ -71,6 +73,11 @@ namespace GranVia.Gameplay
             }
 
             bool spinning = ready && trigger;
+            if (spinning)
+            {
+                rig.Cancel(); // Lo que le quede de asentarse, de sacarla o de recargarla.
+            }
+
             _spin = Mathf.MoveTowards(_spin, spinning ? 1f : 0f, deltaTime / (spinning ? m.spinUp : inHand ? m.spinDown : 0.3f));
             bool firing = spinning && _spin >= m.fireSpin && Ammo > 0;
             _burst = firing ? _burst + deltaTime : Mathf.MoveTowards(_burst, 0f, deltaTime * 3f);
@@ -111,7 +118,7 @@ namespace GranVia.Gameplay
             rig.Firing = _firing;
             rig.Trigger = inHand && trigger;
             _player.Slowdown = Mathf.Max(_player.Slowdown, m.slowdown * (inHand ? Mathf.Max(_firing, _spin * 0.5f) : 0f));
-            _sound.Tick(inHand, _spin, _firing, Time.unscaledDeltaTime);
+            _sound.Tick(inHand, Mathf.Max(_spin, rig.DrawSpin), _firing, Time.unscaledDeltaTime);
         }
 
         private void StartReload(MinigunRig rig)

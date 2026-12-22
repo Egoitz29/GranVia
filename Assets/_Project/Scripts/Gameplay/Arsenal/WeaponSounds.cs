@@ -22,7 +22,11 @@ namespace GranVia.Gameplay
         private readonly AudioClip _bounce;
         private readonly AudioClip _boltBack;
         private readonly AudioClip _boltHome;
+        private readonly AudioClip _slap;
+        private readonly AudioClip _scytheGrab;
         private readonly AudioClip _knifeDraw;
+        private readonly AudioClip _knifeToss;
+        private readonly AudioClip _knifeCatch;
         private readonly AudioClip _knifeSwish;
         private readonly AudioClip _knifeStab;
         private readonly AudioClip _knifeClink;
@@ -47,11 +51,16 @@ namespace GranVia.Gameplay
             _empty = Clicks("Vacía", 0.08f, (0f, 2600f, 0.6f));
             _magOut = Clicks("Cargador fuera", 0.22f, (0f, 1500f, 0.7f), (0.05f, 900f, 0.5f));
             _magIn = Clicks("Cargador dentro", 0.34f, (0f, 1100f, 0.9f), (0.16f, 2100f, 0.7f), (0.21f, 1600f, 0.8f));
-            _pin = Clicks("Anilla", 0.5f, (0f, 4100f, 0.4f), (0.02f, 5300f, 0.5f));
+            // Empieza a la vez que el lanzamiento (GrenadeThrow): la anilla sale a 0,2 s y la palanca salta al soltarla.
+            _pin = Clicks("Anilla", 0.75f, (0.19f, 4100f, 0.4f), (0.21f, 5300f, 0.5f), (0.435f, 6200f, 0.22f), (0.455f, 3700f, 0.18f));
             _bounce = Clicks("Rebote", 0.16f, (0f, 620f, 0.9f), (0.004f, 1480f, 0.4f));
             _boltBack = Clicks("Palanca atrás", 0.2f, (0f, 1250f, 0.5f), (0.07f, 760f, 0.6f));
             _boltHome = Clicks("Palanca suelta", 0.3f, (0f, 1750f, 1f), (0.006f, 880f, 0.9f), (0.05f, 2300f, 0.35f));
+            _slap = Clicks("Palmada", 0.24f, (0f, 360f, 1f), (0.003f, 980f, 0.55f), (0.011f, 2450f, 0.3f), (0.022f, 1700f, 0.2f));
+            _scytheGrab = ScytheGrabClip();
             _knifeDraw = KnifeDrawClip();
+            _knifeToss = KnifeTossClip();
+            _knifeCatch = KnifeCatchClip();
             _knifeSwish = KnifeSwishClip();
             _knifeStab = KnifeStabClip();
             _knifeClink = Clicks("Cuchillo en piedra", 0.3f, (0f, 3900f, 0.8f), (0.004f, 2650f, 0.6f), (0.012f, 5200f, 0.3f));
@@ -73,6 +82,12 @@ namespace GranVia.Gameplay
 
         public void SwingBlade() => Play(_swing, 0.4f, 0.1f);
 
+        /// <summary>La guadaña entra barriendo al sacarla: el silbido del tajo, más bajo.</summary>
+        public void ScytheDraw() => Play(_swing, 0.2f, 0.05f);
+
+        /// <summary>La mano de hueso agarra el mástil.</summary>
+        public void ScytheGrab() => Play(_scytheGrab, 0.34f, 0.05f);
+
         public void CutBody() => Play(_cut, 0.35f, 0.12f);
 
         public void Empty() => Play(_empty, 0.3f, 0.02f);
@@ -85,12 +100,21 @@ namespace GranVia.Gameplay
 
         public void BoltHome() => Play(_boltHome, 0.45f, 0.04f);
 
+        /// <summary>La mano de hueso le da una palmada al acero.</summary>
+        public void Slap() => Play(_slap, 0.42f, 0.07f);
+
         public void Pin() => Play(_pin, 0.25f, 0.03f);
 
         public void Bounce(float strength) => Play(_bounce, 0.35f * Mathf.Clamp01(strength), 0.15f);
 
-        /// <summary>El cuchillo sale de la funda: un roce metálico que acaba en un tintineo.</summary>
-        public void KnifeDraw() => Play(_knifeDraw, 0.3f, 0.05f);
+        /// <summary>El cuchillo sale de la funda: un roce metálico corto.</summary>
+        public void KnifeDraw() => Play(_knifeDraw, 0.26f, 0.05f);
+
+        /// <summary>Lanzado, da media vuelta en el aire.</summary>
+        public void KnifeToss() => Play(_knifeToss, 0.16f, 0.06f);
+
+        /// <summary>Los dedos lo cogen al vuelo: el mango en la palma y la hoja que tintinea.</summary>
+        public void KnifeCatch() => Play(_knifeCatch, 0.38f, 0.05f);
 
         public void KnifeSwish() => Play(_knifeSwish, 0.32f, 0.12f);
 
@@ -206,20 +230,70 @@ namespace GranVia.Gameplay
             });
         }
 
-        /// <summary>Cuchillo fuera de la funda: roce que sube de tono y un tintineo al final.</summary>
+        /// <summary>Cuatro dedos de hueso que caen uno detrás de otro en la madera, y el golpe sordo del mástil.</summary>
+        private static AudioClip ScytheGrabClip()
+        {
+            var random = new Random(37);
+            float a = 0f, b = 0f;
+            return Make("Mano en el mástil", 0.3f, t =>
+            {
+                float sum = 0f;
+                for (int finger = 0; finger < 4; finger++)
+                {
+                    float local = t - finger * 0.011f;
+                    if (local >= 0f)
+                    {
+                        float hz = 1180f - 130f * finger; // Hueso contra madera: seco y sin brillo.
+                        sum += (Mathf.Sin(2f * Mathf.PI * hz * local) + 0.5f * Mathf.Sin(2f * Mathf.PI * hz * 2.37f * local)) * Mathf.Exp(-local * 120f) * 0.4f;
+                    }
+                }
+
+                float noise = Noise(random);
+                float slap = (Low(ref a, noise, 2200f) - Low(ref b, noise, 500f)) * Mathf.Exp(-t * 60f) * 1.2f;
+                float wood = (Mathf.Sin(2f * Mathf.PI * 168f * t) + 0.6f * Mathf.Sin(2f * Mathf.PI * 391f * t)) * Mathf.Exp(-t * 26f);
+                return (float)Math.Tanh(sum + slap + wood);
+            });
+        }
+
+        /// <summary>Cuchillo fuera de la funda: un roce corto que sube de tono.</summary>
         private static AudioClip KnifeDrawClip()
         {
             var random = new Random(21);
             float a = 0f, b = 0f;
-            return Make("Cuchillo fuera", 0.5f, t =>
+            return Make("Cuchillo fuera", 0.24f, t =>
             {
-                float p = t / 0.38f;
-                float rub = p < 1f ? Mathf.Sin(Mathf.PI * p) : 0f;
+                float p = Mathf.Clamp01(t / 0.2f);
                 float noise = Noise(random);
-                float scrape = (Low(ref a, noise, 2500f + 5000f * p) - Low(ref b, noise, 1400f + 1500f * p)) * rub * 1.4f;
-                float local = Mathf.Max(t - 0.36f, 0f);
-                float ring = t < 0.36f ? 0f : Mathf.Exp(-local * 18f) * (Mathf.Sin(2f * Mathf.PI * 3720f * local) + 0.6f * Mathf.Sin(2f * Mathf.PI * 5480f * local)) * 0.5f;
-                return scrape + ring;
+                float scrape = (Low(ref a, noise, 2500f + 5000f * p) - Low(ref b, noise, 1400f + 1500f * p)) * Mathf.Pow(Mathf.Max(Mathf.Sin(Mathf.PI * Mathf.Pow(p, 1.3f)), 0f), 1.5f);
+                return scrape + Mathf.Sin(2f * Mathf.PI * 3720f * t) * 0.04f * Mathf.Sin(Mathf.PI * p);
+            });
+        }
+
+        /// <summary>Media vuelta en el aire: un soplo cuando la hoja va y otro, más corto, cuando vuelve.</summary>
+        private static AudioClip KnifeTossClip()
+        {
+            var random = new Random(39);
+            float a = 0f, b = 0f;
+            return Make("Cuchillo por el aire", 0.24f, t =>
+            {
+                float shape = Mathf.Exp(-Mathf.Pow((t - 0.05f) / 0.035f, 2f)) + 0.6f * Mathf.Exp(-Mathf.Pow((t - 0.165f) / 0.03f, 2f));
+                float high = Low(ref a, Noise(random), 1200f + 2600f * shape);
+                return (high - Low(ref b, high, 700f)) * shape;
+            });
+        }
+
+        /// <summary>El mango cae en la palma (golpe sordo, los dedos encima) y la hoja se queda sonando un poco.</summary>
+        private static AudioClip KnifeCatchClip()
+        {
+            var random = new Random(41);
+            float a = 0f, b = 0f;
+            return Make("Cuchillo cogido", 0.34f, t =>
+            {
+                float noise = Noise(random);
+                float slap = (Low(ref a, noise, 1900f) - Low(ref b, noise, 260f)) * (Mathf.Exp(-t * 75f) + 0.45f * Mathf.Exp(-Mathf.Abs(t - 0.028f) * 160f)) * 1.8f;
+                float thud = Mathf.Sin(2f * Mathf.PI * 205f * t) * Mathf.Exp(-t * 38f) * 0.8f;
+                float ring = (Mathf.Sin(2f * Mathf.PI * 3720f * t) + 0.6f * Mathf.Sin(2f * Mathf.PI * 5480f * t)) * Mathf.Exp(-t * 17f) * 0.16f;
+                return (float)Math.Tanh(slap + thud + ring);
             });
         }
 

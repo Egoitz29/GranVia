@@ -286,6 +286,25 @@ namespace GranVia.Crowd
             return random.NextBool() ? Mirror(joints) : joints;
         }
 
+        /// <summary>Todas las maneras de reventar (<see cref="BlastPatterns"/> y sus espejos, sin repetir) de ese muñeco.</summary>
+        internal static List<DismemberPlan> BlastPlans(CrowdSkeleton skeleton)
+        {
+            var plans = new List<DismemberPlan>();
+            foreach ((_, int pattern) in BlastPatterns)
+            {
+                foreach (int joints in new[] { pattern, Mirror(pattern) })
+                {
+                    var plan = new DismemberPlan(joints & skeleton.Available, CutStyle.Torn);
+                    if (!plan.IsEmpty && !plans.Exists(other => other.Joints == plan.Joints))
+                    {
+                        plans.Add(plan);
+                    }
+                }
+            }
+
+            return plans;
+        }
+
         /// <summary>Cambia izquierda por derecha.</summary>
         private static int Mirror(int joints)
         {
@@ -570,21 +589,80 @@ namespace GranVia.Crowd
         /// </summary>
         public static void Request(Mesh source, Transform[] bones, CrowdSkeleton skeleton, DismemberPlan plan, Vector3 forwardInMesh)
         {
+            if (IsMissing(source, plan))
+            {
+                Requests.Add((source, Bones(bones, skeleton), plan, forwardInMesh));
+            }
+        }
+
+        /// <summary>Esa malla cortada ni está hecha ni apuntada.</summary>
+        private static bool IsMissing(Mesh source, DismemberPlan plan)
+        {
             if (source == null || plan.IsEmpty
                 || (Cache.TryGetValue((source, plan.Joints, plan.Style), out CutMesh cached) && cached != null && cached.Mesh != null))
             {
-                return;
+                return false;
             }
 
             foreach ((Mesh s, BoneData _, DismemberPlan p, Vector3 _) in Requests)
             {
                 if (s == source && p.Joints == plan.Joints && p.Style == plan.Style)
                 {
-                    return;
+                    return false;
                 }
             }
 
-            Requests.Add((source, Bones(bones, skeleton), plan, forwardInMesh));
+            return true;
+        }
+
+        /// <summary>Mallas que <see cref="PrebuildBlasts"/> hace a la vez: lo calculado ocupa mucho hasta que se crea la suya.</summary>
+        private const int PrebuildBatch = 64;
+
+        /// <summary>
+        /// Hace ya las mallas de todas las maneras de reventar de esos cuerpos (las de los tajos, que dependen de por dónde
+        /// pase el filo, se siguen haciendo cuando hacen falta). Para la carga de la partida: con unas 65 siluetas son más de 800
+        /// mallas y alrededor de un segundo entre todos los núcleos.
+        /// </summary>
+        public static void PrebuildBlasts(List<Mesh> bodies, Transform[] bones, CrowdSkeleton skeleton, Vector3 forwardInMesh)
+        {
+            BoneData data = Bones(bones, skeleton);
+            foreach (DismemberPlan plan in DismemberPlanner.BlastPlans(skeleton))
+            {
+                foreach (Mesh body in bodies)
+                {
+                    if (!IsMissing(body, plan))
+                    {
+                        continue;
+                    }
+
+                    Requests.Add((body, data, plan, forwardInMesh));
+                    if (Requests.Count == PrebuildBatch)
+                    {
+                        BuildRequested();
+                    }
+                }
+            }
+
+            BuildRequested();
+        }
+
+        /// <summary>
+        /// Destruye todas las mallas cortadas, con lo leído de sus cuerpos. Al acabar la partida: Unity no las recoge sola (son
+        /// <see cref="HideFlags.DontSave"/>) y en el editor se quedaban en memoria, cientos de MB más cada vez que se paraba Play.
+        /// </summary>
+        public static void Clear()
+        {
+            foreach (CutMesh cut in Cache.Values)
+            {
+                if (cut != null && cut.Mesh != null)
+                {
+                    Object.DestroyImmediate(cut.Mesh); // Destroy espera al final del frame, y al parar Play ya no hay más.
+                }
+            }
+
+            Cache.Clear();
+            Sources.Clear();
+            Requests.Clear();
         }
 
         private static readonly Unity.Profiling.ProfilerMarker MarkerSource = new Unity.Profiling.ProfilerMarker("CutMesh.Source");
@@ -592,15 +670,6 @@ namespace GranVia.Crowd
         private static readonly Unity.Profiling.ProfilerMarker MarkerFinish = new Unity.Profiling.ProfilerMarker("CutMesh.Finish");
 
         private static bool _threadsReady;
-
-        /// <summary>Lee ya lo que hace falta de un cuerpo para cortarlo (ver <see cref="CrowdRagdollSystem"/>, que los precalienta).</summary>
-        public static void Warm(Mesh source)
-        {
-            if (source != null)
-            {
-                Source(source);
-            }
-        }
 
         /// <summary>
         /// Hace a la vez, en varios hilos, las mallas apuntadas con <see cref="Request"/>, y las deja en la caché: así un

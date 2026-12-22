@@ -9,7 +9,8 @@ namespace GranVia.Gameplay
     /// Pistola y metralleta: la corredera al disparar y el cambio de cargador. Los números de cada una
     /// están en su <see cref="GunMotion"/> (Resources/Arsenal/Pistol/PistolMotion, Smg/SmgMotion).
     /// Si el arma trae animación (<c>&lt;Arma&gt;ToonAnim.fbx</c>, con sus manos colgadas de sus huesos), sacarla,
-    /// guardarla, disparar y recargar salen de esa toma, cada trozo con lo que dura en el juego; si no, se anima por código.
+    /// guardarla, disparar y recargar salen de esa toma, cada trozo con lo que dura en el juego; si no, se anima por código,
+    /// menos la recarga si la tiene hecha en Blender (<c>&lt;Arma&gt;Reload.asset</c>: <see cref="WeaponTakes"/>, Tools/Blender/tomas_smg.py).
     /// </summary>
     internal sealed class GunRig : WeaponRig
     {
@@ -22,7 +23,11 @@ namespace GranVia.Gameplay
             Reload,
         }
 
+        private const string ReloadTake = "Reload";
+
         private readonly GunMotion _motion;
+        private readonly WeaponTakes _takes; // La recarga de Blender; null si no la tiene.
+        private readonly float _reloaded; // Cuándo se puede volver a disparar en ella: lo que le queda es asentarse.
         private float _slide;
         private float _shotTime = 10f; // Desde el último disparo: mueve el martillo.
         private float _triggerTime = 10f; // Desde que se apretó el gatillo: mueve el gatillo y el dedo.
@@ -64,6 +69,12 @@ namespace GranVia.Gameplay
             _motion = LoadMotion<GunMotion>(name);
             if (clip == null)
             {
+                if (WeaponTakes.Exists(name, ReloadTake))
+                {
+                    _takes = new WeaponTakes(view, name, null, Part, ReloadTake);
+                    _reloaded = _takes.Moment(ReloadTake, "lista");
+                }
+
                 return;
             }
 
@@ -116,9 +127,9 @@ namespace GranVia.Gameplay
         /// <summary>Se saca por código tirando de la palanca (solo sin la toma del FBX).</summary>
         private bool CodeDraw => !_animated && _motion.codeDraw;
 
-        public bool IsReloading => _reloadTime >= 0f;
+        public bool IsReloading => _takes != null ? _takes.Is(ReloadTake) && _takes.Time < _reloaded : _reloadTime >= 0f;
 
-        public float ReloadProgress => _reloadTime < 0f ? 1f : Mathf.Clamp01(_reloadTime / _reloadDuration);
+        public float ReloadProgress => !IsReloading ? 1f : Mathf.Clamp01(_takes != null ? _takes.Time / _reloaded : _reloadTime / _reloadDuration);
 
         public Vector3 Muzzle => MarkerPosition("Muzzle");
 
@@ -128,8 +139,9 @@ namespace GranVia.Gameplay
         {
             _slide = 1f;
             _shotTime = 0f;
-            _settleClock = 10f; // Disparar corta el final de sacarla.
+            _settleClock = 10f; // Disparar corta el final de sacarla, y el de recargarla.
             _chargeCut = true;
+            _takes?.Stop(0.1f);
             // En ráfaga el dedo no suelta: si sigue apretado, vuelve a "apretado" sin empezar desde cero.
             Vector3 times = _motion.triggerTimes;
             _triggerTime = _triggerTime < times.x + times.y + times.z * 0.5f ? Mathf.Min(_triggerTime, times.x) : 0f;
@@ -150,16 +162,26 @@ namespace GranVia.Gameplay
 
         public void Reload(float duration)
         {
-            _reloadTime = 0f;
+            _settleClock = 10f;
+            _chargeCut = true;
             _reloadDuration = Mathf.Max(duration, 0.2f);
+            if (_takes != null)
+            {
+                _takes.Play(ReloadTake, _reloadDuration, "lista");
+                return;
+            }
+
+            _reloadTime = 0f;
             _magazineOutSent = false;
             _magazineInSent = false;
             _reloadEndSent = false;
-            _settleClock = 10f;
-            _chargeCut = true;
         }
 
-        public override void Cancel() => _reloadTime = -1f;
+        public override void Cancel()
+        {
+            _reloadTime = -1f;
+            _takes?.Stop();
+        }
 
         public override void Dispose()
         {
@@ -177,6 +199,7 @@ namespace GranVia.Gameplay
             _triggerTime += deltaTime;
             _attackClock += deltaTime;
             _settleClock += deltaTime;
+            FollowReload(deltaTime);
 
             float magazine = 0f; // 0 puesto, 1 fuera.
             float tilt = 0f;
@@ -280,7 +303,9 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            WeaponPart clip = Part(m.magazinePart);
+            AnimateTrigger(m);
+            bool posed = _takes != null && _takes.Pose(Holder);
+            WeaponPart clip = _takes == null ? Part(m.magazinePart) : null;
             if (clip != null)
             {
                 clip.Move(m.magazineDrop * magazine);
@@ -288,13 +313,40 @@ namespace GranVia.Gameplay
             }
 
             Part(m.slidePart)?.Move(new Vector3(0f, 0f, -m.slideTravel * _slide) + _chargeBolt);
-            AnimateTrigger(m);
             WeaponPart hand = string.IsNullOrEmpty(m.supportHand) ? null : Part(m.supportHand);
             if (hand != null)
             {
-                // La otra mano deja el arma y acompaña al cargador; al sacarla, va a la palanca.
+                // La otra mano deja el arma y acompaña al cargador (o va como en la toma de recargar); al sacarla, va a la palanca.
                 Vector3 follow = (m.supportHandReload + m.supportHandFollow * magazine) * tilt + _joltHand.Value;
-                hand.Transform.SetLocalPositionAndRotation(_chargeHandTurn * hand.Position + _chargeHand + follow, _chargeHandTurn * hand.Rotation);
+                Vector3 from = posed ? hand.Transform.localPosition : hand.Position;
+                Quaternion turned = posed ? hand.Transform.localRotation : hand.Rotation;
+                hand.Transform.SetLocalPositionAndRotation(_chargeHandTurn * from + _chargeHand + follow, _chargeHandTurn * turned);
+            }
+        }
+
+        /// <summary>La recarga de Blender: avanza, y lo que suena y lo que pasa en ella.</summary>
+        private void FollowReload(float deltaTime)
+        {
+            if (_takes == null)
+            {
+                return;
+            }
+
+            _takes.Step(deltaTime);
+            if (_takes.At("saca"))
+            {
+                View.NotifyMagazineOut();
+            }
+
+            if (_takes.At("mete"))
+            {
+                View.NotifyMagazineIn();
+            }
+
+            if (_takes.At("palmada"))
+            {
+                View.NotifyMagazineSlap();
+                View.Nudge(_motion.magazineInKick);
             }
         }
 
@@ -489,38 +541,6 @@ namespace GranVia.Gameplay
             _chargeHandTurn = handTurn;
         }
 
-        /// <summary>0 → 1 pasándose un poco al final.</summary>
-        private static float BackOut(float x)
-        {
-            x = Mathf.Clamp01(x) - 1f;
-            const float overshoot = 1.4f;
-            return 1f + x * x * ((overshoot + 1f) * x + overshoot);
-        }
-
-        /// <summary>Sube y baja (0 → 1 → 0) mientras x va de 0 a 1.</summary>
-        private static float Hump(float x) => x <= 0f || x >= 1f ? 0f : Mathf.Sin(x * Mathf.PI);
-
-        /// <summary>Un muelle con freno que vuelve a cero: un golpe le da velocidad, se pasa un poco y se asienta.</summary>
-        private struct Jolt
-        {
-            public Vector3 Value;
-            public Vector3 Speed;
-
-            public void Hit(Vector3 speed) => Speed += speed;
-
-            public void Step(float stiffness, float damping, float deltaTime)
-            {
-                float frequency = Mathf.Sqrt(Mathf.Max(stiffness, 0.01f));
-                int steps = Mathf.CeilToInt(deltaTime * frequency / 0.4f);
-                float step = deltaTime / Mathf.Max(steps, 1);
-                for (int i = 0; i < steps; i++)
-                {
-                    Speed += (-stiffness * Value - 2f * damping * frequency * Speed) * step;
-                    Value += Speed * step;
-                }
-            }
-        }
-
         /// <summary>Elige el trozo de la toma que toca, lo funde con el anterior y le suma el retroceso del disparo.</summary>
         private void AnimateClip(float deltaTime, float reload)
         {
@@ -609,9 +629,14 @@ namespace GranVia.Gameplay
             Turn(m.triggerPart, m.triggerAngle * pull);
             if (m.fingerBends)
             {
-                if (!string.IsNullOrEmpty(m.fingerPart))
+                WeaponPart finger = string.IsNullOrEmpty(m.fingerPart) ? null : Part(m.fingerPart);
+                if (finger != null)
                 {
-                    Part(m.fingerPart)?.Bend(m.fingerAngle * pull);
+                    finger.Bend(m.fingerAngle * pull);
+                }
+                else
+                {
+                    _takes?.Squeeze(m.fingerPart + "1", m.fingerAngle * pull); // Falange a falange: gira entero desde el nudillo.
                 }
             }
             else

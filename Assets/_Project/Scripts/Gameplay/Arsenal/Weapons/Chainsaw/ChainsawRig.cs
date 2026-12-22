@@ -5,9 +5,10 @@ using UnityEngine;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// La motosierra en la mano: tiembla con el motor, la cadena corre, se adelanta al acelerar y, si se ha calado,
-    /// la izquierda suelta el asa y tira dos veces de la cuerda. Los números están en <see cref="ChainsawMotion"/>;
-    /// cuándo corta y cuánto se calienta lo lleva <see cref="Chainsaw"/>.
+    /// La motosierra en la mano: tiembla con el motor, la cadena corre y se adelanta al acelerar. Los gestos son tomas de Blender
+    /// (<see cref="WeaponTakes"/>, Tools/Blender/tomas_chainsaw.py): al sacarla la izquierda la arranca de un tirón de la cuerda; si se ha
+    /// calado, tira dos veces; y los tres tajos. Los números están en <see cref="ChainsawMotion"/>; cuándo corta y cuánto se calienta
+    /// lo lleva <see cref="Chainsaw"/>.
     /// </summary>
     internal sealed class ChainsawRig : WeaponRig
     {
@@ -16,18 +17,20 @@ namespace GranVia.Gameplay
 
         private const float TipPitch = 45f;
 
-        /// <summary>Donde agarra la izquierda el asa de delante (el del modelo).</summary>
-        private static readonly Vector3 GripLeft = new Vector3(-0.102f, 0.088f, 0.164f);
+        private const string StartTake = "Start";
+
+        /// <summary>Las tomas de los tajos, en el orden de <see cref="ChainsawSwingKind"/>.</summary>
+        private static readonly string[] SwingTakes = { "Vertical", "Diagonal", "Horizontal" };
 
         private readonly ChainsawMotion _motion;
+        private readonly WeaponTakes _takes;
+        private readonly float _started; // Cuándo está ya la izquierda en el asa después de arrancarla: lo que queda de toma es asentarse.
         private readonly Transform _rope;
-        private readonly Vector3 _pullHome;
         private float _chain;
         private float _sweep;
-        private float _startTime = -1f;
-        private float _startDuration;
-        private int _pulls;
-        private Action<int> _onPull;
+        private float _steady = 1f;
+        private float _sinceCaught = 100f;
+        private bool _cold = true;
         private int _bloodLevel;
         private int _bloodShown = -1;
 
@@ -41,14 +44,17 @@ namespace GranVia.Gameplay
             : base(view, "Chainsaw", holder, parts)
         {
             _motion = LoadMotion<ChainsawMotion>(Name);
+            _takes = new WeaponTakes(view, Name, _motion.draw, Part, StartTake, SwingTakes[0], SwingTakes[1], SwingTakes[2]);
+            _started = _takes.Moment(StartTake, "lista");
 
-            // La cuerda viene de largo 1 hacia delante: cuelga de un giro propio que la apunta y la estira.
-            _pullHome = Part("Pull").Position;
+            // La cuerda viene de largo 1 hacia delante, desde el casquillo: cuelga de un giro propio que la apunta al tirador y la estira.
+            WeaponPart rope = Part("Rope");
             _rope = new GameObject("Chainsaw_Rope_Giro").transform;
             _rope.SetParent(Holder, false);
-            Part("Rope").Transform.SetParent(_rope, false);
-            _rope.localPosition = _pullHome;
-            _rope.gameObject.SetActive(false);
+            _rope.localPosition = rope.Position;
+            rope.Transform.SetParent(_rope, false);
+            rope.Transform.localPosition = Vector3.zero;
+            StretchRope();
 
             foreach (string run in ChainRuns)
             {
@@ -95,11 +101,32 @@ namespace GranVia.Gameplay
             }
         }
 
-        public override void Tick(float deltaTime) => ShowBlood();
+        public override void Tick(float deltaTime)
+        {
+            ShowBlood();
+            _cold |= !Holder.gameObject.activeSelf; // Guardada, se para.
+        }
 
         public override bool Busy => IsStarting;
 
-        public bool IsStarting => _startTime >= 0f;
+        public override bool AnimatesRaise => true;
+
+        public override float RaiseTime => _motion.draw.time;
+
+        public override float LowerTime => _motion.draw.holsterTime;
+
+        /// <summary>El motor está parado porque estaba guardada: lo arranca la izquierda al sacarla (o empezar a usarla antes).</summary>
+        public bool Cold => _cold;
+
+        /// <summary>0..1: el acelerón que da al arrancar (suena y corre la cadena, pero no corta).</summary>
+        public float StartRev { get; private set; }
+
+        public bool IsStarting => _takes.Is(StartTake) && _takes.Time < _started;
+
+        /// <summary>La izquierda tira de la cuerda (y si con ese tirón arranca), y el motor arranca: para que suene.</summary>
+        public Action<bool> Pulled { get; set; }
+
+        public Action Caught { get; set; }
 
         /// <summary>0 parada o al ralentí, 1 a todo gas.</summary>
         public float Throttle { get; set; }
@@ -111,14 +138,15 @@ namespace GranVia.Gameplay
         public float Bite { get; set; }
 
         public Vector3 Exhaust => MarkerPosition("Exhaust");
-        /// <summary>Está dando un tajo (ver <see cref="Swing"/>).</summary>
-        public bool IsChopping => _chopTime >= 0f;
 
-        /// <summary>0..1: lo que lleva del tajo; 0 si no está dando ninguno.</summary>
-        public float ChopProgress => IsChopping ? Mathf.Clamp01(_chopTime / _swing.duration) : 0f;
+        /// <summary>Está dando un tajo (ver <see cref="Swing"/>).</summary>
+        public bool IsChopping => SwingTime < _takes.Moment(SwingTakes[(int)SwingKind], "lista");
 
         /// <summary>El tajo ya ha dado el golpe y está volviendo: se puede empezar otro sin esperar (encadenar).</summary>
-        public bool CanChain => !IsChopping || ChopProgress >= _swing.recover;
+        public bool CanChain => !IsChopping || SwingTime >= _takes.Moment(SwingTakes[(int)SwingKind], "sigue");
+
+        /// <summary>Segundos que lleva del tajo; nunca, si no está dando ninguno.</summary>
+        private float SwingTime => _takes.Is(SwingTakes[(int)SwingKind]) ? _takes.Time : float.PositiveInfinity;
 
         /// <summary>El tajo que está dando (o el último).</summary>
         public ChainsawSwingKind SwingKind { get; private set; }
@@ -134,167 +162,133 @@ namespace GranVia.Gameplay
         /// <summary>Largo de la espada desde el asa (m): con él se sigue la punta.</summary>
         private const float BarLength = 0.55f;
 
-        private float _chopTime = -1f;
-        private ChainsawSwing _swing;
         private Action _onChop;
-        private Vector3 _fromPosition;
-        private Quaternion _fromRotation = Quaternion.identity;
-        private Vector3 _shownPosition;
-        private Quaternion _shownRotation = Quaternion.identity;
 
         /// <summary>
-        /// Un tajo (ver <see cref="ChainsawSwing"/>): sale de donde esté la sierra (también a medio volver de otro, así se
-        /// encadenan), coge impulso y baja de golpe; <paramref name="onHit"/> se llama una vez, cuando la espada llega al
-        /// final del golpe. Ahí <see cref="CutNormal"/> y <see cref="CutSweep"/> ya dicen el plano del corte.
+        /// Un tajo: sale de donde esté la sierra (también a medio volver de otro, así se encadenan), coge impulso y cae de golpe;
+        /// <paramref name="onHit"/> se llama una vez, cuando la espada da el golpe. Ahí <see cref="CutNormal"/> y <see cref="CutSweep"/>
+        /// ya dicen el plano del corte.
         /// </summary>
         public void Swing(ChainsawSwingKind kind, Action onHit)
         {
             SwingKind = kind;
-            _swing = _motion.Swing(kind);
-            _chopTime = 0f;
+            string take = SwingTakes[(int)kind];
+            _takes.Play(take);
             _onChop = onHit;
-            _fromPosition = _shownPosition;
-            _fromRotation = _shownRotation;
-            MeasureCut();
+            MeasureCut(take);
         }
 
-        /// <summary>Tira de la cuerda; <paramref name="onPull"/> recibe 1 y 2 al empezar cada tirón y 3 al acabar.</summary>
-        public void StartEngine(float duration, Action<int> onPull)
-        {
-            _startTime = 0f;
-            _startDuration = duration;
-            _pulls = 0;
-            _onPull = onPull;
-        }
+        /// <summary>Calada: tira de la cuerda dos veces (<see cref="Pulled"/>, <see cref="Caught"/>) y en <paramref name="duration"/> segundos se puede volver a usar.</summary>
+        public void StartEngine(float duration) => _takes.Play(StartTake, duration, "lista");
 
         public override void Cancel()
         {
-            _startTime = -1f;
-            _onPull = null;
-            _chopTime = -1f;
             _onChop = null;
-            PoseStart(0f, 0f);
+            _takes.Stop();
         }
 
         public override void Animate(float deltaTime)
         {
             ChainsawMotion m = _motion;
-            float lean = AnimateStart(deltaTime);
+            _takes.Step(deltaTime);
+            if (Throttle > 0.05f && _takes.Is(WeaponTakes.Draw))
+            {
+                _takes.Stop(); // Se está usando ya: deja de sacarla.
+            }
+
+            Follow(deltaTime);
             float gas = Mathf.SmoothStep(0f, 1f, Throttle);
+            float motor = Mathf.Max(gas, StartRev);
 
+            // El vaivén de ir cortando, quieto mientras da un tajo.
+            _steady = Mathf.MoveTowards(_steady, IsChopping ? 0f : 1f, deltaTime * 8f);
             _sweep += deltaTime * m.sweepSpeed;
-            Quaternion sway = Quaternion.Euler(Mathf.Sin(_sweep * 1.7f) * m.sweep.y * gas, Mathf.Sin(_sweep) * m.sweep.x * gas, 0f);
-            float shake = Running ? Mathf.Lerp(m.shakeIdle, m.shakeFull, gas) + m.shakeBite * Bite * gas : 0f;
-            shake *= Mathf.Min(Time.timeScale, 1f); // En pausa no tiembla.
-            Vector3 rattle = UnityEngine.Random.insideUnitSphere * shake;
+            Quaternion sway = Quaternion.Euler(Mathf.Sin(_sweep * 1.7f) * m.sweep.y * gas * _steady, Mathf.Sin(_sweep) * m.sweep.x * gas * _steady, 0f);
+            float still = Mathf.Min(Time.timeScale, 1f); // En pausa no tiembla.
+            Vector3 rattle = UnityEngine.Random.insideUnitSphere * (Running ? (Mathf.Lerp(m.shakeIdle, m.shakeFull, motor) + m.shakeBite * Bite * gas) * still : 0f);
+            Vector3 chop = UnityEngine.Random.insideUnitSphere * (m.chopShake * Biting() * still);
 
-            Vector3 position = Vector3.Lerp(m.restPosition, m.cutPosition, gas) + m.startOffset * lean + Vector3.back * (m.biteBack * Bite * gas);
-            Quaternion rotation = Quaternion.Slerp(Quaternion.Euler(m.restRotation), Quaternion.Euler(m.cutRotation), gas)
-                                  * Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(m.startRotation), lean);
-            AnimateChop(deltaTime, ref position, ref rotation, ref sway);
-            _shownPosition = position;
-            _shownRotation = rotation;
-            View.Place(Holder, position + rattle, sway * rotation * Quaternion.Euler(0f, 0f, rattle.x * 400f));
+            Vector3 position = Vector3.Lerp(m.restPosition, m.cutPosition, gas) + Vector3.back * (m.biteBack * Bite * gas);
+            Quaternion rotation = Quaternion.Slerp(Quaternion.Euler(m.restRotation), Quaternion.Euler(m.cutRotation), gas);
+            _takes.Stow(ref position, ref rotation);
+            View.Place(Holder, position + rattle + chop, sway * rotation * Quaternion.Euler(chop.y * 600f, 0f, rattle.x * 400f + chop.x * 600f), true);
 
             // La cadena no avanza más de 0,4 pasos por fotograma: con más parecería parada o marcha atrás.
-            float speed = Running ? m.chainSpeed * Mathf.Lerp(m.chainIdle, 1f, gas) * (1f - 0.35f * Bite) : 0f;
+            float speed = Running ? m.chainSpeed * Mathf.Lerp(m.chainIdle, 1f, motor) * (1f - 0.35f * Bite) : 0f;
             _chain = Mathf.Repeat(_chain + Mathf.Min(speed * deltaTime, 0.4f * ChainPitch), ChainPitch);
             Part("ChainTop").Move(new Vector3(0f, 0f, _chain));
             Part("ChainLow").Move(new Vector3(0f, 0f, -_chain));
             Part("ChainTip").Turn(_chain / ChainPitch * TipPitch);
-            Part("Trigger").Turn(m.triggerAngle * Throttle);
+            float pull = Mathf.Max(Throttle, StartRev);
+            Part("Trigger").Turn(m.triggerAngle * pull);
+            _takes.Squeeze("HandR_Index", m.fingerAngle * pull);
+            _takes.Pose(Holder);
+            StretchRope();
         }
 
-        /// <summary>
-        /// El tajo encima de la postura de siempre: sale de donde estaba, sube cogiendo impulso hacia atrás, baja de golpe
-        /// acelerando, se queda mordiendo (temblando) y vuelve. Sin tajo no toca nada.
-        /// </summary>
-        private void AnimateChop(float deltaTime, ref Vector3 position, ref Quaternion rotation, ref Quaternion sway)
+        /// <summary>Lo que suena y lo que pasa en las tomas.</summary>
+        private void Follow(float deltaTime)
         {
-            if (_chopTime < 0f)
+            _sinceCaught += deltaTime;
+            if (_takes.At("tira"))
             {
-                return;
+                Pulled?.Invoke(_takes.Is(WeaponTakes.Draw)); // Al sacarla arranca a la primera; calada, el primer tirón solo la hace toser.
             }
 
-            ChainsawSwing s = _swing;
-            float before = _chopTime / s.duration;
-            _chopTime += deltaTime;
-            float t = _chopTime / s.duration;
-            if (before < s.hit && t >= s.hit)
+            if (_takes.At("tira2"))
+            {
+                Pulled?.Invoke(true);
+            }
+
+            if (_takes.At("arranca"))
+            {
+                _sinceCaught = 0f;
+                Caught?.Invoke();
+            }
+
+            if (_takes.At("agarra"))
+            {
+                View.NotifyBoltHome();
+            }
+
+            if (_takes.Hidden)
+            {
+                _cold = true;
+            }
+            else if (!_takes.Is(WeaponTakes.Draw) || _sinceCaught == 0f)
+            {
+                _cold = false;
+            }
+
+            float rev = _sinceCaught / _motion.revTime;
+            StartRev = rev < 1f ? Mathf.SmoothStep(0f, 1f, rev * 6f) * (1f - rev) : 0f; // Sube de golpe y se va apagando.
+
+            if (_onChop != null && _takes.At("golpe"))
             {
                 Action hit = _onChop;
                 _onChop = null;
-                View.Nudge(SwingKind == ChainsawSwingKind.Horizontal ? -1.5f : -4f); // La vista da un tirón con el golpe.
-                hit?.Invoke();
+                hit();
             }
-
-            if (t >= 1f)
-            {
-                _chopTime = -1f;
-                _onChop = null;
-                return;
-            }
-
-            Vector3 target;
-            Quaternion turn;
-            float weight = 1f;
-            if (t < s.hit)
-            {
-                StrikePose(s, t, out target, out turn);
-            }
-            else if (t < s.recover)
-            {
-                // Mordiendo: tiembla y se hunde un poco más.
-                float k = (t - s.hit) / (s.recover - s.hit);
-                Vector3 shake = UnityEngine.Random.insideUnitSphere * (_motion.chopShake * (1f - k * 0.6f) * Mathf.Min(Time.timeScale, 1f));
-                target = s.lowPosition + Vector3.down * (0.025f * Mathf.Sin(k * Mathf.PI)) + shake;
-                turn = Quaternion.Euler(s.lowRotation) * Quaternion.Euler(shake.y * 600f, 0f, shake.x * 600f);
-            }
-            else
-            {
-                // Vuelve a la postura.
-                float k = (t - s.recover) / (1f - s.recover);
-                weight = 1f - Mathf.SmoothStep(0f, 1f, k);
-                target = s.lowPosition;
-                turn = Quaternion.Euler(s.lowRotation);
-            }
-
-            position = Vector3.Lerp(position, target, weight);
-            rotation = Quaternion.Slerp(rotation, turn, weight);
-            sway = Quaternion.Slerp(sway, Quaternion.identity, weight);
         }
 
-        /// <summary>Hasta el golpe: de donde salió a la pose de impulso y de ahí, de golpe, a la de abajo.</summary>
-        private void StrikePose(ChainsawSwing s, float t, out Vector3 position, out Quaternion rotation)
+        /// <summary>1..0: la espada está pasando por lo que corta, cada vez con menos fuerza.</summary>
+        private float Biting()
         {
-            Vector3 raise = s.raisePosition + Vector3.back * s.windBack;
-            Quaternion raiseTurn = Quaternion.Euler(s.raiseRotation);
-            if (t < s.top)
-            {
-                // Sube decelerando y se echa atrás al final, cogiendo impulso.
-                float k = Mathf.Clamp01(t / s.top);
-                float ease = 1f - (1f - k) * (1f - k);
-                position = Vector3.Lerp(_fromPosition, s.raisePosition + Vector3.back * (s.windBack * ease * ease), ease);
-                rotation = Quaternion.Slerp(_fromRotation, raiseTurn, ease);
-                return;
-            }
-
-            // Baja de golpe, acelerando: casi todo el recorrido al final.
-            float d = Mathf.Clamp01((t - s.top) / (s.hit - s.top));
-            float fall = d * d * d;
-            position = Vector3.Lerp(raise, s.lowPosition, fall);
-            rotation = Quaternion.Slerp(raiseTurn, Quaternion.Euler(s.lowRotation), fall);
+            string take = SwingTakes[(int)SwingKind];
+            float k = Mathf.InverseLerp(_takes.Moment(take, "golpe"), _takes.Moment(take, "sigue"), SwingTime);
+            return k > 0f && k < 1f ? 1f - k * 0.6f : 0f;
         }
 
         /// <summary>El plano que barre la espada justo al dar el golpe: el eje de la espada y hacia dónde va su punta.</summary>
-        private void MeasureCut()
+        private void MeasureCut(string take)
         {
-            ChainsawSwing s = _swing;
-            StrikePose(s, s.hit, out Vector3 endPosition, out Quaternion endTurn);
-            StrikePose(s, s.hit - (s.hit - s.top) * 0.25f, out Vector3 earlyPosition, out Quaternion earlyTurn);
-            Vector3 axis = endTurn * Vector3.forward;
-            Vector3 sweep = endPosition + axis * BarLength - (earlyPosition + earlyTurn * Vector3.forward * BarLength);
-            Vector3 normal = Vector3.Cross(axis, sweep);
+            float hit = _takes.Moment(take, "golpe");
+            Matrix4x4 held = Matrix4x4.TRS(_motion.cutPosition, Quaternion.Euler(_motion.cutRotation), Vector3.one);
+            Matrix4x4 now = _takes.Displacement(take, "Holder", hit) * held;
+            Matrix4x4 before = _takes.Displacement(take, "Holder", hit - 0.03f) * held;
+            Vector3 tip = Vector3.forward * BarLength;
+            Vector3 sweep = now.MultiplyPoint3x4(tip) - before.MultiplyPoint3x4(tip);
+            Vector3 normal = Vector3.Cross(now.MultiplyVector(Vector3.forward), sweep);
             if (normal.sqrMagnitude < 1e-8f || sweep.sqrMagnitude < 1e-8f)
             {
                 return;
@@ -304,63 +298,12 @@ namespace GranVia.Gameplay
             CutSweep = sweep.normalized;
         }
 
-        /// <summary>Los dos tirones de la cuerda. Devuelve cuánto se ladea la sierra (0..1).</summary>
-        private float AnimateStart(float deltaTime)
+        /// <summary>La cuerda, del casquillo a donde esté el tirador.</summary>
+        private void StretchRope()
         {
-            if (_startTime < 0f)
-            {
-                return 0f;
-            }
-
-            ChainsawMotion m = _motion;
-            _startTime += deltaTime;
-            float t = _startTime / _startDuration;
-            if (t >= 1f)
-            {
-                Action<int> done = _onPull;
-                Cancel();
-                done?.Invoke(3);
-                return 0f;
-            }
-
-            if ((_pulls == 0 && t >= m.firstPull) || (_pulls == 1 && t >= m.secondPull))
-            {
-                _pulls++;
-                View.Nudge(-3f);
-                _onPull?.Invoke(_pulls);
-            }
-
-            float reach = Mathf.SmoothStep(0f, 1f, t / m.handOn) * (1f - Mathf.SmoothStep(0f, 1f, (t - m.handOff) / (1f - m.handOff)));
-            PoseStart(reach, Mathf.Max(Pull(t - m.firstPull), Pull(t - m.secondPull)));
-            return reach;
-        }
-
-        /// <summary>Un tirón: sale de golpe y la cuerda se recoge más despacio.</summary>
-        private float Pull(float since)
-        {
-            float p = since / _motion.pullDuration;
-            if (p <= 0f || p >= 1f)
-            {
-                return 0f;
-            }
-
-            return p < 0.4f ? 1f - (1f - p / 0.4f) * (1f - p / 0.4f) : 1f - Mathf.SmoothStep(0f, 1f, (p - 0.4f) / 0.6f);
-        }
-
-        /// <param name="reach">0 la izquierda en el asa, 1 en el tirador.</param>
-        /// <param name="pull">0 la cuerda recogida, 1 estirada del todo.</param>
-        private void PoseStart(float reach, float pull)
-        {
-            Vector3 offset = _motion.pull * pull;
-            Part("Pull").Move(offset);
-            Part("HandL").Move((_pullHome + offset - GripLeft) * reach);
-            bool stretched = offset.sqrMagnitude > 1e-5f;
-            _rope.gameObject.SetActive(stretched);
-            if (stretched)
-            {
-                _rope.localRotation = Quaternion.LookRotation(offset);
-                _rope.localScale = new Vector3(1f, 1f, offset.magnitude);
-            }
+            Vector3 cord = Part("Pull").Transform.localPosition - _rope.localPosition;
+            _rope.localRotation = Quaternion.LookRotation(cord);
+            _rope.localScale = new Vector3(1f, 1f, cord.magnitude);
         }
     }
 }

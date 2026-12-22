@@ -11,8 +11,8 @@ namespace GranVia.Gameplay.Lab
 {
     /// <summary>
     /// Guadaña búmeran: la Muerte lleva su guadaña en las manos, da un tajo y la suelta a mitad del golpe. Sale
-    /// girando en plano como un búmeran, recta hacia donde apuntas; a lo lejos se frena, gira y vuelve a las manos
-    /// por otro carril haciendo un bucle, así que barre dos pasillos de gente por lanzamiento. A quien cruza le corta lo
+    /// girando en plano como un búmeran, recta hacia donde apuntas; a lo lejos se frena, gira y vuelve a las manos, que
+    /// suben a cogerla, por otro carril haciendo un bucle, así que barre dos pasillos de gente por lanzamiento. A quien cruza le corta lo
     /// que haya a la altura de la hoja (apuntando al cuello, cabezas; a las rodillas, piernas; al tronco, partido en dos)
     /// y los cuerpos caídos que toca salen despedidos. Si choca con una pared rebota y vuelve buscando las manos.
     /// Clic: tajo y lanzamiento con curva a la izquierda. Clic derecho: con curva a la derecha. Clic con la guadaña
@@ -26,7 +26,7 @@ namespace GranVia.Gameplay.Lab
         internal static float Curve = 0.32f;
         internal static int Pierce = 0; // 0 = sin tope: corta a todos los que toca.
         internal static float FlightScale = 1.6f;
-        internal static float SwingTime = 0.3f;
+        internal static float ReleaseTime = 0.19f;
 
         private static ScytheBoomerang _instance;
 
@@ -44,8 +44,8 @@ namespace GranVia.Gameplay.Lab
         public override float Interval => 0.25f;
         public override bool Hand => true;
 
-        /// <summary>La guadaña en las manos mientras no vuela; volando, las manos vacías.</summary>
-        public override WeaponId Shows => _flight == null ? WeaponId.Scythe : WeaponId.None;
+        /// <summary>La guadaña en las manos mientras no vuela (o ya están arriba para cogerla); volando, la mano suelta.</summary>
+        public override WeaponId Shows => _flight == null || _flight.Arriving ? WeaponId.Scythe : WeaponId.None;
 
         public override void OnPress() => ThrowFromSlot(1f);
 
@@ -74,9 +74,9 @@ namespace GranVia.Gameplay.Lab
                 return;
             }
 
-            _windingUntil = Time.time + SwingTime + 0.1f;
+            _windingUntil = Time.time + ReleaseTime + 0.1f;
             Arsenal.Sounds.SwingBlade();
-            Arsenal.View.Swing(SwingTime, curveSide * 0.5f, () => Release(curveSide));
+            Arsenal.View.Scythe.Throw(ReleaseTime, () => Release(curveSide));
         }
 
         /// <summary>A mitad del tajo: la guadaña sale de las manos.</summary>
@@ -88,8 +88,9 @@ namespace GranVia.Gameplay.Lab
                 return; // Se ha cambiado de arma durante el tajo.
             }
 
-            // Sale de delante de las manos, por donde pasa la hoja en el tajo.
-            Vector3 start = Eye.TransformPoint(new Vector3(0.15f, -0.12f, 0.8f));
+            // Sale de donde se ve en las manos, tal como va en el tajo.
+            GameObject model = Arsenal.View.CloneScythe(out Bounds bounds);
+            Vector3 start = model.transform.TransformPoint(bounds.center);
             if (Physics.Linecast(Eye.position, start, out RaycastHit wall, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 start = wall.point + wall.normal * 0.1f;
@@ -104,16 +105,26 @@ namespace GranVia.Gameplay.Lab
                 target = Eye.position + Eye.forward * Mathf.Max(along, 1f);
             }
 
-            GameObject model = Arsenal.View.CloneScythe(out Bounds bounds);
             Vector3 direction = (target - start).normalized;
-            _flight = ScytheBoomerangFlight.Launch(model, bounds, start, direction * Speed, Eye, Arsenal.Sounds, curveSide, Range, Caught);
-            Arsenal.View.ShowNow(WeaponId.None); // Las manos se quedan vacías en el acto.
+            _flight = ScytheBoomerangFlight.Launch(model, bounds, start, direction * Speed, Eye, Arsenal.Sounds, curveSide, Range, Caught, Arriving);
+            Arsenal.View.Scythe.LetGo();
             Arsenal.Sounds.SwingBlade();
             Recoil(0.35f, 0.6f);
             Shake(0.06f);
         }
 
-        private void Caught()
+        /// <summary>Está a punto de llegar: las manos suben a por ella.</summary>
+        private void Arriving()
+        {
+            if (Arsenal != null && Arsenal.View != null && IsHeld())
+            {
+                Arsenal.View.ShowNow(WeaponId.Scythe);
+                Arsenal.View.Scythe.Reach();
+            }
+        }
+
+        /// <param name="flown">La guadaña como venía por el aire; null si no ha llegado a las manos.</param>
+        private void Caught(Transform flown)
         {
             _flight = null;
             if (Arsenal == null || Arsenal.Player == null)
@@ -121,18 +132,26 @@ namespace GranVia.Gameplay.Lab
                 return; // Se está cerrando la escena.
             }
 
-            if (IsHeld())
+            if (IsHeld() && Arsenal.View.Scythe.IsWaiting)
             {
-                Arsenal.View.ShowNow(WeaponId.Scythe); // De vuelta en las manos, sin sacarla otra vez.
+                Arsenal.View.Scythe.Catch(flown, Clack);
             }
-
-            Recoil(0.45f, 0.4f);
-            Shake(0.08f);
-            Arsenal.Sounds.BoltHome(); // Un clac seco al cogerla.
+            else
+            {
+                Clack();
+            }
         }
 
-        /// <summary>La guadaña que se lleva en la mano está volando (las manos se ven vacías).</summary>
-        internal static bool InFlight => _instance != null && _instance._flight != null && _instance._fromScythe;
+        /// <summary>Se cierran los dedos: el golpe en los brazos y un clac seco.</summary>
+        private void Clack()
+        {
+            Recoil(0.45f, 0.4f);
+            Shake(0.08f);
+            Arsenal.Sounds.BoltHome();
+        }
+
+        /// <summary>La guadaña que se lleva en la mano está volando, sin nadie esperándola todavía (se ve la mano suelta).</summary>
+        internal static bool InFlight => _instance != null && _instance._flight != null && !_instance._flight.Arriving && _instance._fromScythe;
 
         /// <summary>
         /// La habilidad de la guadaña (comprada en el árbol): con la guadaña en la mano, Q la lanza con curva a la izquierda
@@ -179,7 +198,7 @@ namespace GranVia.Gameplay.Lab
             Range = Slider("Alcance (m)", Range, 8f, 80f);
             Curve = Slider("Anchura del bucle", Curve, 0f, 0.8f);
             FlightScale = Slider("Tamaño en vuelo", FlightScale, 0.8f, 3f);
-            SwingTime = Slider("Duración del tajo (s)", SwingTime, 0.15f, 0.6f);
+            ReleaseTime = Slider("Lo que tarda en soltarla (s)", ReleaseTime, 0.1f, 0.4f);
             Bounces = Mathf.RoundToInt(Slider("Rebotes", Bounces, 0f, 10f));
             Pierce = Mathf.RoundToInt(Slider("Cortes por lanzamiento (0 = sin tope)", Pierce, 0f, 80f));
         }
@@ -193,7 +212,8 @@ namespace GranVia.Gameplay.Lab
     {
         private const float MaxTime = 8f;
         private const float CatchDistance = 0.9f;
-        private const float NearScale = 0.7f; // Junto a la cámara: el tamaño con el que se ve en las manos.
+        private const float ReachTime = 0.3f; // Con lo que suben las manos antes de que llegue.
+        private const float LayTime = 0.14f; // Lo que tarda en tumbarse al salir de las manos.
 
         /// <summary>Cortes de todas las guadañas lanzadas desde que empezó la partida (para las capturas de prueba).</summary>
         internal static int TotalCuts;
@@ -202,8 +222,13 @@ namespace GranVia.Gameplay.Lab
 
         private Transform _hand;
         private WeaponSounds _sounds;
-        private Action _caught;
+        private Action<Transform> _caught;
+        private Action _arriving;
+        private Transform _model;
         private Transform _spinner;
+        private float _angle; // Lo girado sobre su eje.
+        private Quaternion _released = Quaternion.identity; // Cómo iba en las manos, respecto a ir tumbada.
+        private float _handSize; // Junto a la cámara: el tamaño con el que se ve en las manos.
         private float _radius; // Lo que barre la hoja al girar, a tamaño de vuelo.
 
         // Bucle.
@@ -226,17 +251,23 @@ namespace GranVia.Gameplay.Lab
         private float _nextCutSound;
         private float _nextWhoosh;
 
-        /// <param name="model">La copia de la guadaña (ver <see cref="WeaponView.CloneScythe"/>), en espacio del soporte.</param>
+        /// <summary>Ya llega: las manos están subiendo a por ella.</summary>
+        internal bool Arriving { get; private set; }
+
+        /// <param name="model">La copia de la guadaña tal como se ve en las manos (ver <see cref="WeaponView.CloneScythe"/>), en espacio del soporte.</param>
+        /// <param name="position">De dónde sale su centro.</param>
+        /// <param name="caught">Cuando llega a las manos, con la guadaña como venía, o cuando desaparece sin llegar (null).</param>
+        /// <param name="arriving">Un poco antes de llegar.</param>
         public static ScytheBoomerangFlight Launch(GameObject model, Bounds bounds,
-            Vector3 position, Vector3 velocity, Transform hand, WeaponSounds sounds, float curveSide, float reach, Action caught)
+            Vector3 position, Vector3 velocity, Transform hand, WeaponSounds sounds, float curveSide, float reach, Action<Transform> caught, Action arriving = null)
         {
             var root = new GameObject("Guadaña búmeran");
             root.transform.position = position;
-            root.transform.localScale = Vector3.one * NearScale;
             var flight = root.AddComponent<ScytheBoomerangFlight>();
             flight._hand = hand;
             flight._sounds = sounds;
             flight._caught = caught;
+            flight._arriving = arriving;
             flight._curveSide = Mathf.Sign(curveSide == 0f ? 1f : curveSide);
             flight._origin = position;
             flight._velocity = velocity;
@@ -269,29 +300,40 @@ namespace GranVia.Gameplay.Lab
             _velocity = velocity.sqrMagnitude > 1f ? velocity : _forward * ScytheBoomerang.Speed;
         }
 
-        private void OnDestroy()
+        private void OnDestroy() => Finish(null); // Si desaparece de otra forma, el arma no se queda sin guadaña.
+
+        private void Finish(Transform flown)
         {
-            Action caught = _caught;
+            Action<Transform> caught = _caught;
             _caught = null;
-            caught?.Invoke(); // También si se destruye por tiempo: el arma no se queda sin guadaña.
+            caught?.Invoke(flown);
         }
 
         // ------------------------------------------------------------ Aspecto
 
         /// <summary>
         /// Raíz (vuelo) → giro (sobre su eje Y) → la guadaña tumbada: el mástil (Y del soporte) pasa a estar en
-        /// horizontal y gira alrededor del centro de la pieza, como una hélice.
+        /// horizontal y gira alrededor del centro de la pieza, como una hélice. Empieza justo como se ve en las manos.
         /// </summary>
         private void Build(GameObject model, Bounds bounds)
         {
             _spinner = new GameObject("Giro").transform;
             _spinner.SetParent(transform, false);
+            _model = model.transform;
+            _handSize = _model.lossyScale.x;
 
             Quaternion lay = Quaternion.Euler(90f, 0f, 0f);
-            Vector3 center = new Vector3(bounds.center.x, bounds.center.y, 0f);
-            model.transform.SetParent(_spinner, false);
-            model.transform.localRotation = lay;
-            model.transform.localPosition = -(lay * center);
+            Quaternion inHand = _model.rotation * Quaternion.Inverse(lay);
+            _model.SetParent(_spinner, false);
+            _model.localScale = Vector3.one;
+            _model.localRotation = lay;
+            _model.localPosition = -(lay * bounds.center);
+
+            Lay();
+            Vector3 shaft = Quaternion.Inverse(transform.rotation) * inHand * Vector3.forward;
+            _angle = Mathf.Atan2(shaft.x, shaft.z) * Mathf.Rad2Deg;
+            _released = inHand * Quaternion.Inverse(transform.rotation * Quaternion.Euler(0f, _angle, 0f));
+            Spin(0f);
 
             Vector3 extents = bounds.extents;
             _radius = Mathf.Sqrt(extents.x * extents.x + extents.y * extents.y) * ScytheBoomerang.FlightScale;
@@ -326,6 +368,11 @@ namespace GranVia.Gameplay.Lab
             Vector3 handPoint = HandPoint();
             Vector3 from = transform.position;
             Vector3 to;
+            if (!Arriving && ArrivesSoon(handPoint))
+            {
+                Arriving = true;
+                _arriving?.Invoke();
+            }
 
             if (!_free)
             {
@@ -428,11 +475,35 @@ namespace GranVia.Gameplay.Lab
         private void Catch(Vector3 at)
         {
             InkFx.Instance?.Splash(at, Vector3.up, 6, new Vector2(1f, 2f), new Vector2(0.02f, 0.04f), InkFx.ShadowViolet, 0.9f);
-            Destroy(gameObject); // OnDestroy avisa al arma: vuelve a las manos.
+            Finish(_model); // Vuelve a las manos ya en este fotograma.
+            Destroy(gameObject);
         }
 
-        /// <summary>Plana, inclinada hacia dentro de la curva como un búmeran de verdad, y girando como una hélice.</summary>
-        private void Spin(float dt)
+        /// <summary>Si nada la para, llega a las manos en menos de <see cref="ReachTime"/>.</summary>
+        private bool ArrivesSoon(Vector3 handPoint)
+        {
+            if (_free)
+            {
+                Vector3 toHand = handPoint - transform.position;
+                return Vector3.Angle(_velocity, toHand) < 40f && toHand.magnitude < CatchDistance + _velocity.magnitude * ReachTime;
+            }
+
+            const float step = ReachTime / 10f;
+            float loop = _loop;
+            for (int i = 0; i < 10; i++)
+            {
+                loop += LoopRate(loop) * step;
+                if (loop >= 1f || (loop > 0.6f && (LoopPoint(loop, handPoint) - handPoint).sqrMagnitude < CatchDistance * CatchDistance))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Tumba el plano del giro: hacia donde vuela, inclinado hacia dentro de la curva como un búmeran de verdad.</summary>
+        private void Lay()
         {
             Vector3 heading = _velocity.sqrMagnitude > 1e-4f ? _velocity.normalized : _forward;
             Vector3 flat = Vector3.ProjectOnPlane(heading, Vector3.up);
@@ -441,14 +512,20 @@ namespace GranVia.Gameplay.Lab
                 float bank = _free ? 12f : 28f * Mathf.Sin(Mathf.Clamp01(_loop) * Mathf.PI);
                 transform.rotation = Quaternion.LookRotation(flat) * Quaternion.Euler(-6f, 0f, bank * _curveSide);
             }
+        }
 
+        /// <summary>Gira como una hélice, hacia donde iba el tajo: con la punta de la hoja por delante.</summary>
+        private void Spin(float dt)
+        {
+            Lay();
             // Más vueltas cuanto más rápido: a la vuelta, cuando acelera, zumba.
-            float spin = Mathf.Lerp(900f, 1700f, Mathf.InverseLerp(10f, 45f, _velocity.magnitude));
-            _spinner.localRotation *= Quaternion.Euler(0f, spin * _curveSide * dt, 0f);
+            _angle -= Mathf.Lerp(900f, 1700f, Mathf.InverseLerp(10f, 45f, _velocity.magnitude)) * dt;
+            Quaternion inHand = Quaternion.Slerp(_released, Quaternion.identity, Mathf.SmoothStep(0f, 1f, _age / LayTime));
+            _spinner.rotation = inHand * transform.rotation * Quaternion.Euler(0f, _angle, 0f);
 
             // Cerca de la cámara, del tamaño con el que se ve en las manos; lejos, más grande y amenazante.
-            float near = Mathf.InverseLerp(0.6f, 4f, Vector3.Distance(transform.position, _hand.position));
-            transform.localScale = Vector3.one * Mathf.Lerp(NearScale, ScytheBoomerang.FlightScale, Mathf.SmoothStep(0f, 1f, near));
+            float near = Mathf.InverseLerp(0.7f, 4f, Vector3.Distance(transform.position, _hand.position));
+            transform.localScale = Vector3.one * Mathf.Lerp(_handSize, ScytheBoomerang.FlightScale, Mathf.SmoothStep(0f, 1f, near));
         }
 
         private Vector3 HandPoint() => _hand.position + _hand.forward * 0.6f - _hand.up * 0.2f + _hand.right * 0.1f;

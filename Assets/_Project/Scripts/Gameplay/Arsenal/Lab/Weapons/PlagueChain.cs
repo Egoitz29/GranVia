@@ -34,7 +34,6 @@ namespace GranVia.Gameplay.Lab
         private float _maxKills = 9f;
         private float _delay = 0.1f;
         private float _hold = 0.3f;
-        private bool _drawn;
         private int _blocked; // Más cercanos que tapaba una pared en la cadena de ahora (para el informe).
 
         public override string Name => "Plaga encadenada";
@@ -55,17 +54,9 @@ namespace GranVia.Gameplay.Lab
 
         public override void Tick()
         {
-            // Al salir a la mano, el cristal se despierta.
-            if (Arsenal.View.Raise < 0.15f)
-            {
-                _drawn = false;
-            }
-            else if (!_drawn)
-            {
-                _drawn = true;
-                Arsenal.View.Plague.Pulse(0.55f);
-                Arsenal.Sounds.PlagueDraw();
-            }
+            PlagueRig staff = Arsenal.View.Plague;
+            staff.Caught ??= Arsenal.Sounds.Slap;
+            staff.Lit ??= Arsenal.Sounds.PlagueDraw;
         }
 
         public override void OnPress()

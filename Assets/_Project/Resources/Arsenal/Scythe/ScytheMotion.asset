@@ -41,8 +41,6 @@ MonoBehaviour:
   leftGrip: -0.008
   rightShoulder: {x: 0.24, y: -0.62, z: 0.02}
   leftShoulder: {x: -0.3, y: -0.62, z: 0.1}
-  leftHandRest: {x: 0, y: 0, z: 0}
-  leftHandJoin: 0
   wristGive: 22
   trailFrom: 0.18
   trailUntil: 0.6

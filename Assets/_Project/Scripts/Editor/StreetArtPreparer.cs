@@ -261,6 +261,9 @@ namespace GranVia.EditorTools
 
         // ---------------------------------------------------------------- Prefabs
 
+        /// <summary>La paleta con la luz de los peatones (sol más suave y tono por cara). Las armas siguen con Paleta.mat.</summary>
+        private const string CityMaterialPath = "Assets/_Project/Art/Estilo/PaletaCiudad.mat";
+
         private static Material _glass;
         private static Material _foliage;
 
@@ -293,6 +296,7 @@ namespace GranVia.EditorTools
                     Object.DestroyImmediate(imported);
                 }
 
+                var city = AssetDatabase.LoadAssetAtPath<Material>(CityMaterialPath);
                 foreach (MeshRenderer renderer in model.GetComponentsInChildren<MeshRenderer>())
                 {
                     renderer.lightProbeUsage = LightProbeUsage.Off;
@@ -309,6 +313,10 @@ namespace GranVia.EditorTools
                     else if (renderer.name.Contains("Copa") && _foliage != null)
                     {
                         renderer.sharedMaterial = _foliage;
+                    }
+                    else if (city != null)
+                    {
+                        renderer.sharedMaterial = city;
                     }
                 }
 

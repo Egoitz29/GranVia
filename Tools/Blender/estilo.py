@@ -33,7 +33,7 @@ import zlib
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, noise
 
 # --------------------------------------------------------------------------------------------- Paleta
 # Nombre -> (hex, acabado). Acabados: mate, satinado, brillo, cristal (no metal) y metal, metal_mate.
@@ -50,7 +50,8 @@ FILAS = [
     [('crema', '#EBD9BA', 'mate'), ('arena', '#D9B98E', 'mate'), ('ocre', '#CF9B5C', 'mate'),
      ('terracota', '#C9805F', 'mate'), ('ladrillo', '#B0614A', 'mate'), ('ladrillo_oscuro', '#87473A', 'mate'),
      ('cornisa', '#F3EAD8', 'mate'), ('granito', '#A9A39A', 'mate'), ('granito_oscuro', '#7D776F', 'mate'),
-     ('pizarra', '#4F5866', 'satinado'), ('zinc', '#6F7C8A', 'metal_mate')],
+     ('pizarra', '#4F5866', 'satinado'), ('zinc', '#6F7C8A', 'metal_mate'), ('salmon', '#DB9A7C', 'mate'), ('salvia', '#9FB08C', 'mate'),
+     ('niebla', '#8AA5B8', 'mate'), ('mostaza', '#DDAF5A', 'mate')],
     # 2 · Suelo.
     [('losa', '#D2C3A7', 'mate'), ('losa_oscura', '#B4A386', 'mate'), ('bordillo', '#9C958A', 'mate'),
      ('asfalto', '#4B4A55', 'mate'), ('asfalto_claro', '#615F6A', 'mate'), ('pintura_vial', '#EFE8D8', 'mate'),
@@ -353,6 +354,32 @@ def normales(o, angulo=ANGULO_VIVO[0]):
     _aplicar(o, m)
 
 
+# Temblor de los vértices de las piezas de la ciudad (m) y lado de la retícula del ruido, por tipo de pieza.
+TEMBLOR = {'hito': (0.03, 0.8)}
+TEMBLOR_NORMAL = (0.014, 0.4)
+
+
+def facetar(o, tipo, d):
+    """Acabado de la ciudad, el mismo de los peatones: nada a escuadra perfecta (cada vértice se mueve un poco, según
+    su posición, así que las piezas siguen encajando y los LOD coinciden) y cada cara plana, con su tono. De lejos
+    (LOD2) las normales se suavizan para que no parpadee."""
+    amplitud, celda = TEMBLOR.get(tipo, TEMBLOR_NORMAL)
+    desfase = Vector((17.3, 5.1, 9.7))
+    for v in o.data.vertices:
+        v.co += noise.noise_vector(v.co / celda + desfase) * amplitud * (0.35 if v.co.z < 0.02 else 1.0)
+    if d >= 2:
+        normales(o, ANGULO_VIVO[2])
+        return
+    m = o.modifiers.new('Triangulos', 'TRIANGULATE')
+    m.keep_custom_normals = False
+    _aplicar(o, m)
+    if o.data.has_custom_normals:
+        _activar(o)
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    o.data.polygons.foreach_set('use_smooth', [False] * len(o.data.polygons))
+    o.data.update()
+
+
 def unir(objs, nombre):
     _activar(objs[0])
     for o in objs:
@@ -389,7 +416,11 @@ def lods(nombre, construir, tipo, niveles=3):
     for d in range(niveles):
         o = construir(d)
         o.name = o.data.name = f'{nombre}_LOD{d}' if niveles > 1 else nombre
-        normales(o, ANGULO_VIVO[min(d, 2)])
+        if o.get('granvia_facetas'):
+            del o['granvia_facetas']
+            facetar(o, tipo, d)
+        else:
+            normales(o, ANGULO_VIVO[min(d, 2)])
         if triangulos(o) > tope[d]:
             print(f'estilo: {o.name} tiene {triangulos(o)} triángulos (tope {tope[d]}): se simplifica')
             simplificar(o, tope[d])

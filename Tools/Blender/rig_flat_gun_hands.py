@@ -27,12 +27,13 @@ acompaña al gatillo cuando este gira triggerAngle. Ojo: volver a ejecutar impor
 poner las manos de su configuración y pisa lo exportado desde aquí.
 
 La guadaña sale como se ve en el juego en reposo, delante de la cámara "Camara" (Numpad 0): colocada con restPosition y
-restShaft/restBlade de ScytheMotion y cada mano girada hacia su hombro como hace ScytheRig.PoseHand. La izquierda queda
-donde la deja el juego en reposo: apartada leftHandRest del mástil, por debajo de la cámara. Las piezas de la guadaña cuelgan de
-Pose_Scythe (no lo muevas) y cada esqueleto de Giro_Scythe_<Mano>. Las manos se pueden llevar a otro sitio del mástil: al
-exportar, ScytheMotion recibe dónde agarra cada una (rightGrip, leftGrip; leftHandRest a 0, así la izquierda no se aparta
-en reposo) y cada mano se guarda respecto al giro que le dará ScytheRig ahí. El juego reproduce lo que veas aquí en reposo;
-en el tajo las manos siguen agarradas a esas alturas y girando hacia los hombros.
+restShaft/restBlade de ScytheMotion y cada mano girada hacia su hombro como hace ScytheRig.PoseHand. Las piezas de la guadaña
+cuelgan de Pose_Scythe (no lo muevas) y cada esqueleto de Giro_Scythe_<Mano>. Las manos se pueden llevar a otro sitio del mástil:
+al exportar, ScytheMotion recibe dónde agarra cada una (rightGrip, leftGrip) y cada mano se guarda respecto al giro que le dará
+ScytheRig ahí. El juego reproduce lo que veas aquí en reposo.
+
+Las manos de la guadaña y del subfusil salen hueso a hueso: los mueven sus tomas (tomas_scythe.py, tomas_smg.py), que parten de estos
+.blend. Si aquí cambia una postura, hay que volver a crear y exportar las tomas de esa arma.
 Ojo: volver a crear el .blend de la guadaña pone las manos con los dedos de create_arsenal_toon.py, a las alturas de ScytheMotion.
 """
 
@@ -143,9 +144,7 @@ def scythe_rest(root, overrides=None):
         forward -= axis * forward.dot(axis)
         forward = rotate_towards(forward.normalized(), (grip - shoulder).normalized(), math.radians(m["wristGive"]))
         axis -= forward * axis.dot(forward)
-        # En reposo la izquierda no agarra: se aparta leftHandRest (en el espacio de la cámara) sin cambiar su giro.
-        place = grip + (m["leftHandRest"] if name == "HandL" else Vector())
-        pivots[name] = Matrix.Translation(place) @ look_rotation(forward, axis).to_4x4() @ Matrix.Scale(scale, 4)
+        pivots[name] = Matrix.Translation(grip) @ look_rotation(forward, axis).to_4x4() @ Matrix.Scale(scale, 4)
     return holder, pivots
 
 
@@ -224,8 +223,8 @@ def grip_point(rig):
 
 def adapt_scythe(root):
     """
-    Lleva a ScytheMotion dónde agarra cada mano en el .blend (rightGrip, leftGrip: su altura sobre el mástil; en reposo
-    la izquierda ya no se aparta) y devuelve los giros de las manos que calculará el juego con eso, en Unity.
+    Lleva a ScytheMotion dónde agarra cada mano en el .blend (rightGrip, leftGrip: su altura sobre el mástil) y devuelve
+    los giros de las manos que calculará el juego con eso, en Unity.
     """
     bpy.context.view_layer.update()
     holder, _ = scythe_rest(root)
@@ -235,9 +234,8 @@ def adapt_scythe(root):
     for name in ("HandR", "HandL"):
         point = SWAP @ grip_point(bpy.data.objects[f"Scythe_{name}_Rig"])
         grips[name] = (point - m["restPosition"]).dot(axis) / m["scaleMin"]
-    write_motion(root, "Scythe", {"rightGrip": (f"{grips['HandR']:.3f}", "shaftEndMargin"), "leftGrip": (f"{grips['HandL']:.3f}", "rightGrip"),
-                                  "leftHandRest": ("{x: 0, y: 0, z: 0}", "leftShoulder")})
-    print(f"MANOS ScytheMotion: rightGrip {grips['HandR']:.3f}, leftGrip {grips['HandL']:.3f}, leftHandRest 0")
+    write_motion(root, "Scythe", {"rightGrip": (f"{grips['HandR']:.3f}", "shaftEndMargin"), "leftGrip": (f"{grips['HandL']:.3f}", "rightGrip")})
+    print(f"MANOS ScytheMotion: rightGrip {grips['HandR']:.3f}, leftGrip {grips['HandL']:.3f}")
     return scythe_rest(root)[1]
 
 
@@ -264,27 +262,33 @@ def world_points(obj):
     return [obj.matrix_world @ v.co for v in obj.data.vertices]
 
 
+def index_finger(weapon):
+    """El índice de la derecha, de una pieza o falange a falange (la primera, la del nudillo)."""
+    return sorted((o for o in bpy.data.objects if re.fullmatch(rf"{weapon}_HandR_Index\d?", o.name)), key=lambda o: o.name)
+
+
 def finger_follow(weapon, trigger_angle):
     """
     Cuánto se dobla el índice (grados, hacia la palma, en el eje x de su nudillo) para seguir al gatillo cuando este
-    gira trigger_angle: el dedo se cierra hasta quedar tan cerca del gatillo apretado como estaba del suelto.
-    Turn y Bend de Unity con +θ en x son -θ en el eje x de Blender. Devuelve (ángulo, hueco inicial en mm).
+    gira trigger_angle: el dedo se cierra hasta quedar tan cerca del gatillo apretado como estaba del suelto. Gira entero desde el
+    nudillo, también si va falange a falange. Turn y Bend de Unity con +θ en x son -θ en el eje x de Blender. Devuelve (ángulo,
+    hueco inicial en mm).
     """
     trigger = bpy.data.objects[f"{weapon}_Trigger"]
-    finger = bpy.data.objects[f"{weapon}_HandR_Index"]
+    phalanges = index_finger(weapon)
     pivot = trigger.matrix_world.translation
     turn = Matrix.Translation(pivot) @ Matrix.Rotation(math.radians(-trigger_angle), 4, trigger.matrix_world.to_3x3() @ Vector((1, 0, 0))) @ Matrix.Translation(-pivot)
     polygons = [tuple(p.vertices) for p in trigger.data.polygons]
     pulled = BVHTree.FromPolygons([turn @ p for p in world_points(trigger)], polygons)
     rest = BVHTree.FromPolygons(world_points(trigger), polygons)
-    points = world_points(finger)
+    points = [p for phalanx in phalanges for p in world_points(phalanx)]
 
     def gap(tree, verts):
         return min(tree.find_nearest(p)[3] for p in verts)
 
     start = gap(rest, points)
-    knuckle = finger.matrix_world.translation
-    axis = finger.matrix_world.to_3x3().normalized() @ Vector((1, 0, 0))
+    knuckle = phalanges[0].matrix_world.translation
+    axis = phalanges[0].matrix_world.to_3x3().normalized() @ Vector((1, 0, 0))
     angle = 0.0
     while angle < 60.0:
         bend = Matrix.Translation(knuckle) @ Matrix.Rotation(math.radians(-angle), 4, axis) @ Matrix.Translation(-knuckle)
@@ -552,11 +556,13 @@ def export(root, weapon):
         name = rig.name[:-len("_Rig")]
         mesh = next(o for o in rig.children if o.type == 'MESH')
         split = tuple(f for f in rig.get("split", "").split(",") if f)
+        if weapon in ("Scythe", "Smg"):
+            split = arsenal.HUESOS  # Hueso a hueso, para sus tomas (tomas_scythe.py, tomas_smg.py).
         arsenal.bake_rigged(rig, mesh, name, split, align_split=True)
         print(f"MANOS fija {name}" + (f" ({', '.join(split)} aparte)" if split else ""))
     bpy.context.view_layer.update()
     arsenal.bake_hands([o for o in bpy.data.objects if o.type == 'MESH'])
-    if f"{weapon}_HandR_Index" in bpy.data.objects and f"{weapon}_Trigger" in bpy.data.objects and os.path.exists(motion_path(root, weapon)):
+    if index_finger(weapon) and f"{weapon}_Trigger" in bpy.data.objects and os.path.exists(motion_path(root, weapon)):
         trigger_angle = read_motion(root, weapon).get("triggerAngle", 22.0)
         angle, start = finger_follow(weapon, trigger_angle)
         write_motion(root, weapon, {"fingerAngle": (f"{angle:g}", "triggerAngle"), "fingerBends": ("1", "fingerAngle")})

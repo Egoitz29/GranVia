@@ -46,6 +46,9 @@ namespace GranVia.Gameplay
             bool press = trigger && !_held;
             _held = trigger;
             rig.Trigger = inHand && trigger;
+            rig.DrumClick ??= _arsenal.Sounds.CylinderClick;
+            rig.Closed ??= _arsenal.Sounds.MagazineIn;
+            rig.Emptied ??= DropCasing;
             bool ready = inHand && view.CanAct;
             if (!ready)
             {
@@ -90,13 +93,19 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            _arsenal.Sounds.MagazineOut();
             float share = 0.35f + 0.65f * missing / m.magazine; // Meter una sola granada tarda menos que llenarlo.
             rig.Reload(m.reloadTime * share * _arsenal.ReloadScale, missing, () =>
             {
                 Ammo = Mathf.Min(Ammo + 1, m.magazine);
                 _arsenal.Sounds.CylinderClick();
-            }, () => _arsenal.Sounds.MagazineIn());
+            });
+        }
+
+        /// <summary>Un casquillo resbala por detrás del tambor, con la boca del arma hacia arriba.</summary>
+        private void DropCasing(Vector3 position)
+        {
+            Transform eye = _arsenal.View.Eye;
+            _arsenal.Effects.HeavyCasing(position, eye.up * -Random.Range(0.5f, 0.9f) - eye.forward * Random.Range(0.35f, 0.6f) + Random.insideUnitSphere * 0.2f);
         }
 
         private void Fire(WeaponView view, LauncherRig rig, LauncherMotion m)

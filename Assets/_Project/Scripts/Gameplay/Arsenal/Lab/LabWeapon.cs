@@ -139,7 +139,7 @@ namespace GranVia.Gameplay.Lab
         protected static bool KillImpact(Entity agent, Vector3 point, Vector3 velocity) => CrowdCommands.KillWithImpact(agent, point, velocity);
 
         /// <summary>Explosión de granada (mata, lanza cuerpos, asusta, humo y sonido).</summary>
-        protected void Blast(Vector3 center, float radius, float impulse) => Arsenal.Blast(center, radius, impulse);
+        protected void Blast(Vector3 center, float radius, float impulse) => Arsenal.Blast(center, radius, impulse, gibBodies: false);
 
         /// <summary>Mata sin explosión a todos los que hay a menos de <paramref name="radius"/>.</summary>
         protected static void KillAround(Vector3 center, float radius, bool bloodless = true) => CrowdCommands.KillInRadius(center, radius, bloodless);

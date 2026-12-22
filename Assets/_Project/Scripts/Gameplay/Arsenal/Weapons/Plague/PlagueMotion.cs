@@ -15,20 +15,19 @@ namespace GranVia.Gameplay
 
         public Vector3 restRotation = new Vector3(0f, -6f, 5f);
 
-        [Tooltip("Segundos en sacarlo.")]
-        [Min(0.05f)] public float raiseTime = 0.36f;
+        [Header("Al sacarlo (el gesto, en Tools/Blender/tomas_plague.py)")]
+        public TakeMotion draw = new TakeMotion
+        {
+            time = 0.34f,
+            holsterTime = 0.17f,
+            awayPosition = new Vector3(0.10f, -0.50f, -0.06f),
+            awayRotation = new Vector3(35f, -10f, -35f),
+        };
 
-        [Header("Disparo")]
-        [Tooltip("La embestida: el báculo se echa hacia delante y se inclina hacia el blanco, y vuelve.")]
-        public Vector3 thrustOffset = new Vector3(-0.045f, 0.02f, 0.11f);
+        [Tooltip("Lo que brilla el cristal (parte de lo de en calma) hasta que la izquierda lo enciende.")]
+        [Range(0f, 1f)] public float asleep = 0.1f;
 
-        public Vector3 thrustRotation = new Vector3(24f, -5f, 3f);
-
-        [Tooltip("Segundos que tarda en llegar delante y en volver.")]
-        [Min(0.01f)] public float thrustIn = 0.055f;
-
-        [Min(0.05f)] public float thrustOut = 0.42f;
-
+        [Header("Disparo (la embestida, en la misma toma)")]
         [Tooltip("Retroceso: el arma (fuerza del golpe) y la cámara (grados).")]
         [Min(0f)] public float modelKick = 0.55f;
 

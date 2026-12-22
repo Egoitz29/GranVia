@@ -117,6 +117,12 @@ namespace GranVia.Gameplay
         private const float GibShare = 0.6f;
         private const float CursedGibShare = 0.35f;
 
+        /// <summary>
+        /// Metros desde el centro en los que una bala maldita revienta a un cadáver: se mide a su cadera y tumbado ocupa casi
+        /// dos metros, así que basta con apuntarle a la cabeza o a los pies.
+        /// </summary>
+        private const float CursedBodyReach = 1f;
+
         /// <summary>Lo que se mete entre la gente (m) una granada que acierta de lleno a alguien antes de estallar (ver <see cref="IntoCrowd"/>).</summary>
         private const float CrowdDepth = 1.2f;
 
@@ -492,6 +498,7 @@ namespace GranVia.Gameplay
             _launcher = new GrenadeLauncher(this, _player);
             _view.MagazineOut += _sounds.MagazineOut;
             _view.MagazineIn += OnMagazineIn;
+            _view.MagazineSlap += _sounds.Slap;
             _view.BoltBack += _sounds.BoltBack;
             _view.BoltHome += _sounds.BoltHome;
             return true;
@@ -749,13 +756,14 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// Explosión: mata en círculo, lanza los cuerpos (solo los nuevos: a los ya caídos no los toca) y asusta a media calle.
+        /// Explosión: mata en círculo, lanza los cuerpos y asusta a media calle.
         /// Con <paramref name="grounded"/> a false (una bala en un cuerpo o una pared) el fuego sale en
         /// <paramref name="center"/> y no hay onda de polvo en el suelo. Con <paramref name="shot"/> (la onda de una bala)
         /// los muertos caen siempre como ragdoll, igual que el que recibe el disparo. Los de cerca del centro salen en
-        /// trozos (ver <see cref="GibRadius"/>), sea cual sea el arma.
+        /// trozos (ver <see cref="GibRadius"/>), sea cual sea el arma. A los ya caídos solo los tocan una granada o una bala maldita: revienta
+        /// a unos pocos de los más cercanos (ver <see cref="CrowdCommands.GibBodies"/>); los demás no se mueven.
         /// </summary>
-        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false)
+        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false, bool gibBodies = true)
         {
             Vector3 ground = center;
             foreach (RaycastHit hit in Physics.RaycastAll(center + Vector3.up * 0.3f, Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -768,11 +776,16 @@ namespace GranVia.Gameplay
 
             bool big = radius > 2.5f;
             // Se mira antes de matar (las muertes se aplican después, en la simulación): ¿había alguien vivo dentro?
-            bool victims = CrowdCommands.TryFindRandomAgentInRadius(ground, radius, (uint)Random.Range(1, int.MaxValue), out _, out _);
+            bool victims = CrowdCommands.AnyAgentInRadius(ground, radius);
 
             // La granada lanza los cuerpos por los aires; la onda de una bala maldita, apenas.
             float gibs = Mathf.Min(GibRadius, radius * (big ? GibShare : CursedGibShare));
             CrowdCommands.KillInBlast(ground, radius, impulse, big ? BlastLift : 0.5f, gibs, shot);
+            if (gibBodies && gibs > 0f)
+            {
+                CrowdCommands.GibBodies(ground, shot ? Mathf.Max(gibs, CursedBodyReach) : gibs, impulse, big ? BlastLift : 0.5f, shot);
+            }
+
             if (victims)
             {
                 BlastBlood(ground, radius, big);

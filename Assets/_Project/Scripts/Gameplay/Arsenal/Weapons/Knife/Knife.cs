@@ -59,6 +59,8 @@ namespace GranVia.Gameplay
             KnifeRig rig = view.Knife;
             if (inHand && !_wasInHand)
             {
+                rig.Tossed ??= _arsenal.Sounds.KnifeToss;
+                rig.Caught ??= _arsenal.Sounds.KnifeCatch;
                 _arsenal.Sounds.KnifeDraw();
             }
 

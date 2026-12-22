@@ -1561,6 +1561,8 @@ namespace GranVia.Gameplay
         {
             int moving = 0, total = 0, slow = 0, crawling = 0;
             float fastest = 0f, stretched = 0f, highest = 0f;
+            var sunken = new StringBuilder(); // Trozos que han atravesado el suelo.
+            int sunkenCount = 0;
             foreach (CrowdRagdoll body in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
             {
                 total++;
@@ -1572,6 +1574,14 @@ namespace GranVia.Gameplay
                 foreach (Rigidbody part in body.Bodies)
                 {
                     stretched = Mathf.Max(stretched, Vector3.Distance(part.position, body.Hips.position));
+                    if (part.position.y < body.transform.position.y - 1f)
+                    {
+                        sunkenCount++;
+                        if (sunkenCount <= 12)
+                        {
+                            sunken.Append($" {body.name}/{part.name} {part.position.y - body.transform.position.y:0.0}");
+                        }
+                    }
                 }
 
                 highest = Mathf.Max(highest, body.Hips.position.y - Camera.main.transform.position.y);
@@ -1603,7 +1613,7 @@ namespace GranVia.Gameplay
 
                 Log($"cadáveres: {pieces} piezas, {shown} visibles; la más cercana a {nearest:0.0} m: {sample}");
             }
-            Log($"cuerpos: {total} muñecos en uso de {pool} en el pool, {corpses} cadáveres fijos, {moving} en movimiento ({slow} ya parados sin congelar, {crawling} temblando a menos de 1 m/s), máximo {fastest:0.0} m/s, parte más lejana de su cadera {stretched:0.00} m, el más alto {highest:0.0} m sobre la vista");
+            Log($"cuerpos: {total} muñecos en uso de {pool} en el pool, {corpses} cadáveres fijos, {moving} en movimiento ({slow} ya parados sin congelar, {crawling} temblando a menos de 1 m/s), máximo {fastest:0.0} m/s, parte más lejana de su cadera {stretched:0.00} m, el más alto {highest:0.0} m sobre la vista, bajo el suelo {sunkenCount}:{sunken}");
         }
 
         private IEnumerator ReapOne()

@@ -254,6 +254,10 @@ namespace GranVia.Gameplay
             EmitMesh(_casings, position, velocity, new Vector3(0.009f, 0.009f, 0.022f), 0.75f, 1400f);
         }
 
+        /// <summary>El casquillo gordo de una granada del lanzagranadas.</summary>
+        public void HeavyCasing(Vector3 position, Vector3 velocity) =>
+            EmitMesh(_casings, position, velocity, new Vector3(0.033f, 0.033f, 0.046f), 1.2f, 500f);
+
         /// <summary>Bala en piedra o asfalto: unas chispas, una bocanada de polvo y algún cascote.</summary>
         public void StoneHit(Vector3 point, Vector3 normal)
         {

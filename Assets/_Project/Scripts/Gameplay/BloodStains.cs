@@ -46,7 +46,13 @@ namespace GranVia.Gameplay
         }
 
         private const int Stride = 48; // Stain y Drop ocupan lo mismo.
-        private const int DripCapacity = 8192;
+
+        /// <summary>
+        /// Manchas pequeñas que se guardan. Los trozos sueltan gotas por frame, no por segundo: cuantos más FPS, más manchas y
+        /// antes se borran las primeras.
+        /// </summary>
+        private const int DripCapacity = 16384;
+
         private const int DropCapacity = 4096;
         private const int DropVertices = 60; // Icosaedro: 20 caras sueltas.
         private const float DropGravity = 13f;

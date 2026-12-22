@@ -170,7 +170,7 @@ namespace GranVia.Environment
         /// <summary>
         /// Bisel máximo de las cajas (0 = aristas vivas). Con él, cada <see cref="Box"/> achaflana a 45° el
         /// contorno de su frente: el chaflán recoge la luz y da el acabado pulido de la guía de estilo. El
-        /// bisel crece con la pieza (15 % del lado menor) hasta este tope.
+        /// bisel crece con la pieza (24 % del lado menor) hasta este tope.
         /// </summary>
         public float AutoBevel { get; set; }
 
@@ -180,7 +180,7 @@ namespace GranVia.Environment
             Color color, bool bottom = true, bool sides = true)
         {
             float smallest = Mathf.Min(Mathf.Min(u1 - u0, v1 - v0), o1 - o0);
-            float b = AutoBevel > 0f ? Mathf.Min(Mathf.Clamp(0.15f * smallest, 0.025f, AutoBevel), 0.3f * smallest) : 0f;
+            float b = AutoBevel > 0f ? Mathf.Min(Mathf.Clamp(0.24f * smallest, 0.03f, AutoBevel), 0.34f * smallest) : 0f;
             if (b < 0.008f)
             {
                 b = 0f;
@@ -307,8 +307,47 @@ namespace GranVia.Environment
             }
         }
 
+        /// <summary>
+        /// Cuánto se mueve cada vértice (m): nada sale a escuadra perfecta, como los peatones, que tienen los vértices
+        /// movidos un 1 %. Sale de la posición, así que lo que se toca sigue tocándose y los dos LOD coinciden.
+        /// </summary>
+        public float Wonk { get; set; }
+
+        private const float WonkCell = 2.3f; // Lado de la retícula del ruido: ventanas vecinas se tuercen distinto.
+
+        private static Vector3 WonkCorner(int x, int y, int z)
+        {
+            unchecked
+            {
+                uint h = (uint)x * 1597334677u ^ (uint)y * 3812015801u ^ (uint)z * 2798796415u;
+                h = (h ^ (h >> 15)) * 2246822519u;
+                h ^= h >> 13;
+                return new Vector3((h & 1023u) / 511.5f - 1f, ((h >> 10) & 1023u) / 511.5f - 1f, ((h >> 20) & 1023u) / 511.5f - 1f);
+            }
+        }
+
+        private static Vector3 WonkAt(Vector3 p)
+        {
+            p /= WonkCell;
+            int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y), z = Mathf.FloorToInt(p.z);
+            float fx = p.x - x, fy = p.y - y, fz = p.z - z;
+            Vector3 Edge(int j, int k) => Vector3.LerpUnclamped(WonkCorner(x, y + j, z + k), WonkCorner(x + 1, y + j, z + k), fx);
+            return Vector3.LerpUnclamped(
+                Vector3.LerpUnclamped(Edge(0, 0), Edge(1, 0), fy), Vector3.LerpUnclamped(Edge(0, 1), Edge(1, 1), fy), fz);
+        }
+
         public Mesh ToMesh(string name)
         {
+            if (Wonk > 0f)
+            {
+                for (int i = 0; i < _vertices.Count; i++)
+                {
+                    // A lo ancho, la mitad: las piezas pegadas a la pared no se despegan ni se hunden en ella.
+                    Vector3 d = WonkAt(_vertices[i]) * Wonk;
+                    _vertices[i] += new Vector3(0.5f * d.x, d.y, 0.5f * d.z);
+                }
+            }
+
             var mesh = new Mesh
             {
                 name = name,
@@ -362,7 +401,7 @@ namespace GranVia.Environment
         /// <summary>Cuadrilátero visible por las dos caras (celosías, banderas, carteles sueltos).</summary>
         public void DoubleQuad(
             Vector3 a, Vector3 b, Vector3 c, Vector3 d, FacadeMaterial material, Color color, Vector2 uvMin, Vector2 uvMax,
-            Vector4 extra = default)
+            Vector4 extra = default, bool readableBack = false)
         {
             Vector3 normal = Vector3.Cross(d - a, c - a);
             if (normal.sqrMagnitude < 1e-8f)
@@ -372,7 +411,9 @@ namespace GranVia.Environment
 
             normal.Normalize();
             Quad(a, b, c, d, normal, material, color, uvMin, uvMax, extra);
-            Quad(b, a, d, c, -normal, material, color, new Vector2(uvMax.x, uvMin.y), new Vector2(uvMin.x, uvMax.y), extra);
+            // Por detrás se ve en espejo, como una bandera; con readableBack se lee igual que por delante (rótulos).
+            Quad(b, a, d, c, -normal, material, color, readableBack ? uvMin : new Vector2(uvMax.x, uvMin.y),
+                readableBack ? uvMax : new Vector2(uvMin.x, uvMax.y), extra);
         }
 
         /// <summary>

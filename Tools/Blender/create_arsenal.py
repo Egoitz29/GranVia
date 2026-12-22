@@ -476,6 +476,9 @@ FIST = {"Index": (-62, -72, -48), "Middle": (-64, -74, -48), "Ring": (-66, -76, 
 TRIGGER = {**FIST, "Index": (-26, -48, -30), "Thumb": (16, 4)}
 CUP = {"Index": (-34, -44, -30), "Middle": (-38, -46, -32), "Ring": (-40, -48, -32), "Pinky": (-42, -50, -34), "Thumb": (-34, -30)}
 
+# Todos los huesos que se mueven solos en una toma de sacar el arma (tomas.py): la palma se queda con los metacarpos de los dedos.
+HUESOS = ("Arm", "MetaThumb", "Thumb1", "Thumb2") + tuple(f"{finger}{i}" for finger in ("Index", "Middle", "Ring", "Pinky") for i in (1, 2, 3))
+
 # Centro de lo que se empuña, en el espacio del brazo (palma hacia -Z).
 GRIP_CENTER = Vector((0.0, 0.352, -0.030))
 
@@ -485,7 +488,7 @@ def hand(name, frame, curls, left=False, wrist=(0, 0, 0), thumb_spread=0.0, grip
     """
     Mano (con antebrazo y manga) empuñando. frame: del espacio de la empuñadura (Z = eje que se agarra,
     Y = hacia delante, la palma queda a +X en la derecha y a -X en la izquierda) al del arma.
-    split: dedos que salen como pieza aparte (<name>_<Dedo>, con el origen en el nudillo) para moverlos en el juego.
+    split: dedos (o huesos: HUESOS) que salen como pieza aparte (<name>_<Dedo>, con el origen en el nudillo) para moverlos en el juego.
     fit: BVHTree del arma (en su espacio): los dedos de fit_fingers (todos si no se dice) se cierran desde estirados,
     falange a falange, hasta tocarla, en vez de quedarse con los ángulos de curls. finger_trees: lo que toca algún dedo
     en vez del arma entera (el índice, solo el gatillo: así no se queda en el guardamonte). spreads: cuánto se abre
@@ -526,7 +529,8 @@ def hand(name, frame, curls, left=False, wrist=(0, 0, 0), thumb_spread=0.0, grip
 
 def bake_rigged(rig, mesh, name, split=(), align_split=False):
     """
-    La mano con su postura, fija en el espacio del arma, y los dedos de split como piezas aparte; borra el esqueleto.
+    La mano con su postura, fija en el espacio del arma, y lo de split como piezas aparte; borra el esqueleto. En split,
+    dedos enteros ("Index") o huesos sueltos ("Index2"; "Arm", con el origen en la muñeca): ver HUESOS.
     align_split: cada dedo suelto lleva el giro de su primera falange, así su eje x es el del nudillo y en el juego
     se dobla como un dedo (WeaponPart.Turn gira en el eje x de la pieza); sin él, la pieza va sin girar.
     """
@@ -537,8 +541,11 @@ def bake_rigged(rig, mesh, name, split=(), align_split=False):
     if place.determinant() < 0:  # La izquierda es la derecha en espejo.
         baked.flip_normals()
     groups = {g.index: g.name for g in mesh.vertex_groups}
-    knuckles = {finger: place @ rig.pose.bones[f"{finger}1"].head for finger in split}
-    turns = {finger: (place @ rig.pose.bones[f"{finger}1"].matrix).to_3x3().normalized() if align_split else None for finger in split}
+    first = {finger: rig.pose.bones.get(finger) or rig.pose.bones[f"{finger}1"] for finger in split}
+    knuckles = {finger: place @ (bone.tail if finger == "Arm" else bone.head) for finger, bone in first.items()}
+    turns = {finger: (place @ bone.matrix).to_3x3().normalized() if align_split else None for finger, bone in first.items()}
+    if place.determinant() < 0 and align_split:  # En espejo no es un giro: con el eje x al revés sí, y el dedo se dobla hacia el mismo lado.
+        turns = {finger: turn @ Matrix.Diagonal((-1, 1, 1)) for finger, turn in turns.items()}
     bpy.data.objects.remove(mesh)
     bpy.data.objects.remove(rig)
     baked.name = name

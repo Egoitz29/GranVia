@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import create_arsenal as arsenal  # noqa: E402
 import create_death_arm as arm  # noqa: E402
 import create_hands_toon as hands  # noqa: E402
+import empunar  # noqa: E402
 
 COLORS = {  # Parecidos a los de WeaponSurface.cs, para las vistas previas.
     "Steel": (0.052, 0.058, 0.105), "SteelWorn": (0.20, 0.23, 0.34), "Edge": (0.72, 0.78, 0.88), "Wood": (0.23, 0.075, 0.025),
@@ -462,6 +463,9 @@ def build_smg():
 
 # --------------------------------------------------------------------------- granada
 
+PIN_RING = Vector((-0.0360, -0.004, 0.066))  # El centro de la anilla de la granada.
+
+
 def build_grenade():
     # La cara mira al jugador; la palanca queda bajo los dedos.
     turn = Matrix.Translation((0, -0.004, 0)) @ Matrix.Rotation(math.radians(140), 4, 'Z') @ Matrix.Translation((0, 0.004, 0))
@@ -480,11 +484,44 @@ def build_grenade():
     for mesh in lever.meshes:
         mesh.transform(turn)
     lever.finish()
-    pin = ToonPart("Grenade_Pin", (0.016, -0.004, 0.062))
+    # La anilla, hacia la izquierda: tira de ella el índice de la otra mano.
+    pin = ToonPart("Grenade_Pin", PIN_RING)
     pin.sweep([((0.0200, -0.004, 0.066), 0.0022), ((-0.0200, -0.004, 0.066), 0.0022)], "Edge", 5)
-    pin.sweep([((0.0360 + 0.0160 * math.cos(a), -0.004, 0.066 + 0.0160 * math.sin(a)), 0.0029) for a in (2 * math.pi * k / 10 for k in range(10))], "Edge", 5, closed=True)
+    pin.sweep([(PIN_RING + Vector((0.0160 * math.cos(a), 0, 0.0160 * math.sin(a))), 0.0029) for a in (2 * math.pi * k / 10 for k in range(10))], "Edge", 5, closed=True)
     pin.finish()
-    arsenal.hand("Grenade_HandR", arsenal.frame((0, 0, -0.010), yaw=0), arsenal.CUP, wrist=(0, 0, 8), grip=Vector((0.002, 0.368, -0.047)))
+    # La palma por detrás de la calavera, los dedos por encima de la palanca y el pulgar sobre la frente.
+    grab("Grenade", "R", (0.42, -0.45, 0.10), center=(0, 0, -0.008), fingers=(-0.10, 0.85, 0.45), palm=(-0.98, -0.10, 0.10), grip=(0, 0.352, -0.060),
+         thumb=(-0.030, -0.010, 0.030), split=arsenal.HUESOS)
+    spare("Grenade")
+
+
+# --------------------------------------------------------------------------- manos que empuñan (ver empunar.py)
+
+# Cómo se lleva cada arma en reposo: restPosition y restRotation de su <Arma>Motion (Unity, cámara de brazos). Solo sirve para
+# saber por dónde queda el codo y que el antebrazo salga hacia él. Si se cambia mucho la postura, conviene volver a exportar.
+EN_MANO = {
+    "Grenade": ((0.14, -0.13, 0.42), (0, -6, 0)),
+    "Chainsaw": ((0.23, -0.30, 0.36), (-15, -24, 8)),
+    "Knife": ((0.20, -0.08, 0.46), (-32, -10, -8)),
+    "Minigun": ((0.24, -0.40, 0.48), (-3, -14, 6)),
+    "Launcher": ((0.165, -0.228, 0.37), (-2, -3, 2)),
+    "Plague": ((0.23, -0.25, 0.46), (0, -6, 5)),
+}
+LIBRES = ("Hand", "Blood", "Rope", "Hinge", "Crane", "Round", "Shell")  # Lo que no cuenta como arma al cerrar los dedos sobre ella.
+
+
+def grab(weapon, side, elbow, **how):
+    """La mano side ("R" o "L") del arma, empuñando; elbow: el codo, visto desde la cámara de brazos (x derecha, y arriba, z delante)."""
+    bpy.context.view_layer.update()
+    gun = empunar.arbol([o for o in bpy.data.objects if o.type == 'MESH' and o.name.split("_")[0] == weapon
+                         and not any(word in o.name for word in LIBRES)])
+    empunar.empunar(f"{weapon}_Hand{side}", elbow=empunar.codo(EN_MANO[weapon], elbow), gun=gun, left=side == "L", **how)
+
+
+def spare(weapon):
+    """La izquierda de un arma que se lleva con una mano: solo sale en sus tomas (tomas_<arma>.py). Quieta, abajo, donde no se ve."""
+    away = empunar.codo(EN_MANO[weapon], (-0.26, -0.52, 0.24))
+    grab(weapon, "L", (-0.34, -0.60, 0.02), center=away, fingers=(0.40, 0.70, 0.60), palm=(0.80, -0.30, 0.10), rest_palm=False, split=arsenal.HUESOS)
 
 
 # --------------------------------------------------------------------------- motosierra (arma de prueba)
@@ -620,6 +657,7 @@ def build_chainsaw():
     for k in range(8):
         angle = 2 * math.pi * (k + 0.5) / 8
         part.box(heart + Vector((-0.0195, 0.0350 * math.cos(angle), 0.0350 * math.sin(angle))), (0.0040, 0.0240, 0.0075), "Hole", 0.0, (math.degrees(angle), 0, 0))
+    part.lathe((-0.054, 0.104, 0.044), (-1, 0, 0), [(0, 0.0120), (0.009, 0.0110), (0.012, 0.0070)], "Steel", 8)  # Casquillo de la cuerda.
     for y in (0.112, 0.298):  # Tapones de gasolina y aceite.
         part.lathe((-0.049, y, -0.042), (-1, 0, 0), [(0, 0.0190), (0.011, 0.0190), (0.014, 0.0150)], "Rubber", 8)
         part.box((-0.0640, y, -0.042), (0.0050, 0.0260, 0.0060), "SteelWorn", 0.0, (25, 0, 0))
@@ -638,11 +676,11 @@ def build_chainsaw():
     grip = [((0, 0.100, 0.076), 0.0200), ((0, 0.052, 0.074), 0.0190), ((0, 0.022, 0.052), 0.0185), ((0, 0.000, 0.000), 0.0185), ((0, -0.020, -0.056), 0.0190), ((0, -0.016, -0.078), 0.0150)]
     part.sweep(grip, "Rubber", 8, 0.9)
     part.sweep([((0, -0.016, -0.076), 0.0135), ((0, 0.030, -0.086), 0.0110), ((0, 0.095, -0.062), 0.0130)], "Paint", 6, 1.5)
-    # Asa delantera: un tubo que rodea el cuerpo, remendado con cinta.
-    bar = [(-0.058, 0.170, -0.052), (-0.092, 0.166, -0.030), (-0.102, 0.164, 0.050), (-0.092, 0.164, 0.130), (-0.066, 0.164, 0.158), (0.050, 0.164, 0.158), (0.078, 0.166, 0.130), (0.076, 0.170, 0.030)]
+    # Asa delantera: un tubo que rodea el cuerpo, remendado con cinta. Por la izquierda va separado para que quepan los dedos.
+    bar = [(-0.058, 0.170, -0.052), (-0.101, 0.166, -0.030), (-0.111, 0.164, 0.050), (-0.101, 0.164, 0.130), (-0.072, 0.164, 0.158), (0.050, 0.164, 0.158), (0.078, 0.166, 0.130), (0.076, 0.170, 0.030)]
     part.sweep([(p, 0.0135) for p in bar], "Rubber", 8)
     part.sweep([((0.016, 0.164, 0.158), 0.0165), ((0.036, 0.164, 0.158), 0.0175), ((0.054, 0.164, 0.156), 0.0165)], "Tape", 8)
-    part.sweep([((-0.101, 0.164, 0.030), 0.0165), ((-0.102, 0.164, 0.062), 0.0170)], "Tape", 8)
+    part.sweep([((-0.110, 0.164, 0.020), 0.0165), ((-0.111, 0.164, 0.044), 0.0170)], "Tape", 8)
     # Protector de la mano.
     part.box((-0.018, 0.230, 0.144), (0.1200, 0.0100, 0.0420), "Rubber", 0.0040, (-18, 0, 0))
     for way in (-1, 1):
@@ -687,16 +725,22 @@ def build_chainsaw():
         piece.finish()
     saw_blood()
 
-    # Tirador del arranque y su cuerda (largo 1 hacia delante: el juego la estira).
-    pull = ToonPart("Chainsaw_Pull", (-0.066, 0.104, 0.044))
-    pull.box((-0.066, 0.104, 0.044), (0.0180, 0.0150, 0.0460), "Wrap", 0.0040)
+    # Tirador del arranque, separado de la carcasa para que quepan los dedos por detrás, y su cuerda, que sale del casquillo (largo 1
+    # hacia delante: el juego la apunta al tirador y la estira).
+    pull = ToonPart("Chainsaw_Pull", (-0.086, 0.104, 0.044))
+    pull.box((-0.086, 0.104, 0.044), (0.0150, 0.0150, 0.0560), "Wrap", 0.0040)
     pull.finish()
-    rope = ToonPart("Chainsaw_Rope")
-    rope.box((0, 0.5, 0), (0.0045, 1.0, 0.0045), "Bone", 0.0)
+    rope = ToonPart("Chainsaw_Rope", (-0.064, 0.104, 0.044))
+    rope.box((-0.064, 0.604, 0.044), (0.0045, 1.0, 0.0045), "Bone", 0.0)
     rope.finish()
 
-    arsenal.hand("Chainsaw_HandR", arsenal.frame((0.0, -0.002, -0.002), pitch=20), arsenal.TRIGGER, wrist=(-4, 0, 8))
-    arsenal.hand("Chainsaw_HandL", arsenal.frame((-0.102, 0.164, 0.088), yaw=-12), arsenal.FIST, left=True, wrist=(-10, 0, -16))
+    # Cada mano se cierra solo sobre su asa (un tubo): estirados, los dedos tropezaban antes con el cuerpo.
+    rear = empunar.tubo([((0, 0.045, 0.070), 0.0180), ((0, 0.022, 0.052), 0.0178), ((0, 0, 0), 0.0178), ((0, -0.020, -0.056), 0.0180), ((0, -0.022, -0.075), 0.0180)])
+    front = empunar.tubo([((-0.107, 0.165, 0.000), 0.0135), ((-0.111, 0.164, 0.050), 0.0135), ((-0.101, 0.164, 0.130), 0.0130), ((-0.072, 0.164, 0.158), 0.0130)])
+    grab("Chainsaw", "R", (0.34, -0.55, -0.05), center=(0, -0.004, -0.006), fingers=(0.22, 0.95, 0), palm=(-0.97, 0.22, 0), held=rear,
+         trigger=(0, 0.047, 0.028), thumb="Middle2", split=arsenal.HUESOS)
+    grab("Chainsaw", "L", (-0.12, -0.55, 0.10), center=(-0.107, 0.164, 0.104), fingers=(0.10, 0.97, 0.25), palm=(0.98, -0.10, -0.12), held=front,
+         thumb="Index3", split=arsenal.HUESOS)
     arsenal.marker("Chainsaw_Exhaust", (-0.060, 0.374, 0.080))
     arsenal.marker("Chainsaw_Bite", (0, 0.640, 0.012))
 
@@ -762,12 +806,8 @@ def build_knife():
                 stain(blood, way * (x + 0.0003 * level), points, "Blood")
         blood.finish()
 
-    # Los dedos se cierran desde estirados hasta tocar el mango y la palma se apoya en él (con los ángulos
-    # fijos del puño quedaban huecos y las puntas asomaban por detrás); el pulgar, cerrado encima del índice.
-    bpy.context.view_layer.update()
-    knife = solid_tree([bpy.data.objects["Knife"]])
-    arsenal.hand("Knife_HandR", arsenal.frame((0.0, 0.0, 0.0), pitch=0), {**arsenal.FIST, "Thumb": (-44, -58)}, wrist=(-4, 0, 6),
-                 fit=knife, fit_fingers=("Index", "Middle", "Ring", "Pinky"))
+    # Puño cerrado sobre el mango, con el pulgar cruzado por encima del índice.
+    grab("Knife", "R", (0.40, -0.42, 0.15), center=(0, 0, -0.002), fingers=(0.10, 0.99, 0.15), palm=(-0.99, 0.10, 0), thumb="Index3", split=arsenal.HUESOS)
     arsenal.marker("Knife_Tip", (0, 0.004, -0.346))
 
 
@@ -782,13 +822,6 @@ GUN_Z = 0.105        # Altura del eje de los cañones.
 GUN_HUB = 0.262      # Donde empiezan los cañones (Y).
 GUN_RING = 0.030     # Distancia de cada cañón al eje.
 GUN_LENGTH = 0.470   # Largo de los cañones.
-# La derecha en el asa de arriba (ver build_minigun): cuánto se gira la mano sobre la vertical (el antebrazo hacia atrás),
-# alrededor de la barra (la palma de cara abajo) y hacia el hombro (grados), y cómo se dobla la muñeca.
-MINIGUN_HANDLE_TURN = -30.0
-MINIGUN_HANDLE_YAW = 90.0
-MINIGUN_HANDLE_ROLL = -25.0
-MINIGUN_HANDLE_WRIST = (75.0, 0.0, 0.0)  # Muñeca doblada: el antebrazo baja hacia la cadera.
-MINIGUN_HANDLE_GRIP = Vector((0.0, 0.365, -0.016))  # La barra, en la base de los dedos.
 
 
 def build_minigun():
@@ -872,26 +905,12 @@ def build_minigun():
     mag.box((0.1180, 0.136, -0.024), (0.0020, 0.0060, 0.0100), "Edge", 0.0)
     mag.finish()
 
-    # Se lleva a la cadera: la derecha agarra el asa de arriba por encima (la palma sobre la goma, los dedos cerrados
-    # por debajo de la barra y el antebrazo hacia atrás, a la derecha y arriba, hacia el hombro); la izquierda, el puño
-    # delantero. Los dedos se cierran hasta tocar el arma, así no se quedan huecos ni la atraviesan.
-    bpy.context.view_layer.update()
-    gun = solid_tree([o for o in bpy.data.objects if o.type == 'MESH' and o.name.split("_")[0] == "Minigun"])
-    fingers = ("Index", "Middle", "Ring", "Pinky")
-    handle = Vector((0, 0.112, 0.214))
-    turn = Matrix.Translation(handle) @ Matrix.Rotation(math.radians(MINIGUN_HANDLE_TURN), 4, 'Z') @ Matrix.Translation(-handle)
-    # Solo el asa (la barra de arriba con su goma), para cerrar los dedos de la derecha: con el arma entera tocaban
-    # antes el cajón de debajo y se quedaban estirados por encima de la barra.
-    from mathutils.bvhtree import BVHTree
-    ring = [(0.0095 * math.cos(2 * math.pi * k / 12), 0.0095 * math.sin(2 * math.pi * k / 12)) for k in range(12)]
-    bar_points = [Vector((x, y, handle.z + z)) for y in (0.060, 0.165) for x, z in ring]
-    bar = BVHTree.FromPolygons(bar_points, [(k, (k + 1) % 12, 12 + (k + 1) % 12, 12 + k) for k in range(12)]
-                               + [tuple(range(12)), tuple(range(23, 11, -1))])
-    arsenal.hand("Minigun_HandR", turn @ arsenal.frame(handle, pitch=90, yaw=MINIGUN_HANDLE_YAW, roll=MINIGUN_HANDLE_ROLL), arsenal.FIST,
-                 wrist=MINIGUN_HANDLE_WRIST, grip=MINIGUN_HANDLE_GRIP, fit=gun, fit_fingers=fingers,
-                 finger_trees={finger: bar for finger in fingers})
-    arsenal.hand("Minigun_HandL", arsenal.frame((0, 0.249, -0.024), pitch=-6, yaw=-24), arsenal.FIST, left=True, wrist=(-10, 0, -16),
-                 fit=gun, fit_fingers=fingers + ("Thumb",))
+    # Se lleva a la cadera: la derecha agarra el asa de arriba desde la derecha (la palma contra la goma, los dedos por encima y
+    # cerrados por la izquierda, el pulgar por detrás) y el antebrazo cae recto hacia la esquina de abajo a la derecha; la
+    # izquierda, el puño delantero. La derecha se cierra solo sobre la barra: con el arma entera tocaba antes el cajón de debajo.
+    bar = empunar.tubo([((0, 0.050, 0.213), 0.0095), ((0, 0.180, 0.213), 0.0095)])
+    grab("Minigun", "R", (0.44, -0.42, 0.48), center=(0, 0.112, 0.214), fingers=(-0.62, 0.25, 0.68), palm=(-0.74, 0, -0.60), held=bar, thumb="Index2", split=arsenal.HUESOS)
+    grab("Minigun", "L", (-0.20, -0.55, 0.20), center=(0, 0.247, -0.018), fingers=(0.25, 0.95, 0.15), palm=(0.97, -0.25, 0), thumb="Middle2", split=arsenal.HUESOS)
     arsenal.marker("Minigun_Muzzle", (0, GUN_HUB + 0.030 + GUN_LENGTH, GUN_Z))
     arsenal.marker("Minigun_Eject", (0, 0.180, 0.034))
     arsenal.marker("Minigun_Motor", (0, -0.182, GUN_Z))
@@ -909,20 +928,29 @@ CYL_Y = 0.102        # Donde empieza el tambor (Y).
 CYL_LENGTH = 0.134   # Largo del tambor.
 CYL_RADIUS = 0.060   # Radio del tambor.
 CYL_RING = 0.038     # Distancia de cada recámara al eje.
+CYL_HINGE = (-0.0350, 0.0300)   # La bisagra del tambor (X, Z), abajo a la izquierda: gira ahí, con su brazo, y sale por la izquierda.
+CYL_OPEN = 88.0      # Grados que se abre.
 BORE_Z = CYL_Z + CYL_RING   # Altura del eje del cañón (la recámara de arriba).
 BARREL_Y = 0.252     # Donde empieza el cañón.
 BARREL_LENGTH = 0.282
 
 
-def solid_tree(objects):
-    """Las piezas dadas como un BVHTree en el espacio del arma, para cerrar los dedos sobre ellas."""
-    from mathutils.bvhtree import BVHTree
-    vertices, polygons = [], []
-    for obj in objects:
-        base = len(vertices)
-        vertices += [obj.matrix_world @ v.co for v in obj.data.vertices]
-        polygons += [tuple(base + i for i in p.vertices) for p in obj.data.polygons]
-    return BVHTree.FromPolygons(vertices, polygons)
+def launcher_open(point, degrees=CYL_OPEN):
+    """Donde queda, con el tambor abierto, un punto de lo que gira con él."""
+    hinge = Vector((CYL_HINGE[0], 0, CYL_HINGE[1]))
+    return Matrix.Rotation(math.radians(-degrees), 3, 'Y') @ (Vector(point) - hinge) + hinge
+
+
+def launcher_seat():
+    """La recámara por la que se recarga (arriba a la izquierda del tambor abierto): el culote de la granada metida."""
+    angle = math.pi / 2 + 2 * math.pi * 5 / 6
+    return launcher_open((CYL_RING * math.cos(angle), CYL_Y, CYL_Z + CYL_RING * math.sin(angle)))
+
+
+def shell_base(part, base):
+    """El culote de una granada, mirando hacia atrás: el reborde y el fulminante."""
+    part.lathe(base + Vector((0, 0.0005, 0)), (0, -1, 0), [(0, 0.0172), (0.0032, 0.0172), (0.0042, 0.0160)], "Brass", 10)
+    part.lathe(base - Vector((0, 0.0037, 0)), (0, -1, 0), [(0, 0.0062), (0.0010, 0.0062)], "SteelWorn", 8)
 
 
 def build_launcher():
@@ -978,6 +1006,15 @@ def build_launcher():
     part.sweep([((0.0, -0.081 - 0.012 * (1 - math.cos(a)), 0.072 + 0.012 * math.sin(a)), 0.0026) for a in (math.pi * k / 6 for k in range(7))], "SteelWorn", 5)
     part.finish()
 
+    # La bisagra del tambor: dos orejas, una en el escudo y otra en el buje. Aparte para que los dedos no la cuenten al cerrarse (LIBRES).
+    hinge = Vector((CYL_HINGE[0], 0, CYL_HINGE[1]))
+    lugs = ToonPart("Launcher_Hinge")
+    for y in (CYL_Y - 0.014, CYL_Y + CYL_LENGTH + 0.0085):
+        inner = Vector((-0.022, y, 0.052)) if y < CYL_Y else Vector((-0.012, y, 0.076))
+        lugs.sweep([(inner, 0.0085), (hinge + Vector((0, y, 0)), 0.0075)], "Steel", 6)
+        lugs.lathe(hinge + Vector((0, y - 0.0055, 0)), (0, 1, 0), [(0, 0.0070), (0.0012, 0.0082), (0.0098, 0.0082), (0.011, 0.0070)], "SteelWorn", 8)
+    lugs.finish()
+
     trigger = ToonPart("Launcher_Trigger", (0, 0.046, 0.044))
     trigger.sweep([((0, 0.046, 0.044), 0.0048), ((0, 0.0520, 0.030), 0.0046), ((0, 0.0535, 0.016), 0.0025)], "Steel", 5, 1.3)
     trigger.finish()
@@ -990,21 +1027,42 @@ def build_launcher():
         mouth = Vector((CYL_RING * math.cos(angle), CYL_Y + CYL_LENGTH, CYL_Z + CYL_RING * math.sin(angle)))
         cylinder.lathe(mouth - Vector((0, 0.001, 0)), (0, 1, 0), [(0, 0.0185), (0.0015, 0.0185)], "Brass", 10)
         cylinder.lathe(mouth, (0, 1, 0), [(0, 0.0140), (0.0012, 0.0140)], "Hole", 10)
+        back = mouth - Vector((0, CYL_LENGTH, 0))  # Por detrás, la recámara: se ve con el tambor abierto.
+        cylinder.lathe(back + Vector((0, 0.001, 0)), (0, -1, 0), [(0, 0.0182), (0.0016, 0.0182)], "Steel", 10)
+        cylinder.lathe(back, (0, -1, 0), [(0, 0.0158), (0.0010, 0.0158)], "Hole", 10)
         between = angle + math.pi / 6
         cylinder.box((CYL_RADIUS * math.cos(between), CYL_Y + CYL_LENGTH / 2, CYL_Z + CYL_RADIUS * math.sin(between)), (0.0120, CYL_LENGTH - 0.030, 0.0060),
                      "Steel", 0.0, (0, -math.degrees(between) + 90, 0))
     cylinder.finish()
 
-    # Los dedos se cierran desde estirados hasta tocar la malla (el índice derecho, solo el gatillo) y la palma se aparta
-    # lo justo para apoyarse: así ninguna mano atraviesa el arma.
-    bpy.context.view_layer.update()
-    gun = solid_tree([o for o in bpy.data.objects if o.type == 'MESH' and o.name.split("_")[0] == "Launcher"])
-    trigger_tree = solid_tree([bpy.data.objects["Launcher_Trigger"]])
-    fingers = ("Index", "Middle", "Ring", "Pinky")
-    arsenal.hand("Launcher_HandR", arsenal.frame((0.0, -0.006, 0.004), pitch=8), arsenal.TRIGGER, wrist=(-4, 0, 8), fit=gun, fit_fingers=fingers,
-                 finger_trees={"Index": trigger_tree})
-    arsenal.hand("Launcher_HandL", arsenal.frame((0, grip_y - 0.003, BORE_Z - 0.036 - 0.058), pitch=-6, yaw=-24), arsenal.FIST, left=True, wrist=(-10, 0, -16),
-                 fit=gun, fit_fingers=fingers + ("Thumb",))
+    # Lo que se ve al abrirlo: el brazo de la bisagra con la varilla del extractor, el culote de lo que hay en cada recámara
+    # (Launcher_Round0..5: el rig enseña las cargadas) y las dos granadas que lleva la izquierda (Launcher_Shell y Shell2, que vienen
+    # metidas en la recámara de recargar, con el tambor abierto).
+    front = CYL_Y + CYL_LENGTH + 0.0035
+    crane = ToonPart("Launcher_Crane", hinge + Vector((0, CYL_Y, 0)))
+    crane.sweep([(hinge + Vector((0, front, 0)), 0.0080), (Vector((-0.012, front, 0.056)), 0.0095), (Vector((0, front, CYL_Z)), 0.0110)], "SteelWorn", 6, 0.34, None)
+    crane.lathe((0, front - 0.003, CYL_Z), (0, 1, 0), [(0, 0.0100), (0.006, 0.0100), (0.0065, 0.0050), (0.034, 0.0050), (0.0345, 0.0085), (0.040, 0.0085), (0.042, 0.0060)], "SteelWorn", 8)
+    crane.sweep([(hinge + Vector((0, CYL_Y - 0.004, 0)), 0.0042), (hinge + Vector((0, front + 0.002, 0)), 0.0042)], "SteelWorn", 6)
+    crane.finish()
+    for k in range(6):
+        angle = math.pi / 2 + 2 * math.pi * k / 6
+        base = Vector((CYL_RING * math.cos(angle), CYL_Y, CYL_Z + CYL_RING * math.sin(angle)))
+        round_ = ToonPart(f"Launcher_Round{k}", base)
+        shell_base(round_, base)
+        round_.finish()
+    seat = launcher_seat()
+    for name in ("Shell", "Shell2"):
+        shell = ToonPart(f"Launcher_{name}", seat)
+        shell_base(shell, seat)
+        shell.lathe(seat, (0, 1, 0), [(0, 0.0150), (0.046, 0.0150)], "Brass", 10)
+        shell.lathe(seat + Vector((0, 0.046, 0)), (0, 1, 0), [(0, 0.0162), (0.006, 0.0162)], "Steel", 10)
+        shell.lathe(seat + Vector((0, 0.052, 0)), (0, 1, 0), [(0, 0.0150), (0.016, 0.0140), (0.028, 0.0100), (0.034, 0.0045)], "Paint", 10)
+        shell.finish()
+
+    # El índice, en el gatillo; el corazón, justo debajo del guardamonte.
+    grab("Launcher", "R", (0.30, -0.50, -0.05), center=(0, -0.010, -0.028), fingers=(0.16, 0.97, 0.14), palm=(-0.97, 0.16, 0), trigger=(0, 0.062, 0.028),
+         thumb=(-0.026, 0.012, 0.012), split=arsenal.HUESOS)
+    grab("Launcher", "L", (-0.18, -0.55, 0.15), center=(0, grip_y - 0.005, 0.030), fingers=(0.25, 0.95, 0.10), palm=(0.97, -0.25, 0), thumb="Middle2", split=arsenal.HUESOS)
     arsenal.marker("Launcher_Muzzle", (0, BARREL_Y + BARREL_LENGTH, BORE_Z))
     arsenal.marker("Launcher_Eject", (0, CYL_Y + CYL_LENGTH / 2, CYL_Z))
 
@@ -1069,11 +1127,8 @@ def build_plague():
     crystal.gem(center + Vector((-0.036, 0.012, -0.026)), (0.0060, 0.0060, 0.0120), "Rune", (0, -18, 0))
     finish(crystal)
 
-    # Los dedos se cierran hasta tocar el asta, como en el lanzagranadas.
-    bpy.context.view_layer.update()
-    staff = solid_tree([o for o in bpy.data.objects if o.type == 'MESH' and o.name == "Plague"])
-    fingers = ("Index", "Middle", "Ring", "Pinky", "Thumb")
-    arsenal.hand("Plague_HandR", tilt @ arsenal.frame((0, 0, 0), yaw=20), arsenal.FIST, wrist=(-20, 0, -30), fit=staff, fit_fingers=fingers)
+    grab("Plague", "R", (0.42, -0.52, 0.10), center=(0, 0, -0.002), fingers=(-0.10, 0.98, 0.12), palm=(-0.98, -0.10, 0), thumb="Index3", split=arsenal.HUESOS)
+    spare("Plague")
     arsenal.marker("Plague_Muzzle", tilt @ Vector((0, 0.004, PLAGUE_HEAD + 0.295)))
 
 

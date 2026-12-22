@@ -194,8 +194,11 @@ def degradado_global(o, zmin=0.0, zmax=None):
     return o
 
 
-def terminar(o, oclusion=0.12, minimo=0.7, zmax=None):
-    """Lo último de cada LOD: degradado de la pieza entera, fuera los bajos y oscurecido el contacto."""
+def terminar(o, oclusion=0.12, minimo=0.7, zmax=None, facetas=True):
+    """Lo último de cada LOD: degradado de la pieza entera, fuera los bajos y oscurecido el contacto. Con facetas, las
+    caras quedan planas y algo torcidas, como las de los peatones (estilo.facetar lo hace al montar el LOD)."""
+    if facetas:
+        o['granvia_facetas'] = 1
     degradado_global(o, 0.0, zmax)
     quitar_bajos(o)
     if oclusion > 0:

@@ -291,7 +291,7 @@ def quiosco(d):
     # Cúpula: un tejado de zinc pintado con faldón festoneado; encima, linterna y remate de latón.
     perfiles = ([(0.0, 4.05), (0.45, 3.92), (1.05, 3.55), (1.6, 3.05), (2.0, 2.72)],
                 [(0.0, 4.05), (1.05, 3.55), (2.0, 2.72)], [(0.0, 4.0), (2.0, 2.72)])
-    tejado = props.lona_redonda('Tejado', lados * (2 if d == 0 else 1), perfiles[d], 0.06, (0.2, 0.2, 0)[d],
+    tejado = props.lona_redonda('Tejado', lados * (2 if d == 0 else 1), perfiles[d], 0.09, (0.26, 0.26, 0)[d],
                                 (V, V) if d else (V, VL), festones=d == 0)
     partes.append(tejado)
     if d < 2:
@@ -305,17 +305,17 @@ def quiosco(d):
         for k in range(lados):
             a = 2 * PI * k / lados
             p = polar(R - 0.03, a)
-            partes.append(C.tubo('Columna', (p[0], p[1], 1.0), (p[0], p[1], 2.33), 0.055, V, lados=(8, 4)[d]))
+            partes.append(C.tubo('Columna', (p[0], p[1], 1.0), (p[0], p[1], 2.33), 0.085, V, lados=(6, 4)[d]))
             if d == 0:
-                for z in (1.02, 2.24):
-                    partes.append(C.tubo('Capitel', (p[0], p[1], z), (p[0], p[1], z + 0.07), 0.08, L, lados=8))
+                for z in (1.02, 2.18):
+                    partes.append(C.tubo('Capitel', (p[0], p[1], z), (p[0], p[1], z + 0.13), 0.125, L, lados=6))
         # Portadas: revistas colgadas en las caras, salvo la ventanilla (cara que mira a -Y).
         rnd = random.Random(5)
         for k in range(lados):
             a, apo, ancho = cara_octogono(k, R - 0.08, lados)
             if abs(math.sin(a) + 1) < 0.1:  # cara de -Y: ventanilla con mostrador
                 continue
-            cols, filas = (3, 3) if d == 0 else (1, 1)
+            cols, filas = (2, 2) if d == 0 else (1, 1)
             w = (ancho - 0.26) / cols
             for f in range(filas):
                 for c in range(cols):
@@ -325,26 +325,26 @@ def quiosco(d):
                     alto = 1.05 / filas
                     t = (c - (cols - 1) / 2) * w
                     z = 1.22 + (f + 0.5) * (1.0 / filas) if d == 0 else 1.7
-                    caja = C.caja_en('Portada', (0.03, w - 0.05, alto - 0.08 if d == 0 else 1.0), (0, 0, 0), color,
+                    caja = C.caja_en('Portada', (0.05, w - 0.07, alto - 0.09 if d == 0 else 1.0), (0, 0, 0), color,
                                      (0, rnd.uniform(-0.06, 0.06) if d == 0 else 0, 0), bisel=0)
                     partes.append(C.transformar(caja, (apo * math.cos(a) - t * math.sin(a), apo * math.sin(a) + t * math.cos(a), z),
                                                 (0, 0, a)))
             if d == 0:  # pinzas de la cuerda de cada fila
                 for f in range(filas):
                     z = 1.22 + (f + 1) * (1.0 / filas) - 0.03
-                    cuerda = C.caja_en('Cuerda', (0.02, ancho - 0.2, 0.02), (0, 0, 0), F, bisel=0)
+                    cuerda = C.caja_en('Cuerda', (0.045, ancho - 0.2, 0.045), (0, 0, 0), F, bisel=0)
                     partes.append(C.transformar(cuerda, (apo * math.cos(a) + 0.03 * math.cos(a), apo * math.sin(a) + 0.03 * math.sin(a), z), (0, 0, a)))
         # Ventanilla: interior oscuro, mostrador de madera y un montón de periódicos.
         a, apo, ancho = cara_octogono(6, R, lados)  # la cara 6 mira a -Y
         ventana = C.caja_en('Ventana', (0.04, ancho - 0.2, 1.05), (0, 0, 0), 'tinta_parda', bisel=0)
         partes.append(C.transformar(ventana, (apo * math.cos(a) * 0.93, apo * math.sin(a) * 0.93, 1.68), (0, 0, a)))
-        mostrador = C.caja_en('Mostrador', (0.42, ancho + 0.1, 0.06), (0, 0, 0), M, bisel=biselado(d))
+        mostrador = C.caja_en('Mostrador', (0.46, ancho + 0.1, 0.1), (0, 0, 0), M, bisel=biselado(d))
         partes.append(C.transformar(mostrador, (apo * math.cos(a), apo * math.sin(a), 1.05), (0, 0, a)))
         if d == 0:
             for i, (dt, h, color) in enumerate(((-0.25, 0.12, 'pergamino'), (0.05, 0.08, 'cornisa'), (0.3, 0.1, 'pergamino'))):
                 pila = C.caja_en('Periodicos', (0.3, 0.22, h), (0, 0, 0), color, (0, 0, 0.15 * (i - 1)), bisel=0)
                 partes.append(C.transformar(pila, (apo * math.cos(a) * 1.04 - dt * math.sin(a),
-                                                   apo * math.sin(a) * 1.04 + dt * math.cos(a), 1.08 + h / 2), (0, 0, a)))
+                                                   apo * math.sin(a) * 1.04 + dt * math.cos(a), 1.1 + h / 2), (0, 0, a)))
     return C.terminar(C.unir(partes, 'Quiosco'), 0.12, 0.7)
 
 
@@ -365,35 +365,35 @@ def marquesina(d):
     if d == 2:
         techo = [(-0.9, 2.58), (-0.9, 2.74), (0.9, 2.68), (0.9, 2.58)]
     partes.append(C.prisma('Techo', techo, W + 0.3, 'pizarra', 'X', bisel=b))
-    partes.append(C.caja_en('Franja', (W + 0.32, 0.03, 0.12), (0, -0.905, 2.64), 'cartel_azul', bisel=0))
+    partes.append(C.caja_en('Franja', (W + 0.34, 0.05, 0.16), (0, -0.91, 2.65), 'cartel_azul', bisel=0))
     # Postes traseros y sus ménsulas bajo el techo.
     xs = (-W / 2, 0.0, W / 2) if d < 2 else (-W / 2, W / 2)
     for x in xs:
-        partes.append(C.caja_en('Poste', (0.09, 0.09, 2.6), (x, Y + 0.06, 1.3), F, bisel=b))
+        partes.append(C.caja_en('Poste', (0.13, 0.13, 2.6), (x, Y + 0.06, 1.3), F, bisel=b))
         if d < 2:
-            partes.append(C.caja_entre('Mensula', (x, Y + 0.02, 2.2), (x, -0.55, 2.58), (0.07, 0.07), F, bisel=b))
+            partes.append(C.caja_entre('Mensula', (x, Y + 0.02, 2.2), (x, -0.55, 2.56), (0.1, 0.1), F, bisel=b))
     if d < 2:
         for z in (0.3, 2.3):
-            partes.append(C.caja_en('Larguero', (W, 0.07, 0.07), (0, Y + 0.06, z), F, bisel=b))
+            partes.append(C.caja_en('Larguero', (W, 0.1, 0.1), (0, Y + 0.06, z), F, bisel=b))
         # Banco de listones sobre dos ménsulas.
         for x in (-1.0, 1.0):
-            partes.append(C.caja_en('Apoyo', (0.06, 0.42, 0.06), (x, Y - 0.17, 0.42), F, bisel=b))
+            partes.append(C.caja_en('Apoyo', (0.1, 0.42, 0.09), (x, Y - 0.17, 0.41), F, bisel=b))
         for k, y in enumerate((-0.03, 0.09, 0.21) if d == 0 else (0.09,)):
-            partes.append(C.caja_en('Liston', (2.6, 0.11 if d == 0 else 0.36, 0.045), (0, Y - 0.38 + y + 0.01, 0.47), M, bisel=b))
-        partes.append(C.caja_en('Respaldo', (2.6, 0.04, 0.12), (0, Y - 0.02, 0.72), M, bisel=b))
+            partes.append(C.caja_en('Liston', (2.6, 0.105 if d == 0 else 0.36, 0.07), (0, Y - 0.38 + y + 0.01, 0.47), M, bisel=b))
+        partes.append(C.caja_en('Respaldo', (2.6, 0.07, 0.18), (0, Y - 0.03, 0.74), M, bisel=b))
     # Lateral del mupi (+X): caja de fundición; la cara luminosa va aparte.
     partes.append(C.caja_en('Mupi', (0.24, 1.3, 2.0), (W / 2 + 0.17, Y - 0.62, 1.2), F, bisel=b))
     if d < 2:
         partes.append(C.caja_en('MupiPie', (0.3, 1.0, 0.2), (W / 2 + 0.17, Y - 0.62, 0.1), FL, bisel=b))
     # Poste de la parada, delante a la izquierda, con su placa de línea.
     px, py = -W / 2 - 0.25, -0.62
-    partes.append(C.tubo('PosteParada', (px, py, 0), (px, py, 2.95), 0.045, F, lados=(8, 6, 4)[d]))
-    partes.append(C.caja_en('Placa', (0.05, 0.62, 0.5), (px, py, 2.6), 'cartel_azul', bisel=b))
+    partes.append(C.tubo('PosteParada', (px, py, 0), (px, py, 2.95), 0.065, F, lados=(6, 6, 4)[d]))
+    partes.append(C.caja_en('Placa', (0.09, 0.62, 0.5), (px, py, 2.6), 'cartel_azul', bisel=b))
     if d < 2:
-        disco = E.torno('Disco', [(0.0, -0.03, 'toldo_rojo'), (0.23, -0.03, 'toldo_rojo'), (0.23, 0.03, 'toldo_rojo'),
-                                  (0.0, 0.03, 'toldo_rojo')], lados=(12, 8)[d])
+        disco = E.torno('Disco', [(0.0, -0.05, 'toldo_rojo'), (0.27, -0.05, 'toldo_rojo'), (0.27, 0.05, 'toldo_rojo'),
+                                  (0.0, 0.05, 'toldo_rojo')], lados=(8, 8)[d])
         partes.append(C.transformar(disco, (px, py, 3.1), (0, PI / 2, 0)))
-        partes.append(C.caja_en('Horario', (0.06, 0.4, 0.3), (px, py, 1.55), 'pergamino', bisel=b))
+        partes.append(C.caja_en('Horario', (0.15, 0.4, 0.32), (px, py, 1.55), 'pergamino', bisel=b))
     return C.terminar(C.unir(partes, 'Marquesina'), 0.1, 0.7)
 
 
@@ -438,38 +438,38 @@ def boca_metro(d):
     muro, alto = 0.32, 0.62
     for x in (-W / 2, W / 2):
         partes.append(C.caja_en('Pretil', (muro, L_, alto), (x, 0, alto / 2), G, bisel=b))
-        partes.append(C.caja_en('Albardilla', (muro + 0.1, L_ + 0.1, 0.09), (x, 0, alto + 0.045), CO, bisel=b))
+        partes.append(C.caja_en('Albardilla', (muro + 0.14, L_ + 0.1, 0.13), (x, 0, alto + 0.045), CO, bisel=b))
     partes.append(C.caja_en('Pretil', (W, muro, alto), (0, y1 - muro / 2, alto / 2), G, bisel=b))
-    partes.append(C.caja_en('Albardilla', (W + 0.1, muro + 0.1, 0.09), (0, y1 - muro / 2, alto + 0.045), CO, bisel=b))
+    partes.append(C.caja_en('Albardilla', (W + 0.1, muro + 0.14, 0.13), (0, y1 - muro / 2, alto + 0.045), CO, bisel=b))
     if d < 2:
         partes.append(C.caja_en('Zocalo', (W + 0.2, L_ + 0.1, 0.1), (0, 0.05, 0.05), GO, bisel=b))
     # Barandilla sobre el pretil.
     zr0, zr1 = alto + 0.09, alto + 0.09 + 0.48
-    tramos = [((-W / 2, y0 + 0.5), (-W / 2, y1 - 0.15)), ((W / 2, y0 + 0.5), (W / 2, y1 - 0.15)),
-              ((-W / 2 + 0.15, y1 - muro / 2), (W / 2 - 0.15, y1 - muro / 2))]
+    tramos = [((-W / 2, y0 + 0.5), (-W / 2, y1 - muro / 2 + 0.06)), ((W / 2, y0 + 0.5), (W / 2, y1 - muro / 2 + 0.06)),
+              ((-W / 2 + 0.05, y1 - muro / 2), (W / 2 - 0.05, y1 - muro / 2))]
     for (xa, ya), (xb, yb) in tramos:
         largo = math.hypot(xb - xa, yb - ya)
-        partes.append(C.caja_entre('Pasamanos', (xa, ya, zr1), (xb, yb, zr1), (0.07, 0.06), V, bisel=b))
+        partes.append(C.caja_entre('Pasamanos', (xa, ya, zr1), (xb, yb, zr1), (0.12, 0.1), V, bisel=b))
         if d == 0:
-            partes.append(C.caja_entre('Riel', (xa, ya, zr0 + 0.06), (xb, yb, zr0 + 0.06), (0.04, 0.04), V, bisel=0))
-            n = int(largo / 0.2)
+            partes.append(C.caja_entre('Riel', (xa, ya, zr0 + 0.06), (xb, yb, zr0 + 0.06), (0.07, 0.07), V, bisel=0))
+            n = int(largo / 0.36)
             for i in range(1, n):
                 t = i / n
                 x, y = xa + (xb - xa) * t, ya + (yb - ya) * t
-                partes.append(C.caja_en('Barrote', (0.04, 0.04, zr1 - zr0), (x, y, (zr0 + zr1) / 2), V, bisel=0))
-                if i % 4 == 0:  # un adorno de latón cada pocos barrotes
-                    partes.append(C.caja_en('Adorno', (0.06, 0.06, 0.06), (x, y, zr0 + 0.28), L, (PI / 4, 0, PI / 4), bisel=0))
+                partes.append(C.caja_en('Barrote', (0.08, 0.08, zr1 - zr0), (x, y, (zr0 + zr1) / 2), V, bisel=0))
+                if i % 3 == 0:  # un adorno de latón cada pocos barrotes
+                    partes.append(C.caja_en('Adorno', (0.13, 0.13, 0.13), (x, y, zr0 + 0.28), L, (PI / 4, 0, PI / 4), bisel=0))
         elif d == 1:
             panel = C.caja_entre('Reja', (xa, ya, (zr0 + zr1) / 2), (xb, yb, (zr0 + zr1) / 2), (0.03, zr1 - zr0), V, bisel=0)
             partes.append(panel)
     # Pilares de la entrada con su farola (el globo va aparte).
     for x in (-W / 2, W / 2):
         partes.append(C.caja_en('Pilar', (0.46, 0.46, 1.25), (x, y0 + 0.23, 0.625), G, bisel=b))
-        partes.append(C.caja_en('Capitel', (0.56, 0.56, 0.1), (x, y0 + 0.23, 1.3), CO, bisel=b))
+        partes.append(C.caja_en('Capitel', (0.6, 0.6, 0.16), (x, y0 + 0.23, 1.3), CO, bisel=b))
         if d < 2:
             partes.append(C.caja_en('Basa', (0.56, 0.56, 0.14), (x, y0 + 0.23, 0.07), GO, bisel=b))
-            pie = [(0.12, 1.35, F), (0.09, 1.45, F), (0.05, 1.5, F), (0.05, 1.68, L), (0.09, 1.74, F), (0.0, 1.76, F)]
-            partes.append(C.transformar(E.torno('PieFarola', pie, lados=(8, 6)[d]), (x, y0 + 0.23, 0)))
+            pie = [(0.17, 1.36, F), (0.09, 1.48, F), (0.08, 1.66, L), (0.13, 1.74, F), (0.0, 1.76, F)]
+            partes.append(C.transformar(E.torno('PieFarola', pie, lados=6), (x, y0 + 0.23, 0)))
         else:
             partes.append(C.tubo('PieFarola', (x, y0 + 0.23, 1.35), (x, y0 + 0.23, 1.75), 0.06, F, lados=4))
     # La escalera: peldaños pintados, cada vez más oscuros, hasta la tinta del fondo.
@@ -486,13 +486,13 @@ def boca_metro(d):
     partes.append(C.caja_en('Fondo', (hueco, y1 - muro - fondo, 0.02), (0, (fondo + y1 - muro) / 2, 0.012), 'tinta', bisel=0))
     # Poste del cartel, junto a la entrada.
     px, py = W / 2 - 0.05, y0 - 0.3
-    partes.append(C.tubo('PosteCartel', (px, py, 0), (px, py, 3.1), 0.06, F, lados=(8, 6, 4)[d]))
+    partes.append(C.tubo('PosteCartel', (px, py, 0), (px, py, 3.1), 0.085, F, lados=(6, 6, 4)[d]))
     if d < 2:
-        partes.append(E.torno('Basa', [(0.13, 0.0, F), (0.13, 0.12, F), (0.07, 0.2, F), (0.0, 0.21, F)], lados=8 if d == 0 else 6))
+        partes.append(E.torno('Basa', [(0.18, 0.0, F), (0.18, 0.14, F), (0.09, 0.24, F), (0.0, 0.25, F)], lados=6))
         partes[-1] = C.transformar(partes[-1], (px, py, 0))
     # El cartel: rojo con marco de fundición (la franja crema va aparte y se enciende).
     cartel = [(-0.48, 2.78), (0.48, 2.78), (0.56, 2.98), (0.48, 3.18), (-0.48, 3.18), (-0.56, 2.98)]
-    partes.append(C.prisma('Cartel', [(px + x - 0.0, z) for x, z in cartel], 0.1, 'toldo_rojo', 'Y', bisel=b, centro=py))
+    partes.append(C.prisma('Cartel', [(px + x - 0.0, z) for x, z in cartel], 0.16, 'toldo_rojo', 'Y', bisel=b, centro=py))
     return C.terminar(C.unir(partes, 'BocaMetro'), 0.1, 0.7)
 
 
@@ -503,11 +503,11 @@ def boca_metro_luz(d):
     partes = []
     for x in (-W / 2, W / 2):
         if d < 2:
-            partes.append(C.bola('Globo', (x, y0 + 0.23, 1.92), (0.17, 0.17, 0.17), 'toldo_crema', subdiv=(2, 1)[d]))
+            partes.append(C.bola('Globo', (x, y0 + 0.23, 1.92), (0.21, 0.21, 0.21), 'toldo_crema', subdiv=1))
         else:
             partes.append(C.caja_en('Globo', (0.26, 0.26, 0.28), (x, y0 + 0.23, 1.9), 'toldo_crema', bisel=0))
     px, py = W / 2 - 0.05, y0 - 0.3
-    partes.append(C.caja_en('Franja', (0.98, 0.12, 0.13), (px, py, 2.98), 'toldo_crema', bisel=0))
+    partes.append(C.caja_en('Franja', (1.0, 0.19, 0.15), (px, py, 2.98), 'toldo_crema', bisel=0))
     o = C.unir(partes, 'BocaMetroLuz')
     E.luz_propia(o, 1.0)
     return C.terminar(o, 0, 1)
@@ -521,12 +521,12 @@ AGUA = 0.55           # altura del agua del vaso
 def rana(d):
     """Rana de bronce que escupe el chorro, mirando a +X (hacia el centro, al colocarla)."""
     P, PL = 'verde_forja', 'verde_forja_luz'
-    partes = [C.bola('Cuerpo', (0, 0, 0.08), (0.2, 0.16, 0.12), PL, subdiv=(2, 1)[d], semilla=3),
-              C.bola('Cabeza', (0.13, 0, 0.17), (0.11, 0.12, 0.08), PL, subdiv=(2, 1)[d], semilla=4)]
+    partes = [C.bola('Cuerpo', (0, 0, 0.1), (0.27, 0.22, 0.17), PL, subdiv=1, semilla=3),
+              C.bola('Cabeza', (0.16, 0, 0.25), (0.16, 0.18, 0.12), PL, subdiv=1, semilla=4)]
     if d == 0:
         for y in (-0.07, 0.07):
-            partes.append(C.bola('Ojo', (0.15, y, 0.25), (0.04, 0.04, 0.04), P, subdiv=1))
-            partes.append(C.bola('Pata', (-0.02, y * 2.1, 0.03), (0.1, 0.05, 0.05), P, subdiv=1))
+            partes.append(C.bola('Ojo', (0.18, y * 1.4, 0.37), (0.065, 0.065, 0.065), P, subdiv=0))
+            partes.append(C.bola('Pata', (-0.02, y * 3.0, 0.06), (0.15, 0.08, 0.08), P, subdiv=0))
     return C.unir(partes, 'Rana')
 
 
@@ -534,7 +534,7 @@ def fuente(d):
     """Fuente de la plaza: vaso redondo de piedra con borde ancho de cornisa y agua, doce ranas de bronce en
     el borde (de ellas salen los chorros de CityLife), y en medio un pedestal con volutas y dos tazas
     superpuestas con su agua, rematado por una piña de latón."""
-    lados = (24, 16, 10)[d]
+    lados = (16, 12, 10)[d]
     G, GO, CR, CO, A = 'granito', 'granito_oscuro', 'crema', 'cornisa', 'agua'
     if d < 2:
         vaso = [(6.25, 0.0, GO), (6.25, 0.1, GO), (6.05, 0.13, CR), (6.0, 0.70, CR), (6.12, 0.74, CO), (6.14, 0.86, CO),
@@ -561,15 +561,15 @@ def fuente(d):
         centro = [(1.5, 0.3, G), (1.5, 1.0, CR), (0.4, 1.3, CR), (0.3, 2.2, CR), (1.95, 2.6, CO), (1.95, 2.72, A), (0.0, 2.72, A)]
         alta = [(0.22, 2.7, CR), (0.95, 3.75, CO), (0.0, 3.82, A)]
         pina = [(0.2, 3.8, L), (0.0, 4.75, L)]
-    partes.append(E.torno('Centro', centro, lados=(16, 12, 8)[d]))
-    partes.append(E.torno('Alta', alta, lados=(12, 10, 6)[d]))
-    partes.append(E.torno('Pina', pina, lados=(8, 6, 4)[d]))
+    partes.append(E.torno('Centro', centro, lados=(10, 10, 8)[d]))
+    partes.append(E.torno('Alta', alta, lados=(8, 8, 6)[d]))
+    partes.append(E.torno('Pina', pina, lados=(6, 6, 4)[d]))
     if d < 2:
         # Volutas en cruz alrededor del pie: perfil de ese curvado, de canto.
         voluta = [(0.3, 1.05), (0.95, 1.05), (1.05, 1.15), (1.0, 1.28), (0.85, 1.3), (0.75, 1.22), (0.55, 1.4), (0.42, 1.9),
                   (0.3, 1.95)] if d == 0 else [(0.3, 1.05), (1.0, 1.05), (0.95, 1.3), (0.4, 1.95)]
         for k in range(4):
-            v = C.prisma('Voluta', voluta, 0.18, CO, 'Y', bisel=biselado(d))
+            v = C.prisma('Voluta', voluta, 0.28, CO, 'Y', bisel=biselado(d))
             partes.append(C.girar_z(v, PI / 4 + k * PI / 2))
         # Ranas en el borde interior, mirando al centro, con la boca a 5,1 m del eje.
         for k in range(CHORROS):
@@ -598,11 +598,11 @@ def pedestal(d):
                    C.caja_en('Cornisa', (2.4, 1.6, 0.1), (0, 0, 2.66), CO, bisel=b),
                    C.caja_en('Cornisa', (2.55, 1.75, 0.14), (0, 0, 2.78), CO, bisel=b),
                    C.caja_en('Losa', (2.35, 1.55, 0.07), (0, 0, 2.885), G, bisel=b),
-                   C.caja_en('Placa', (1.1, 0.05, 0.55), (0, -0.72, 1.85), L, bisel=b)]
+                   C.caja_en('Placa', (1.1, 0.1, 0.55), (0, -0.72, 1.85), L, bisel=b)]
         if d == 0:
-            partes.append(C.caja_en('Marco', (1.2, 0.03, 0.65), (0, -0.705, 1.85), 'fundicion', bisel=0))
+            partes.append(C.caja_en('Marco', (1.3, 0.06, 0.75), (0, -0.7, 1.85), 'fundicion', bisel=0))
             for y in (-1, 1):  # corona de laurel en los costados
-                corona = C.anillo('Corona', 0.32, 0.24, 0.05, BRL, 12, bisel=0.01)
+                corona = C.anillo('Corona', 0.38, 0.22, 0.09, BRL, 8, bisel=0.01)
                 partes.append(C.transformar(corona, (1.125 * y, 0, 1.85), (0, PI / 2, 0)))
                 cinta = C.caja_en('Cinta', (0.05, 0.12, 0.34), (1.12 * y, 0.0, 1.46), BR, bisel=0)
                 partes.append(cinta)
@@ -623,8 +623,8 @@ def caballo(d):
     """Caballo al paso, con la mano izquierda alzada, y su jinete con capa señalando adelante con el bastón.
     Formas engordadas de bronce, facetadas; el frente mira a -Y."""
     z = Z0
-    s = (3, 2, 1)[d]       # subdivisión de los volúmenes
-    t = (8, 6, 4)[d]       # lados de los tubos
+    s = (2, 1, 1)[d]       # subdivisión de los volúmenes
+    t = (6, 6, 4)[d]       # lados de los tubos
     partes = [C.bola('Barril', (0, 0.1, z + 1.42), (0.44, 0.95, 0.47), BRL, subdiv=s, semilla=1),
               C.bola('Pecho', (0, -0.68, z + 1.5), (0.42, 0.42, 0.5), BRL, subdiv=s, semilla=2),
               C.bola('Grupa', (0, 0.8, z + 1.55), (0.47, 0.5, 0.5), BRL, subdiv=s, semilla=3)]
@@ -634,7 +634,7 @@ def caballo(d):
     partes.append(pieza((0, -1.48, z + 2.33), (0, -1.66, z + 2.1), 0.14, 0.11, BRL, t))
     if d < 2:
         crin = [(-0.73, 1.95), (-1.15, 2.62), (-1.28, 2.58), (-1.0, 2.2), (-0.68, 1.85)]
-        partes.append(C.prisma('Crin', crin, 0.1, BR, 'X', bisel=0))
+        partes.append(C.prisma('Crin', [(y, z + h) for y, h in crin], 0.14, BR, 'X', bisel=0))
         for x in (-0.08, 0.08):
             partes.append(C.tubo('Oreja', (x, -1.2, z + 2.5), (x * 1.3, -1.17, z + 2.68), 0.045, BR, lados=4, radio2=0.01))
     # Patas: (cadera, rodilla, casco).
@@ -644,10 +644,10 @@ def caballo(d):
              ((-0.24, 0.85, 1.35), (-0.26, 0.75, 0.75), (-0.24, 0.55, 0.06))]        # pie izquierdo, adelantado
     for cadera, rodilla, casco in patas:
         a, b, c = (Vector((p[0], p[1], z + p[2])) for p in (cadera, rodilla, casco))
-        partes.append(pieza(a, b, 0.17, 0.1, BRL, t))
-        partes.append(pieza(b, c, 0.09, 0.075, BRL, t))
+        partes.append(pieza(a, b, 0.2, 0.13, BRL, t))
+        partes.append(pieza(b, c, 0.12, 0.1, BRL, t))
         if d < 2:
-            partes.append(C.tubo('Casco', c - Vector((0, 0, 0.06)), c + Vector((0, 0, 0.06)), 0.1, BR, lados=t, radio2=0.085))
+            partes.append(C.tubo('Casco', c - Vector((0, 0, 0.06)), c + Vector((0, 0, 0.09)), 0.16, BR, lados=t, radio2=0.12))
     # Cola.
     partes.append(pieza((0, 1.22, z + 1.7), (0, 1.5, z + 1.2), 0.11, 0.13, BR, t))
     if d < 2:
@@ -663,10 +663,10 @@ def caballo(d):
             partes.append(C.caja_en('Bota', (0.13, 0.26, 0.1), (pie.x, pie.y - 0.05, pie.z - 0.02), BR, bisel=0))
     partes.append(pieza((0, 0.08, z + 2.0), (0, 0.0, z + 2.72), 0.24, 0.27, BRL, t))
     partes.append(C.bola('Hombros', (0, 0.0, z + 2.68), (0.32, 0.2, 0.12), BRL, subdiv=max(1, s - 1), semilla=5))
-    partes.append(C.bola('CabezaJinete', (0, -0.02, z + 2.98), (0.14, 0.15, 0.17), BRL, subdiv=max(1, s - 1), semilla=6))
+    partes.append(C.bola('CabezaJinete', (0, -0.02, z + 3.02), (0.2, 0.21, 0.23), BRL, subdiv=max(1, s - 1), semilla=6))
     # Sombrero de ala ancha con copa.
-    partes.append(C.transformar(E.torno('Sombrero', [(0.0, 3.07, BR), (0.3, 3.07, BR), (0.3, 3.11, BR), (0.14, 3.13, BR),
-                                                     (0.13, 3.3, BR), (0.0, 3.32, BR)], lados=t), (0, -0.02, z - 0.0)))
+    partes.append(C.transformar(E.torno('Sombrero', [(0.0, 3.12, BR), (0.4, 3.12, BR), (0.4, 3.2, BR), (0.2, 3.22, BR),
+                                                     (0.18, 3.46, BR), (0.0, 3.48, BR)], lados=t), (0, -0.02, z - 0.0)))
     # Capa al viento por la espalda.
     capa = [(0.05, 2.75), (0.2, 2.7), (0.75, 2.05), (0.95, 1.95), (0.55, 1.95), (0.15, 2.2)]
     partes.append(C.prisma('Capa', [(y, z + h) for y, h in capa], 0.5, BR, 'X', bisel=0))
@@ -674,12 +674,12 @@ def caballo(d):
     hom, codo, mano = Vector((0.3, 0.0, z + 2.66)), Vector((0.52, -0.3, z + 2.88)), Vector((0.55, -0.6, z + 3.2))
     partes.append(pieza(hom, codo, 0.09, 0.08, BRL, t))
     partes.append(pieza(codo, mano, 0.08, 0.065, BRL, t))
-    partes.append(pieza(mano, Vector((0.6, -1.0, z + 3.62)), 0.035, 0.03, L, t))
+    partes.append(pieza(mano, Vector((0.6, -1.0, z + 3.62)), 0.06, 0.05, L, t))
     hom, codo, mano = Vector((-0.3, 0.0, z + 2.66)), Vector((-0.38, -0.2, z + 2.3)), Vector((-0.15, -0.5, z + 2.2))
     partes.append(pieza(hom, codo, 0.09, 0.08, BRL, t))
     partes.append(pieza(codo, mano, 0.08, 0.065, BRL, t))
     if d < 2:
-        partes.append(pieza(mano, Vector((0, -1.35, z + 2.2)), 0.02, 0.02, BR, 4))  # riendas
+        partes.append(pieza(mano, Vector((0, -1.35, z + 2.2)), 0.04, 0.04, BR, 4))  # riendas
     return partes
 
 

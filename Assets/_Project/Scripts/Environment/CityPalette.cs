@@ -50,6 +50,12 @@ namespace GranVia.Environment
         public static readonly Color NeonRosa = Hex(0xFF5C8A);
         public static readonly Color NeonCian = Hex(0x5CE1FF);
 
+        // Fachadas de color (al final de la fila de piedra y fachada): bloques de color como la ropa de la gente.
+        public static readonly Color Salmon = Hex(0xDB9A7C);
+        public static readonly Color Salvia = Hex(0x9FB08C);
+        public static readonly Color Niebla = Hex(0x8AA5B8);
+        public static readonly Color Mostaza = Hex(0xDDAF5A);
+
         /// <summary>Color sRGB desde 0xRRGGBB.</summary>
         public static Color Hex(int rgb)
         {
