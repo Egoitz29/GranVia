@@ -87,6 +87,22 @@ namespace GranVia.Gameplay
         public static void Glyph(UpgradeGlyph glyph, Vector2 center, float size, Color color, float degrees = 0f, float additive = 0f) =>
             _batch.Glyph(glyph, center, size, color, additive, degrees);
 
+        /// <summary>
+        /// Un trozo de una pieza del atlas (<c>TreeAtlas.Uv</c>), en su sitio dentro de la pieza entera, que iría en
+        /// <paramref name="center"/> con tamaño <paramref name="size"/>. <paramref name="part"/> va de 0 a 1 con el origen abajo a la izquierda.
+        /// </summary>
+        public static void Part(Rect uv, Rect part, Vector2 center, Vector2 size, Color color, float additive = 0f)
+        {
+            if (part.width <= 0f || part.height <= 0f)
+            {
+                return;
+            }
+
+            var cut = new Rect(uv.x + part.x * uv.width, uv.y + part.y * uv.height, part.width * uv.width, part.height * uv.height);
+            Vector2 offset = part.center - new Vector2(0.5f, 0.5f);
+            _batch.Sprite(cut, center + new Vector2(offset.x * size.x, -offset.y * size.y), new Vector2(part.width * size.x, part.height * size.y), 0f, color, additive);
+        }
+
         public static void Line(Vector2 a, Vector2 b, float width, Color color, float additive = 0f) => _batch.Line(a, b, width, color, additive);
 
         /// <summary>Raya cuyo grosor pasa de <paramref name="widthA"/> en a hasta <paramref name="widthB"/> en b.</summary>

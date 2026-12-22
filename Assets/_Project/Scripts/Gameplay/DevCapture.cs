@@ -316,16 +316,16 @@ namespace GranVia.Gameplay
                     break;
                 }
 
-                case "pulsar": // pulsar Digit2 | pulsar clic | pulsar clic 1.5 : entrada de verdad, como si la pulsara el jugador
+                case "pulsar": // pulsar Digit2 | pulsar clic | pulsar clicdcho | pulsar clic 1.5 : entrada de verdad, como si la pulsara el jugador
                 {
                     float hold = parts.Length > 2 ? float.Parse(parts[2], CultureInfo.InvariantCulture) : 0.05f;
                     Cursor.lockState = CursorLockMode.Locked;
                     yield return null;
                     var keyboard = UnityEngine.InputSystem.Keyboard.current;
                     var mouse = UnityEngine.InputSystem.Mouse.current;
-                    if (parts[1] == "clic")
+                    if (parts[1] == "clic" || parts[1] == "clicdcho")
                     {
-                        UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, new UnityEngine.InputSystem.LowLevel.MouseState().WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+                        UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, new UnityEngine.InputSystem.LowLevel.MouseState().WithButton(parts[1] == "clic" ? UnityEngine.InputSystem.LowLevel.MouseButton.Left : UnityEngine.InputSystem.LowLevel.MouseButton.Right));
                         yield return new WaitForSeconds(hold);
                         UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, new UnityEngine.InputSystem.LowLevel.MouseState());
                     }

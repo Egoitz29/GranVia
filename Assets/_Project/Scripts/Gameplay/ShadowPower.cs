@@ -54,22 +54,6 @@ namespace GranVia.Gameplay
         private FirstPersonPlayer _player;
         private float _readyTime;
         private ShadowCloud _active;
-        private GUIStyle _style;
-        private string _countdownText;
-        private int _countdownSeconds = -1;
-        private bool _countdownEnglish;
-
-        private string CountdownText(int seconds)
-        {
-            if (_countdownText == null || seconds != _countdownSeconds || _countdownEnglish != Loc.English)
-            {
-                _countdownSeconds = seconds;
-                _countdownEnglish = Loc.English;
-                _countdownText = $"{Loc.T("Sombra", "Shadow")}  {seconds} s";
-            }
-
-            return _countdownText;
-        }
         private static StreetEnvironment _street;
 
         public static ShadowPower Instance { get; private set; }
@@ -104,6 +88,12 @@ namespace GranVia.Gameplay
         /// <summary>0 justo después de lanzarla, 1 cuando se puede volver a lanzar.</summary>
         public float Readiness => Mathf.Clamp01(1f - (_readyTime - Time.time) / cooldown);
 
+        /// <summary>Segundos que faltan para poder volver a lanzarla (0 o menos: lista).</summary>
+        internal float SecondsLeft => _readyTime - Time.time;
+
+        /// <summary>Segundos desde que acabó de recargarse; infinito si aún no se ha lanzado nunca.</summary>
+        internal float SinceReady => _readyTime > 0f ? Time.time - _readyTime : float.PositiveInfinity;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
         {
@@ -116,6 +106,7 @@ namespace GranVia.Gameplay
         private void Awake()
         {
             Instance = this;
+            gameObject.AddComponent<ShadowHud>();
         }
 
         private void OnDestroy()
@@ -244,26 +235,6 @@ namespace GranVia.Gameplay
             {
                 point = hit.point;
             }
-        }
-
-        // ------------------------------------------------------------ Interfaz
-
-        private void OnGUI()
-        {
-            // Solo en Repaint (la etiqueta no pinta en los demás eventos) y el texto de la cuenta atrás solo se rehace al
-            // cambiar de segundo: antes se formateaba en cada evento de OnGUI.
-            if (Event.current.type != EventType.Repaint || !IsUnlocked || _player == null || !_player.IsFirstPerson || GameInput.MenuOpen)
-            {
-                return;
-            }
-
-            _style ??= new GUIStyle(GUI.skin.label) { fontSize = 13, alignment = TextAnchor.UpperCenter };
-            float remaining = _readyTime - Time.time;
-            string text = remaining <= 0f ? Loc.T("Sombra lista  [clic dcho]", "Shadow ready  [right click]") : CountdownText(Mathf.CeilToInt(remaining));
-            Color previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, remaining <= 0f ? 0.8f : 0.45f);
-            GUI.Label(new Rect(0.5f * Screen.width - 150f, 0.5f * Screen.height + 18f, 300f, 20f), text, _style);
-            GUI.color = previous;
         }
     }
 
