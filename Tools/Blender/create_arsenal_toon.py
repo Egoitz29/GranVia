@@ -4,7 +4,7 @@ Las armas de la Muerte en low poly, con las manos low poly ya empuñándolas.
 Uso:
     blender --background --factory-startup --python Tools/Blender/create_arsenal_toon.py -- <raiz_del_proyecto> [armas...] [carpeta_renders]
 
-    armas: Scythe, Pistol, Smg, Grenade, Chainsaw, Knife, Minigun y/o Launcher; sin ninguna se hacen todas.
+    armas: Scythe, Pistol, Smg, Grenade, Chainsaw, Knife, Minigun, Launcher y/o Plague; sin ninguna se hacen todas.
     --sin-exportar: solo las vistas previas (para ver un diseño sin meterlo en el proyecto).
 
 Crea Assets/_Project/Resources/Arsenal/<Arma>/<Arma>Toon.fbx con las mismas piezas, nombres, orígenes y marcas
@@ -30,6 +30,7 @@ COLORS = {  # Parecidos a los de WeaponSurface.cs, para las vistas previas.
     "Bone": (0.60, 0.48, 0.27), "Cloth": (0.05, 0.033, 0.107), "Wrap": (0.34, 0.023, 0.03), "Brass": (0.84, 0.39, 0.04),
     "Ember": (1.0, 0.12, 0.05), "Hole": (0.008, 0.007, 0.012),
     "Paint": (0.75, 0.16, 0.02), "Blood": (0.74, 0.075, 0.065), "Rust": (0.20, 0.06, 0.025), "Rubber": (0.03, 0.03, 0.04), "Tape": (0.42, 0.44, 0.47),
+    "VioletWrap": (0.15, 0.07, 0.42), "Rune": (0.42, 0.22, 1.0),
 }
 
 
@@ -65,7 +66,7 @@ class ToonPart(arsenal.Part):
             bm.faces.new((tips[(i + 1) % 4], tips[i], down))
         return self._merge(bm, material, Matrix.Translation(center) @ arsenal.euler(rotation))
 
-    def skull(self, center, size, facing='Y', detail=2):
+    def skull(self, center, size, facing='Y', detail=2, eyes="Ember"):
         """Calavera de dibujos: cráneo gordo, cuencas hundidas en negro con brasas y dos filas de dientes."""
         turn = {'Y': 0, 'X': -90, '-X': 90, '-Y': 180}[facing]
         place = Matrix.Translation(center) @ Matrix.Rotation(math.radians(turn), 4, 'Z') @ Matrix.Scale(size, 4)
@@ -85,7 +86,7 @@ class ToonPart(arsenal.Part):
         for way in (-1, 1):
             axis = Vector((way * 0.38, 1, 0.02))
             self.lathe((way * 0.26, 0.56, 0.02), axis, [(0, 0.235), (0.145, 0.215), (0.146, 0.17)], "Hole", 7)
-            self.gem((way * 0.310, 0.695, 0.01), (0.085, 0.06, 0.085), "Ember")
+            self.gem((way * 0.310, 0.695, 0.01), (0.085, 0.06, 0.085), eyes)
         self.lathe((0, 0.60, -0.23), (0, 1, 0), [(0, 0.10), (0.11, 0.085)], "Hole", 3)
         for mesh in self.meshes[first:]:
             mesh.transform(place)
@@ -759,6 +760,74 @@ def build_launcher():
     arsenal.marker("Launcher_Eject", (0, CYL_Y + CYL_LENGTH / 2, CYL_Z))
 
 
+# --------------------------------------------------------------------------- báculo de la plaga (arma de prueba)
+
+# Báculo de la plaga encadenada: un asta oscura con vendas violetas, una calavera que mira al jugador y, sobre ella, dos
+# dedos de hueso que se cierran alrededor de un cristal de tinta que flota (Plague_Crystal: el rig lo gira y lo enciende).
+# Es corto y se lleva erguido en la derecha, como una antorcha: con las dos manos los antebrazos tapaban la vista.
+# Se modela de pie (a lo largo de Z, como la guadaña) y se inclina hacia delante PLAGUE_TILT grados sobre la mano.
+PLAGUE_TILT = 24.0
+PLAGUE_HEAD = 0.150                      # Donde acaba el asta y empieza la calavera.
+PLAGUE_CRYSTAL = PLAGUE_HEAD + 0.165     # Centro del cristal.
+
+
+def build_plague():
+    tilt = Matrix.Rotation(math.radians(-PLAGUE_TILT), 4, 'X')
+
+    def finish(part):
+        for mesh in part.meshes:
+            mesh.transform(tilt)
+        return part.finish()
+
+    def shaft(z):
+        # Recta donde se agarra y algo torcida por debajo.
+        grip = max(1 - max(0.0, abs(z) - 0.07) / 0.05, 0.0)
+        return Vector((0.007 * math.sin(z * 21 + 0.8) * (1 - grip), 0.004 * math.sin(z * 27) * (1 - grip), z))
+
+    part = ToonPart("Plague")
+    marks = (-0.190, -0.150, -0.105, -0.070, 0.070, 0.107, PLAGUE_HEAD)
+    part.sweep([(shaft(z), 0.0155 + 0.0020 * (i % 2)) for i, z in enumerate(marks)], "Steel", 7)
+    low, high, count = -0.068, 0.068, 9  # Vendas donde se agarra, entre dos aros.
+    part.sweep([(shaft(low + (high - low) * i / count), 0.0218 if i % 2 else 0.0194) for i in range(count + 1)], "VioletWrap", 8)
+    for z in (low - 0.007, high + 0.007):
+        part.lathe(shaft(z) - Vector((0, 0, 0.006)), (0, 0, 1), [(0, 0.0215), (0.003, 0.0245), (0.009, 0.0245), (0.012, 0.0215)], "Brass", 8)
+    # Contera: aro de latón y una punta de hueso.
+    part.lathe((0, 0, -0.205), (0, 0, 1), [(0, 0.0200), (0.004, 0.0250), (0.018, 0.0250), (0.022, 0.0200)], "Brass", 8)
+    part.lathe((0, 0, -0.262), (0, 0, 1), [(0, 0.0010), (0.030, 0.0130), (0.048, 0.0190), (0.058, 0.0170)], "Bone", 6)
+    # Copa: capitel facetado del que salen los dedos, con piedras que brillan con el disparo.
+    part.lathe((0, 0, PLAGUE_HEAD - 0.040), (0, 0, 1), [(0, 0.0215), (0.010, 0.0290), (0.026, 0.0290), (0.034, 0.0240)], "Brass", 8)
+    part.lathe((0, 0, PLAGUE_HEAD - 0.006), (0, 0, 1), [(0, 0.0230), (0.030, 0.0340), (0.052, 0.0360), (0.066, 0.0250), (0.074, 0.0120)], "Steel", 8)
+    for k in range(4):
+        angle = math.pi / 4 + math.pi / 2 * k
+        part.gem((0.0290 * math.cos(angle), 0.0290 * math.sin(angle), PLAGUE_HEAD - 0.022), (0.0075, 0.0075, 0.0095), "Rune")
+    part.skull((0, -0.034, PLAGUE_HEAD + 0.030), 0.046, '-Y', eyes="Rune")
+    # Dos dedos de hueso: falanges con los nudillos gordos, que se cierran sobre el cristal sin llegar a tocarse.
+    for way in (-1, 1):
+        joints = [(0.026, 0.004, 0.030), (0.074, 0.004, 0.073), (0.092, 0.004, 0.157), (0.064, 0.004, 0.235), (0.020, 0.004, 0.273)]
+        joints = [Vector((way * x, y, PLAGUE_HEAD + z)) for x, y, z in joints]
+        sizes = (0.0175, 0.0170, 0.0160, 0.0135, 0.0015)
+        for (a, b), (thick, thin) in zip(zip(joints, joints[1:]), zip(sizes, sizes[1:])):
+            last = thin < 0.005
+            part.sweep([(a, thick * 0.80), (a.lerp(b, 0.12), thick), (a.lerp(b, 0.34), thick * 0.62), (a.lerp(b, 0.72), thin * 0.62 if not last else thick * 0.50),
+                        (a.lerp(b, 0.90), thin * 0.98 if not last else thick * 0.24), (b, thin * 0.80)], "Bone", 6)
+    finish(part)
+
+    # El cristal: un rombo alto con dos esquirlas al lado, con el origen en su centro.
+    center = Vector((0, 0.004, PLAGUE_CRYSTAL))
+    crystal = ToonPart("Plague_Crystal", tilt @ center)
+    crystal.gem(center, (0.0270, 0.0270, 0.0560), "Rune")
+    crystal.gem(center + Vector((0.040, 0.0, 0.022)), (0.0070, 0.0070, 0.0150), "Rune", (0, 14, 0))
+    crystal.gem(center + Vector((-0.036, 0.012, -0.026)), (0.0060, 0.0060, 0.0120), "Rune", (0, -18, 0))
+    finish(crystal)
+
+    # Los dedos se cierran hasta tocar el asta, como en el lanzagranadas.
+    bpy.context.view_layer.update()
+    staff = solid_tree([o for o in bpy.data.objects if o.type == 'MESH' and o.name == "Plague"])
+    fingers = ("Index", "Middle", "Ring", "Pinky", "Thumb")
+    arsenal.hand("Plague_HandR", tilt @ arsenal.frame((0, 0, 0), yaw=20), arsenal.FIST, wrist=(-20, 0, -30), fit=staff, fit_fingers=fingers)
+    arsenal.marker("Plague_Muzzle", tilt @ Vector((0, 0.004, PLAGUE_HEAD + 0.295)))
+
+
 # --------------------------------------------------------------------------- comprobación y exportación
 
 def render_previews(folder, weapons):
@@ -778,7 +847,7 @@ def main():
     preview_only = "--sin-exportar" in sys.argv  # Solo las vistas previas: no escribe nada en el proyecto.
     if preview_only:
         sys.argv.remove("--sin-exportar")
-    arsenal.GROUPS += ("Chainsaw", "Knife", "Minigun", "Launcher")  # Solo existen en low poly.
+    arsenal.GROUPS += ("Chainsaw", "Knife", "Minigun", "Launcher", "Plague")  # Solo existen en low poly.
     arsenal.VIEWS["Chainsaw"] = [((-1.0, 0.10, 0.42), (0, 0.30, 0.02), 38), ((-0.22, -0.55, 0.42), (0, 0.3, 0.02), 30), ((0.9, 0.75, 0.35), (0, 0.30, 0.02), 38)]
     arsenal.VIEWS["Knife"] = [((-0.75, 0.05, -0.10), (0, 0.0, -0.13), 40), ((0.7, 0.10, -0.05), (0, 0.0, -0.13), 40), ((-0.25, -0.55, 0.20), (0, 0.0, -0.10), 35)]
     arsenal.VIEWS["Minigun"] = [((-1.15, 0.20, 0.42), (0, 0.30, 0.06), 36), ((-0.24, -0.58, 0.40), (0, 0.32, 0.08), 30), ((0.95, 0.95, 0.38), (0, 0.30, 0.06), 36),
@@ -786,10 +855,13 @@ def main():
     arsenal.VIEWS["Launcher"] = [((-1.15, 0.15, 0.30), (0, 0.15, 0.08), 36), ((-0.24, -0.58, 0.40), (0, 0.25, 0.10), 30), ((0.95, 0.85, 0.32), (0, 0.15, 0.08), 36),
                                  ((-0.40, 1.10, 0.25), (0, 0.30, 0.10), 34), ((-0.30, 0.02, 0.02), (0, 0.02, 0.0), 40), ((0.30, 0.05, 0.0), (0, 0.02, 0.0), 40),
                                  ((-0.30, 0.40, 0.06), (0, 0.38, 0.05), 40), ((0.28, 0.42, 0.02), (0, 0.38, 0.05), 40)]
+    arsenal.VIEWS["Plague"] = [((-0.9, 0.10, 0.25), (0, 0.05, 0.08), 38), ((-0.20, -0.44, 0.26), (-0.20, 1.0, 0.26), 24), ((-0.05, -0.55, 0.45), (0, 0.10, 0.20), 40),
+                               ((0.35, 0.18, 0.06), (0, 0.0, 0.0), 40)]
     root, weapons, renders = arsenal.parse_args()
-    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw, "Knife": build_knife, "Minigun": build_minigun, "Launcher": build_launcher}
+    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw, "Knife": build_knife, "Minigun": build_minigun, "Launcher": build_launcher,
+                "Plague": build_plague}
     arm.PartBuilder = hands.ToonBuilder
-    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape", "Blood"):  # Agujeros, los colores de la motosierra y la sangre del cuchillo.
+    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape", "Blood", "VioletWrap", "Rune"):  # Agujeros, los colores de la motosierra, la sangre del cuchillo y el violeta de la plaga.
         arsenal.MATERIALS[name] = (COLORS[name], 0.0, 1.0)
         arsenal.MATERIAL_NAMES.append(name)
     arm.reset_scene()

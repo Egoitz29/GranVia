@@ -35,6 +35,7 @@ namespace GranVia.Gameplay
     ///   partir [DISTANCIA] [GRADOS] (la cámara de lado ante el peatón más cercano y un tajo que lo parte en dos)
     ///   rafaga NOMBRE [N] (N fotogramas seguidos: para ver parpadeos)
     ///   retrato [DISTANCIA] [GIRO] [CABECEO] [SALTAR] [ALTURA] (ante un peatón que viene de frente, la mano le toca el pecho)
+    ///   plaga [mucha|poca|paredes] [DISTANCIA] [ALTURA] (solo en el laboratorio: el báculo en la mano; ante mucha o poca gente, y dispara)
     ///   foto NOMBRE [ANCHO] [ALTO] (la cámara con los brazos, sin HUD, a ese tamaño)
     ///   cascadas N [DISTANCIA] (sombras del sol) · camara NOMBRE on|off · seguridad [debugger on|off] [fugas on|off] (para medir A/B)
     /// </summary>
@@ -316,6 +317,10 @@ namespace GranVia.Gameplay
                     Log($"pulsar {parts[1]}: ratón {Cursor.lockState}, arma {Arsenal.Instance.Current}, balas {Arsenal.Instance.GunInfo.ammo}, granadas {Arsenal.Instance.Grenades}");
                     break;
                 }
+
+                case "plaga": // plaga [mucha|poca|paredes] [DISTANCIA] [ALTURA] : (laboratorio) saca el báculo de la plaga encadenada; con mucha o poca, se pone ante alguien con mucha o poca gente al lado y dispara (sin esperar); con ALTURA, la cámara sube a mirarlo desde ahí. Con paredes, cuenta las parejas de vecinos a las que un obstáculo no deja encadenar. Dice cómo fue la cadena anterior.
+                    yield return PlagueShot(parts.Length > 1 ? parts[1] : string.Empty, parts.Length > 2 ? Number(parts[2]) : 7f, parts.Length > 3 ? Number(parts[3]) : 0f);
+                    break;
 
                 case "tajo":
                     FindAnyObjectByType<ScytheAttack>().StartSwing(Arsenal.Instance.View);
@@ -1085,6 +1090,100 @@ namespace GranVia.Gameplay
                     Log($"Orden desconocida «{parts[0]}»");
                     break;
             }
+        }
+
+        private IEnumerator PlagueShot(string crowd, float distance, float height)
+        {
+            Log($"plaga, la anterior: {Lab.PlagueChain.LastReport}");
+            Lab.LabArsenal lab = Lab.LabArsenal.Instance;
+            if (lab == null || !lab.Pick<Lab.PlagueChain>())
+            {
+                Log("plaga: solo en el laboratorio");
+                yield break;
+            }
+
+            Arsenal.Instance.Select(WeaponId.Lab);
+            if (crowd.Length == 0)
+            {
+                yield break;
+            }
+
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            var weapon = lab.Find<Lab.PlagueChain>();
+            var people = new List<CrowdCommands.NearAgent>();
+            CrowdCommands.CollectNearestAgents(Camera.main.transform.position, 60f, people);
+            var ranked = new List<(int count, Vector3 feet)>();
+            foreach (CrowdCommands.NearAgent one in people)
+            {
+                int count = 0;
+                foreach (CrowdCommands.NearAgent other in people)
+                {
+                    count += Unity.Mathematics.math.distancesq(one.Position, other.Position) < weapon.Hop * weapon.Hop ? 1 : 0;
+                }
+
+                ranked.Add((count - 1, one.Position));
+            }
+
+            if (crowd == "paredes")
+            {
+                int pairs = 0, blocked = 0;
+                string example = string.Empty;
+                for (int i = 0; i < people.Count; i++)
+                {
+                    for (int j = i + 1; j < people.Count && pairs < 40000; j++)
+                    {
+                        Vector3 a = (Vector3)people[i].Position + Vector3.up * 1.25f;
+                        Vector3 b = (Vector3)people[j].Position + Vector3.up * 1.25f;
+                        if ((a - b).sqrMagnitude > weapon.Hop * weapon.Hop)
+                        {
+                            continue;
+                        }
+
+                        pairs++;
+                        if (!Lab.PlagueChain.Clear(a, b))
+                        {
+                            blocked++;
+                            if (blocked <= 40 && Physics.Linecast(a, b, out RaycastHit wall, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && !example.Contains(wall.collider.name))
+                            {
+                                example += " " + wall.collider.name;
+                            }
+                        }
+                    }
+                }
+
+                Log($"plaga paredes: {blocked} de {pairs} parejas tapadas;{example}");
+                yield break;
+            }
+
+            // Con poca gente, entre 1 y 3 al lado: con ninguno no habría cadena que ver.
+            ranked.RemoveAll(one => crowd == "poca" && (one.count < 1 || one.count > 3));
+            ranked.Sort((a, b) => b.count.CompareTo(a.count));
+            foreach ((int count, Vector3 feet) in ranked)
+            {
+                for (int side = 0; side < 8; side++)
+                {
+                    Vector3 toward = Quaternion.AngleAxis(side * 45f, Vector3.up) * Vector3.forward;
+                    Vector3 spot = feet - toward * distance;
+                    if (!Lab.PlagueChain.Clear(spot + Vector3.up * 1.7f, feet + Vector3.up * 1.3f) || !player.DebugPlace(spot.x, spot.z, side * 45f, 3f))
+                    {
+                        continue;
+                    }
+
+                    yield return null;
+                    yield return null;
+                    Log($"plaga {crowd}: {count} a menos de {weapon.Hop:0.0} m");
+                    weapon.OnPress();
+                    if (height > 0f)
+                    {
+                        Vector3 eye = spot + Vector3.up * height;
+                        player.DebugCamera(eye, side * 45f, Mathf.Atan2(height - 1f, distance) * Mathf.Rad2Deg);
+                    }
+
+                    yield break;
+                }
+            }
+
+            Log($"plaga {crowd}: nadie que sirva entre {people.Count}");
         }
 
         private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);

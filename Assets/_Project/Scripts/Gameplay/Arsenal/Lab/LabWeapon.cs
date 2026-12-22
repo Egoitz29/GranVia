@@ -68,7 +68,7 @@ namespace GranVia.Gameplay.Lab
         protected Ray AimRay => new Ray(Eye.position, Eye.forward);
 
         /// <summary>De dónde sale el disparo: la boca de la pistola o la punta del dedo.</summary>
-        protected Vector3 Muzzle
+        protected virtual Vector3 Muzzle
         {
             get
             {
@@ -114,12 +114,15 @@ namespace GranVia.Gameplay.Lab
             return false;
         }
 
-        /// <summary>El pecho de un peatón vivo (sus pies más 1,25 m).</summary>
+        /// <summary>Del suelo al pecho de un peatón.</summary>
+        protected const float ChestHeight = 1.25f;
+
+        /// <summary>El pecho de un peatón vivo (sus pies más <see cref="ChestHeight"/>).</summary>
         protected static bool TryGetChest(Entity agent, out Vector3 chest)
         {
             if (CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
             {
-                chest = (Vector3)feet + Vector3.up * 1.25f;
+                chest = (Vector3)feet + Vector3.up * ChestHeight;
                 return true;
             }
 

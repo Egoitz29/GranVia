@@ -28,6 +28,12 @@ namespace GranVia.Gameplay
 
         /// <summary>Tecla 8: se compra en el árbol (en el laboratorio, siempre) (ver <see cref="Arsenal.LauncherEnabled"/>).</summary>
         Launcher = 8,
+
+        /// <summary>
+        /// Solo el modelo: el báculo que enseña la plaga encadenada (<see cref="Lab.PlagueChain"/>) cuando está en la ranura 4.
+        /// No se elige como arma (ver <see cref="Lab.LabWeapon.Shows"/>).
+        /// </summary>
+        Plague = 9,
     }
 
     /// <summary>
@@ -213,6 +219,7 @@ namespace GranVia.Gameplay
             WeaponId.Knife => KnifeEnabled || _knifeOwned,
             WeaponId.Minigun => MinigunEnabled || _minigunOwned,
             WeaponId.Launcher => LauncherEnabled || _launcherOwned,
+            WeaponId.Plague => false,
             _ => true,
         };
 

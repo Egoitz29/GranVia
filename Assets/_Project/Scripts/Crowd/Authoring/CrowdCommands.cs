@@ -663,6 +663,46 @@ namespace GranVia.Crowd
             return found.Count;
         }
 
+        /// <summary>Un peatón vivo cerca de un punto.</summary>
+        public struct NearAgent
+        {
+            public Entity Agent;
+            public float3 Position;
+            public float DistanceSq;
+        }
+
+        /// <summary>
+        /// Los peatones vivos cuyos pies están a menos de <paramref name="radius"/> de <paramref name="center"/> (también en
+        /// altura), del más cercano al más lejano. Recorre a todos los vivos en el hilo principal: unas pocas veces por segundo.
+        /// </summary>
+        public static int CollectNearestAgents(float3 center, float radius, System.Collections.Generic.List<NearAgent> found, World world = null)
+        {
+            found.Clear();
+            if (radius <= 0f || !TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return 0;
+            }
+
+            using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform>()
+                .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            float radiusSq = radius * radius;
+            for (int i = 0; i < entities.Length; i++)
+            {
+                float distanceSq = math.distancesq(transforms[i].Position, center);
+                if (distanceSq <= radiusSq)
+                {
+                    found.Add(new NearAgent { Agent = entities[i], Position = transforms[i].Position, DistanceSq = distanceSq });
+                }
+            }
+
+            found.Sort((a, b) => a.DistanceSq.CompareTo(b.DistanceSq));
+            return found.Count;
+        }
+
         /// <summary>
         /// Para capturas: el peatón vivo que anda (a más de 0,6 m/s) a menos de <paramref name="radius"/> de
         /// <paramref name="center"/> con <paramref name="clearance"/> metros libres delante (nadie a menos de 0,5 m de
