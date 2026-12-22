@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_Hand
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: hand
+  displayName: "Mano negra"
+  description: "El toque de la mano mata también a los dos más cercanos. La mano sale con la tecla 1."
+  icon: {fileID: 0}
+  branch: 8
+  nodePosition: {x: 1.5, y: -0.9}
+  glyph: 35
+  keystone: 0
+  flavor: "Basta con señalar."
+  displayNameEn: "Black Hand"
+  descriptionEn: "The hand's touch also kills the two closest people. The hand comes out with key 1."
+  flavorEn: "Pointing is enough."
+  baseCost: 90
+  costGrowth: 1
+  maxLevel: 1
+  stat: 33
+  mode: 0
+  firstLevelValue: 2
+  perLevelValue: 0
+  requirements: []

@@ -42,6 +42,10 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeBranch.Cosecha => Loc.T("Cosecha", "Harvest"),
                 UpgradeBranch.Aura => "Aura",
                 UpgradeBranch.Arsenal => "Arsenal",
+                UpgradeBranch.CuerpoACuerpo => Loc.T("Cuerpo a cuerpo", "Melee"),
+                UpgradeBranch.Distancia => Loc.T("A distancia", "Ranged"),
+                UpgradeBranch.Magia => Loc.T("Magia", "Magic"),
+                UpgradeBranch.Jugador => Loc.T("La Muerte", "Death"),
                 _ => branch.ToString(),
             };
         }
@@ -131,6 +135,27 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeStat.FlockInterval => value <= 0f
                     ? Loc.T("Los cuervos no cazan", "The crows don't hunt")
                     : Loc.T($"Una caza cada {F(value, "0.0")} s", $"One hunt every {F(value, "0.0")} s"),
+                UpgradeStat.HandVictims => value < 1.5f
+                    ? Loc.T("Un muerto por toque", "One death per touch")
+                    : Loc.T($"{F(value, "0")} muertos por toque", $"{F(value, "0")} deaths per touch"),
+                UpgradeStat.PlagueStaff => value >= 1f
+                    ? Loc.T("Báculo: tecla 4", "Staff: key 4")
+                    : Loc.T("Sin báculo", "No staff"),
+                UpgradeStat.MeleeTime => value >= 0.999f
+                    ? Loc.T("Golpes normales", "Normal strikes")
+                    : Loc.T($"Golpes un {F((1f - value) * 100f, "0")} % más cortos", $"Strikes {F((1f - value) * 100f, "0")}% shorter"),
+                UpgradeStat.MeleeReach => value <= 0.001f
+                    ? Loc.T("Alcance normal", "Normal reach")
+                    : Loc.T($"Alcance +{F(value, "0.0#")} m", $"Reach +{F(value, "0.0#")} m"),
+                UpgradeStat.MagazineScale => value <= 1.001f
+                    ? Loc.T("Cargadores normales", "Normal magazines")
+                    : Loc.T($"Cargadores +{F((value - 1f) * 100f, "0")} %", $"Magazines +{F((value - 1f) * 100f, "0")}%"),
+                UpgradeStat.MagicWait => value >= 0.999f
+                    ? Loc.T("Espera normal", "Normal wait")
+                    : Loc.T($"Espera un {F((1f - value) * 100f, "0")} % menor", $"Wait {F((1f - value) * 100f, "0")}% shorter"),
+                UpgradeStat.MagicPower => value < 0.5f
+                    ? Loc.T("Magia sin ampliar", "Magic not widened")
+                    : Loc.T($"Magia ampliada +{F(value, "0")}", $"Magic widened +{F(value, "0")}"),
                 _ => F(value, "0.##"),
             };
         }
@@ -159,9 +184,14 @@ namespace GranVia.Gameplay.Upgrades
             var text = new StringBuilder();
             float radius = upgrades.GetStat(UpgradeStat.ScytheRadius);
             float cooldown = upgrades.GetStat(UpgradeStat.ScytheCooldown);
-            Line(text, Loc.T("Siega", "Reap"),
-                (radius <= 0f ? Loc.T("un solo peatón", "a single pedestrian") : Loc.T($"radio {F(radius, "0.0")} m", $"radius {F(radius, "0.0")} m") + SwingVictims(radius))
-                + Loc.T($" · recarga {F(cooldown, "0.00")} s", $" · cooldown {F(cooldown, "0.00")} s"));
+            float scytheCooldown = cooldown * upgrades.GetStat(UpgradeStat.MeleeTime);
+            bool handApart = upgrades.GetStat(UpgradeStat.HandVictims) > 0f;
+            if (!handApart || radius > 0f)
+            {
+                Line(text, Loc.T("Siega", "Reap"),
+                    (radius <= 0f ? Loc.T("un solo peatón", "a single pedestrian") : Loc.T($"radio {F(radius, "0.0")} m", $"radius {F(radius, "0.0")} m") + SwingVictims(radius))
+                    + Loc.T($" · recarga {F(scytheCooldown, "0.00")} s", $" · cooldown {F(scytheCooldown, "0.00")} s"));
+            }
 
             bool boomerang = upgrades.GetStat(UpgradeStat.ScytheBoomerang) >= 1f;
             if (upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f || upgrades.GetStat(UpgradeStat.ReapEcho) >= 1f || boomerang)
@@ -178,6 +208,14 @@ namespace GranVia.Gameplay.Upgrades
                 }
 
                 Line(text, Loc.T("Guadaña", "Scythe"), extras);
+            }
+
+            float hand = upgrades.GetStat(UpgradeStat.HandVictims);
+            if (hand > 0f)
+            {
+                hand += hand > 1.5f ? upgrades.GetStat(UpgradeStat.MagicPower) : 0f;
+                Line(text, Loc.T("Mano", "Hand"), FormatStat(UpgradeStat.HandVictims, hand).ToLower(Culture)
+                    + Loc.T($" · recarga {F(cooldown * upgrades.GetStat(UpgradeStat.MagicWait), "0.00")} s", $" · cooldown {F(cooldown * upgrades.GetStat(UpgradeStat.MagicWait), "0.00")} s"));
             }
 
             Line(text, Loc.T("Almas", "Souls"), Loc.T($"{Number(upgrades.GetStat(UpgradeStat.SoulsPerDeath))} por muerte",
@@ -201,12 +239,12 @@ namespace GranVia.Gameplay.Upgrades
             float shadow = upgrades.GetStat(UpgradeStat.ShadowDuration);
             if (shadow > 0f)
             {
-                string shadowCooldown = F(upgrades.GetStat(UpgradeStat.ShadowCooldown), "0");
-                Line(text, Loc.T("Sombra", "Shadow"), $"{F(shadow, "0")} s · {F(upgrades.GetStat(UpgradeStat.ShadowRadius), "0")} m"
+                string shadowCooldown = F(upgrades.GetStat(UpgradeStat.ShadowCooldown) * upgrades.GetStat(UpgradeStat.MagicWait), "0");
+                Line(text, Loc.T("Sombra", "Shadow"), $"{F(shadow, "0")} s · {F(upgrades.GetStat(UpgradeStat.ShadowRadius) + upgrades.GetStat(UpgradeStat.MagicPower), "0")} m"
                                                       + Loc.T($" · recarga {shadowCooldown} s", $" · cooldown {shadowCooldown} s"));
             }
 
-            float flock = upgrades.GetStat(UpgradeStat.FlockInterval);
+            float flock = upgrades.GetStat(UpgradeStat.FlockInterval) * upgrades.GetStat(UpgradeStat.MagicWait);
             if (flock > 0f)
             {
                 Line(text, Loc.T("Bandada", "Flock"), FormatStat(UpgradeStat.FlockInterval, flock).ToLower(Culture));
@@ -219,6 +257,7 @@ namespace GranVia.Gameplay.Upgrades
             guns += upgrades.GetStat(UpgradeStat.Knife) >= 1f ? Loc.T(" · cuchillo", " · knife") : string.Empty;
             guns += upgrades.GetStat(UpgradeStat.Chainsaw) >= 1f ? Loc.T(" · motosierra", " · chainsaw") : string.Empty;
             guns += upgrades.GetStat(UpgradeStat.SoulMagnet) >= 1f ? Loc.T(" · imán de almas", " · soul magnet") : string.Empty;
+            guns += upgrades.GetStat(UpgradeStat.PlagueStaff) >= 1f ? Loc.T(" · báculo", " · staff") : string.Empty;
             float grenades = upgrades.GetStat(UpgradeStat.Grenades);
             guns += grenades >= 1f
                 ? $" · {F(grenades, "0")} {(grenades < 1.5f ? Loc.T("granada", "grenade") : Loc.T("granadas", "grenades"))}"

@@ -14,6 +14,7 @@ Shader "GranVia/Arsenal/WeaponSurface"
         _Grime("Mugre", Range(0, 1)) = 0.6
         [Enum(Acero, 0, Madera, 1, Hueso, 2, Tela, 3, Cuero, 4, Liso, 5)] _Kind("Material", Float) = 0
         [HDR] _EmissionColor("Emisión", Color) = (0, 0, 0, 1)
+        [HideInInspector] _SinkPlane("", Vector) = (0, 0, 0, 0)
         [HideInInspector] _BaseMap("", 2D) = "white" {}
         [HideInInspector] _Cutoff("", Float) = 0.5
     }
@@ -48,6 +49,7 @@ Shader "GranVia/Arsenal/WeaponSurface"
                 half4 _BaseColor, _WearColor, _GrimeColor, _EmissionColor;
                 half _Metallic, _Smoothness, _Wear, _Grime, _Cutoff;
                 float _Kind;
+                float4 _SinkPlane; // Lo que queda detrás no se pinta (la hoja del cuchillo dentro de un cuerpo); a cero, nada.
             CBUFFER_END
 
             struct Attributes
@@ -123,6 +125,7 @@ Shader "GranVia/Arsenal/WeaponSurface"
 
             half4 Fragment(Varyings input, bool front : SV_IsFrontFace) : SV_Target
             {
+                clip(dot(input.world, _SinkPlane.xyz) + _SinkPlane.w);
                 float3 p = input.grain;
                 float3 footprint = fwidth(p);
                 float wear = saturate(input.tint.r);

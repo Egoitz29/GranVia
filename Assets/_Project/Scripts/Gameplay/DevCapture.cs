@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using GranVia.Crowd;
 using GranVia.Gameplay.Upgrades;
@@ -227,6 +228,10 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "gratis": // gratis on|off : en el laboratorio, las armas de prueba sin comprarlas (en las capturas, encendido)
+                    Laboratorio.FreeWeapons = parts[1] == "on";
+                    break;
+
                 case "kill":
                     CrowdCommands.KillRandom(int.Parse(parts[1], CultureInfo.InvariantCulture));
                     break;
@@ -289,8 +294,8 @@ namespace GranVia.Gameplay
                     Transform eye = Arsenal.Instance.View.Eye;
                     float pitch = parts.Length > 1 ? Number(parts[1]) : 0f;
                     Vector3 direction = Quaternion.AngleAxis(pitch, eye.right) * Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
-                    GameObject model = Arsenal.Instance.View.CloneScythe(out Bounds bounds);
-                    Lab.ScytheBoomerangFlight.Launch(model, bounds, eye.position + direction * 0.8f - Vector3.up * 0.15f,
+                    GameObject model = Arsenal.Instance.View.CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds);
+                    Lab.ScytheBoomerangFlight.Launch(model, tip, heel, bounds, eye.position + direction * 0.8f - Vector3.up * 0.15f,
                         direction * Lab.ScytheBoomerang.Speed, eye, Arsenal.Instance.Sounds, 1f, Lab.ScytheBoomerang.Range, null);
                     int broken = 0, split = 0, limbs = 0;
                     foreach (CrowdRagdoll body in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
@@ -303,6 +308,10 @@ namespace GranVia.Gameplay
                     Log($"bumeran: cortes {Lab.ScytheBoomerangFlight.TotalCuts}, muñecos rotos {broken} (partidos {split}, miembros sueltos {limbs})");
                     break;
                 }
+
+                case "bumeranvista": // bumeranvista [GIRO] [FOTOS] [ETIQUETA] [SEGUNDOS] : la lanza mientras el jugador gira a GIRO grados/s (con SEGUNDOS, solo ese rato, a los 0,3 s de lanzarla); dice cuánto rato se la ve en pantalla y hace FOTOS repartidas (ETIQUETA_N)
+                    yield return BoomerangView(parts.Length > 1 ? Number(parts[1]) : 0f, parts.Length > 2 ? (int)Number(parts[2]) : 0, parts.Length > 3 ? parts[3] : "bumeran", parts.Length > 4 ? Number(parts[4]) : 0f, folder);
+                    break;
 
                 case "brillos": // brillos N [RADIO] [guadana] : el corte del búmeran (o el de la guadaña) a N peatones cercanos, a alturas repartidas; dice qué cuerpos se encienden enteros con el destello del corte y pone la cámara ante el peor (o ante uno sin tapa)
                     yield return CheckCutGlow((int)Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 14f, parts.Length > 3 && parts[3] == "guadana");
@@ -425,6 +434,15 @@ namespace GranVia.Gameplay
                     yield return ChainsawChop(parts.Length > 1 ? Number(parts[1]) : 1.7f, parts.Length > 2 ? (int)Number(parts[2]) : 0);
                     break;
 
+                case "cuchillo": // cuchillo [DISTANCIA] [SALTAR] [FOTOS] [CLIC] : con el cuchillo, el jugador se planta ante un peatón que viene de frente y le da una puñalada; FOTOS (cuchillo_DISTANCIA_aN) a lo largo de ella y de la caída, a cámara lenta; con CLIC, los segundos que se mantiene (puñaladas encadenadas)
+                    yield return KnifeStab(parts.Length > 1 ? Number(parts[1]) : 2f, parts.Length > 2 ? (int)Number(parts[2]) : 0,
+                        parts.Length > 3 ? (int)Number(parts[3]) : 8, parts.Length > 4 ? Number(parts[4]) : 0.06f, folder);
+                    break;
+
+                case "cuchillazos": // cuchillazos SEGUNDOS [FOTOS] : andando y girando entre la gente con el clic del cuchillo apretado; dice en qué parte de la pantalla cae cada puñalada que acierta (y guarda las FOTOS primeras, cuchillazo_N)
+                    yield return KnifeSpree(Number(parts[1]), parts.Length > 2 ? (int)Number(parts[2]) : 0, folder);
+                    break;
+
                 case "sierra": // sierra vertical|lado|diagonal|cintura|cabeza|piernas|combo [DISTANCIA] [SALTAR] [FOTOS] : la motosierra ante un peatón que viene de frente, apuntando y con el tajo de ese corte (combo: tres clics seguidos); con FOTOS, tantas fotos (TIPO_aN) a lo largo del tajo
                     yield return ChainsawCut(parts.Length > 1 ? parts[1] : "vertical", parts.Length > 2 ? Number(parts[2]) : 1.8f, parts.Length > 3 ? (int)Number(parts[3]) : 0,
                         parts.Length > 4 ? (int)Number(parts[4]) : 0, folder);
@@ -504,6 +522,20 @@ namespace GranVia.Gameplay
                 case "tocar": // el toque de la mano desnuda, sin objetivo
                     Log($"tocar: {(DeathArmView.Instance != null && DeathArmView.Instance.TryStartTouch(null) ? "sí" : "no")}");
                     break;
+
+                case "clicmano": // clicmano SEGUNDOS : toca con la mano una y otra vez, como con clics de verdad
+                {
+                    Arsenal.Instance.Select(WeaponId.None);
+                    int touches = 0;
+                    for (float end = Time.time + Number(parts[1]); Time.time < end;)
+                    {
+                        touches += ScytheAttack.Instance.DebugTouch() ? 1 : 0;
+                        yield return null;
+                    }
+
+                    Log($"clicmano: {touches} intentos");
+                    break;
+                }
 
                 case "tocarmano": // tocarmano [DISTANCIA]: la mano se estira al peatón de delante (a partir de esa distancia) y le mata al llegar el dedo
                     HandTouchOne(parts.Length > 1 ? Number(parts[1]) : 0f);
@@ -660,6 +692,64 @@ namespace GranVia.Gameplay
 
                 case "fit":
                     menu.FitView(true);
+                    break;
+
+                case "cameos": // cameos : cuántos hay vivos de cada famoso (CrowdCameo): tiene que salir uno de cada
+                    CountCameos();
+                    break;
+
+                case "vercameo": // vercameo N [DISTANCIA] [ALTURA] [GIRO] : la cámara libre delante del cameo N (desde 0)
+                    ViewCameo((int)Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 2.6f, parts.Length > 3 ? Number(parts[3]) : 1.3f,
+                        parts.Length > 4 ? Number(parts[4]) : 20f);
+                    break;
+
+                case "fotocameos": // fotocameos PRIMERO CUANTOS [DISTANCIA] : una foto de cada uno (cameo_N), mejor con «efecto lento 0»
+                    for (int i = 0; i < (int)Number(parts[2]); i++)
+                    {
+                        int cameo = (int)Number(parts[1]) + i;
+                        if (!ViewCameo(cameo, parts.Length > 3 ? Number(parts[3]) : 2.6f, 1.3f, 20f))
+                        {
+                            continue;
+                        }
+
+                        for (int wait = 0; wait < 3; wait++)
+                        {
+                            yield return null;
+                        }
+
+                        yield return new WaitForEndOfFrame();
+                        RenderCamera(Camera.main, 300, 480, Path.Combine(folder, $"cameo_{cameo:000}.png"));
+                    }
+
+                    break;
+
+                case "acciones": // acciones : cuánta gente hace cada cosa ahora mismo (AgentAction)
+                    CountActions();
+                    break;
+
+                case "veraccion": // veraccion NOMBRE [N] [DISTANCIA] [ALTURA] [GIRO] : la cámara ante la persona N que ya la esté haciendo por su cuenta
+                    ViewAction(parts);
+                    break;
+
+                case "fotoacciones": // fotoacciones PRIMERA CUANTAS [DISTANCIA] [GIRO] [PROGRESO] : pone a alguien a hacer cada acción y le hace una foto (accion_NN)
+                    for (int i = 0; i < (int)Number(parts[2]); i++)
+                    {
+                        int act = (int)Number(parts[1]) + i;
+                        float at = parts.Length > 5 ? Number(parts[5]) : 0.45f;
+                        if (!StageAction(act, at, parts.Length > 3 ? Number(parts[3]) : 2.4f, parts.Length > 4 ? Number(parts[4]) : 25f))
+                        {
+                            continue;
+                        }
+
+                        for (int wait = 0; wait < 4; wait++)
+                        {
+                            yield return null;
+                        }
+
+                        yield return new WaitForEndOfFrame();
+                        RenderCamera(Camera.main, 400, 560, Path.Combine(folder, $"accion_{act:00}.png"));
+                    }
+
                     break;
 
                 case "ojos":
@@ -1699,6 +1789,175 @@ namespace GranVia.Gameplay
         /// que viene hacia él (girado <paramref name="yawOffset"/> grados para que no quede centrado) y la mano le toca
         /// el pecho a <paramref name="height"/> m; al llegar el dedo, muere con su mancha de tinta.
         /// </summary>
+        /// <summary>Los peatones con cada silueta de cameo.</summary>
+        private static List<(int cameo, Unity.Entities.Entity agent)> Cameos(out CrowdLookBook looks)
+        {
+            var found = new List<(int, Unity.Entities.Entity)>();
+            looks = FindAnyObjectByType<CrowdSimulationBootstrap>()?.Looks;
+            Unity.Entities.EntityManager entities = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            using Unity.Entities.EntityQuery query = entities.CreateEntityQuery(typeof(CrowdAgent), typeof(AgentSilhouette));
+            using Unity.Collections.NativeArray<Unity.Entities.Entity> agents = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            foreach (Unity.Entities.Entity agent in agents)
+            {
+                int silhouette = entities.GetComponentData<AgentSilhouette>(agent).Index;
+                if (looks != null && silhouette >= looks.FirstCameo)
+                {
+                    found.Add((silhouette - looks.FirstCameo, agent));
+                }
+            }
+
+            return found;
+        }
+
+        private void CountCameos()
+        {
+            var count = new Dictionary<int, int>();
+            List<(int cameo, Unity.Entities.Entity agent)> found = Cameos(out CrowdLookBook looks);
+            foreach ((int cameo, _) in found)
+            {
+                count.TryGetValue(cameo, out int before);
+                count[cameo] = before + 1;
+            }
+
+            var wrong = new List<string>();
+            int total = looks == null ? 0 : looks.SilhouetteCount - looks.FirstCameo;
+            for (int i = 0; i < total; i++)
+            {
+                count.TryGetValue(i, out int times);
+                if (times != 1)
+                {
+                    wrong.Add($"{looks.CameoName(looks.FirstCameo + i)} x{times}");
+                }
+            }
+
+            CrowdCommands.TryGetPopulation(out CrowdPopulation population);
+            Log($"cameos: {total} distintos entre {population.Spawned} personas; los que no salen justo una vez: {(wrong.Count == 0 ? "ninguno" : string.Join(", ", wrong))}");
+        }
+
+        private void ViewAction(string[] parts)
+        {
+            var wanted = (CrowdAction)Enum.Parse(typeof(CrowdAction), parts[1], true);
+            int skip = parts.Length > 2 ? (int)Number(parts[2]) : 0;
+            Unity.Entities.EntityManager entities = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            using Unity.Entities.EntityQuery query = entities.CreateEntityQuery(typeof(CrowdAgent), typeof(AgentAction));
+            using Unity.Collections.NativeArray<Unity.Entities.Entity> agents = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            foreach (Unity.Entities.Entity agent in agents)
+            {
+                if (entities.GetComponentData<AgentAction>(agent).Current != wanted
+                    || !CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet) || skip-- > 0)
+                {
+                    continue;
+                }
+
+                Vector3 eye = (Vector3)feet + Vector3.up * (parts.Length > 4 ? Number(parts[4]) : 2.4f)
+                    + Quaternion.Euler(0f, parts.Length > 5 ? Number(parts[5]) : 25f, 0f) * CrowdCommands.GetAgentForward(agent) * (parts.Length > 3 ? Number(parts[3]) : 3f);
+                Vector3 look = ((Vector3)feet + Vector3.up - eye).normalized;
+                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                Log($"veraccion: {wanted} en {feet}");
+                return;
+            }
+
+            Log($"veraccion: nadie hace {wanted}");
+        }
+
+        private void CountActions()
+        {
+            Unity.Entities.EntityManager entities = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            using Unity.Entities.EntityQuery query = entities.CreateEntityQuery(typeof(CrowdAgent), typeof(AgentAction));
+            using Unity.Collections.NativeArray<AgentAction> actions = query.ToComponentDataArray<AgentAction>(Unity.Collections.Allocator.Temp);
+            var count = new SortedDictionary<CrowdAction, int>();
+            foreach (AgentAction action in actions)
+            {
+                count.TryGetValue(action.Current, out int before);
+                count[action.Current] = before + 1;
+            }
+
+            Log("acciones: " + string.Join(", ", count.Select(pair => $"{pair.Key} {pair.Value}")));
+        }
+
+        /// <summary>Alguien de la calle se pone a hacer una acción, por donde va <paramref name="at"/> (0..1), y la cámara le mira.</summary>
+        private bool StageAction(int number, float at, float distance, float yawOffset)
+        {
+            Unity.Entities.EntityManager entities = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            using Unity.Entities.EntityQuery query = entities.CreateEntityQuery(typeof(CrowdAgent), typeof(AgentAction));
+            using Unity.Collections.NativeArray<Unity.Entities.Entity> agents = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            var positions = new Vector3[agents.Length];
+            for (int i = 0; i < agents.Length; i++)
+            {
+                positions[i] = CrowdCommands.TryGetLivingAgentPosition(agents[i], out Unity.Mathematics.float3 spot) ? spot : Vector3.one * 1e6f;
+            }
+
+            for (int i = 0; i < 400; i++)
+            {
+                int index = (number * 1009 + 13 + i * 37) % agents.Length;
+                Unity.Entities.Entity agent = agents[index];
+                AgentAction action = entities.GetComponentData<AgentAction>(agent);
+                if (action.Habit != CrowdAction.None || action.Current != CrowdAction.None || action.IsStopping
+                    || entities.GetComponentData<AgentActivity>(agent).Stage != ActivityStage.None
+                    || !CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+                {
+                    continue;
+                }
+
+                // Que no haya nadie entre la cámara y él, ni la cámara dentro de otro.
+                Vector3 view = Quaternion.Euler(0f, yawOffset, 0f) * CrowdCommands.GetAgentForward(agent) * distance;
+                bool blocked = false;
+                for (int j = 0; j < positions.Length && !blocked; j++)
+                {
+                    Vector3 offset = positions[j] - positions[index];
+                    float along = Mathf.Clamp01(Vector3.Dot(offset, view) / view.sqrMagnitude);
+                    blocked = j != index && (offset - view * along).sqrMagnitude < 0.55f;
+                }
+
+                if (blocked)
+                {
+                    continue;
+                }
+
+                var act = (CrowdAction)(CrowdActionTable.First + number);
+                action.Current = act;
+                action.Habit = action.IsStanding ? CrowdAction.None : act;
+                action.Time = at;
+                action.Variant = (byte)(number * 7);
+                action.Repeats = 9;
+                entities.SetComponentData(agent, action);
+                entities.SetComponentData(agent, new AgentAnimationPhase { Value = AgentAnimationPhase.Action(act, at) });
+                Vector3 forward = CrowdCommands.GetAgentForward(agent);
+                Vector3 target = (Vector3)feet + Vector3.up * 0.95f;
+                Vector3 eye = (Vector3)feet + Quaternion.Euler(0f, yawOffset, 0f) * forward * distance + Vector3.up * 1.35f;
+                Vector3 look = (target - eye).normalized;
+                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                Log($"accion {number}: {act}");
+                return true;
+            }
+
+            Log($"accion {number}: nadie libre");
+            return false;
+        }
+
+        private bool ViewCameo(int cameo, float distance, float height, float yawOffset)
+        {
+            List<(int cameo, Unity.Entities.Entity agent)> found = Cameos(out CrowdLookBook looks);
+            foreach ((int index, Unity.Entities.Entity agent) in found)
+            {
+                if (index != cameo || !CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+                {
+                    continue;
+                }
+
+                Vector3 forward = CrowdCommands.GetAgentForward(agent);
+                Vector3 target = (Vector3)feet + Vector3.up * 0.95f;
+                Vector3 eye = (Vector3)feet + Quaternion.Euler(0f, yawOffset, 0f) * forward * distance + Vector3.up * height;
+                Vector3 look = (target - eye).normalized;
+                FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                Log($"vercameo {cameo}: {looks.CameoName(looks.FirstCameo + cameo)} en {feet.x:0.0} {feet.z:0.0}");
+                return true;
+            }
+
+            Log($"vercameo {cameo}: no está vivo");
+            return false;
+        }
+
         private IEnumerator PortraitTouch(float distance, float yawOffset, float pitch, int skip, float height, float lead)
         {
             var player = FindAnyObjectByType<FirstPersonPlayer>();
@@ -1785,6 +2044,148 @@ namespace GranVia.Gameplay
             Arsenal.Instance.DebugFire(0.45f);
             bool alive = CrowdCommands.TryGetLivingAgentPosition(agent, out feet);
             Log($"motosierra: arma {Arsenal.Instance.Current}, peatón a {Vector3.Distance(player.transform.position, (Vector3)feet):0.00} m ({(alive ? "vivo" : "ya no")})");
+        }
+
+        /// <summary>
+        /// El jugador, con el cuchillo, a <paramref name="distance"/> m delante de un peatón que viene de frente; una sola
+        /// puñalada (o las que quepan en <paramref name="hold"/> segundos de clic), con fotos repartidas en 0,9 s o en lo que dure, y a qué distancia de la víctima ha quedado.
+        /// </summary>
+        private IEnumerator KnifeStab(float distance, int skip, int frames, float hold, string folder)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            if (Arsenal.Instance.Current != WeaponId.Knife)
+            {
+                Arsenal.Instance.Select(WeaponId.Knife);
+                yield return new WaitForSeconds(0.9f);
+            }
+
+            if (player == null
+                || !CrowdCommands.TryFindOncomingAgent(Camera.main.transform.position, 25f, distance + 1.2f, skip,
+                    out Unity.Entities.Entity agent, out Unity.Mathematics.float3 feet, out Unity.Mathematics.float3 heading))
+            {
+                Log("cuchillo: nadie que venga de frente");
+                yield break;
+            }
+
+            Vector3 spot = (Vector3)feet + (Vector3)heading * distance;
+            if (!player.DebugPlace(spot.x, spot.z, Mathf.Atan2(-heading.x, -heading.z) * Mathf.Rad2Deg, 12f))
+            {
+                Log("cuchillo: no hay suelo delante del peatón");
+                yield break;
+            }
+
+            yield return null;
+            float scale = Time.timeScale;
+            Time.timeScale = 0.2f; // Las fotos tardan: a cámara lenta caen donde toca.
+            Arsenal.Instance.DebugFire(hold);
+            float span = Mathf.Max(0.9f, hold + 0.2f);
+            float last = -1f;
+            for (int n = 1; n <= frames; n++)
+            {
+                for (float until = Time.time + span / frames; Time.time < until;)
+                {
+                    yield return null;
+                    if (CrowdCommands.TryGetLivingAgentPosition(agent, out feet))
+                    {
+                        Vector3 offset = (Vector3)feet - player.transform.position;
+                        last = new Vector2(offset.x, offset.z).magnitude;
+                    }
+                }
+
+                yield return new WaitForEndOfFrame();
+                RenderCamera(Camera.main, 960, 540, Path.Combine(folder, $"cuchillo_{distance:0.0}_a{n}.png"));
+            }
+
+            Time.timeScale = scale;
+            bool alive = CrowdCommands.TryGetLivingAgentPosition(agent, out feet);
+            Log($"cuchillo: empieza a {distance:0.00} m, la hoja entra a {last:0.00} m ({(alive ? "sigue vivo" : "muerto")})");
+        }
+
+        /// <summary>Un lanzamiento de la guadaña búmeran mirando a otro lado: comprueba que no se la pierde de vista.</summary>
+        private IEnumerator BoomerangView(float turn, int photos, string label, float turnTime, string folder)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            Transform eye = Arsenal.Instance.View.Eye;
+            Vector3 direction = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
+            GameObject model = Arsenal.Instance.View.CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds);
+            int before = Lab.ScytheBoomerangFlight.TotalCuts;
+            var flight = Lab.ScytheBoomerangFlight.Launch(model, tip, heel, bounds, eye.position + direction * 0.8f - Vector3.up * 0.15f,
+                direction * Lab.ScytheBoomerang.Speed, eye, Arsenal.Instance.Sounds, 1f, Lab.ScytheBoomerang.Range, null);
+            float start = Time.time, seen = 0f, total = 0f, hidden = 0f, longest = 0f, farthest = 0f, step = 0f;
+            int taken = 0;
+            while (flight != null && Time.time - start < 12f)
+            {
+                Cursor.lockState = CursorLockMode.None; // Con el ratón suelto no se mira: que nadie mueva la cámara a mitad de la prueba.
+                yield return new WaitForEndOfFrame();
+                if (flight == null)
+                {
+                    break;
+                }
+
+                Vector3 at = flight.transform.position;
+                Vector3 screen = Camera.main.WorldToViewportPoint(at);
+                bool visible = screen.z > 0f && screen.x > 0f && screen.x < 1f && screen.y > 0f && screen.y < 1f;
+                total += Time.deltaTime;
+                seen += visible ? Time.deltaTime : 0f;
+                hidden = visible ? 0f : hidden + Time.deltaTime;
+                longest = Mathf.Max(longest, hidden);
+                farthest = Mathf.Max(farthest, Vector3.Distance(at, eye.position));
+                if (taken < photos && Time.time - start >= step)
+                {
+                    step += 2.2f / photos;
+                    RenderCamera(Camera.main, 960, 540, Path.Combine(folder, $"{label}_{++taken}.png"));
+                }
+
+                float age = Time.time - start;
+                player.Turn(turnTime <= 0f || (age > 0.3f && age < 0.3f + turnTime) ? turn * Time.deltaTime : 0f);
+            }
+
+            Log($"bumeranvista {label}: giro {turn:0} grados/s, vuelo {total:0.0} s, a la vista {100f * seen / Mathf.Max(total, 0.01f):0} %, lo más que se pierde {longest:0.00} s, "
+                + $"llega a {farthest:0.0} m, cortes {Lab.ScytheBoomerangFlight.TotalCuts - before}");
+        }
+
+        /// <summary>Puñaladas seguidas entre la gente: comprueba que a todo el que muere se le ve.</summary>
+        private IEnumerator KnifeSpree(float seconds, int photos, string folder)
+        {
+            if (Arsenal.Instance.Current != WeaponId.Knife)
+            {
+                Arsenal.Instance.Select(WeaponId.Knife);
+                yield return new WaitForSeconds(0.9f);
+            }
+
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            KnifeRig rig = Arsenal.Instance.View.Knife;
+            int seen = rig.FleshHits, hits = 0, outside = 0;
+            float left = 1f, right = 0f;
+            var places = new StringBuilder();
+            Arsenal.Instance.DebugFire(seconds);
+            StartCoroutine(WalkForward(seconds, 1.5f));
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                player.Turn(Mathf.Sin(Time.time * 1.3f) * 70f * Time.deltaTime);
+                yield return new WaitForEndOfFrame();
+                if (rig.FleshHits == seen)
+                {
+                    continue;
+                }
+
+                seen = rig.FleshHits;
+                hits++;
+                Vector3 screen = Camera.main.WorldToViewportPoint(rig.LastFlesh);
+                left = Mathf.Min(left, screen.x);
+                right = Mathf.Max(right, screen.x);
+                outside += screen.z <= 0f || screen.x < 0.05f || screen.x > 0.95f || screen.y < 0.03f || screen.y > 0.97f ? 1 : 0;
+                Vector3 gap = rig.LastFlesh - player.transform.position;
+                places.Append($" {hits}:({screen.x:0.00} {screen.y:0.00}, a {new Vector2(gap.x, gap.z).magnitude:0.00} m y {gap.y:0.00} de alto)");
+                if (hits <= photos)
+                {
+                    yield return new WaitForSeconds(0.1f); // Que haya aparecido el muñeco y se abra la tinta.
+                    yield return new WaitForEndOfFrame();
+                    RenderCamera(Camera.main, 960, 540, Path.Combine(folder, $"cuchillazo_{hits}.png"));
+                }
+            }
+
+            Log($"cuchillazos: {hits} aciertos, de {left:0.00} a {right:0.00} del ancho de la pantalla, {outside} fuera de la vista;{places}");
         }
 
         /// <summary>

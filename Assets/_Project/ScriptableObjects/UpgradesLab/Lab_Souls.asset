@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_Souls
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: souls
+  displayName: "Cosecha"
+  description: "Cada muerte da un alma más por nivel."
+  icon: {fileID: 0}
+  branch: 9
+  nodePosition: {x: -1.5, y: -0.9}
+  glyph: 18
+  keystone: 0
+  flavor: "Cada alma cuenta. Tú las cuentas todas."
+  displayNameEn: "Harvest"
+  descriptionEn: "Each death gives one more soul per level."
+  flavorEn: "Every soul counts. You count them all."
+  baseCost: 30
+  costGrowth: 2.1
+  maxLevel: 10
+  stat: 2
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 1
+  requirements: []

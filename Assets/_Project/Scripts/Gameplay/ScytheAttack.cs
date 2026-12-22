@@ -96,6 +96,10 @@ namespace GranVia.Gameplay
         [Tooltip("Segundos que tarda el anillo en apagarse después.")]
         [SerializeField, Min(0.01f)] private float ringFadeTime = 0.6f;
 
+        /// <summary>Hasta dónde (m) busca la mano a los demás alrededor del tocado: base y lo que suma cada víctima.</summary>
+        private const float HandRadius = 1.6f;
+        private const float HandRadiusPerVictim = 0.2f;
+
         private FirstPersonPlayer _player;
         private DeathArmView _arm;
         private Entity _touchTarget;
@@ -137,7 +141,21 @@ namespace GranVia.Gameplay
             sweepVictimsPerMeter = perMeter;
         }
 
-        public bool KillsSingleTarget => radius <= 0f;
+        /// <summary>
+        /// Gente que muere con cada toque de la mano (el tocado y los más cercanos a él). 0 = la mano comparte radio y
+        /// recarga con la guadaña (ver <see cref="GranVia.Gameplay.Upgrades.UpgradeStat.HandVictims"/>).
+        /// </summary>
+        public int HandVictims { get; set; }
+
+        /// <summary>Recarga (s) de la mano cuando va por su cuenta (<see cref="HandVictims"/> &gt; 0).</summary>
+        public float HandCooldown { get; set; }
+
+        /// <summary>Metros de más del barrido de la guadaña (mejora compartida de cuerpo a cuerpo).</summary>
+        public float ExtraReach { get; set; }
+
+        private bool HandApart => HandVictims > 0;
+
+        public bool KillsSingleTarget => HandApart || radius <= 0f;
 
         /// <summary>La siega ya tiene radio: la Muerte empuña la guadaña.</summary>
         public bool HasScythe => radius > 0f;
@@ -313,7 +331,7 @@ namespace GranVia.Gameplay
 
             Vector3 feet = _player.transform.position;
             Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
-            float length = sweepReach + radius;
+            float length = sweepReach + radius + ExtraReach;
             float halfAngle = sweepHalfAngle;
             bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out _, centered: true);
 
@@ -408,6 +426,12 @@ namespace GranVia.Gameplay
             return _arm.TryStartTouch(touchPoint);
         }
 
+        /// <summary>Pruebas (DevCapture): un toque de verdad con la mano, como un clic (con sus víctimas y su recarga).</summary>
+        internal bool DebugTouch()
+        {
+            return Time.time >= _readyTime && Camera.main != null && EnsureArm() && TryStartTouch(Camera.main, true);
+        }
+
         /// <param name="reached">Si la punta del dedo ha llegado al objetivo (la mano no se estira infinito).</param>
         private void OnTouchContact(bool reached)
         {
@@ -478,6 +502,12 @@ namespace GranVia.Gameplay
                 return false;
             }
 
+            if (HandApart)
+            {
+                StrikeByHand(center);
+                return true;
+            }
+
             float killRadius = radius;
             if (killRadius > 0f)
             {
@@ -496,6 +526,19 @@ namespace GranVia.Gameplay
             }
 
             return true;
+        }
+
+        /// <summary>La mano por su cuenta: además del tocado caen los más cercanos a él, hasta <see cref="HandVictims"/>. Sin eco, que es de la guadaña.</summary>
+        private void StrikeByHand(Vector3 center)
+        {
+            if (HandVictims > 1)
+            {
+                float reachAround = HandRadius + HandRadiusPerVictim * HandVictims;
+                CrowdCommands.KillInRadius(center, reachAround, bloodless: true, maxVictims: HandVictims - 1);
+                SpawnRing(center, reachAround, echoRingColor);
+            }
+
+            BeginRecovery(HandCooldown);
         }
 
         /// <summary>El eco de la guadaña: la siega se repite en el mismo sitio, con un anillo violeta.</summary>

@@ -15,6 +15,12 @@ namespace GranVia.Gameplay.Upgrades
         Cosecha = 3,
         Aura = 4,
         Arsenal = 5,
+
+        // Las cuatro ramas del árbol nuevo (el del laboratorio).
+        CuerpoACuerpo = 6,
+        Distancia = 7,
+        Magia = 8,
+        Jugador = 9,
     }
 
     /// <summary>Requisito para poder comprar una mejora: tener otra a cierto nivel.</summary>

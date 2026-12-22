@@ -26,5 +26,29 @@ namespace GranVia.Gameplay
             awayPosition = new Vector3(0.10f, -0.36f, -0.04f),
             awayRotation = new Vector3(24f, -10f, -50f),
         };
+
+        [Header("Puntería")]
+        [Tooltip("Lo que entra la punta en el cuerpo (m). Lo que queda dentro no se ve.")]
+        [Min(0f)] public float sink = 0.13f;
+
+        [Tooltip("Lo más que se estira el brazo para llegar a la herida (m) y lo que gira hacia ella (grados).")]
+        [Min(0f)] public float aimReach = 0.34f;
+
+        [Range(0f, 60f)] public float aimTurn = 30f;
+
+        [Header("Al dar en carne")]
+        [Tooltip("Parada en seco con la hoja dentro (segundos, aparte de la duración).")]
+        [Range(0f, 0.2f)] public float fleshStop = 0.05f;
+
+        [Tooltip("Cuánto se hunde de más (m) mientras está dentro y lo que tiembla.")]
+        [Min(0f)] public float thrust = 0.03f;
+
+        [Min(0f)] public float stuckShake = 0.004f;
+
+        [Header("Contra la pared")]
+        [Tooltip("Contra algo duro rebota: hacia dónde (m) y cuánto levanta la punta (grados).")]
+        public Vector3 bounce = new Vector3(0.03f, 0.06f, -0.13f);
+
+        public float bounceTurn = -20f;
     }
 }

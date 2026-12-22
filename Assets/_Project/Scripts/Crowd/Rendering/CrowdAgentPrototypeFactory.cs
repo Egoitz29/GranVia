@@ -52,7 +52,17 @@ namespace GranVia.Crowd
                 AddLevel(renderConfig.AnimationProfile.LowMesh, renderConfig.AnimationProfile.LowMaterial);
             }
 
-            var renderMeshArray = new RenderMeshArray(materials.ToArray(), meshes.ToArray());
+            MaterialMeshIndex[] actionDraws = null;
+            if (looks?.BoneMaterial != null)
+            {
+                materials.Add(looks.Colorize(looks.BoneMaterial)); // Ver CameoIndex: las mallas de los cameos ya van en cada nivel.
+                if (looks.Props != null)
+                {
+                    actionDraws = AddActions(looks, mesh.bounds, CameoIndex(renderConfig), materials, meshes);
+                }
+            }
+
+            var renderMeshArray = new RenderMeshArray(materials.ToArray(), meshes.ToArray(), actionDraws);
 
             RenderMeshUtility.AddComponents(
                 prototype,
@@ -69,6 +79,7 @@ namespace GranVia.Crowd
             entityManager.AddComponentData(prototype, new AgentLocomotion());
             entityManager.AddComponentData(prototype, new AgentNavigation { RouteIndex = AgentNavigation.Unassigned });
             entityManager.AddComponentData(prototype, new AgentActivity { Place = AgentActivity.NoPlace });
+            entityManager.AddComponentData(prototype, new AgentAction());
             entityManager.AddComponentData(prototype, new AgentRandom());
             entityManager.AddComponentData(prototype, new AgentFade { Value = 1f });
             entityManager.AddComponentData(prototype, new AgentFadeDirection { Value = 0f });
@@ -101,6 +112,40 @@ namespace GranVia.Crowd
             return prototype;
         }
 
+        /// <summary>
+        /// Lo que se dibuja de quien hace una acción cerca de la cámara: su cuerpo con huesos y, con él, el objeto que lleva.
+        /// Va por parejas (cuerpo, objeto), todas las de una silueta seguidas: ver <see cref="ActionDraw"/>.
+        /// </summary>
+        private static MaterialMeshIndex[] AddActions(CrowdLookBook looks, Bounds bounds, int boneMaterial,
+            System.Collections.Generic.List<Material> materials, System.Collections.Generic.List<Mesh> meshes)
+        {
+            int firstBody = meshes.Count;
+            Mesh[] bodies = looks.BuildActionLevel(bounds);
+            meshes.AddRange(bodies);
+            int firstProp = meshes.Count;
+            Mesh[] held = looks.Props.Held;
+            meshes.AddRange(held);
+            int propMaterial = materials.Count;
+            materials.Add(looks.Props.Material);
+            var draws = new MaterialMeshIndex[2 * bodies.Length * held.Length];
+            if (draws.Length > ushort.MaxValue)
+            {
+                Debug.LogError($"Demasiadas combinaciones de gente y objetos: {draws.Length}. Quita siluetas u objetos.");
+            }
+
+            for (int i = 0; i < draws.Length; i += 2)
+            {
+                draws[i] = new MaterialMeshIndex { MaterialIndex = boneMaterial, MeshIndex = firstBody + i / 2 / held.Length };
+                draws[i + 1] = new MaterialMeshIndex { MaterialIndex = propMaterial, MeshIndex = firstProp + i / 2 % held.Length };
+            }
+
+            return draws;
+        }
+
+        /// <summary>Qué dibujar de una silueta con un objeto (su malla en <see cref="CrowdPropSet.Held"/>, de <paramref name="heldCount"/>) o, con -1, sin nada.</summary>
+        public static MaterialMeshInfo ActionDraw(int silhouette, int held, int heldCount) =>
+            MaterialMeshInfo.FromMaterialMeshIndexRange(2 * (silhouette * heldCount + math.max(held, 0)), held < 0 ? 1 : 2);
+
         /// <summary>Índice del nivel de media distancia en el <see cref="RenderMeshArray"/> del prototipo.</summary>
         public const int MidIndex = 0;
 
@@ -114,6 +159,10 @@ namespace GranVia.Crowd
             nearIndex = renderConfig.UsesNearDetail ? next++ : -1;
             lowIndex = renderConfig.UsesLowDetail ? next : -1;
         }
+
+        /// <summary>El material de los cameos: detrás de los de los niveles.</summary>
+        public static int CameoIndex(CrowdRenderConfig renderConfig) =>
+            MidIndex + 1 + (renderConfig.UsesNearDetail ? 1 : 0) + (renderConfig.UsesLowDetail ? 1 : 0);
 
         private static float4 DeathDurations(CrowdAnimationProfile profile)
         {

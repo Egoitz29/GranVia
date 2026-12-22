@@ -14,15 +14,15 @@ namespace GranVia.Gameplay.Lab
     /// girando en plano como un búmeran, recta hacia donde apuntas; a lo lejos se frena, gira y vuelve a las manos, que
     /// suben a cogerla, por otro carril haciendo un bucle, así que barre dos pasillos de gente por lanzamiento. A quien cruza le corta lo
     /// que haya a la altura de la hoja (apuntando al cuello, cabezas; a las rodillas, piernas; al tronco, partido en dos)
-    /// y los cuerpos caídos que toca salen despedidos. Si choca con una pared rebota y vuelve buscando las manos.
+    /// y los cuerpos caídos que toca salen despedidos. No choca ni rebota con nada: siempre hace su bucle, sin meterse en
+    /// los edificios. No se la pierde de vista: el bucle gira con la mirada y, si algo la tapa, se ve su silueta violeta.
     /// Clic: tajo y lanzamiento con curva a la izquierda. Clic derecho: con curva a la derecha. Clic con la guadaña
     /// fuera: que vuelva ya.
     /// </summary>
     public sealed class ScytheBoomerang : LabWeapon
     {
         internal static float Speed = 28f;
-        internal static int Bounces = 3;
-        internal static float Range = 32f;
+        internal static float Range = 13f; // Más lejos es un punto entre la gente: no se la ve.
         internal static float Curve = 0.32f;
         internal static int Pierce = 0; // 0 = sin tope: corta a todos los que toca.
         internal static float FlightScale = 1.6f;
@@ -89,7 +89,7 @@ namespace GranVia.Gameplay.Lab
             }
 
             // Sale de donde se ve en las manos, tal como va en el tajo.
-            GameObject model = Arsenal.View.CloneScythe(out Bounds bounds);
+            GameObject model = Arsenal.View.CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds);
             Vector3 start = model.transform.TransformPoint(bounds.center);
             if (Physics.Linecast(Eye.position, start, out RaycastHit wall, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
@@ -106,7 +106,7 @@ namespace GranVia.Gameplay.Lab
             }
 
             Vector3 direction = (target - start).normalized;
-            _flight = ScytheBoomerangFlight.Launch(model, bounds, start, direction * Speed, Eye, Arsenal.Sounds, curveSide, Range, Caught, Arriving);
+            _flight = ScytheBoomerangFlight.Launch(model, tip, heel, bounds, start, direction * Speed, Eye, Arsenal.Sounds, curveSide, Range, Caught, Arriving);
             Arsenal.View.Scythe.LetGo();
             Arsenal.Sounds.SwingBlade();
             Recoil(0.35f, 0.6f);
@@ -199,14 +199,14 @@ namespace GranVia.Gameplay.Lab
             Curve = Slider("Anchura del bucle", Curve, 0f, 0.8f);
             FlightScale = Slider("Tamaño en vuelo", FlightScale, 0.8f, 3f);
             ReleaseTime = Slider("Lo que tarda en soltarla (s)", ReleaseTime, 0.1f, 0.4f);
-            Bounces = Mathf.RoundToInt(Slider("Rebotes", Bounces, 0f, 10f));
             Pierce = Mathf.RoundToInt(Slider("Cortes por lanzamiento (0 = sin tope)", Pierce, 0f, 80f));
         }
     }
 
     /// <summary>
-    /// La guadaña en el aire. Mientras no choque sigue un bucle de búmeran fijo (ver <see cref="LoopPoint"/>) que acaba
-    /// en las manos aunque el jugador se haya movido; si choca o se la llama, vuela libre buscando las manos.
+    /// La guadaña en el aire. Sigue un bucle de búmeran (ver <see cref="LoopPoint"/>) que acaba en las manos aunque el
+    /// jugador se haya movido y que gira con su mirada (ver <see cref="KeepInView"/>); si se la llama, vuela libre
+    /// buscando las manos. Nada la para: ni rebota ni choca.
     /// </summary>
     internal sealed class ScytheBoomerangFlight : MonoBehaviour
     {
@@ -215,12 +215,61 @@ namespace GranVia.Gameplay.Lab
         private const float ReachTime = 0.3f; // Con lo que suben las manos antes de que llegue.
         private const float LayTime = 0.14f; // Lo que tarda en tumbarse al salir de las manos.
 
+        /// <summary>Hasta qué parte de media pantalla (a lo ancho) puede apartarse antes de que el bucle gire con la mirada.</summary>
+        private const float ViewShare = 0.6f;
+
+        /// <summary>Lo deprisa que gira el bucle hacia la mirada (1/s) y lo más que corre de lado por eso (m/s).</summary>
+        private const float SteerSharpness = 10f;
+
+        private const float SteerSpeed = 60f;
+
+        /// <summary>Si el jugador gira más deprisa de lo que ella puede seguir, el bucle se encoge hasta esto (m) a esta velocidad (m/s): de cerca sí le sigue.</summary>
+        private const float TightReach = 6f;
+
+        private const float TightenSpeed = 70f;
+
+        /// <summary>Lo que se separa de las fachadas y del suelo (m), y lo mínimo que se aleja con una pared delante.</summary>
+        private const float WallMargin = 1.5f;
+
+        private const float GroundMargin = 0.35f;
+        private const float MinReach = 5f;
+
+        /// <summary>Colas de dibujo: la silueta tras la gente y la calle, y la guadaña después (así no se tapa a sí misma).</summary>
+        private const int XrayQueue = 2480;
+
+        private const int BladeQueue = 2490;
+        private static readonly Color XrayColor = new Color(0.63f, 0.38f, 1.5f, 0.85f); // InkFx.ShadowViolet, en lineal y encendido.
+
+        /// <summary>De lejos (m, de aquí a aquí) se inclina hacia el jugador, para no verla de canto, y se dibuja mayor (corta lo mismo).</summary>
+        private const float FarFrom = 4f;
+
+        private const float FarTo = 13f;
+        private const float FarTilt = 52f;
+
+        /// <summary>Lo mínimo que ocupa en pantalla (grados de radio) y lo más que se agranda para llegar.</summary>
+        private const float MinViewRadius = 9.5f;
+
+        private const float FarScale = 2.2f;
+
+        /// <summary>El arco que deja la hoja al girar: cuánto da de la vuelta (grados), su ancho (parte del radio) y su color.</summary>
+        private const float ArcSweep = 300f;
+
+        private const float ArcWidth = 0.26f;
+        private static readonly Color ArcColor = new Color(1.3f, 0.7f, 3f, 0.95f);
+
         /// <summary>Cortes de todas las guadañas lanzadas desde que empezó la partida (para las capturas de prueba).</summary>
         internal static int TotalCuts;
 
         private readonly List<(Entity agent, float3 point, float along)> _swept = new List<(Entity agent, float3 point, float along)>();
 
+        private readonly List<Material> _ownMaterials = new List<Material>();
+        private Mesh _arcMesh;
+        private MeshRenderer _arc;
+        private MaterialPropertyBlock _arcBlock;
         private Transform _hand;
+        private Camera _camera;
+        private bool _walled;
+        private Rect _street; // Por donde se anda, de fachada a fachada.
         private WeaponSounds _sounds;
         private Action<Transform> _caught;
         private Action _arriving;
@@ -240,15 +289,16 @@ namespace GranVia.Gameplay.Lab
         private float _loop; // 0 = en las manos, 0,5 = lo más lejos, 1 = de vuelta.
         private float _curveSide;
 
-        // Vuelo libre (tras chocar o al llamarla).
+        // Vuelo libre (al llamarla).
         private bool _free;
         private Vector3 _velocity;
-        private int _bounces;
 
         private float _age;
         private int _cuts;
         private float _hitStop;
         private float _nextCutSound;
+        private static readonly Color BladeEdge = new Color(0.5f, 0.2f, 1f); // El morado del filo de la estela.
+
         private float _nextWhoosh;
 
         /// <summary>Ya llega: las manos están subiendo a por ella.</summary>
@@ -258,13 +308,15 @@ namespace GranVia.Gameplay.Lab
         /// <param name="position">De dónde sale su centro.</param>
         /// <param name="caught">Cuando llega a las manos, con la guadaña como venía, o cuando desaparece sin llegar (null).</param>
         /// <param name="arriving">Un poco antes de llegar.</param>
-        public static ScytheBoomerangFlight Launch(GameObject model, Bounds bounds,
+        public static ScytheBoomerangFlight Launch(GameObject model, Vector3 tip, Vector3 heel, Bounds bounds,
             Vector3 position, Vector3 velocity, Transform hand, WeaponSounds sounds, float curveSide, float reach, Action<Transform> caught, Action arriving = null)
         {
             var root = new GameObject("Guadaña búmeran");
             root.transform.position = position;
             var flight = root.AddComponent<ScytheBoomerangFlight>();
             flight._hand = hand;
+            flight._camera = hand.GetComponent<Camera>();
+            flight._walled = CrowdCommands.TryGetWalkableBounds(out flight._street) && flight._street.Contains(new Vector2(position.x, position.z));
             flight._sounds = sounds;
             flight._caught = caught;
             flight._arriving = arriving;
@@ -280,9 +332,9 @@ namespace GranVia.Gameplay.Lab
 
             // Lado positivo = curva a la izquierda, como un búmeran lanzado con la derecha.
             flight._side = -right.normalized * flight._curveSide;
-            flight._reach = reach;
-            flight._width = Mathf.Min(reach * ScytheBoomerang.Curve, 9f);
-            flight.Build(model, bounds);
+            flight._reach = Mathf.Min(reach, Mathf.Max(flight.DistanceToWall(position, flight._forward) - WallMargin, MinReach));
+            flight._width = Mathf.Min(flight._reach * ScytheBoomerang.Curve, 9f);
+            flight.Build(model, tip, heel, bounds);
             return flight;
         }
 
@@ -304,6 +356,16 @@ namespace GranVia.Gameplay.Lab
 
         private void Finish(Transform flown)
         {
+            foreach (Material material in _ownMaterials)
+            {
+                Destroy(material);
+            }
+
+            if (_arcMesh != null)
+            {
+                Destroy(_arcMesh);
+            }
+
             Action<Transform> caught = _caught;
             _caught = null;
             caught?.Invoke(flown);
@@ -315,7 +377,7 @@ namespace GranVia.Gameplay.Lab
         /// Raíz (vuelo) → giro (sobre su eje Y) → la guadaña tumbada: el mástil (Y del soporte) pasa a estar en
         /// horizontal y gira alrededor del centro de la pieza, como una hélice. Empieza justo como se ve en las manos.
         /// </summary>
-        private void Build(GameObject model, Bounds bounds)
+        private void Build(GameObject model, Vector3 tip, Vector3 heel, Bounds bounds)
         {
             _spinner = new GameObject("Giro").transform;
             _spinner.SetParent(transform, false);
@@ -337,6 +399,143 @@ namespace GranVia.Gameplay.Lab
 
             Vector3 extents = bounds.extents;
             _radius = Mathf.Sqrt(extents.x * extents.x + extents.y * extents.y) * ScytheBoomerang.FlightScale;
+
+            ShowThroughCrowd(model);
+            AddArc(lay * (tip - bounds.center));
+            WeaponEffects effects = Arsenal.Instance != null ? Arsenal.Instance.Effects : null;
+            if (effects == null || effects.InkTrailMaterial == null)
+            {
+                return;
+            }
+
+            // Al girar dibujan un remolino de filos: la punta de la hoja, tinta negra con el filo morado; el talón, violeta;
+            // y el regatón del mástil, una fina de tinta.
+            TrailRenderer blade = AddTrail(Marker(model.transform, tip), effects.InkTrailMaterial, 0.14f, 0.13f, InkFx.Ink, InkFx.Ink, 0.95f);
+            var edge = new MaterialPropertyBlock();
+            edge.SetColor("_EdgeColor", BladeEdge);
+            edge.SetFloat("_EdgeGlow", 1.3f); // Con el brillo del material (2,2) el filo se quema a blanco.
+            edge.SetFloat("_EdgeWidth", 0.45f);
+            blade.SetPropertyBlock(edge);
+            AddTrail(Marker(model.transform, heel), effects.InkTrailMaterial, 0.1f, 0.06f, InkFx.ShadowViolet * 1.5f, InkFx.Hex(0x2A2236), 0.8f);
+            AddTrail(Marker(model.transform, new Vector3(0f, bounds.min.y, 0f)), effects.InkTrailMaterial, 0.1f, 0.05f, InkFx.Ink, InkFx.Hex(0x2A2236), 0.7f);
+        }
+
+        /// <summary>El arco de luz tras la punta de la hoja: se ve por delante de todo, para seguirla entre la gente.</summary>
+        private void AddArc(Vector3 tip)
+        {
+            Shader shader = Resources.Load<Shader>("Arsenal/Shaders/WeaponXray");
+            if (shader == null)
+            {
+                return;
+            }
+
+            const int Steps = 40;
+            float radius = new Vector2(tip.x, tip.z).magnitude;
+            float start = Mathf.Atan2(tip.x, tip.z);
+            var vertices = new Vector3[(Steps + 1) * 2];
+            var colors = new Color[vertices.Length];
+            var triangles = new int[Steps * 6];
+            for (int i = 0; i <= Steps; i++)
+            {
+                // Queda por detrás de la punta (gira siempre hacia el mismo lado, ver Spin) y se afila y se apaga hacia la cola.
+                float k = (float)i / Steps;
+                float angle = start + ArcSweep * Mathf.Deg2Rad * k;
+                var around = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
+                vertices[i * 2] = around * radius;
+                vertices[i * 2 + 1] = around * (radius * (1f - ArcWidth * (1f - k)));
+                colors[i * 2] = colors[i * 2 + 1] = new Color(1f, 1f, 1f, 1f - k);
+                if (i < Steps)
+                {
+                    int v = i * 2, t = i * 6;
+                    triangles[t] = v;
+                    triangles[t + 1] = v + 1;
+                    triangles[t + 2] = v + 2;
+                    triangles[t + 3] = v + 2;
+                    triangles[t + 4] = v + 1;
+                    triangles[t + 5] = v + 3;
+                }
+            }
+
+            _arcMesh = new Mesh { name = "Arco de la guadaña", vertices = vertices, colors = colors, triangles = triangles };
+            _arcMesh.RecalculateBounds();
+            var material = new Material(shader) { name = "Arco de la guadaña", renderQueue = 3100 };
+            material.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
+            material.SetFloat("_VertexFade", 1f);
+            _ownMaterials.Add(material);
+            var arc = new GameObject("Arco");
+            arc.transform.SetParent(_spinner, false);
+            arc.AddComponent<MeshFilter>().sharedMesh = _arcMesh;
+            _arc = arc.AddComponent<MeshRenderer>();
+            _arc.sharedMaterial = material;
+            _arc.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _arc.receiveShadows = false;
+            _arcBlock = new MaterialPropertyBlock();
+        }
+
+        /// <summary>Le pone una silueta que se ve donde la tapa la gente o la calle.</summary>
+        private void ShowThroughCrowd(GameObject model)
+        {
+            Shader shader = Resources.Load<Shader>("Arsenal/Shaders/WeaponXray");
+            if (shader == null)
+            {
+                Debug.LogWarning($"{nameof(ScytheBoomerangFlight)}: falta Resources/Arsenal/Shaders/WeaponXray.shader; no se verá detrás de la gente.");
+                return;
+            }
+
+            var xray = new Material(shader) { name = "Silueta de la guadaña", renderQueue = XrayQueue };
+            xray.SetColor("_BaseColor", XrayColor);
+            _ownMaterials.Add(xray);
+            foreach (MeshRenderer piece in model.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                Material[] own = piece.materials; // Copias: las de la guadaña de la mano no cambian de cola.
+                foreach (Material material in own)
+                {
+                    material.renderQueue = BladeQueue;
+                    _ownMaterials.Add(material);
+                }
+
+                var filter = piece.GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null)
+                {
+                    continue;
+                }
+
+                var shadow = new GameObject("Silueta") { layer = piece.gameObject.layer };
+                shadow.transform.SetParent(piece.transform, false);
+                shadow.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                var renderer = shadow.AddComponent<MeshRenderer>();
+                var materials = new Material[filter.sharedMesh.subMeshCount];
+                Array.Fill(materials, xray);
+                renderer.sharedMaterials = materials;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+        }
+
+        private static GameObject Marker(Transform parent, Vector3 localPosition)
+        {
+            var marker = new GameObject("Estela");
+            marker.transform.SetParent(parent, false);
+            marker.transform.localPosition = localPosition;
+            return marker;
+        }
+
+        private static TrailRenderer AddTrail(GameObject owner, Material material, float time, float width, Color head, Color tail, float alpha)
+        {
+            var trail = owner.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = material;
+            trail.time = time;
+            trail.minVertexDistance = 0.04f;
+            trail.widthMultiplier = width;
+            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0.05f));
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(head, 0f), new GradientColorKey(tail, 1f) },
+                new[] { new GradientAlphaKey(alpha, 0f), new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = gradient;
+            return trail;
         }
 
         // ------------------------------------------------------------ Vuelo
@@ -376,8 +575,9 @@ namespace GranVia.Gameplay.Lab
 
             if (!_free)
             {
+                KeepInView(from, realDt);
                 _loop += LoopRate(_loop) * dt;
-                to = LoopPoint(Mathf.Min(_loop, 1f), handPoint);
+                to = StayInStreet(LoopPoint(Mathf.Min(_loop, 1f), handPoint));
                 if (_loop >= 1f || (_loop > 0.6f && (to - handPoint).sqrMagnitude < CatchDistance * CatchDistance))
                 {
                     Catch(from);
@@ -419,22 +619,8 @@ namespace GranVia.Gameplay.Lab
                 _velocity = step / dt;
             }
 
-            int solid = Physics.DefaultRaycastLayers & ~(1 << CrowdRagdoll.BodyLayer);
-            bool checkWalls = !_free || _bounces <= ScytheBoomerang.Bounces;
-            RaycastHit hit = default;
-            bool blocked = checkWalls && Physics.SphereCast(from, 0.1f, direction, out hit, length, solid, QueryTriggerInteraction.Ignore);
-
-            // Corta solo hasta donde llega de verdad: si choca, hasta la pared.
-            Cut(from, blocked ? from + direction * hit.distance : to, direction, solid);
-
-            if (blocked)
-            {
-                Ricochet(hit);
-            }
-            else
-            {
-                transform.position = to;
-            }
+            Cut(from, to, direction, Physics.DefaultRaycastLayers & ~(1 << CrowdRagdoll.BodyLayer));
+            transform.position = to;
 
             if (Time.time >= _nextWhoosh)
             {
@@ -445,31 +631,73 @@ namespace GranVia.Gameplay.Lab
             Spin(realDt);
         }
 
-        /// <summary>Choca con algo sólido: chispas, rebote y a buscar las manos.</summary>
-        private void Ricochet(RaycastHit hit)
+        /// <summary>
+        /// Que no se la pierda de vista: si se sale hacia el borde de la pantalla (el jugador mira a otro lado), el bucle
+        /// entero gira alrededor de él hasta volver a meterla.
+        /// </summary>
+        private void KeepInView(Vector3 at, float dt)
         {
-            _bounces++;
-            Vector3 reflected = Vector3.Reflect(_velocity, hit.normal);
-            if (hit.normal.y > 0.6f)
+            Vector3 eye = _hand.position;
+            Vector3 offset = at - eye;
+            offset.y = 0f;
+            Vector3 view = _hand.forward;
+            view.y = 0f;
+            float distance = offset.magnitude;
+            if (distance < 1.5f || view.sqrMagnitude < 0.01f)
             {
-                reflected.y = Mathf.Min(reflected.y, Mathf.Abs(_velocity.y) * 0.4f); // Del suelo sale rasante, no al cielo.
+                return; // Ya en las manos, o mirando justo arriba o abajo: no hay lado hacia el que girar.
             }
 
-            GoFree(reflected);
-            _velocity = reflected;
-            transform.position = hit.point + hit.normal * 0.15f;
-            _hitStop = 0.05f;
+            float half = _camera != null
+                ? Mathf.Atan(Mathf.Tan(_camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * _camera.aspect) * Mathf.Rad2Deg
+                : 40f;
+            float limit = half * ViewShare;
+            float angle = Vector3.SignedAngle(view, offset, Vector3.up);
+            float excess = angle - Mathf.Clamp(angle, -limit, limit);
+            float most = SteerSpeed / distance * Mathf.Rad2Deg * dt;
+            Quaternion turn = Quaternion.AngleAxis(Mathf.Clamp(-excess * (1f - Mathf.Exp(-SteerSharpness * dt)), -most, most), Vector3.up);
+            _forward = turn * _forward;
+            _side = turn * _side;
+            _origin = eye + turn * (_origin - eye);
 
-            if (InkFx.Instance != null)
+            float lost = Mathf.InverseLerp(0f, half - limit, Mathf.Abs(excess));
+            if (lost > 0f && _reach > TightReach)
             {
-                // Chispas del filo contra la piedra, y una marca de tinta.
-                InkFx.Instance.Splash(hit.point, hit.normal, 16, new Vector2(3f, 7f), new Vector2(0.015f, 0.035f), InkFx.ShadowViolet * 1.8f, 0.9f);
-                InkFx.Instance.Splash(hit.point, hit.normal, 6, new Vector2(1f, 2.5f), new Vector2(0.03f, 0.06f), InkFx.Ink, 0.6f);
-                InkFx.Instance.Smoke(hit.point, 2, 0.15f, new Vector2(0.2f, 0.35f), new Vector2(0.4f, 0.7f), hit.normal * 0.5f, InkFx.Hex(0x6A5A86));
+                float before = _reach;
+                _reach = Mathf.MoveTowards(_reach, TightReach, TightenSpeed * lost * dt);
+                _width *= _reach / before;
+            }
+        }
+
+        /// <summary>Entre las fachadas y sin clavarse en el suelo: los edificios no chocan, así que se metería dentro y no se vería.</summary>
+        private Vector3 StayInStreet(Vector3 point)
+        {
+            if (_walled)
+            {
+                point.x = Mathf.Clamp(point.x, _street.xMin + WallMargin, _street.xMax - WallMargin);
+                point.z = Mathf.Clamp(point.z, _street.yMin + WallMargin, _street.yMax - WallMargin);
             }
 
-            _sounds?.Bounce(1f);
-            ShakeNear(hit.point, 0.08f);
+            Arsenal arsenal = Arsenal.Instance;
+            if (arsenal != null && arsenal.Player != null)
+            {
+                point.y = Mathf.Max(point.y, arsenal.Player.transform.position.y + GroundMargin);
+            }
+
+            return point;
+        }
+
+        /// <summary>Lo que hay en línea recta hasta el borde de la calle (m).</summary>
+        private float DistanceToWall(Vector3 from, Vector3 direction)
+        {
+            if (!_walled)
+            {
+                return float.MaxValue;
+            }
+
+            float x = Mathf.Abs(direction.x) < 1e-4f ? float.MaxValue : ((direction.x > 0f ? _street.xMax : _street.xMin) - from.x) / direction.x;
+            float z = Mathf.Abs(direction.z) < 1e-4f ? float.MaxValue : ((direction.z > 0f ? _street.yMax : _street.yMin) - from.z) / direction.z;
+            return Mathf.Min(x, z);
         }
 
         private void Catch(Vector3 at)
@@ -524,8 +752,27 @@ namespace GranVia.Gameplay.Lab
             _spinner.rotation = inHand * transform.rotation * Quaternion.Euler(0f, _angle, 0f);
 
             // Cerca de la cámara, del tamaño con el que se ve en las manos; lejos, más grande y amenazante.
-            float near = Mathf.InverseLerp(0.7f, 4f, Vector3.Distance(transform.position, _hand.position));
+            float distance = Vector3.Distance(transform.position, _hand.position);
+            float near = Mathf.InverseLerp(0.7f, 4f, distance);
             transform.localScale = Vector3.one * Mathf.Lerp(_handSize, ScytheBoomerang.FlightScale, Mathf.SmoothStep(0f, 1f, near));
+
+            // De lejos se la vería de canto y pequeña: enseña la cara al jugador y crece. Solo se ve así, corta igual.
+            float far = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(FarFrom, FarTo, distance));
+            Vector3 toEye = Vector3.ProjectOnPlane(_hand.position - transform.position, Vector3.up);
+            if (toEye.sqrMagnitude > 1e-4f)
+            {
+                transform.rotation = Quaternion.AngleAxis(FarTilt * far, Vector3.Cross(Vector3.up, toEye.normalized)) * transform.rotation;
+            }
+
+            float wanted = distance * Mathf.Tan(MinViewRadius * Mathf.Deg2Rad) / Mathf.Max(_radius, 0.01f);
+            _spinner.localScale = Vector3.one * Mathf.Lerp(1f, Mathf.Clamp(wanted, 1f, FarScale), far);
+            if (_arc != null)
+            {
+                Color color = ArcColor;
+                color.a *= near; // En las manos no hace falta y tapa.
+                _arcBlock.SetColor("_BaseColor", color);
+                _arc.SetPropertyBlock(_arcBlock);
+            }
         }
 
         private Vector3 HandPoint() => _hand.position + _hand.forward * 0.6f - _hand.up * 0.2f + _hand.right * 0.1f;

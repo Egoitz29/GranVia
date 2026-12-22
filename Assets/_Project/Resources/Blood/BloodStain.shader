@@ -1,6 +1,6 @@
 // Manchas de sangre. Todas en una sola llamada (Graphics.RenderPrimitives): cada instancia es un quad que se construye
-// en el vértice a partir de un StructuredBuffer. La forma es procedural (sin textura) y low poly, como recortada en
-// papel: un charco de lados rectos con picos, partido en caras de tono parecido, y unas salpicaduras en rombo. Sin
+// en el vértice a partir de un StructuredBuffer. La forma es procedural (sin textura): un charco de contorno ondulado
+// con lenguas redondeadas (72 esquinas), partido en caritas irregulares de tono parecido, y gotas alrededor. Sin
 // borde oscuro, para que los charcos vecinos se junten en uno. Rojo vivo mientras está fresca; al cabo de un par de
 // minutos se vuelve tinta (la ciudad se mancha de la Muerte). Las manchas pequeñas son las de cada gota que cae.
 Shader "GranVia/BloodStain"
@@ -148,17 +148,79 @@ Shader "GranVia/BloodStain"
                 return saturate(value / max(width, 1e-4) + 0.5);
             }
 
-            // Esquina k del charco: ángulo repartido a trompicones y radio suelto; una de cada tres es un pico.
-            float2 PoolCorner(float k, float count, float seed, float drip)
+            // Lo que define el contorno de una mancha; igual para todas las esquinas.
+            struct Outline
             {
-                float wrapped = k - count * floor(k / count);
-                float angle = (k + 0.6 * (BloodHash(seed + wrapped * 7.3) - 0.5)) / count * TAU;
-                float loose = BloodHash(seed + wrapped * 4.1 + 1.0);
-                float spike = step(0.68, BloodHash(seed + wrapped * 2.9 + 5.0));
-                float pool = lerp(0.42, 0.56, loose) + spike * (0.1 + 0.28 * loose);
-                float splat = lerp(0.3, 0.5, loose) + spike * 0.45;
-                float radius = lerp(pool, splat, drip);
-                return float2(angle, radius);
+                float count;     // Esquinas.
+                float4 phase;    // Giro de cada onda.
+                float base;      // Radio medio.
+                float4 wave;     // Altura de cada onda (2, 3, 5 y 9 por vuelta).
+                float4 tongueAt; // Lenguas: hacia dónde salen, cuánto y cómo de anchas.
+                float4 tongueLength;
+                float4 tongueWidth;
+                float spread;    // Cuánto se ha extendido.
+            };
+
+            float4 BloodHash4(float n)
+            {
+                return frac(sin(n + float4(0.0, 3.7, 7.9, 12.3)) * 43758.5453);
+            }
+
+            Outline MakeOutline(float seed, float drip, float spread)
+            {
+                Outline o;
+                o.count = drip > 0.5 ? 32.0 : 72.0;
+                o.phase = BloodHash4(seed + 1.0) * TAU;
+                o.base = lerp(0.49, 0.44, drip);
+                o.wave = lerp(float4(0.06, 0.045, 0.026, 0.011), float4(0.05, 0.05, 0.03, 0.0), drip)
+                    * (0.5 + BloodHash4(seed + 21.0));
+                o.tongueAt = BloodHash4(seed + 43.0) * TAU;
+                float4 reach = BloodHash4(seed + 67.0);
+                o.tongueLength = reach * reach * lerp(0.26, 0.42, drip);
+                o.tongueWidth = lerp(0.16, 0.38, BloodHash4(seed + 89.0));
+                o.spread = spread;
+                return o;
+            }
+
+            // Esquina k del contorno: ángulo (algo irregular) y radio. Las lenguas avanzan después que el cuerpo.
+            float2 PoolCorner(float k, Outline o, float seed)
+            {
+                float wrapped = k - o.count * floor(k / o.count);
+                float angle = (k + 0.5 * (BloodHash(seed + wrapped * 7.3) - 0.5)) / o.count * TAU;
+                float4 waves = sin(angle * float4(2.0, 3.0, 5.0, 9.0) + o.phase);
+                float4 away = abs(frac((angle - o.tongueAt) / TAU + 0.5) - 0.5) * TAU / o.tongueWidth;
+                float4 tongues = exp(-away * away) * o.tongueLength;
+                float radius = (o.base + dot(waves, o.wave)) * o.spread
+                    + max(max(tongues.x, tongues.y), max(tongues.z, tongues.w)) * o.spread * o.spread;
+                return float2(angle, min(radius, 0.96));
+            }
+
+            // Caritas: celdas irregulares de lados rectos. Devuelve el centro de la que contiene el punto (xy) y su azar (z).
+            float3 Facet(float2 p, float seed)
+            {
+                float2 cell = floor(p);
+                float best = 1e6;
+                float3 result = 0.0;
+                [unroll]
+                for (int y = -1; y <= 1; y++)
+                {
+                    [unroll]
+                    for (int x = -1; x <= 1; x++)
+                    {
+                        float2 id = cell + float2(x, y);
+                        float4 random = BloodHash4(seed + dot(id, float2(17.13, 59.71)));
+                        float2 center = id + 0.12 + 0.76 * random.xy;
+                        float2 d = center - p;
+                        float squared = dot(d, d);
+                        if (squared < best)
+                        {
+                            best = squared;
+                            result = float3(center, random.z);
+                        }
+                    }
+                }
+
+                return result;
             }
 
             half4 Frag(Varyings input) : SV_Target
@@ -172,49 +234,50 @@ Shader "GranVia/BloodStain"
                 float grow = input.data.x;
                 float spread = 0.25 + 0.75 * (1.0 - pow(1.0 - grow, 3.0));
 
-                // Charco: polígono irregular. Se busca la cara (cuña) en la que cae el píxel y la distancia a su lado.
-                float count = drip > 0.5 ? 9.0 : 15.0 + floor(BloodHash(seed + 11.0) * 5.0);
+                // Charco: polígono de muchos lados. Se busca el lado que le toca al píxel y la distancia a él.
+                Outline outline = MakeOutline(seed, drip, spread);
+                float count = outline.count;
                 float angle = atan2(uv.y, uv.x);
                 angle += angle < 0.0 ? TAU : 0.0;
                 float k = floor(angle / TAU * count);
-                float2 p0 = PoolCorner(k, count, seed, drip);
-                float2 p1 = PoolCorner(k + 1.0, count, seed, drip);
+                float2 p0 = PoolCorner(k, outline, seed);
+                float2 p1 = PoolCorner(k + 1.0, outline, seed);
                 if (angle < p0.x)
                 {
                     k -= 1.0;
                     p1 = p0;
-                    p0 = PoolCorner(k, count, seed, drip);
+                    p0 = PoolCorner(k, outline, seed);
                 }
                 else if (angle > p1.x)
                 {
                     k += 1.0;
                     p0 = p1;
-                    p1 = PoolCorner(k + 1.0, count, seed, drip);
+                    p1 = PoolCorner(k + 1.0, outline, seed);
                 }
 
-                float2 a = float2(cos(p0.x), sin(p0.x)) * p0.y * spread;
-                float2 b = float2(cos(p1.x), sin(p1.x)) * p1.y * spread;
+                float2 a = float2(cos(p0.x), sin(p0.x)) * p0.y;
+                float2 b = float2(cos(p1.x), sin(p1.x)) * p1.y;
                 float2 side = b - a;
                 float2 outward = normalize(float2(side.y, -side.x));
                 float pool = Crisp(dot(a - uv, outward), pixel);
 
-                // Salpicaduras sueltas en rombo, apuntando hacia fuera. Caen mientras el charco crece.
+                // Gotas sueltas alrededor, alargadas hacia fuera: unas pocas gordas y el resto menudas. Caen mientras el
+                // charco crece.
                 float drops = 0.0;
                 float dropTone = 0.0;
-                if (drip < 0.5)
+                if (drip < 0.5 && pool < 1.0)
                 {
                     [unroll]
-                    for (int i = 0; i < 3; i++)
+                    for (int i = 0; i < 7; i++)
                     {
-                        float at = BloodHash(seed + i * 3.1) * TAU;
-                        float distance = 0.66 + 0.26 * BloodHash(seed + i * 5.7);
-                        float size = (0.025 + 0.05 * BloodHash(seed + i * 8.3)) * saturate((grow - 0.02 * i) * 6.0);
-                        float2 direction = float2(cos(at), sin(at));
-                        float2 d = uv - direction * distance;
-                        float along = abs(dot(d, direction)) * 0.6;
-                        float across = abs(dot(d, float2(-direction.y, direction.x)));
-                        float inside = Crisp(size - along - across, pixel) * step(0.001, size);
-                        dropTone = inside > drops ? BloodHash(seed + i * 1.3) : dropTone;
+                        float4 random = BloodHash4(seed + 131.0 + i * 19.1);
+                        float2 direction;
+                        sincos(random.x * TAU, direction.y, direction.x);
+                        float size = (0.012 + 0.05 * random.z * random.z) * saturate((grow - 0.02 * i) * 6.0);
+                        float2 d = uv - direction * (0.62 + 0.28 * random.y);
+                        float2 local = float2(dot(d, direction) / (1.1 + 0.7 * random.w), dot(d, float2(-direction.y, direction.x)));
+                        float inside = Crisp(size - length(local), pixel) * step(0.001, size);
+                        dropTone = inside > drops ? random.w : dropTone;
                         drops = max(drops, inside);
                     }
                 }
@@ -222,9 +285,12 @@ Shader "GranVia/BloodStain"
                 float coverage = max(pool, drops);
                 clip(coverage - 0.01);
 
-                // Cada cuña, un tono: se ve facetado sin marcar el borde.
-                float wedge = BloodHash(seed + (k - count * floor(k / count)) * 6.1 + 3.0);
-                half3 albedo = lerp(_ColorDeep.rgb, _ColorLight.rgb, pool > 0.5 ? wedge : dropTone);
+                // Cada carita, un tono, algo más oscuro hacia el centro (más sangre). De lejos se funden, para que no bailen.
+                float facets = drip > 0.5 ? 2.2 : 6.5; // Caritas por radio.
+                float3 facet = Facet(uv * facets, seed);
+                float tone = 0.65 * facet.z + 0.35 * saturate(length(facet.xy) / facets * 1.8);
+                tone = lerp(tone, 0.5, smoothstep(0.15, 0.6, pixel * facets));
+                half3 albedo = lerp(_ColorDeep.rgb, _ColorLight.rgb, pool > 0.5 ? tone : dropTone);
                 albedo = lerp(albedo, _ColorDry.rgb, input.data.z * 0.92);
 
                 half3 color = BloodLight(albedo, input.positionWS, input.normalWS, input.positionCS);

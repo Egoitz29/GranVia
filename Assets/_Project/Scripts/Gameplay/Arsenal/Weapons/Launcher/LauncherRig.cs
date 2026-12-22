@@ -14,7 +14,7 @@ namespace GranVia.Gameplay
     /// </summary>
     internal sealed class LauncherRig : WeaponRig
     {
-        private const int Chambers = 6;
+        internal const int Chambers = 6;
         private const float ChamberAngle = 360f / Chambers;
         private const string ReloadTake = "Reload";
 

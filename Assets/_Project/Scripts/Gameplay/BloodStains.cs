@@ -208,7 +208,7 @@ namespace GranVia.Gameplay
                 Vector3 position = bloodEvent.Position;
                 if (!bloodEvent.IsStain)
                 {
-                    if (!bloodEvent.Bloodless && camera != null && splashes < maxSplashesPerFrame && (position - cameraPosition).sqrMagnitude < splashDistanceSq)
+                    if (!bloodEvent.Bloodless && !bloodEvent.OwnSplash && camera != null && splashes < maxSplashesPerFrame && (position - cameraPosition).sqrMagnitude < splashDistanceSq)
                     {
                         EmitSplash(position, bloodEvent.Scale);
                         splashes++;
@@ -326,6 +326,25 @@ namespace GranVia.Gameplay
                 float outward = Random(0.4f, 2.4f);
                 var velocity = new Vector3(Mathf.Cos(angle) * outward, Random(2f, 5f), Mathf.Sin(angle) * outward);
                 AddDrop(position, velocity, (i < 1 ? Random(0.07f, 0.095f) : Random(0.025f, 0.055f)) * size, feet);
+            }
+        }
+
+        /// <summary>El surtidor de una muerte, pero saliendo de la herida: hacia <paramref name="normal"/> (fuera del cuerpo) y hacia arriba.</summary>
+        public void SplashFrom(Vector3 wound, Vector3 normal)
+        {
+            if (!bloodEnabled || _drops == null)
+            {
+                return;
+            }
+
+            _raycastsLeft = Mathf.Max(_raycastsLeft, 32);
+            float feet = TryFindGround(wound, out RaycastHit ground) ? ground.point.y : wound.y - 1.2f;
+            int drops = Mathf.RoundToInt(Random(dropsPerSplash.x, dropsPerSplash.y));
+            for (int i = 0; i < drops; i++)
+            {
+                var spread = new Vector3(Random(-1f, 1f), Random(-0.3f, 0.6f), Random(-1f, 1f));
+                Vector3 velocity = (normal + spread * 0.75f).normalized * Random(0.8f, 2.6f) + Vector3.up * Random(0.8f, 2.8f);
+                AddDrop(wound, velocity, i < 1 ? Random(0.06f, 0.08f) : Random(0.022f, 0.05f), feet);
             }
         }
 

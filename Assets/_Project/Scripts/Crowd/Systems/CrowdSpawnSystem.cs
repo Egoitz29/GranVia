@@ -66,6 +66,8 @@ namespace GranVia.Crowd
         {
             var random = new Random(math.hash(new uint2(looks.Seed, 0x165667B1u)) | 1u);
 
+            var actionRandom = new Random(math.hash(new uint2(looks.Seed, 0x27D4EB2Fu)) | 1u); // Aparte: la ropa de cada uno no cambia.
+
             // Los personajes especiales son los últimos agentes y las últimas siluetas, uno de cada; los demás se reparten
             // el resto. Si hay muy poca gente, no sale ninguno.
             int specials = looks.Special >= 0 && agents.Length > looks.SpecialCount ? looks.SpecialCount : 0;
@@ -86,7 +88,7 @@ namespace GranVia.Crowd
                     state.EntityManager.AddComponent<AgentSpecial>(agents[i]);
                 }
 
-                if (isSpecial && (looks.UntouchableSpecials & (1 << k)) != 0)
+                if (isSpecial && k < 32 && (looks.UntouchableSpecials & (1 << k)) != 0)
                 {
                     state.EntityManager.AddComponent<AgentUntouchable>(agents[i]);
                     untouchable++;
@@ -94,8 +96,15 @@ namespace GranVia.Crowd
 
                 state.EntityManager.SetComponentData(agents[i], new AgentSilhouette { Index = silhouette });
                 state.EntityManager.SetComponentData(agents[i], new AgentLook { Value = outfit });
+                if (looks.HasActions)
+                {
+                    int cameo = silhouette - looks.FirstCameo;
+                    state.EntityManager.SetComponentData(agents[i], !isSpecial ? AgentActionSystem.Born(ref actionRandom)
+                        : AgentActionSystem.BornCameo(cameo >= 0 && cameo < looks.CameoActions.Length ? looks.CameoActions[cameo] : CrowdAction.None, ref actionRandom));
+                }
+
                 state.EntityManager.SetComponentData(agents[i], MaterialMeshInfo.FromRenderMeshArrayIndices(
-                    CrowdAgentPrototypeFactory.MidIndex,
+                    silhouette >= looks.FirstCameo ? looks.CameoMaterial : CrowdAgentPrototypeFactory.MidIndex,
                     CrowdAgentPrototypeFactory.MeshIndex(CrowdAgentPrototypeFactory.MidIndex, silhouette, looks.Silhouettes)));
             }
 

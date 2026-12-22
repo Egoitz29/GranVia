@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GranVia.Crowd;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -25,6 +26,11 @@ namespace GranVia.Gameplay
         private const float ReturnDuration = 1.4f;
         private const float HuntHeight = 13f;
 
+        /// <summary>Hasta dónde (m) de la presa caen los de más.</summary>
+        private const float ExtraPreyRadius = 2.5f;
+
+        private static readonly List<Vector4> _nearPrey = new List<Vector4>();
+
         /// <summary>Espera (s) para volver a mirar cuando no hay a quién cazar.</summary>
         private const float RetryDelay = 0.25f;
 
@@ -37,6 +43,9 @@ namespace GranVia.Gameplay
 
         /// <summary>Segundos entre cazas que da la mejora del árbol (0 = sin comprar).</summary>
         private static float _upgradeInterval;
+
+        /// <summary>Gente de más que cae junto a cada presa (la mejora de zona de la magia).</summary>
+        private static int _extraPrey;
 
         /// <summary>Peatones cazados por la bandada (el contador del HUD; se guarda con la partida).</summary>
         public static int HuntKills { get; private set; }
@@ -73,8 +82,9 @@ namespace GranVia.Gameplay
         /// Lo que manda el árbol de mejoras: <paramref name="interval"/> segundos entre cazas (0 = sin bandada). Se llama con
         /// cada compra: en el laboratorio solo cuenta si ha cambiado, para no pisar la casilla ni los ajustes del panel.
         /// </summary>
-        public static void ApplyUpgrade(float interval)
+        public static void ApplyUpgrade(float interval, int extraPrey = 0)
         {
+            _extraPrey = extraPrey;
             if (Laboratorio.Active && Mathf.Approximately(interval, _upgradeInterval))
             {
                 return;
@@ -264,6 +274,12 @@ namespace GranVia.Gameplay
             }
 
             HuntKills++;
+            if (_extraPrey > 0)
+            {
+                HuntKills += Mathf.Min(_extraPrey, CrowdCommands.CollectLivingInRadius(point, ExtraPreyRadius, _nearPrey));
+                CrowdCommands.KillInRadius(point, ExtraPreyRadius, bloodless: true, maxVictims: _extraPrey);
+            }
+
             _killPulse = 1f;
             InkFx.Instance?.Smoke(point, 3, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.5f, 0.9f), Vector3.up * 0.6f, InkFx.Hex(0x6A5A86));
         }

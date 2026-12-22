@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_Magazine
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: magazine
+  displayName: "Cargador hondo"
+  description: "En todas las armas a distancia caben un 25 % más de balas o granadas por nivel."
+  icon: {fileID: 0}
+  branch: 7
+  nodePosition: {x: 3.1, y: 2.4}
+  glyph: 32
+  keystone: 0
+  flavor: "Siempre queda una para ti."
+  displayNameEn: "Deep Magazine"
+  descriptionEn: "All ranged weapons hold 25% more bullets or grenades per level."
+  flavorEn: "There is always one left for you."
+  baseCost: 700
+  costGrowth: 2.6
+  maxLevel: 4
+  stat: 37
+  mode: 0
+  firstLevelValue: 0.25
+  perLevelValue: 0.25
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 01a9492af3f4583df20faba94501a06b, type: 2}
+    minLevel: 1

@@ -39,7 +39,8 @@ namespace GranVia.Gameplay.Lab
         public override string Name => "Plaga encadenada";
         public override string Description => "Clic: rayo del báculo. Mata al tocado y salta al más cercano, uno detrás de otro, hasta el máximo.";
         public override UpgradeGlyph Glyph => UpgradeGlyph.Plague;
-        public override float Interval => 0.8f;
+        public override float Interval => 0.8f * (Arsenal != null ? Arsenal.MagicWait : 1f);
+        public override bool Owned => Arsenal != null && Arsenal.PlagueStaffOwned;
         public override WeaponId Shows => WeaponId.Plague;
 
         /// <summary>Para las capturas (<see cref="DevCapture"/>): cómo fue la última cadena, salto a salto.</summary>
@@ -94,7 +95,7 @@ namespace GranVia.Gameplay.Lab
             var report = new StringBuilder("1");
             int kills = 1;
             _blocked = 0;
-            int most = Mathf.RoundToInt(_maxKills);
+            int most = Mathf.RoundToInt(_maxKills) + 2 * Arsenal.MagicPower;
             while (kills < most)
             {
                 yield return new WaitForSeconds(_delay);

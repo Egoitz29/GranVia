@@ -31,6 +31,10 @@ namespace GranVia.Gameplay
         private float _steady = 1f;
         private float _sinceCaught = 100f;
         private bool _cold = true;
+
+        /// <summary>Factor sobre lo que tardan los tajos (1 = normal; menos, más rápidos).</summary>
+        public float SwingTime { get; set; } = 1f;
+
         private int _bloodLevel;
         private int _bloodShown = -1;
 
@@ -140,13 +144,13 @@ namespace GranVia.Gameplay
         public Vector3 Exhaust => MarkerPosition("Exhaust");
 
         /// <summary>Está dando un tajo (ver <see cref="Swing"/>).</summary>
-        public bool IsChopping => SwingTime < _takes.Moment(SwingTakes[(int)SwingKind], "lista");
+        public bool IsChopping => SwingClock < _takes.Moment(SwingTakes[(int)SwingKind], "lista");
 
         /// <summary>El tajo ya ha dado el golpe y está volviendo: se puede empezar otro sin esperar (encadenar).</summary>
-        public bool CanChain => !IsChopping || SwingTime >= _takes.Moment(SwingTakes[(int)SwingKind], "sigue");
+        public bool CanChain => !IsChopping || SwingClock >= _takes.Moment(SwingTakes[(int)SwingKind], "sigue");
 
         /// <summary>Segundos que lleva del tajo; nunca, si no está dando ninguno.</summary>
-        private float SwingTime => _takes.Is(SwingTakes[(int)SwingKind]) ? _takes.Time : float.PositiveInfinity;
+        private float SwingClock => _takes.Is(SwingTakes[(int)SwingKind]) ? _takes.Time : float.PositiveInfinity;
 
         /// <summary>El tajo que está dando (o el último).</summary>
         public ChainsawSwingKind SwingKind { get; private set; }
@@ -173,7 +177,7 @@ namespace GranVia.Gameplay
         {
             SwingKind = kind;
             string take = SwingTakes[(int)kind];
-            _takes.Play(take);
+            _takes.Play(take, _takes.Length(take) * SwingTime);
             _onChop = onHit;
             MeasureCut(take);
         }
@@ -275,7 +279,7 @@ namespace GranVia.Gameplay
         private float Biting()
         {
             string take = SwingTakes[(int)SwingKind];
-            float k = Mathf.InverseLerp(_takes.Moment(take, "golpe"), _takes.Moment(take, "sigue"), SwingTime);
+            float k = Mathf.InverseLerp(_takes.Moment(take, "golpe"), _takes.Moment(take, "sigue"), SwingClock);
             return k > 0f && k < 1f ? 1f - k * 0.6f : 0f;
         }
 

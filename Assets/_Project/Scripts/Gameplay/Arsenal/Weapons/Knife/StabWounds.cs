@@ -23,6 +23,15 @@ namespace GranVia.Gameplay
         private const float Heartbeat = 0.42f;
         private const float WoundLife = 60f;
         private const int MaxWounds = 80;
+
+        /// <summary>Si en este rato (s) no ha aparecido el muñeco, la sangre sale del punto del golpe.</summary>
+        private const float BleedPatience = 0.1f;
+
+        /// <summary>Desde cuánto antes del punto (m) se busca por dónde entra la hoja, y hasta cuánto después.</summary>
+        private const float EntryBack = 0.45f;
+
+        private const float EntryReach = 1f;
+
         // La herida va en la tinta del muñeco, no en rojo: el gris de los muertos (_CrowdDeathTint, lo pone
         // CrowdRagdollSystem) oscurecido; la rendija casi negra, la mancha un poco más oscura que la ropa.
         private const float SlitShade = 0.06f;
@@ -37,6 +46,8 @@ namespace GranVia.Gameplay
             public Vector3 Direction;
             public bool Kill;
             public float Since;
+            public bool Bled;
+            public System.Action<Transform> Found;
         }
 
         private sealed class Wound
@@ -61,15 +72,18 @@ namespace GranVia.Gameplay
         private Material _material;
         private Material _stainMaterial;
 
-        /// <summary>Una puñalada en <paramref name="point"/>, entrando hacia <paramref name="direction"/>.</summary>
-        public static void Open(Vector3 point, Vector3 direction, bool kill)
+        /// <summary>
+        /// Una puñalada en <paramref name="point"/>, entrando hacia <paramref name="direction"/>. La sangre, la mancha y la
+        /// tinta salen de donde la hoja toca de verdad el cuerpo; <paramref name="found"/> recibe ese punto, que va con él.
+        /// </summary>
+        public static void Open(Vector3 point, Vector3 direction, bool kill, System.Action<Transform> found = null)
         {
             if (_instance == null)
             {
                 _instance = new GameObject("Puñaladas").AddComponent<StabWounds>();
             }
 
-            _instance._pending.Add(new Pending { Point = point, Direction = direction.normalized, Kill = kill });
+            _instance._pending.Add(new Pending { Point = point, Direction = direction.normalized, Kill = kill, Found = found });
         }
 
         private void Awake()
@@ -108,6 +122,10 @@ namespace GranVia.Gameplay
                 {
                     _pending.RemoveAt(i);
                 }
+                else if (pending.Since > BleedPatience)
+                {
+                    Bleed(pending, pending.Point, -pending.Direction);
+                }
             }
 
             bool blood = BloodStains.Instance == null || BloodStains.Instance.BloodEnabled;
@@ -141,6 +159,56 @@ namespace GranVia.Gameplay
             Color tint = global.w > 0f ? new Color(global.x, global.y, global.z) : FallbackDeathTint; // Lineal.
             _material.SetColor(BaseColorId, (tint * SlitShade).gamma);
             _stainMaterial.SetColor(BaseColorId, (tint * StainShade).gamma);
+        }
+
+        /// <summary>El primer golpe de sangre, una sola vez: hacia fuera de la herida.</summary>
+        private static void Bleed(Pending pending, Vector3 wound, Vector3 normal)
+        {
+            BloodStains blood = BloodStains.Instance;
+            if (pending.Bled || blood == null)
+            {
+                return;
+            }
+
+            pending.Bled = true;
+            float amount = pending.Kill ? 1.6f : 0.8f;
+            blood.Spray(wound, (normal + Vector3.up * 0.4f).normalized, amount);
+            blood.Spray(wound, (normal + Vector3.down * 0.5f).normalized, amount * 0.7f);
+            if (pending.Kill)
+            {
+                blood.SplashFrom(wound, normal);
+            }
+        }
+
+        /// <summary>Por dónde entra la hoja en la malla del muñeco; si pasa de largo, se la lleva hacia <paramref name="piece"/>.</summary>
+        private static bool TryEnter(CrowdRagdoll ragdoll, Collider piece, Pending pending, out Vector3 point, out Vector3 normal, out Transform bone)
+        {
+            point = normal = default;
+            bone = null;
+            Vector3 origin = pending.Point - pending.Direction * EntryBack;
+            SkinnedMeshRenderer[] skins = ragdoll.GetComponentsInChildren<SkinnedMeshRenderer>();
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                Vector3 direction = attempt == 0 ? pending.Direction : (piece.bounds.center - origin).normalized;
+                float distance = EntryReach;
+                foreach (SkinnedMeshRenderer skin in skins)
+                {
+                    if (skin.enabled && skin.sharedMesh != null
+                        && SkinDecal.Raycast(skin, origin, direction, ref distance, out Vector3 at, out Vector3 facing, out Transform owner))
+                    {
+                        point = at;
+                        normal = facing;
+                        bone = owner;
+                    }
+                }
+
+                if (bone != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Busca el muñeco junto al punto y le pone la herida en la superficie del hueso más cercano.</summary>
@@ -184,6 +252,13 @@ namespace GranVia.Gameplay
 
             CrowdRagdoll ragdoll = best.GetComponentInParent<CrowdRagdoll>();
             Transform bone = best.transform;
+            if (TryEnter(ragdoll, best, pending, out Vector3 entry, out Vector3 facing, out Transform owner))
+            {
+                bestPoint = entry;
+                normal = facing;
+                bone = owner;
+            }
+
             var mark = new GameObject("Puñalada");
             mark.layer = best.gameObject.layer;
             mark.transform.SetParent(bone, false);
@@ -210,6 +285,8 @@ namespace GranVia.Gameplay
                 ragdoll.AnchorInk(bone, decal != null ? surface : bestPoint);
             }
 
+            Bleed(pending, mark.transform.position, normal);
+            pending.Found?.Invoke(mark.transform);
             MatchBodyInk();
             if (_wounds.Count >= MaxWounds)
             {

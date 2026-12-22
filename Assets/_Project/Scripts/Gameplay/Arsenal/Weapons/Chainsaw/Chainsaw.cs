@@ -35,7 +35,7 @@ namespace GranVia.Gameplay
         /// <summary>El calor con el que se queda al volver a arrancar.</summary>
         private const float HeatAfterStart = 0.25f;
 
-        private const float Reach = 2.8f;
+        private const float BaseReach = 2.8f;
         private const float HalfAngle = 40f;
 
         /// <summary>Lo que puede haberse alejado el elegido mientras la sierra coge impulso y aún le alcanza (m).</summary>
@@ -63,6 +63,8 @@ namespace GranVia.Gameplay
         private const float ComboReset = 0.9f;
 
         private static readonly ChainsawSwingKind[] Combo = { ChainsawSwingKind.Vertical, ChainsawSwingKind.Diagonal, ChainsawSwingKind.Horizontal };
+
+        private float Reach => BaseReach + _arsenal.MeleeReach;
 
         private readonly Arsenal _arsenal;
         private readonly ChainsawSound _sound;
@@ -238,6 +240,7 @@ namespace GranVia.Gameplay
                 _combo++;
             }
 
+            rig.SwingTime = _arsenal.MeleeTime;
             rig.Swing(kind, () => Hit(view, rig));
         }
 

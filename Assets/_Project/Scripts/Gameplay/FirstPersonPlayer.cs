@@ -71,10 +71,13 @@ namespace GranVia.Gameplay
             _yaw += side * 0.16f;
         }
 
-        /// <summary>Sacude la vista (una explosión cerca = 1).</summary>
-        public void AddShake(float amount)
+        /// <summary>
+        /// Sacude la vista (una explosión cerca = 1). Con <paramref name="ceiling"/>, las sacudidas seguidas no se
+        /// acumulan por encima de ese nivel (ni bajan la que ya hubiera).
+        /// </summary>
+        public void AddShake(float amount, float ceiling = 1f)
         {
-            _shake = Mathf.Clamp01(_shake + amount);
+            _shake = Mathf.Max(_shake, Mathf.Min(_shake + amount, Mathf.Clamp01(ceiling)));
         }
 
         /// <summary>Mantiene la sacudida como mínimo en este nivel (la motosierra en marcha).</summary>
@@ -82,6 +85,9 @@ namespace GranVia.Gameplay
         {
             _shake = Mathf.Max(_shake, level);
         }
+
+        /// <summary>Gira al jugador esos grados (positivo, a la derecha).</summary>
+        public void Turn(float degrees) => _yaw += degrees;
 
         /// <summary>0..1: lo que frena al andar (la motosierra mordiendo).</summary>
         public float Slowdown { get; set; }
