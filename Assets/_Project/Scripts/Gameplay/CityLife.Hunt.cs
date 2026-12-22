@@ -7,7 +7,8 @@ using Random = UnityEngine.Random;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// La bandada de la Muerte (de momento solo en el <see cref="Laboratorio"/>): las tres primeras bandadas se vuelven
+    /// La bandada de la Muerte (la mejora «Bandada de la Muerte» del árbol; en el <see cref="Laboratorio"/>, también con su
+    /// casilla): las tres primeras bandadas se vuelven
     /// cuervos de tinta que hacen corro sobre el jugador y, cada <see cref="HuntInterval"/> segundos, uno caza a un peatón
     /// delante de la cámara. Para que se entienda qué pasa:
     ///  1. aviso: un aro de tinta violeta a los pies de la presa y un graznido que suena desde el cuervo;
@@ -24,14 +25,20 @@ namespace GranVia.Gameplay
         private const float ReturnDuration = 1.4f;
         private const float HuntHeight = 13f;
 
-        /// <summary>Encendida desde el panel F1 del laboratorio.</summary>
+        /// <summary>Espera (s) para volver a mirar cuando no hay a quién cazar.</summary>
+        private const float RetryDelay = 0.25f;
+
+        /// <summary>Encendida: en la partida, si se ha comprado la mejora; en el laboratorio, también desde el panel F1.</summary>
         public static bool HuntEnabled;
 
         public static float HuntInterval = 1.2f;
         public static float HuntRange = 25f;
         public static float HuntDiveSpeed = 30f;
 
-        /// <summary>Peatones cazados por la bandada (el contador del HUD).</summary>
+        /// <summary>Segundos entre cazas que da la mejora del árbol (0 = sin comprar).</summary>
+        private static float _upgradeInterval;
+
+        /// <summary>Peatones cazados por la bandada (el contador del HUD; se guarda con la partida).</summary>
         public static int HuntKills { get; private set; }
 
         private enum HuntState
@@ -62,13 +69,30 @@ namespace GranVia.Gameplay
         /// <summary>0..1: cuánto se han vuelto cuervos cazadores (sube y baja en dos segundos al encender o apagar).</summary>
         private float HuntBlend => _huntBlend;
 
-        private void UpdateHuntBlend()
+        /// <summary>
+        /// Lo que manda el árbol de mejoras: <paramref name="interval"/> segundos entre cazas (0 = sin bandada). Se llama con
+        /// cada compra: en el laboratorio solo cuenta si ha cambiado, para no pisar la casilla ni los ajustes del panel.
+        /// </summary>
+        public static void ApplyUpgrade(float interval)
         {
-            if (HuntEnabled && !Laboratorio.Active)
+            if (Laboratorio.Active && Mathf.Approximately(interval, _upgradeInterval))
             {
-                HuntEnabled = false;
+                return;
             }
 
+            _upgradeInterval = interval;
+            HuntEnabled = interval > 0f;
+            if (HuntEnabled)
+            {
+                HuntInterval = interval;
+            }
+        }
+
+        /// <summary>Al cargar una partida: los que ya había cazado la bandada.</summary>
+        public static void RestoreHuntKills(int kills) => HuntKills = Mathf.Max(0, kills);
+
+        private void UpdateHuntBlend()
+        {
             _huntBlend = Mathf.MoveTowards(_huntBlend, HuntEnabled ? 1f : 0f, Time.deltaTime / 2f);
             _killPulse = Mathf.MoveTowards(_killPulse, 0f, Time.deltaTime * 1.6f);
         }
@@ -90,7 +114,13 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            _nextHunt = Time.time + HuntInterval * Random.Range(0.75f, 1.25f);
+            // Como el aura: con el árbol abierto o en una escena del final no caza (el panel del laboratorio sí deja, para probar).
+            if (GameInput.Cinematic || (GameInput.MenuOpen && !Laboratorio.Active))
+            {
+                return;
+            }
+
+            _nextHunt = Time.time + Mathf.Min(HuntInterval, RetryDelay); // Sin presa, se vuelve a mirar pronto.
             Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
             forward = forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward;
             Vector3 center = eye.position + forward * (HuntRange * 0.55f);
@@ -127,6 +157,7 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            _nextHunt = Time.time + HuntInterval * Random.Range(0.75f, 1.25f);
             Hunter hunter = _hunters[best];
             hunter.State = HuntState.Mark;
             hunter.Time = 0f;
@@ -234,11 +265,7 @@ namespace GranVia.Gameplay
 
             HuntKills++;
             _killPulse = 1f;
-            if (InkFx.Instance != null)
-            {
-                InkFx.Instance.Splash(point, Vector3.up, 10, new Vector2(1.4f, 3.4f), new Vector2(0.03f, 0.07f), InkFx.Ink, 0.9f);
-                InkFx.Instance.Smoke(point, 3, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.5f, 0.9f), Vector3.up * 0.6f, InkFx.Hex(0x6A5A86));
-            }
+            InkFx.Instance?.Smoke(point, 3, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.5f, 0.9f), Vector3.up * 0.6f, InkFx.Hex(0x6A5A86));
         }
 
         private static Vector3 Bezier(Vector3 a, Vector3 b, Vector3 c, float t)

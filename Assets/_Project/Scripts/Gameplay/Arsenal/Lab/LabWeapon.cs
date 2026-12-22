@@ -40,6 +40,9 @@ namespace GranVia.Gameplay.Lab
         /// <summary>Una línea que explica qué hace (en el panel F1).</summary>
         public virtual string Description => string.Empty;
 
+        /// <summary>Comprada en el árbol: sale en la ranura 4 también fuera del laboratorio.</summary>
+        public virtual bool Owned => false;
+
         public virtual void OnPress() { }
 
         public virtual void OnHold() { }
@@ -65,7 +68,7 @@ namespace GranVia.Gameplay.Lab
         protected Ray AimRay => new Ray(Eye.position, Eye.forward);
 
         /// <summary>De dónde sale el disparo: la boca de la pistola o la punta del dedo.</summary>
-        protected Vector3 Muzzle
+        protected virtual Vector3 Muzzle
         {
             get
             {
@@ -111,12 +114,15 @@ namespace GranVia.Gameplay.Lab
             return false;
         }
 
-        /// <summary>El pecho de un peatón vivo (sus pies más 1,25 m).</summary>
+        /// <summary>Del suelo al pecho de un peatón.</summary>
+        protected const float ChestHeight = 1.25f;
+
+        /// <summary>El pecho de un peatón vivo (sus pies más <see cref="ChestHeight"/>).</summary>
         protected static bool TryGetChest(Entity agent, out Vector3 chest)
         {
             if (CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
             {
-                chest = (Vector3)feet + Vector3.up * 1.25f;
+                chest = (Vector3)feet + Vector3.up * ChestHeight;
                 return true;
             }
 
@@ -164,16 +170,10 @@ namespace GranVia.Gameplay.Lab
         /// <summary>Un rayo de tinta violeta entre dos puntos, que se apaga en <paramref name="life"/> segundos.</summary>
         protected static void Bolt(Vector3 from, Vector3 to, float life = 0.35f, float width = 0.07f) => LabBolt.Spawn(from, to, InkFx.ShadowViolet, life, width);
 
-        /// <summary>Salpicadura de tinta y una bocanada de humo violeta.</summary>
-        protected static void InkBurst(Vector3 point, int drops = 8)
+        /// <summary>Una bocanada de humo violeta (sin gotas de tinta: parecían salir del muerto).</summary>
+        protected static void InkPuff(Vector3 point)
         {
-            if (InkFx.Instance == null)
-            {
-                return;
-            }
-
-            InkFx.Instance.Splash(point, Vector3.up, drops, new Vector2(1.2f, 3f), new Vector2(0.03f, 0.07f), InkFx.Ink, 0.9f);
-            InkFx.Instance.Smoke(point, 3, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.5f, 0.9f), Vector3.up * 0.6f, InkFx.Hex(0x6A5A86));
+            InkFx.Instance?.Smoke(point, 3, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.5f, 0.9f), Vector3.up * 0.6f, InkFx.Hex(0x6A5A86));
         }
 
         /// <summary>Un aro de tinta en el suelo que se dibuja, se queda y se apaga.</summary>

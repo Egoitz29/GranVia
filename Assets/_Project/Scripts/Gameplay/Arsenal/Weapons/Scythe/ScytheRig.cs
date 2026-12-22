@@ -13,6 +13,9 @@ namespace GranVia.Gameplay
     {
         private const int TrailSamples = 14;
 
+        /// <summary>Niveles de sangre del modelo (Scythe_Blood1, 2...): cada uno se enciende con una muerte más.</summary>
+        public const int BloodLevels = 10;
+
         private readonly ScytheMotion _motion;
         private readonly Transform _handRight;
         private readonly Transform _handLeft;
@@ -32,6 +35,9 @@ namespace GranVia.Gameplay
         private float _swingDuration;
         private float _swingTilt;
         private Action _swingHit;
+        private readonly GameObject[] _thrownBlood = new GameObject[BloodLevels]; // Las manchas de la copia lanzada (ver CloneForThrow).
+        private int _bloodLevel;
+        private bool _bloodShown = true;
 
         public ScytheRig(WeaponView view, Transform holder, Dictionary<string, WeaponPart> parts, Material bladeEmber, Material trailMaterial, int layer)
             : base(view, "Scythe", holder, parts)
@@ -41,6 +47,55 @@ namespace GranVia.Gameplay
             _handRight = MakeHandPivot("HandR", _motion.rightGrip);
             _handLeft = MakeHandPivot("HandL", _motion.leftGrip);
             BuildTrail(trailMaterial, layer);
+            BloodLevel = 0; // Sale limpia.
+        }
+
+        /// <summary>
+        /// 0 limpia; cada nivel enciende una mancha más (hasta <see cref="BloodLevels"/>). Vale también para la que
+        /// está volando: es la misma guadaña.
+        /// </summary>
+        public override int BloodLevel
+        {
+            get => _bloodLevel;
+            set
+            {
+                _bloodLevel = Mathf.Clamp(value, 0, BloodLevels);
+                ShowBlood();
+            }
+        }
+
+        /// <summary>Volando está a la vista: no se limpia en el aire, sino al volver a sacarla.</summary>
+        public override void CleanBlood()
+        {
+            if (_thrownBlood[0] == null)
+            {
+                base.CleanBlood();
+            }
+        }
+
+        private static bool BloodEnabled => BloodStains.Instance == null || BloodStains.Instance.BloodEnabled;
+
+        /// <summary>La hoja se mancha un poco más con cada muerte. Sin sangre en el juego, no se mancha.</summary>
+        public void Stain(int deaths = 1)
+        {
+            if (deaths > 0 && BloodEnabled)
+            {
+                BloodLevel += deaths;
+            }
+        }
+
+        private void ShowBlood()
+        {
+            _bloodShown = BloodEnabled;
+            for (int i = 1; i <= BloodLevels; i++)
+            {
+                bool on = _bloodShown && i <= _bloodLevel;
+                Part("Blood" + i)?.Transform.gameObject.SetActive(on);
+                if (_thrownBlood[i - 1] != null)
+                {
+                    _thrownBlood[i - 1].SetActive(on);
+                }
+            }
         }
 
         public ScytheMotion Motion => _motion;
@@ -77,10 +132,9 @@ namespace GranVia.Gameplay
 
         /// <summary>
         /// Una copia de la guadaña sin las manos, en la capa normal, para lanzarla al mundo. Su espacio local es el del
-        /// soporte (el mástil a lo largo de Y), así que <paramref name="tip"/> y <paramref name="heel"/> (punta y talón
-        /// de la hoja) y <paramref name="bounds"/> vienen en ese espacio.
+        /// soporte (el mástil a lo largo de Y), y <paramref name="bounds"/> viene en ese espacio.
         /// </summary>
-        public GameObject CloneForThrow(out Vector3 tip, out Vector3 heel, out Bounds bounds)
+        public GameObject CloneForThrow(out Bounds bounds)
         {
             var copy = new GameObject("Guadaña lanzada");
             bool any = false;
@@ -95,6 +149,14 @@ namespace GranVia.Gameplay
                 GameObject part = UnityEngine.Object.Instantiate(child.gameObject, copy.transform, false);
                 part.transform.SetLocalPositionAndRotation(child.localPosition, child.localRotation);
                 part.transform.localScale = child.localScale;
+                for (int i = 1; i <= BloodLevels; i++)
+                {
+                    if (Part("Blood" + i)?.Transform == child)
+                    {
+                        _thrownBlood[i - 1] = part; // Así la que vuela se sigue manchando.
+                    }
+                }
+
                 foreach (Transform piece in part.GetComponentsInChildren<Transform>(true))
                 {
                     piece.gameObject.layer = 0;
@@ -130,8 +192,6 @@ namespace GranVia.Gameplay
                 }
             }
 
-            tip = _motion.trailTip;
-            heel = _motion.trailBack;
             return copy;
         }
 
@@ -321,6 +381,11 @@ namespace GranVia.Gameplay
 
         public override void Tick(float deltaTime)
         {
+            if (_bloodShown != BloodEnabled)
+            {
+                ShowBlood(); // Se ha quitado o puesto la sangre con la hoja manchada.
+            }
+
             if (_trailCount == 0)
             {
                 return;

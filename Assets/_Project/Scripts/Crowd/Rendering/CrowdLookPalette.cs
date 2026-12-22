@@ -130,7 +130,8 @@ namespace GranVia.Crowd
 
             // De vestir, más de la mitad llevan el pantalón a juego.
             Set(row, CrowdLookZone.Legs, formal && random.NextFloat() < 0.6f ? Darken(torso, 0.78f) : PickOther(Trousers, torso, ref random));
-            Set(row, CrowdLookZone.Stockings, random.NextFloat() < 0.55f ? skin : Pick(Tights, ref random));
+            // Las piernas al aire, solo con ropa de calle: con abrigo o falda de vestir, siempre medias.
+            Set(row, CrowdLookZone.Stockings, random.NextFloat() < 0.55f && !formal ? skin : Pick(Tights, ref random));
             Set(row, CrowdLookZone.Shoe, Pick(formal || random.NextFloat() < 0.4f ? Shoes : Sneakers, ref random));
             Set(row, CrowdLookZone.Sole, SoleBrown);
 

@@ -18,7 +18,7 @@ namespace GranVia.Gameplay
     internal sealed class WeaponView : MonoBehaviour
     {
         /// <summary>La pistola va primero: con su boca se sabe si el FBX llega mirando hacia atrás.</summary>
-        private static readonly string[] ModelNames = { "Pistol", "Smg", "Scythe", "Grenade", "Chainsaw", "Knife", "Minigun", "Launcher" };
+        private static readonly string[] ModelNames = { "Pistol", "Smg", "Scythe", "Grenade", "Chainsaw", "Knife", "Minigun", "Launcher", "Plague" };
 
         private readonly Dictionary<WeaponId, WeaponRig> _inHand = new Dictionary<WeaponId, WeaponRig>();
         private readonly List<WeaponRig> _rigs = new List<WeaponRig>();
@@ -34,6 +34,7 @@ namespace GranVia.Gameplay
         private KnifeRig _knife;
         private MinigunRig _minigun;
         private LauncherRig _launcher;
+        private PlagueRig _plague;
 
         private WeaponId _shown = WeaponId.None;
         private WeaponId _wanted = WeaponId.None;
@@ -98,18 +99,23 @@ namespace GranVia.Gameplay
 
         internal KnifeRig Knife => _knife;
 
+        internal ScytheRig Scythe => _scythe;
+
         internal MinigunRig Minigun => _minigun;
 
         internal LauncherRig Launcher => _launcher;
+
+        /// <summary>El báculo de la plaga encadenada (<see cref="Lab.PlagueChain"/>).</summary>
+        internal PlagueRig Plague => _plague;
 
         /// <summary>La cámara que pinta las armas.</summary>
         internal Camera ArmsCamera => _arm.ArmsCamera;
 
         // ------------------------------------------------------------ Preparación
 
-        /// <summary>La motosierra, el cuchillo, la minigun y el lanzagranadas solo existen en low poly.</summary>
+        /// <summary>La motosierra, el cuchillo, la minigun, el lanzagranadas y el báculo de la plaga solo existen en low poly.</summary>
         private static string ModelPath(string weapon) =>
-            $"Arsenal/{weapon}/{weapon}{(WeaponSurface.LowPoly || weapon == "Chainsaw" || weapon == "Knife" || weapon == "Minigun" || weapon == "Launcher" ? "Toon" : "")}";
+            $"Arsenal/{weapon}/{weapon}{(WeaponSurface.LowPoly || weapon == "Chainsaw" || weapon == "Knife" || weapon == "Minigun" || weapon == "Launcher" || weapon == "Plague" ? "Toon" : "")}";
 
         /// <summary>El arma con sus manos animadas (Tools/Blender/exportar_animaciones_pistola.py), si la hay: solo en low poly.</summary>
         private static string AnimatedPath(string weapon) => $"Arsenal/{weapon}/{weapon}ToonAnim";
@@ -140,6 +146,7 @@ namespace GranVia.Gameplay
                 unpacked[weapon] = Unpack(weapon, prefabs[weapon], layer);
             }
 
+            AddScytheBlood(unpacked["Scythe"], layer);
             _madeMaterials.TryGetValue("BladeEmber", out Material bladeEmber);
             var pistol = UnpackAnimated("Pistol", layer, out AnimationClip pistolClip) ?? unpacked["Pistol"];
             if (pistolClip != null)
@@ -155,6 +162,7 @@ namespace GranVia.Gameplay
             _knife = new KnifeRig(this, unpacked["Knife"].Holder, unpacked["Knife"].Parts);
             _minigun = new MinigunRig(this, unpacked["Minigun"].Holder, unpacked["Minigun"].Parts);
             _launcher = new LauncherRig(this, unpacked["Launcher"].Holder, unpacked["Launcher"].Parts);
+            _plague = new PlagueRig(this, unpacked["Plague"].Holder, unpacked["Plague"].Parts);
             _inHand[WeaponId.Scythe] = _scythe;
             _inHand[WeaponId.Pistol] = _pistol;
             _inHand[WeaponId.Smg] = _smg;
@@ -162,7 +170,8 @@ namespace GranVia.Gameplay
             _inHand[WeaponId.Knife] = _knife;
             _inHand[WeaponId.Minigun] = _minigun;
             _inHand[WeaponId.Launcher] = _launcher;
-            _rigs.AddRange(new WeaponRig[] { _scythe, _pistol, _smg, _grenade, _chainsaw, _knife, _minigun, _launcher });
+            _inHand[WeaponId.Plague] = _plague;
+            _rigs.AddRange(new WeaponRig[] { _scythe, _pistol, _smg, _grenade, _chainsaw, _knife, _minigun, _launcher, _plague });
             foreach (WeaponRig rig in _rigs)
             {
                 rig.Holder.SetParent(_root, false);
@@ -207,6 +216,28 @@ namespace GranVia.Gameplay
 
             Destroy(model);
             return (holder, parts);
+        }
+
+        /// <summary>
+        /// Las manchas de la guadaña vienen en su propio FBX (el de la guadaña lleva las manos posadas a mano): se
+        /// cuelgan con sus piezas. Son de la hoja low poly; sin ellas, la guadaña no se mancha.
+        /// </summary>
+        private void AddScytheBlood((Transform Holder, Dictionary<string, WeaponPart> Parts) scythe, int layer)
+        {
+            var prefab = Resources.Load<GameObject>("Arsenal/Scythe/ScytheBlood");
+            if (prefab == null || !WeaponSurface.LowPoly)
+            {
+                return;
+            }
+
+            (Transform holder, Dictionary<string, WeaponPart> stains) = Unpack("ScytheBlood", prefab, layer);
+            foreach (KeyValuePair<string, WeaponPart> stain in stains)
+            {
+                stain.Value.Transform.SetParent(scythe.Holder, false);
+                scythe.Parts[stain.Key] = stain.Value;
+            }
+
+            Destroy(holder.gameObject);
         }
 
         /// <summary>
@@ -358,13 +389,14 @@ namespace GranVia.Gameplay
             _knife.Cancel();
             _minigun.Cancel();
             _launcher.Cancel();
+            _plague.Cancel();
         }
 
         /// <summary>Una copia de la granada (sin mano ni anilla) para lanzarla al mundo.</summary>
         public GameObject CloneGrenade(Vector3 position) => _grenade.Clone(position);
 
         /// <summary>Una copia de la guadaña (sin manos) para lanzarla al mundo; ver <see cref="ScytheRig.CloneForThrow"/>.</summary>
-        public GameObject CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds) => _scythe.CloneForThrow(out tip, out heel, out bounds);
+        public GameObject CloneScythe(out Bounds bounds) => _scythe.CloneForThrow(out bounds);
 
         /// <summary>La punta de la hoja de la guadaña en el mundo.</summary>
         public Vector3 ScytheTip => _scythe.TipPosition;
@@ -486,8 +518,21 @@ namespace GranVia.Gameplay
             }
 
             SetHolder(_shown, false);
+            CleanBlood();
             _shown = _wanted;
             SetHolder(_shown, true);
+        }
+
+        /// <summary>
+        /// Al cambiar de arma se va la sangre de todas, justo cuando la de antes ya está guardada y la nueva aún no ha salido:
+        /// no se ve. La guadaña que se lanza y vuelve a las manos pasa por <see cref="ShowNow"/>, no por aquí, y la conserva.
+        /// </summary>
+        private void CleanBlood()
+        {
+            foreach (WeaponRig rig in _rigs)
+            {
+                rig.CleanBlood();
+            }
         }
 
         private void SetHolder(WeaponId weapon, bool active)

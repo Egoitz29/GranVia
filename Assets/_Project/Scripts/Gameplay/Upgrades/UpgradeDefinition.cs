@@ -10,7 +10,8 @@ namespace GranVia.Gameplay.Upgrades
     {
         Siega = 0,
         Sombra = 1,
-        Marca = 2,
+        /// <summary>Antes «Marca» (el contagio, ya fuera del árbol): ahora las armas de matanza cuerpo a cuerpo.</summary>
+        Carniceria = 2,
         Cosecha = 3,
         Aura = 4,
         Arsenal = 5,

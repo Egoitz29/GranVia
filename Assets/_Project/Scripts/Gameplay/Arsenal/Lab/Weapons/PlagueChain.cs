@@ -1,4 +1,7 @@
 using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using GranVia.Crowd;
 using GranVia.Gameplay.Upgrades.Tree;
 using Unity.Entities;
 using UnityEngine;
@@ -6,81 +9,180 @@ using UnityEngine;
 namespace GranVia.Gameplay.Lab
 {
     /// <summary>
-    /// Plaga encadenada: el dedo suelta un rayo de tinta violeta. Al que toca le mata como el toque de la mano, y desde
-    /// él la tinta salta a los de alrededor, y de esos a otros, cada vez a menos.
+    /// Plaga encadenada: el báculo suelta un rayo de tinta violeta. Al que toca le mata como el toque de la mano, y de él
+    /// salta al más cercano que tenga a tiro, y de ese al siguiente, uno detrás de otro. La cadena se corta si no queda
+    /// nadie a la distancia de salto (sin paredes de por medio) o al llegar al máximo de muertos.
     /// </summary>
     public sealed class PlagueChain : LabWeapon
     {
-        private sealed class Count
+        /// <summary>Un eslabón: el cuello del muerto, que baja con él cuando se desploma.</summary>
+        private sealed class Link
         {
-            public int Kills;
+            public Vector3 Chest;
+            public float Time;
+
+            public Vector3 Position => Chest + Vector3.up * 0.1f + Vector3.down * (0.9f * Mathf.SmoothStep(0f, 1f, (UnityEngine.Time.time - Time - 0.25f) / 0.6f));
         }
 
+        private const float BoltWidth = 0.075f;
+
+        private static readonly RaycastHit[] Walls = new RaycastHit[24];
+
+        private readonly List<CrowdCommands.NearAgent> _near = new List<CrowdCommands.NearAgent>();
         private float _range = 35f;
-        private float _hop = 7f;
-        private float _delay = 0.12f;
-        private float _branches = 3f;
-        private float _depth = 4f;
-        private float _maxKills = 40f;
+        private float _hop = 6.5f;
+        private float _maxKills = 9f;
+        private float _delay = 0.1f;
+        private float _hold = 0.3f;
+        private bool _drawn;
+        private int _blocked; // Más cercanos que tapaba una pared en la cadena de ahora (para el informe).
 
         public override string Name => "Plaga encadenada";
-        public override string Description => "Clic: rayo desde el dedo. Mata al tocado y salta a los de alrededor, en cadena.";
+        public override string Description => "Clic: rayo del báculo. Mata al tocado y salta al más cercano, uno detrás de otro, hasta el máximo.";
         public override UpgradeGlyph Glyph => UpgradeGlyph.Plague;
-        public override float Interval => 0.6f;
-        public override bool Hand => true;
+        public override float Interval => 0.8f;
+        public override WeaponId Shows => WeaponId.Plague;
+
+        /// <summary>Para las capturas (<see cref="DevCapture"/>): cómo fue la última cadena, salto a salto.</summary>
+        internal static string LastReport { get; private set; } = string.Empty;
+
+        /// <summary>Hay una cadena saltando.</summary>
+        internal static bool Running { get; private set; }
+
+        internal float Hop => _hop;
+
+        protected override Vector3 Muzzle => Arsenal.View.Plague.Muzzle;
+
+        public override void Tick()
+        {
+            // Al salir a la mano, el cristal se despierta.
+            if (Arsenal.View.Raise < 0.15f)
+            {
+                _drawn = false;
+            }
+            else if (!_drawn)
+            {
+                _drawn = true;
+                Arsenal.View.Plague.Pulse(0.55f);
+                Arsenal.Sounds.PlagueDraw();
+            }
+        }
 
         public override void OnPress()
         {
-            DeathArmView.Instance?.Glow(1f);
-            Recoil(0.4f, 0.4f);
-            if (!PickAgent(_range, out Entity agent, out Vector3 chest))
+            PlagueRig staff = Arsenal.View.Plague;
+            staff.Fire();
+            Recoil(staff.Motion.modelKick, staff.Motion.cameraKick);
+            Arsenal.Sounds.PlagueShot();
+            if (!PickAgent(_range, out Entity agent, out Vector3 chest) || !Clear(Eye.position, chest) || !KillTouch(agent, chest))
             {
-                // Al aire: el rayo sale igual y se pierde.
-                Vector3 end = AimPoint(_range, out RaycastHit hit) ? hit.point : AimRay.GetPoint(_range * 0.5f);
-                Bolt(Muzzle, end, 0.2f, 0.05f);
+                // Al aire: el rayo sale igual y muere donde pega.
+                bool solid = AimPoint(_range, out RaycastHit hit);
+                Vector3 end = solid ? hit.point : AimRay.GetPoint(_range * 0.5f);
+                LabBolt.Spawn(() => Muzzle, () => end, InkFx.ShadowViolet, 0.22f, BoltWidth * 0.7f, true);
+                if (solid)
+                {
+                    LabBolt.Hit(end, 0.5f);
+                }
+
+                LastReport = "al aire";
                 return;
             }
 
-            Bolt(Muzzle, chest, 0.4f, 0.08f);
-            Strike(agent, chest);
-            Run(Spread(chest, 1, new Count { Kills = 1 }));
+            var first = new Link { Chest = chest, Time = Time.time };
+            LabBolt.Spawn(() => Muzzle, () => first.Position, InkFx.ShadowViolet, 0.4f, BoltWidth, true);
+            LabBolt.Hit(chest);
+            Run(Chain(first));
         }
 
-        private static void Strike(Entity agent, Vector3 chest)
+        /// <summary>De uno a otro: siempre al vivo más cercano al último. Los eslabones se ven a la vez y se apagan juntos.</summary>
+        private IEnumerator Chain(Link last)
         {
-            KillTouch(agent, chest);
-            InkBurst(chest, 6);
-        }
-
-        private IEnumerator Spread(Vector3 from, int generation, Count count)
-        {
-            yield return new WaitForSeconds(_delay);
-            int branches = Mathf.Max(1, Mathf.RoundToInt(_branches) - (generation - 1) / 2);
-            for (int i = 0; i < branches && count.Kills < _maxKills; i++)
+            Running = true;
+            var bolts = new List<LabBolt>();
+            var report = new StringBuilder("1");
+            int kills = 1;
+            _blocked = 0;
+            int most = Mathf.RoundToInt(_maxKills);
+            while (kills < most)
             {
-                if (!RandomAgentNear(from, _hop, out Entity agent, out Vector3 chest))
+                yield return new WaitForSeconds(_delay);
+                if (!TryNext(last.Chest, out Vector3 chest))
                 {
                     break;
                 }
 
-                Bolt(from, chest, 0.35f, Mathf.Lerp(0.07f, 0.035f, generation / Mathf.Max(1f, _depth)));
-                Strike(agent, chest);
-                count.Kills++;
-                if (generation < Mathf.RoundToInt(_depth))
+                Link from = last;
+                var to = new Link { Chest = chest, Time = Time.time };
+                kills++;
+                report.Append($" →{Vector3.Distance(from.Chest, chest):0.0}m→ {kills}");
+                bolts.Add(LabBolt.Spawn(() => from.Position, () => to.Position, InkFx.ShadowViolet, float.PositiveInfinity, BoltWidth));
+                LabBolt.Hit(chest);
+                Arsenal.View.Plague.Pulse(0.45f);
+                Arsenal.Sounds.PlagueHop(kills - 1, Vector3.Distance(Eye.position, chest));
+                last = to;
+            }
+
+            report.Append(kills >= most ? " (máximo)" : " (nadie más a tiro)").Append($", {_blocked} tapados");
+            LastReport = report.ToString();
+            Running = false;
+            yield return new WaitForSeconds(_hold);
+            foreach (LabBolt bolt in bolts)
+            {
+                bolt.Release(0.22f);
+            }
+        }
+
+        /// <summary>Mata al vivo más cercano a <paramref name="from"/> que esté a la distancia de salto y sin paredes en medio.</summary>
+        private bool TryNext(Vector3 from, out Vector3 chest)
+        {
+            CrowdCommands.CollectNearestAgents(from - Vector3.up * ChestHeight, _hop, _near);
+            foreach (CrowdCommands.NearAgent near in _near)
+            {
+                chest = (Vector3)near.Position + Vector3.up * ChestHeight;
+                if (!Clear(from, chest))
                 {
-                    Run(Spread(chest, generation + 1, count));
+                    _blocked++;
+                }
+                else if (KillTouch(near.Agent, chest))
+                {
+                    return true;
                 }
             }
+
+            chest = default;
+            return false;
+        }
+
+        /// <summary>Nada sólido entre los dos puntos. Los cuerpos caídos y el jugador no cuentan.</summary>
+        internal static bool Clear(Vector3 from, Vector3 to)
+        {
+            Vector3 along = to - from;
+            float length = along.magnitude;
+            if (length < 0.01f)
+            {
+                return true;
+            }
+
+            int count = Physics.RaycastNonAlloc(from, along / length, Walls, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (Walls[i].rigidbody == null && !(Walls[i].collider is CharacterController))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         public override void Settings()
         {
-            _range = Slider("Alcance del dedo (m)", _range, 5f, 80f);
-            _hop = Slider("Salto (m)", _hop, 2f, 20f);
+            _range = Slider("Alcance del báculo (m)", _range, 5f, 80f);
+            _hop = Slider("Salto (m)", _hop, 1f, 20f);
+            _maxKills = Mathf.Round(Slider("Máximo de muertos", _maxKills, 1f, 40f));
             _delay = Slider("Retardo por salto (s)", _delay, 0f, 0.5f);
-            _branches = Slider("Ramas", _branches, 1f, 6f);
-            _depth = Slider("Saltos seguidos", _depth, 1f, 10f);
-            _maxKills = Slider("Máximo de muertos", _maxKills, 5f, 300f);
+            _hold = Slider("Cadena encendida al acabar (s)", _hold, 0f, 2f);
         }
     }
 }

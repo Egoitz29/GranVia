@@ -27,7 +27,7 @@ namespace GranVia.Gameplay
         public void Shot()
         {
             _shots.pitch = 1f + UnityEngine.Random.Range(-0.05f, 0.05f);
-            _shots.PlayOneShot(_shot, 0.32f);
+            _shots.PlayOneShot(_shot, 0.42f);
         }
 
         /// <param name="inHand">En la mano.</param>

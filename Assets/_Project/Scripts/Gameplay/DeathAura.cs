@@ -157,11 +157,10 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>A los pies de cada víctima: la tinta salta.</summary>
+        /// <summary>A los pies de cada víctima: una bocanada de humo.</summary>
         private void MarkVictim(Vector3 feet)
         {
             InkFx ink = InkFx.Instance;
-            ink.Splash(feet + Vector3.up * 0.15f, Vector3.up, 7, new Vector2(1.4f, 3f), new Vector2(0.045f, 0.1f), InkFx.Ink, 0.7f);
             ink.Smoke(feet + Vector3.up * 0.35f, 1, 0.1f, new Vector2(0.4f, 0.6f), new Vector2(0.6f, 0.9f), Vector3.up * 0.5f, smokeColor);
         }
     }

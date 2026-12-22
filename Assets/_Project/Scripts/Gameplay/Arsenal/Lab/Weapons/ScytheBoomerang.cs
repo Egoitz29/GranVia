@@ -5,6 +5,7 @@ using GranVia.Gameplay.Upgrades.Tree;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace GranVia.Gameplay.Lab
 {
@@ -27,6 +28,13 @@ namespace GranVia.Gameplay.Lab
         internal static float FlightScale = 1.6f;
         internal static float SwingTime = 0.3f;
 
+        private static ScytheBoomerang _instance;
+
+        public ScytheBoomerang() => _instance = this;
+
+        /// <summary>La guadaña está volando o a punto de soltarse: la guadaña no siega mientras tanto.</summary>
+        internal static bool Busy => _instance != null && (_instance._flight != null || Time.time < _instance._windingUntil);
+
         private ScytheBoomerangFlight _flight;
         private float _windingUntil; // Dando el tajo: aún no la ha soltado (por tiempo: si se cancela el tajo, no se queda trabada).
 
@@ -39,9 +47,19 @@ namespace GranVia.Gameplay.Lab
         /// <summary>La guadaña en las manos mientras no vuela; volando, las manos vacías.</summary>
         public override WeaponId Shows => _flight == null ? WeaponId.Scythe : WeaponId.None;
 
-        public override void OnPress() => Throw(1f);
+        public override void OnPress() => ThrowFromSlot(1f);
 
-        public override void OnAltPress() => Throw(-1f);
+        public override void OnAltPress() => ThrowFromSlot(-1f);
+
+        private void ThrowFromSlot(float curveSide)
+        {
+            if (_flight == null)
+            {
+                _fromScythe = false;
+            }
+
+            Throw(curveSide);
+        }
 
         private void Throw(float curveSide)
         {
@@ -86,9 +104,9 @@ namespace GranVia.Gameplay.Lab
                 target = Eye.position + Eye.forward * Mathf.Max(along, 1f);
             }
 
-            GameObject model = Arsenal.View.CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds);
+            GameObject model = Arsenal.View.CloneScythe(out Bounds bounds);
             Vector3 direction = (target - start).normalized;
-            _flight = ScytheBoomerangFlight.Launch(model, tip, heel, bounds, start, direction * Speed, Eye, Arsenal.Sounds, curveSide, Range, Caught);
+            _flight = ScytheBoomerangFlight.Launch(model, bounds, start, direction * Speed, Eye, Arsenal.Sounds, curveSide, Range, Caught);
             Arsenal.View.ShowNow(WeaponId.None); // Las manos se quedan vacías en el acto.
             Arsenal.Sounds.SwingBlade();
             Recoil(0.35f, 0.6f);
@@ -113,8 +131,47 @@ namespace GranVia.Gameplay.Lab
             Arsenal.Sounds.BoltHome(); // Un clac seco al cogerla.
         }
 
-        /// <summary>Esta arma está en la mano (ranura 4 y elegida en el laboratorio).</summary>
-        private bool IsHeld() => Arsenal.Current == WeaponId.Lab && LabArsenal.Instance != null && LabArsenal.Instance.Current == this;
+        /// <summary>La guadaña que se lleva en la mano está volando (las manos se ven vacías).</summary>
+        internal static bool InFlight => _instance != null && _instance._flight != null && _instance._fromScythe;
+
+        /// <summary>
+        /// La habilidad de la guadaña (comprada en el árbol): con la guadaña en la mano, Q la lanza con curva a la izquierda
+        /// y, con ella fuera, Q o clic la hacen volver. Lo llama <see cref="Arsenal"/> cada frame con la guadaña en la mano.
+        /// </summary>
+        internal static void DriveFromScythe(bool canAct)
+        {
+            ScytheBoomerang weapon = _instance;
+            Keyboard keyboard = Keyboard.current;
+            Mouse mouse = Mouse.current;
+            if (weapon == null || keyboard == null)
+            {
+                return;
+            }
+
+            bool throwKey = keyboard.qKey.wasPressedThisFrame;
+            if (weapon._flight != null)
+            {
+                if (throwKey || (mouse != null && mouse.leftButton.wasPressedThisFrame))
+                {
+                    weapon._flight.Recall();
+                }
+
+                return;
+            }
+
+            if (throwKey && canAct)
+            {
+                weapon._fromScythe = true;
+                weapon.Throw(1f);
+            }
+        }
+
+        private bool _fromScythe;
+
+        /// <summary>Esta arma está en la mano: en la ranura 4 del laboratorio o, lanzada con Q, la guadaña.</summary>
+        private bool IsHeld() => _fromScythe
+            ? Arsenal.WieldsScythe
+            : Arsenal.Current == WeaponId.Lab && LabArsenal.Instance != null && LabArsenal.Instance.Current == this;
 
         public override void Settings()
         {
@@ -170,7 +227,7 @@ namespace GranVia.Gameplay.Lab
         private float _nextWhoosh;
 
         /// <param name="model">La copia de la guadaña (ver <see cref="WeaponView.CloneScythe"/>), en espacio del soporte.</param>
-        public static ScytheBoomerangFlight Launch(GameObject model, Vector3 tip, Vector3 heel, Bounds bounds,
+        public static ScytheBoomerangFlight Launch(GameObject model, Bounds bounds,
             Vector3 position, Vector3 velocity, Transform hand, WeaponSounds sounds, float curveSide, float reach, Action caught)
         {
             var root = new GameObject("Guadaña búmeran");
@@ -194,7 +251,7 @@ namespace GranVia.Gameplay.Lab
             flight._side = -right.normalized * flight._curveSide;
             flight._reach = reach;
             flight._width = Mathf.Min(reach * ScytheBoomerang.Curve, 9f);
-            flight.Build(model, tip, heel, bounds);
+            flight.Build(model, bounds);
             return flight;
         }
 
@@ -225,7 +282,7 @@ namespace GranVia.Gameplay.Lab
         /// Raíz (vuelo) → giro (sobre su eje Y) → la guadaña tumbada: el mástil (Y del soporte) pasa a estar en
         /// horizontal y gira alrededor del centro de la pieza, como una hélice.
         /// </summary>
-        private void Build(GameObject model, Vector3 tip, Vector3 heel, Bounds bounds)
+        private void Build(GameObject model, Bounds bounds)
         {
             _spinner = new GameObject("Giro").transform;
             _spinner.SetParent(transform, false);
@@ -238,46 +295,6 @@ namespace GranVia.Gameplay.Lab
 
             Vector3 extents = bounds.extents;
             _radius = Mathf.Sqrt(extents.x * extents.x + extents.y * extents.y) * ScytheBoomerang.FlightScale;
-
-            WeaponEffects effects = Arsenal.Instance != null ? Arsenal.Instance.Effects : null;
-            if (effects == null || effects.InkTrailMaterial == null)
-            {
-                return;
-            }
-
-            // La punta y el talón de la hoja dejan estelas violetas que, al girar, dibujan un remolino de filos;
-            // el regatón del mástil, una fina de tinta.
-            AddTrail(Marker(model.transform, tip), effects.InkTrailMaterial, 0.14f, 0.09f, InkFx.ShadowViolet * 2.2f, InkFx.ShadowViolet, 0.95f);
-            AddTrail(Marker(model.transform, heel), effects.InkTrailMaterial, 0.1f, 0.06f, InkFx.ShadowViolet * 1.5f, InkFx.Hex(0x2A2236), 0.8f);
-            AddTrail(Marker(model.transform, new Vector3(0f, bounds.min.y, 0f)), effects.InkTrailMaterial, 0.1f, 0.05f, InkFx.Ink, InkFx.Hex(0x2A2236), 0.7f);
-
-            // Y una estela gorda de tinta por donde pasa el centro.
-            AddTrail(gameObject, effects.InkTrailMaterial, 0.18f, 0.7f, InkFx.Ink, InkFx.Hex(0x2A2236), 0.6f);
-        }
-
-        private static GameObject Marker(Transform parent, Vector3 localPosition)
-        {
-            var marker = new GameObject("Estela");
-            marker.transform.SetParent(parent, false);
-            marker.transform.localPosition = localPosition;
-            return marker;
-        }
-
-        private static void AddTrail(GameObject owner, Material material, float time, float width, Color head, Color tail, float alpha)
-        {
-            var trail = owner.AddComponent<TrailRenderer>();
-            trail.sharedMaterial = material;
-            trail.time = time;
-            trail.minVertexDistance = 0.04f;
-            trail.widthMultiplier = width;
-            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0.05f));
-            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            trail.receiveShadows = false;
-            var gradient = new Gradient();
-            gradient.SetKeys(
-                new[] { new GradientColorKey(head, 0f), new GradientColorKey(tail, 1f) },
-                new[] { new GradientAlphaKey(alpha, 0f), new GradientAlphaKey(0f, 1f) });
-            trail.colorGradient = gradient;
         }
 
         // ------------------------------------------------------------ Vuelo
@@ -500,14 +517,10 @@ namespace GranVia.Gameplay.Lab
                 {
                     _cuts++;
                     TotalCuts++;
+                    Arsenal.Instance?.View?.Scythe?.Stain(); // Se mancha volando, y así vuelve a la mano.
                     _hitStop = Mathf.Max(_hitStop, 0.03f);
-                    if (InkFx.Instance != null)
-                    {
-                        // Chorro hacia donde va la hoja, un abanico a los lados y chispas violetas del filo.
-                        InkFx.Instance.Splash(point, direction + Vector3.up * 0.6f, 16, new Vector2(2.5f, 6f), new Vector2(0.03f, 0.08f), InkFx.Ink, 0.7f);
-                        InkFx.Instance.Splash(point, across * (UnityEngine.Random.value < 0.5f ? -1f : 1f) + Vector3.up * 0.3f, 8, new Vector2(1.5f, 4f), new Vector2(0.03f, 0.06f), InkFx.InkBrown, 0.9f);
-                        InkFx.Instance.Splash(point, -direction, 6, new Vector2(2f, 4f), new Vector2(0.015f, 0.03f), InkFx.ShadowViolet * 1.8f, 0.6f);
-                    }
+                    // Chispas violetas del filo.
+                    InkFx.Instance?.Splash(point, -direction, 6, new Vector2(2f, 4f), new Vector2(0.015f, 0.03f), InkFx.ShadowViolet * 1.8f, 0.6f);
 
                     if (Time.time >= _nextCutSound)
                     {

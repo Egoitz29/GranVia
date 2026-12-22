@@ -4,7 +4,7 @@ Las armas de la Muerte en low poly, con las manos low poly ya empuñándolas.
 Uso:
     blender --background --factory-startup --python Tools/Blender/create_arsenal_toon.py -- <raiz_del_proyecto> [armas...] [carpeta_renders]
 
-    armas: Scythe, Pistol, Smg, Grenade, Chainsaw, Knife, Minigun y/o Launcher; sin ninguna se hacen todas.
+    armas: Scythe, ScytheBlood (solo sus manchas de sangre, en Scythe/ScytheBlood.fbx), Pistol, Smg, Grenade, Chainsaw, Knife, Minigun, Launcher y/o Plague; sin ninguna se hacen todas.
     --sin-exportar: solo las vistas previas (para ver un diseño sin meterlo en el proyecto).
 
 Crea Assets/_Project/Resources/Arsenal/<Arma>/<Arma>Toon.fbx con las mismas piezas, nombres, orígenes y marcas
@@ -30,6 +30,7 @@ COLORS = {  # Parecidos a los de WeaponSurface.cs, para las vistas previas.
     "Bone": (0.60, 0.48, 0.27), "Cloth": (0.05, 0.033, 0.107), "Wrap": (0.34, 0.023, 0.03), "Brass": (0.84, 0.39, 0.04),
     "Ember": (1.0, 0.12, 0.05), "Hole": (0.008, 0.007, 0.012),
     "Paint": (0.75, 0.16, 0.02), "Blood": (0.74, 0.075, 0.065), "Rust": (0.20, 0.06, 0.025), "Rubber": (0.03, 0.03, 0.04), "Tape": (0.42, 0.44, 0.47),
+    "VioletWrap": (0.15, 0.07, 0.42), "Rune": (0.42, 0.22, 1.0),
 }
 
 
@@ -65,7 +66,7 @@ class ToonPart(arsenal.Part):
             bm.faces.new((tips[(i + 1) % 4], tips[i], down))
         return self._merge(bm, material, Matrix.Translation(center) @ arsenal.euler(rotation))
 
-    def skull(self, center, size, facing='Y', detail=2):
+    def skull(self, center, size, facing='Y', detail=2, eyes="Ember"):
         """Calavera de dibujos: cráneo gordo, cuencas hundidas en negro con brasas y dos filas de dientes."""
         turn = {'Y': 0, 'X': -90, '-X': 90, '-Y': 180}[facing]
         place = Matrix.Translation(center) @ Matrix.Rotation(math.radians(turn), 4, 'Z') @ Matrix.Scale(size, 4)
@@ -85,7 +86,7 @@ class ToonPart(arsenal.Part):
         for way in (-1, 1):
             axis = Vector((way * 0.38, 1, 0.02))
             self.lathe((way * 0.26, 0.56, 0.02), axis, [(0, 0.235), (0.145, 0.215), (0.146, 0.17)], "Hole", 7)
-            self.gem((way * 0.310, 0.695, 0.01), (0.085, 0.06, 0.085), "Ember")
+            self.gem((way * 0.310, 0.695, 0.01), (0.085, 0.06, 0.085), eyes)
         self.lathe((0, 0.60, -0.23), (0, 1, 0), [(0, 0.10), (0.11, 0.085)], "Hole", 3)
         for mesh in self.meshes[first:]:
             mesh.transform(place)
@@ -101,14 +102,18 @@ class ToonPart(arsenal.Part):
 
 # --------------------------------------------------------------------------- guadaña
 
+def shaft(z):
+    grip = min(1.0, max(0.0, 1 - max(0.0, abs(z) - 0.10) / 0.08) + max(0.0, 1 - max(0.0, abs(z - 0.36) - 0.10) / 0.08))
+    bend = (0.030 * math.sin((z + 0.27) * 3.0 + 1.6) + 0.012 * math.sin((z + 0.27) * 10)) * (1 - grip)
+    return Vector((bend, 0.4 * bend, z))
+
+
+def blade_root():
+    return shaft(1.10) + Vector((-0.012, 0, 0.005))
+
+
 def build_scythe():
     part = ToonPart("Scythe")
-
-    def shaft(z):
-        grip = min(1.0, max(0.0, 1 - max(0.0, abs(z) - 0.10) / 0.08) + max(0.0, 1 - max(0.0, abs(z - 0.36) - 0.10) / 0.08))
-        bend = (0.030 * math.sin((z + 0.27) * 3.0 + 1.6) + 0.012 * math.sin((z + 0.27) * 10)) * (1 - grip)
-        return Vector((bend, 0.4 * bend, z))
-
     marks = (-0.27, -0.19, -0.10, 0.10, 0.18, 0.26, 0.46, 0.55, 0.64, 0.74, 0.84, 0.95, 1.10)
     part.sweep([(shaft(z), 0.0165 if z in (-0.10, 0.10, 0.26, 0.46) else 0.0185 + 0.0022 * (i % 2)) for i, z in enumerate(marks)], "Wood", 6)
     for z in (0.60, 0.80):  # Muñones de rama.
@@ -128,10 +133,140 @@ def build_scythe():
     for way in (-1, 1):  # Cuernos.
         part.sweep([(top + Vector((way * 0.026, -0.010, 0.030)), 0.013), (top + Vector((way * 0.060, -0.018, 0.048)), 0.0105), (top + Vector((way * 0.074, -0.026, 0.080)), 0.0065),
                     (top + Vector((way * 0.064, -0.034, 0.112)), 0.0008)], "Bone", 5)
-    build_blade(part, top + Vector((-0.012, 0, 0.005)))
+    build_blade(part, blade_root())
     part.finish()
     arsenal.hand("Scythe_HandR", arsenal.frame((0, 0, 0), yaw=8), arsenal.FIST, wrist=(-14, 0, 12))
     arsenal.hand("Scythe_HandL", arsenal.frame((0, 0, 0), yaw=-10), arsenal.FIST, left=True, wrist=(-10, 0, 24))
+
+
+def build_scythe_blood():
+    """
+    La sangre se va acumulando como en el cuchillo: un nivel por muerte (ScytheRig.cs enciende Scythe_Blood1, 2...).
+    Va en su propio FBX, ScytheBlood.fbx: el de la guadaña lleva las manos posadas a mano con rig_flat_gun_hands.py y
+    volver a exportarlo desde aquí las pisaría.
+    """
+    root = blade_root()
+    for level, stains in enumerate(SCYTHE_BLOOD, 1):
+        blood = ToonPart(f"Scythe_Blood{level}")
+        for place, points in stains:
+            if place == "blade":
+                for way in (-1, 1):
+                    blade_stain(blood, root, way, 0.0014 + 0.0002 * level, points)
+            else:
+                shaft_stain(blood, 0.0022 + 0.0002 * level, points)
+        blood.finish()
+
+
+BLADE_ROWS = 10  # Tramos rectos de la hoja.
+
+
+def blade_width(t):
+    return 0.158 * (1 - t) ** 0.62 * (0.72 + 0.28 * min(1, t * 6)) + 0.001
+
+
+def blade_notch(row):
+    return 0.010 * (1 - row / BLADE_ROWS) if row in (4, 7) else 0.0  # Dos mellas.
+
+
+# Manchas de sangre por nivel. En la hoja, (a lo largo: 0 el talón, 1 la punta; a lo ancho: 0 el lomo, 1 el filo) y salen
+# en las dos caras. En el mástil, (grados alrededor, altura).
+SCYTHE_BLOOD = [
+    [("blade", [(1.000, 0.30), (0.965, 0.10), (0.930, 0.42), (0.895, 0.36), (0.870, 0.74), (0.845, 1.03), (0.930, 1.03), (1.000, 1.00)])],
+    [("blade", [(0.835, 1.03), (0.842, 0.62), (0.815, 0.40), (0.790, 0.70), (0.765, 0.58), (0.735, 0.86), (0.700, 1.03)])],
+    [("blade", [(0.640, 1.03), (0.625, 0.72), (0.600, 0.80), (0.575, 0.46), (0.548, 0.76), (0.520, 0.70), (0.490, 1.03)]),
+     ("blade", [(0.910, 0.12), (0.885, 0.05), (0.850, 0.14), (0.862, 0.30), (0.890, 0.26)])],
+    [("blade", [(0.440, 1.03), (0.425, 0.78), (0.395, 0.66), (0.372, 0.84), (0.345, 0.74), (0.318, 0.90), (0.290, 1.03)]),
+     ("blade", [(0.700, 0.52), (0.672, 0.40), (0.655, 0.58), (0.670, 0.74), (0.692, 0.70)])],
+    [("blade", [(0.800, 0.06), (0.755, 0.03), (0.700, 0.12), (0.715, 0.30), (0.742, 0.24), (0.752, 0.48), (0.775, 0.44), (0.788, 0.22)]),
+     ("blade", [(0.482, 0.52), (0.458, 0.44), (0.442, 0.60), (0.455, 0.80), (0.474, 0.72)])],
+    [("shaft", [(-150, 0.932), (150, 0.932), (150, 0.900), (110, 0.888), (75, 0.904), (40, 0.862), (5, 0.880), (-30, 0.896), (-60, 0.846), (-95, 0.880), (-125, 0.898)]),
+     ("blade", [(0.255, 1.03), (0.240, 0.76), (0.215, 0.84), (0.190, 0.62), (0.165, 0.86), (0.140, 1.03)])],
+    [("blade", [(0.652, 0.24), (0.632, 0.10), (0.594, 0.06), (0.574, 0.20), (0.584, 0.40), (0.600, 0.34), (0.614, 0.52), (0.634, 0.46)]),
+     ("blade", [(0.700, 1.03), (0.690, 0.88), (0.665, 0.92), (0.640, 1.03)])],
+    [("blade", [(0.440, 0.36), (0.426, 0.18), (0.386, 0.14), (0.366, 0.30), (0.376, 0.50), (0.394, 0.42), (0.408, 0.60), (0.428, 0.54)]),
+     ("blade", [(0.490, 1.03), (0.480, 0.88), (0.460, 0.92), (0.440, 1.03)])],
+    [("blade", [(0.230, 0.38), (0.216, 0.20), (0.176, 0.14), (0.157, 0.30), (0.164, 0.52), (0.184, 0.44), (0.200, 0.62), (0.221, 0.56)]),
+     ("shaft", [(60, 0.826), (110, 0.834), (125, 0.796), (105, 0.748), (90, 0.782), (70, 0.774)])],
+    [("blade", [(0.110, 1.03), (0.098, 0.70), (0.070, 0.78), (0.050, 0.48), (0.028, 0.66), (0.020, 1.03)]),
+     ("shaft", [(-110, 0.822), (-60, 0.834), (-40, 0.790), (-62, 0.716), (-78, 0.764), (-98, 0.752)]),
+     ("shaft", [(150, 0.735), (190, 0.728), (185, 0.690), (165, 0.672), (155, 0.700)])],
+]
+
+
+def wrapped_stain(points, cuts, place):
+    """
+    Mancha del cuchillo (lámina irregular con canto), pero ceñida a una superficie que no es plana: el dibujo se parte por
+    los cortes (eje, valor) donde la superficie se dobla y place(a, b, fuera) lo pone encima (fuera=False, en la superficie).
+    """
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new((a, b, 0)) for a, b in points])
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    for axis, value in cuts:
+        normal = (1, 0, 0) if axis == 0 else (0, 1, 0)
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-6, plane_co=Vector(normal) * value, plane_no=normal)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    rim = [e for e in bm.edges if len(e.link_faces) == 1]
+    under = {}
+    for edge in rim:
+        for v in edge.verts:
+            if v not in under:
+                under[v] = bm.verts.new(v.co)
+    walls = [bm.faces.new((edge.verts[0], edge.verts[1], under[edge.verts[1]], under[edge.verts[0]])) for edge in rim]
+    low = set(under.values())
+    for v in bm.verts:
+        v.co = place(v.co.x, v.co.y, v not in low)
+    bmesh.ops.triangulate(bm, faces=walls)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def outward(bm, reference):
+    """Con la lámina abierta por debajo, recalcular las normales puede dejarla del revés: que mire hacia fuera."""
+    if sum(f.normal.dot(reference(f.calc_center_median())) * f.calc_area() for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    return bm
+
+
+def blade_stain(part, root, way, lift, points):
+    radius = arsenal.BLADE_RADIUS
+    first = math.radians(arsenal.BLADE_START)
+    center = root + Vector((-radius * math.cos(first), 0, -radius * math.sin(first)))
+
+    def row_point(row, u):
+        """La cara de la hoja en una de sus filas (ver build_blade)."""
+        t = row / BLADE_ROWS
+        fat, w = 0.0115 * (1 - 0.75 * t), blade_width(t)
+        if u <= 0.22:
+            y = fat * (0.55 + 0.45 * u / 0.22)
+        elif u <= 0.60:
+            y = fat * (1 - 0.38 * (u - 0.22) / 0.38)
+        else:
+            y = fat * 0.62 * max(0.0, 1 - (u - 0.60) / 0.40)
+        depth = w * u if u <= 0.60 else w * 0.60 + (w * 0.40 - blade_notch(row)) * (u - 0.60) / 0.40
+        angle = math.radians(arsenal.BLADE_START + arsenal.BLADE_SWEEP * t)
+        return center + Vector(((radius - depth) * math.cos(angle), way * y, (radius - depth) * math.sin(angle)))
+
+    def place(t, u, out):
+        row = min(BLADE_ROWS - 1, int(t * BLADE_ROWS + 1e-6))
+        point = row_point(row, u).lerp(row_point(row + 1, u), t * BLADE_ROWS - row)
+        return point + Vector((0, way * lift if out else 0, 0))
+
+    cuts = [(0, i / BLADE_ROWS) for i in range(1, BLADE_ROWS)] + [(1, 0.22), (1, 0.60)]
+    bm = wrapped_stain(points, cuts, place)
+    part._merge(outward(bm, lambda _: Vector((0, way, 0))), "Blood")
+
+
+def shaft_stain(part, lift, points):
+    def place(degrees, z, out):
+        angle, r = math.radians(degrees), 0.0205 + (lift if out else -0.004)
+        return shaft(z) + Vector((r * math.cos(angle), r * math.sin(angle), 0))
+
+    bm = wrapped_stain(points, [(0, a) for a in range(-150, 211, 30)] + [(1, z) for z in (0.74, 0.84)], place)
+
+    def away(point):
+        axis = shaft(point.z)
+        return Vector((point.x - axis.x, point.y - axis.y, 0))
+    part._merge(outward(bm, away), "Blood")
 
 
 def build_blade(part, root):
@@ -144,10 +279,7 @@ def build_blade(part, root):
         angle = math.radians(arsenal.BLADE_START + sweep * t)
         return center + Vector(((radius - depth) * math.cos(angle), y, (radius - depth) * math.sin(angle)))
 
-    def width(t):
-        return 0.158 * (1 - t) ** 0.62 * (0.72 + 0.28 * min(1, t * 6)) + 0.001
-
-    count = 10
+    width, count = blade_width, BLADE_ROWS
     for material, low, high in (("Steel", 0.0, 0.60), ("Edge", 0.60, 1.0)):
         bm = bmesh.new()
         rows = []
@@ -158,8 +290,7 @@ def build_blade(part, root):
             if low == 0:  # Lomo plano, cara abombada hasta donde empieza el filo.
                 ring = [at(t, 0, fat * 0.55), at(t, w * 0.22, fat), at(t, w * high, fat * 0.62), at(t, w * high, -fat * 0.62), at(t, w * 0.22, -fat), at(t, 0, -fat * 0.55)]
             else:
-                notch = 0.010 * (1 - t) if i in (4, 7) else 0.0  # Dos mellas.
-                ring = [at(t, w * low, fat * 0.62), at(t, w - notch, 0), at(t, w * low, -fat * 0.62)]
+                ring = [at(t, w * low, fat * 0.62), at(t, w - blade_notch(i), 0), at(t, w * low, -fat * 0.62)]
             rows.append([bm.verts.new(p) for p in ring])
         sides = len(rows[0])
         for a, b in zip(rows, rows[1:]):
@@ -383,6 +514,96 @@ def stain(part, x, points, material):
     part.profile(points, 0.0016, material, 0.0, x)
 
 
+def stain_on(part, center, pitch, points, material):
+    """Mancha tumbada sobre una cara inclinada: puntos (X, a lo largo) desde center; pitch: 0 mira arriba, 90 hacia atrás."""
+    first = len(part.meshes)
+    part.profile(points, 0.0016, material, 0.0)
+    lay = Matrix(((0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0), (0, 0, 0, 1)))  # El grosor, hacia arriba.
+    for mesh in part.meshes[first:]:
+        mesh.transform(Matrix.Translation(center) @ Matrix.Rotation(math.radians(pitch), 4, 'X') @ lay)
+
+
+# Manchas de sangre por nivel, como las del cuchillo: en los dos costados de la espada (puntos Y, Z), de la punta hacia atrás.
+SAW_BLOOD_BAR = [
+    [[(0.684, 0.043), (0.738, 0.043), (0.757, 0.032), (0.764, 0.014), (0.748, 0.004), (0.734, 0.016), (0.718, 0.012), (0.708, 0.027), (0.692, 0.024)]],
+    [[(0.628, -0.019), (0.688, -0.019), (0.706, -0.010), (0.694, 0.004), (0.672, -0.002), (0.656, 0.010), (0.640, -0.004)],
+     [(0.716, -0.018), (0.738, -0.019), (0.746, -0.010), (0.730, -0.004)]],
+    [[(0.566, 0.043), (0.640, 0.043), (0.656, 0.030), (0.638, 0.015), (0.622, 0.026), (0.604, 0.006), (0.588, 0.024), (0.572, 0.028)]],
+    [[(0.508, -0.019), (0.584, -0.019), (0.598, -0.006), (0.576, 0.004), (0.556, -0.006), (0.540, 0.010), (0.522, -0.004)],
+     [(0.660, 0.012), (0.676, 0.016), (0.684, 0.008), (0.670, 0.003)]],
+    [[(0.462, 0.043), (0.530, 0.043), (0.544, 0.032), (0.526, 0.018), (0.508, 0.028), (0.494, 0.008), (0.478, 0.026)]],
+    [[(0.420, -0.019), (0.480, -0.019), (0.492, -0.008), (0.474, 0.006), (0.456, -0.004), (0.436, 0.004)],
+     [(0.548, 0.016), (0.566, 0.022), (0.574, 0.012), (0.558, 0.006)]],
+    [[(0.374, 0.043), (0.436, 0.043), (0.448, 0.032), (0.428, 0.016), (0.412, 0.026), (0.396, 0.010), (0.380, 0.024)]],
+    [[(0.372, -0.019), (0.404, -0.019), (0.412, -0.004), (0.394, 0.004), (0.376, -0.002)],
+     [(0.612, -0.004), (0.626, 0.002), (0.630, -0.008), (0.618, -0.014)]],
+]
+
+# En la carcasa: nivel -> [(costado x, puntos Y, Z)].
+SAW_BLOOD_SIDE = {
+    2: [(-0.0576, [(0.286, 0.074), (0.302, 0.060), (0.314, 0.046), (0.300, 0.036), (0.288, 0.048), (0.276, 0.058)])],
+    4: [(-0.0576, [(0.232, 0.096), (0.268, 0.088), (0.276, 0.074), (0.258, 0.078), (0.248, 0.072), (0.238, 0.082)]),
+        (0.0708, [(0.300, 0.054), (0.326, 0.052), (0.344, 0.036), (0.344, 0.004), (0.328, 0.014), (0.318, 0.000), (0.306, 0.026)])],
+    5: [(-0.0722, [(0.214, 0.060), (0.236, 0.050), (0.248, 0.034), (0.234, 0.020), (0.222, 0.034), (0.208, 0.038)])],
+    7: [(-0.0722, [(0.222, -0.006), (0.246, 0.002), (0.248, -0.012), (0.230, -0.028), (0.216, -0.022)]),
+        (-0.0576, [(0.104, 0.086), (0.142, 0.094), (0.150, 0.080), (0.132, 0.070), (0.124, 0.054), (0.112, 0.068)]),
+        (0.0708, [(0.206, 0.054), (0.270, 0.055), (0.264, 0.036), (0.246, 0.042), (0.234, 0.018), (0.220, 0.036)])],
+}
+
+# Y tumbadas, donde las ve el jugador: nivel -> [(centro, inclinación, puntos X, a lo largo)].
+SAW_BLOOD_TOP = {
+    3: [((0.0, 0.2246, 0.1459), 72, [(-0.064, 0.018), (-0.030, 0.018), (-0.026, 0.004), (-0.038, 0.008), (-0.046, -0.010), (-0.056, 0.002)])],
+    6: [((0.0, 0.138, 0.1218), 5, [(-0.030, 0.030), (-0.004, 0.030), (0.004, 0.014), (-0.008, 0.002), (-0.016, 0.012), (-0.024, -0.010), (-0.032, 0.006)]),
+        ((0.0, 0.2246, 0.1459), 72, [(-0.012, 0.018), (0.024, 0.018), (0.030, 0.006), (0.014, -0.012), (0.004, 0.004), (-0.006, 0.000)])],
+    8: [((0.0, 0.0832, 0.0795), 67, [(-0.044, 0.016), (-0.014, 0.016), (-0.018, 0.002), (-0.028, 0.006), (-0.034, -0.014), (-0.042, -0.002)]),
+        ((0.0, 0.138, 0.1218), 5, [(0.010, 0.006), (0.030, 0.010), (0.032, -0.014), (0.022, -0.024), (0.016, -0.008)])],
+}
+
+# En la cadena, la misma en todos los eslabones: al dar la vuelta cada paso no se nota. Centradas, porque los dientes
+# alternan de lado. Nivel -> (ancho, puntos a lo largo y hacia fuera, como en saw_tooth).
+SAW_BLOOD_CHAIN = {
+    1: (0.0136, [(-0.0118, -0.0046), (-0.0030, -0.0054), (0.0000, -0.0010), (-0.0040, 0.0038), (-0.0118, 0.0036)]),
+    3: (0.0130, [(0.0010, 0.0112), (0.0104, 0.0160), (0.0099, 0.0090), (0.0060, 0.0098), (0.0040, 0.0074)]),
+    6: (0.0140, [(0.0030, -0.0056), (0.0120, -0.0050), (0.0120, 0.0036), (0.0060, 0.0040), (0.0040, 0.0000)]),
+}
+
+
+def saw_blood():
+    """
+    La sangre se va acumulando: un nivel por muerte (ChainsawRig.cs enciende Chainsaw_Blood1, 2...). La de la cadena va
+    aparte (Chainsaw_Blood1_ChainTop...), con el origen de su tramo, para que corra con él. Cada nivel, algo más separado.
+    """
+    start = SAW_NOSE - SAW_RUN * SAW_PITCH
+    for level, bar in enumerate(SAW_BLOOD_BAR, 1):
+        lift = 0.0003 * level
+        blood = ToonPart(f"Chainsaw_Blood{level}")
+        for points in bar:
+            for way in (-1, 1):
+                stain(blood, way * (0.0052 + lift), points, "Blood")
+        for x, points in SAW_BLOOD_SIDE.get(level, ()):
+            stain(blood, x + math.copysign(lift, x), points, "Blood")
+        for center, pitch, points in SAW_BLOOD_TOP.get(level, ()):
+            stain_on(blood, center, pitch, points, "Blood")
+        blood.finish()
+        if level not in SAW_BLOOD_CHAIN:
+            continue
+
+        width, points = SAW_BLOOD_CHAIN[level]
+        runs = {
+            "ChainTop": (start, [((0, start + i * SAW_PITCH, SAW_Z + SAW_RADIUS), 0.0) for i in range(SAW_RUN)]),
+            "ChainLow": (start, [((0, SAW_NOSE - i * SAW_PITCH, SAW_Z - SAW_RADIUS), math.pi) for i in range(SAW_RUN)]),
+            "ChainTip": (SAW_NOSE, [((0, SAW_NOSE + SAW_RADIUS * math.sin(a), SAW_Z + SAW_RADIUS * math.cos(a)), -a) for a in (math.pi * i / 4 for i in range(4))]),
+        }
+        for run, (origin, links) in runs.items():
+            blood = ToonPart(f"Chainsaw_Blood{level}_{run}", (0, origin, SAW_Z))
+            for at, turn in links:
+                first = len(blood.meshes)
+                blood.profile(points, width, "Blood", 0.0)
+                for mesh in blood.meshes[first:]:
+                    mesh.transform(Matrix.Translation(at) @ Matrix.Rotation(turn, 4, 'X'))
+            blood.finish()
+
+
 def build_chainsaw():
     part = ToonPart("Chainsaw")
     # Cárter y carcasa naranja.
@@ -431,12 +652,10 @@ def build_chainsaw():
     part.profile([(0.300, SAW_Z - SAW_RADIUS * 0.90), (0.300, SAW_Z + SAW_RADIUS * 0.90)] + nose, 0.0090, "SteelWorn", 0.0)
     part.profile([(0.395, SAW_Z - 0.006), (0.395, SAW_Z + 0.006), (0.600, SAW_Z + 0.006), (0.600, SAW_Z - 0.006)], 0.0100, "Steel", 0.0)
     part.lathe((-0.0055, SAW_NOSE, SAW_Z), (1, 0, 0), [(0, 0.0110), (0.0110, 0.0110)], "Steel", 8)
-    # Mugre: óxido y sangre seca en la espada; desconchones, grasa y hollín en la carcasa.
+    # Mugre: óxido en la espada; desconchones, grasa y hollín en la carcasa. La sangre va aparte (saw_blood).
     for way in (-1, 1):
         stain(part, way * 0.0046, [(0.420, 0.044), (0.470, 0.044), (0.486, 0.030), (0.455, 0.022), (0.430, 0.028)], "Rust")
         stain(part, way * 0.0046, [(0.610, -0.018), (0.665, -0.018), (0.690, -0.004), (0.650, 0.006), (0.622, -0.002)], "Rust")
-        stain(part, way * 0.0048, [(0.640, 0.044), (0.735, 0.044), (0.752, 0.026), (0.722, 0.014), (0.700, 0.027), (0.672, 0.016), (0.655, 0.030)], "Wrap")
-        stain(part, way * 0.0048, [(0.505, -0.019), (0.560, -0.019), (0.548, -0.004), (0.530, -0.010), (0.515, 0.000)], "Wrap")
     stain(part, -0.0565, [(0.094, 0.080), (0.128, 0.088), (0.122, 0.072), (0.134, 0.060), (0.104, 0.056)], "Rust")
     stain(part, -0.0565, [(0.262, 0.078), (0.282, 0.076), (0.306, 0.050), (0.290, 0.046), (0.276, 0.058)], "Rust")
     stain(part, -0.0565, [(0.215, 0.096), (0.246, 0.092), (0.256, 0.082), (0.232, 0.080)], "SteelWorn")
@@ -466,6 +685,7 @@ def build_chainsaw():
         saw_tooth(tip, (0, SAW_NOSE + SAW_RADIUS * math.sin(a), SAW_Z + SAW_RADIUS * math.cos(a)), -a, i)
     for piece in (top, low, tip):
         piece.finish()
+    saw_blood()
 
     # Tirador del arranque y su cuerda (largo 1 hacia delante: el juego la estira).
     pull = ToonPart("Chainsaw_Pull", (-0.066, 0.104, 0.044))
@@ -789,6 +1009,74 @@ def build_launcher():
     arsenal.marker("Launcher_Eject", (0, CYL_Y + CYL_LENGTH / 2, CYL_Z))
 
 
+# --------------------------------------------------------------------------- báculo de la plaga (arma de prueba)
+
+# Báculo de la plaga encadenada: un asta oscura con vendas violetas, una calavera que mira al jugador y, sobre ella, dos
+# dedos de hueso que se cierran alrededor de un cristal de tinta que flota (Plague_Crystal: el rig lo gira y lo enciende).
+# Es corto y se lleva erguido en la derecha, como una antorcha: con las dos manos los antebrazos tapaban la vista.
+# Se modela de pie (a lo largo de Z, como la guadaña) y se inclina hacia delante PLAGUE_TILT grados sobre la mano.
+PLAGUE_TILT = 24.0
+PLAGUE_HEAD = 0.150                      # Donde acaba el asta y empieza la calavera.
+PLAGUE_CRYSTAL = PLAGUE_HEAD + 0.165     # Centro del cristal.
+
+
+def build_plague():
+    tilt = Matrix.Rotation(math.radians(-PLAGUE_TILT), 4, 'X')
+
+    def finish(part):
+        for mesh in part.meshes:
+            mesh.transform(tilt)
+        return part.finish()
+
+    def shaft(z):
+        # Recta donde se agarra y algo torcida por debajo.
+        grip = max(1 - max(0.0, abs(z) - 0.07) / 0.05, 0.0)
+        return Vector((0.007 * math.sin(z * 21 + 0.8) * (1 - grip), 0.004 * math.sin(z * 27) * (1 - grip), z))
+
+    part = ToonPart("Plague")
+    marks = (-0.190, -0.150, -0.105, -0.070, 0.070, 0.107, PLAGUE_HEAD)
+    part.sweep([(shaft(z), 0.0155 + 0.0020 * (i % 2)) for i, z in enumerate(marks)], "Steel", 7)
+    low, high, count = -0.068, 0.068, 9  # Vendas donde se agarra, entre dos aros.
+    part.sweep([(shaft(low + (high - low) * i / count), 0.0218 if i % 2 else 0.0194) for i in range(count + 1)], "VioletWrap", 8)
+    for z in (low - 0.007, high + 0.007):
+        part.lathe(shaft(z) - Vector((0, 0, 0.006)), (0, 0, 1), [(0, 0.0215), (0.003, 0.0245), (0.009, 0.0245), (0.012, 0.0215)], "Brass", 8)
+    # Contera: aro de latón y una punta de hueso.
+    part.lathe((0, 0, -0.205), (0, 0, 1), [(0, 0.0200), (0.004, 0.0250), (0.018, 0.0250), (0.022, 0.0200)], "Brass", 8)
+    part.lathe((0, 0, -0.262), (0, 0, 1), [(0, 0.0010), (0.030, 0.0130), (0.048, 0.0190), (0.058, 0.0170)], "Bone", 6)
+    # Copa: capitel facetado del que salen los dedos, con piedras que brillan con el disparo.
+    part.lathe((0, 0, PLAGUE_HEAD - 0.040), (0, 0, 1), [(0, 0.0215), (0.010, 0.0290), (0.026, 0.0290), (0.034, 0.0240)], "Brass", 8)
+    part.lathe((0, 0, PLAGUE_HEAD - 0.006), (0, 0, 1), [(0, 0.0230), (0.030, 0.0340), (0.052, 0.0360), (0.066, 0.0250), (0.074, 0.0120)], "Steel", 8)
+    for k in range(4):
+        angle = math.pi / 4 + math.pi / 2 * k
+        part.gem((0.0290 * math.cos(angle), 0.0290 * math.sin(angle), PLAGUE_HEAD - 0.022), (0.0075, 0.0075, 0.0095), "Rune")
+    part.skull((0, -0.034, PLAGUE_HEAD + 0.030), 0.046, '-Y', eyes="Rune")
+    # Dos dedos de hueso: falanges con los nudillos gordos, que se cierran sobre el cristal sin llegar a tocarse.
+    for way in (-1, 1):
+        joints = [(0.026, 0.004, 0.030), (0.074, 0.004, 0.073), (0.092, 0.004, 0.157), (0.064, 0.004, 0.235), (0.020, 0.004, 0.273)]
+        joints = [Vector((way * x, y, PLAGUE_HEAD + z)) for x, y, z in joints]
+        sizes = (0.0175, 0.0170, 0.0160, 0.0135, 0.0015)
+        for (a, b), (thick, thin) in zip(zip(joints, joints[1:]), zip(sizes, sizes[1:])):
+            last = thin < 0.005
+            part.sweep([(a, thick * 0.80), (a.lerp(b, 0.12), thick), (a.lerp(b, 0.34), thick * 0.62), (a.lerp(b, 0.72), thin * 0.62 if not last else thick * 0.50),
+                        (a.lerp(b, 0.90), thin * 0.98 if not last else thick * 0.24), (b, thin * 0.80)], "Bone", 6)
+    finish(part)
+
+    # El cristal: un rombo alto con dos esquirlas al lado, con el origen en su centro.
+    center = Vector((0, 0.004, PLAGUE_CRYSTAL))
+    crystal = ToonPart("Plague_Crystal", tilt @ center)
+    crystal.gem(center, (0.0270, 0.0270, 0.0560), "Rune")
+    crystal.gem(center + Vector((0.040, 0.0, 0.022)), (0.0070, 0.0070, 0.0150), "Rune", (0, 14, 0))
+    crystal.gem(center + Vector((-0.036, 0.012, -0.026)), (0.0060, 0.0060, 0.0120), "Rune", (0, -18, 0))
+    finish(crystal)
+
+    # Los dedos se cierran hasta tocar el asta, como en el lanzagranadas.
+    bpy.context.view_layer.update()
+    staff = solid_tree([o for o in bpy.data.objects if o.type == 'MESH' and o.name == "Plague"])
+    fingers = ("Index", "Middle", "Ring", "Pinky", "Thumb")
+    arsenal.hand("Plague_HandR", tilt @ arsenal.frame((0, 0, 0), yaw=20), arsenal.FIST, wrist=(-20, 0, -30), fit=staff, fit_fingers=fingers)
+    arsenal.marker("Plague_Muzzle", tilt @ Vector((0, 0.004, PLAGUE_HEAD + 0.295)))
+
+
 # --------------------------------------------------------------------------- comprobación y exportación
 
 def render_previews(folder, weapons):
@@ -804,11 +1092,26 @@ def render_previews(folder, weapons):
     arsenal.render_previews(folder, weapons)
 
 
+def export_scythe_blood(root):
+    """Como arsenal.export_weapons, pero solo las manchas y junto a la guadaña; luego se quitan para que no vayan en su FBX."""
+    stains = [o for o in bpy.data.objects if o.name.startswith("Scythe_Blood")]
+    bpy.ops.object.select_all(action='DESELECT')
+    for obj in stains:
+        obj.select_set(True)
+    bpy.ops.export_scene.fbx(
+        filepath=os.path.join(root, "Assets", "_Project", "Resources", "Arsenal", "Scythe", "ScytheBlood.fbx"), use_selection=True,
+        object_types={'MESH'}, apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Z', axis_up='Y', bake_anim=False,
+        use_mesh_modifiers=True, mesh_smooth_type='FACE', colors_type='LINEAR')
+    for obj in stains:
+        bpy.data.objects.remove(obj)
+    print("ARSENAL exportado Scythe/ScytheBlood.fbx")
+
+
 def main():
     preview_only = "--sin-exportar" in sys.argv  # Solo las vistas previas: no escribe nada en el proyecto.
     if preview_only:
         sys.argv.remove("--sin-exportar")
-    arsenal.GROUPS += ("Chainsaw", "Knife", "Minigun", "Launcher")  # Solo existen en low poly.
+    arsenal.GROUPS += ("ScytheBlood", "Chainsaw", "Knife", "Minigun", "Launcher", "Plague")  # Solo existen en low poly.
     arsenal.VIEWS["Chainsaw"] = [((-1.0, 0.10, 0.42), (0, 0.30, 0.02), 38), ((-0.22, -0.55, 0.42), (0, 0.3, 0.02), 30), ((0.9, 0.75, 0.35), (0, 0.30, 0.02), 38)]
     arsenal.VIEWS["Knife"] = [((-0.75, 0.05, -0.10), (0, 0.0, -0.13), 40), ((0.7, 0.10, -0.05), (0, 0.0, -0.13), 40), ((-0.25, -0.55, 0.20), (0, 0.0, -0.10), 35)]
     arsenal.VIEWS["Minigun"] = [((-1.15, 0.20, 0.42), (0, 0.30, 0.06), 36), ((-0.24, -0.58, 0.40), (0, 0.32, 0.08), 30), ((0.95, 0.95, 0.38), (0, 0.30, 0.06), 36),
@@ -816,10 +1119,13 @@ def main():
     arsenal.VIEWS["Launcher"] = [((-1.15, 0.15, 0.30), (0, 0.15, 0.08), 36), ((-0.24, -0.58, 0.40), (0, 0.25, 0.10), 30), ((0.95, 0.85, 0.32), (0, 0.15, 0.08), 36),
                                  ((-0.40, 1.10, 0.25), (0, 0.30, 0.10), 34), ((-0.30, 0.02, 0.02), (0, 0.02, 0.0), 40), ((0.30, 0.05, 0.0), (0, 0.02, 0.0), 40),
                                  ((-0.30, 0.40, 0.06), (0, 0.38, 0.05), 40), ((0.28, 0.42, 0.02), (0, 0.38, 0.05), 40)]
+    arsenal.VIEWS["Plague"] = [((-0.9, 0.10, 0.25), (0, 0.05, 0.08), 38), ((-0.20, -0.44, 0.26), (-0.20, 1.0, 0.26), 24), ((-0.05, -0.55, 0.45), (0, 0.10, 0.20), 40),
+                               ((0.35, 0.18, 0.06), (0, 0.0, 0.0), 40)]
     root, weapons, renders = arsenal.parse_args()
-    builders = {"Scythe": build_scythe, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw, "Knife": build_knife, "Minigun": build_minigun, "Launcher": build_launcher}
+    builders = {"Scythe": build_scythe, "ScytheBlood": build_scythe_blood, "Pistol": build_pistol, "Smg": build_smg, "Grenade": build_grenade, "Chainsaw": build_chainsaw, "Knife": build_knife, "Minigun": build_minigun, "Launcher": build_launcher,
+                "Plague": build_plague}
     arm.PartBuilder = hands.ToonBuilder
-    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape", "Blood"):  # Agujeros, los colores de la motosierra y la sangre del cuchillo.
+    for name in ("Hole", "Paint", "Rust", "Rubber", "Tape", "Blood", "VioletWrap", "Rune"):  # Agujeros, los colores de la motosierra, la sangre del cuchillo, la guadaña y la motosierra y el violeta de la plaga.
         arsenal.MATERIALS[name] = (COLORS[name], 0.0, 1.0)
         arsenal.MATERIAL_NAMES.append(name)
     arm.reset_scene()
@@ -834,7 +1140,9 @@ def main():
     if renders:
         render_previews(renders, weapons)
     if not preview_only:
-        arsenal.export_weapons(root, weapons, suffix="Toon", smooth='FACE')
+        if "ScytheBlood" in weapons:
+            export_scythe_blood(root)
+        arsenal.export_weapons(root, [w for w in weapons if w != "ScytheBlood"], suffix="Toon", smooth='FACE')
 
 
 if __name__ == "__main__":

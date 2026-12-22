@@ -31,7 +31,7 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>0 limpio; cada nivel enciende una mancha más (hasta <see cref="BloodLevels"/>).</summary>
-        public int BloodLevel
+        public override int BloodLevel
         {
             get => _bloodLevel;
             set

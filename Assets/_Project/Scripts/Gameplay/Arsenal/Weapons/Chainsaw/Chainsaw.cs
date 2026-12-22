@@ -14,8 +14,8 @@ namespace GranVia.Gameplay
     /// <item>Si no, uno tras otro: vertical, diagonal, horizontal (y vuelta a empezar si se deja de cortar un rato).</item>
     /// </list>
     /// Qué corta lo decide por dónde pasa la espada: el plano que barre en la animación (<see cref="ChainsawRig.CutNormal"/>)
-    /// llevado al mundo por la mirada, por el punto de mira a la distancia del peatón. El vertical de lleno lo parte en dos
-    /// (<see cref="CrowdCommands.KillWithHalve"/>); rozando un lado se lleva el brazo; los demás cortan por las
+    /// llevado al mundo por la mirada, por el punto de mira a la distancia del peatón. El vertical siempre lo parte en dos
+    /// (<see cref="CrowdCommands.KillWithHalve"/>), aunque le pase por un lado; los demás cortan por las
     /// articulaciones que cruza el plano (<see cref="CrowdCommands.KillWithSlash"/>, ver DismemberPlanner): el horizontal a
     /// la altura de la cabeza la cabeza, del vientre la cintura y bajo las piernas; el diagonal, en inclinado.
     /// No gasta munición: se calienta y, si se pasa, se cala y hay que volver a tirar de la cuerda. La maneja
@@ -58,14 +58,6 @@ namespace GranVia.Gameplay
         private const float HeadCut = 1.52f;
 
         private const float LegCut = 0.5f;
-
-        /// <summary>Vertical: si el plano de la espada pasa a menos de esto del eje del cuerpo, lo parte en dos (m).</summary>
-        private const float CenterBand = 0.13f;
-
-        /// <summary>Vertical rozando: a qué distancia del eje pasa el plano (por fuera del tronco, por el hombro).</summary>
-        private const float GrazeNear = 0.17f;
-
-        private const float GrazeFar = 0.24f;
 
         /// <summary>Sin cortar este rato desde el último golpe, el combo vuelve a empezar por el vertical (s).</summary>
         private const float ComboReset = 0.9f;
@@ -272,9 +264,10 @@ namespace GranVia.Gameplay
             Vector3 push = (sweep * 0.6f + forward * 0.4f).normalized * Impulse;
             Vector3 point;
             string cut;
+            bool killed;
             if (rig.SwingKind == ChainsawSwingKind.Vertical)
             {
-                // De arriba abajo: el plano es vertical. Cuánto se aparta su eje del plano decide: de lleno, partido.
+                // De arriba abajo: siempre lo parte en dos (lo que se aparta su eje del plano es solo para las pruebas).
                 Vector3 side = Flat(normal);
                 if (side.sqrMagnitude < 0.5f)
                 {
@@ -282,21 +275,9 @@ namespace GranVia.Gameplay
                 }
 
                 float offset = Vector3.Dot(body - aimPoint, side);
-                float height = Mathf.Clamp(aimHeight, 0.9f, 1.45f);
-                if (Mathf.Abs(offset) < CenterBand)
-                {
-                    point = body + Vector3.up * 1f;
-                    CrowdCommands.KillWithHalve(victim, point, forward * Impulse * 0.4f + Vector3.down * 0.6f, side);
-                    cut = "partido en dos";
-                }
-                else
-                {
-                    // Rozando: el plano pasa por fuera del tronco, por el hombro de ese lado (se lleva el brazo).
-                    float graze = Mathf.Clamp(Mathf.Abs(offset), GrazeNear, GrazeFar);
-                    point = body - side * (Mathf.Sign(offset) * graze) + Vector3.up * height;
-                    CrowdCommands.KillWithSlash(victim, point, push - side * (Mathf.Sign(offset) * 1.2f), side);
-                    cut = $"rozando ({offset:+0.00;-0.00} m)";
-                }
+                point = body + Vector3.up * 1f;
+                killed = CrowdCommands.KillWithHalve(victim, point, forward * Impulse * 0.4f + Vector3.down * 0.6f, side);
+                cut = $"partido en dos (a {offset:+0.00;-0.00} m de su eje)";
             }
             else
             {
@@ -311,8 +292,13 @@ namespace GranVia.Gameplay
 
                 height = Mathf.Clamp(height, 0.3f, 1.66f);
                 point = body + Vector3.up * height;
-                CrowdCommands.KillWithSlash(victim, point, push, normal);
+                killed = CrowdCommands.KillWithSlash(victim, point, push, normal);
                 cut = $"a {height:0.00} m";
+            }
+
+            if (killed && (BloodStains.Instance == null || BloodStains.Instance.BloodEnabled))
+            {
+                rig.BloodLevel++; // Se mancha un poco más con cada muerte.
             }
 
             LastCut = $"{rig.SwingKind}: {cut} (apuntando a {aimHeight:0.00} m; plano de la espada {rig.CutNormal:F2})";

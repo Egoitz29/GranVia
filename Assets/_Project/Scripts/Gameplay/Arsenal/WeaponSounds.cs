@@ -28,6 +28,9 @@ namespace GranVia.Gameplay
         private readonly AudioClip _knifeClink;
         private readonly AudioClip _launcher;
         private readonly AudioClip _cylinder;
+        private readonly AudioClip _plagueShot;
+        private readonly AudioClip _plagueHop;
+        private readonly AudioClip _plagueDraw;
 
         public WeaponSounds(GameObject host)
         {
@@ -54,6 +57,9 @@ namespace GranVia.Gameplay
             _knifeClink = Clicks("Cuchillo en piedra", 0.3f, (0f, 3900f, 0.8f), (0.004f, 2650f, 0.6f), (0.012f, 5200f, 0.3f));
             _launcher = Shot("Lanzagranadas", 0.75f, 16f, 70f, 1.3f, 3); // Un golpe grave y hueco, más que un estampido.
             _cylinder = Clicks("Tambor", 0.18f, (0f, 1900f, 0.8f), (0.012f, 1150f, 0.6f));
+            _plagueShot = PlagueZap("Rayo de la plaga", 0.6f, 7f, 74f, 41);
+            _plagueHop = PlagueZap("Salto de la plaga", 0.2f, 20f, 165f, 43);
+            _plagueDraw = PlagueDrawClip();
         }
 
         public void Shoot(bool automatic) => Play(automatic ? _smg : _pistol, automatic ? 0.34f : 0.5f, 0.06f);
@@ -92,6 +98,19 @@ namespace GranVia.Gameplay
         public void KnifeFlesh(bool kill) => Play(_knifeStab, kill ? 0.55f : 0.38f, 0.14f);
 
         public void KnifeClink() => Play(_knifeClink, 0.35f, 0.08f);
+
+        /// <summary>El báculo de la plaga suelta el rayo.</summary>
+        public void PlagueShot() => Play(_plagueShot, 0.5f, 0.05f);
+
+        /// <summary>El rayo salta de uno a otro: cada salto, un poco más agudo; de lejos, más bajo.</summary>
+        public void PlagueHop(int hop, float distance)
+        {
+            _source.pitch = Mathf.Min(1f + hop * 0.055f, 1.9f) + UnityEngine.Random.Range(-0.03f, 0.03f);
+            _source.PlayOneShot(_plagueHop, 0.34f * Mathf.Clamp(1.15f - distance / 45f, 0.25f, 1f));
+        }
+
+        /// <summary>El cristal del báculo se despierta al sacarlo.</summary>
+        public void PlagueDraw() => Play(_plagueDraw, 0.26f, 0.03f);
 
         private void Play(AudioClip clip, float volume, float pitchJitter)
         {
@@ -230,6 +249,41 @@ namespace GranVia.Gameplay
                 float thud = Low(ref b, noise, 300f) * Mathf.Exp(-t * 20f) * 4f + Mathf.Sin(2f * Mathf.PI * (110f * t - 60f * t * t)) * Mathf.Exp(-t * 16f) * 0.9f;
                 float wet = Low(ref c, noise, 1200f) * Mathf.Exp(-Mathf.Abs(t - 0.06f) * 30f) * (0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 38f * t)) * 1.6f;
                 return (float)Math.Tanh(tick + thud + wet);
+            });
+        }
+
+        /// <summary>Descarga: chasquidos sueltos cada vez más espaciados sobre un zumbido grave y áspero que decae.</summary>
+        private static AudioClip PlagueZap(string name, float seconds, float decay, float hum, int seed)
+        {
+            var random = new Random(seed);
+            float a = 0f, b = 0f, spark = 0f;
+            return Make(name, seconds, t =>
+            {
+                float noise = Noise(random);
+                if (random.NextDouble() < 0.011 * Mathf.Exp(-t * decay * 0.5f))
+                {
+                    spark = 1f;
+                }
+
+                spark *= 0.988f;
+                float crackle = (noise - Low(ref a, noise, 1500f)) * spark * 1.3f;
+                float buzz = Mathf.Sin(2f * Mathf.PI * hum * t);
+                buzz = Mathf.Sign(buzz) * Mathf.Pow(Mathf.Abs(buzz), 0.4f) * (0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * hum * 2.98f * t));
+                float snap = noise * Mathf.Exp(-t * 160f) * 1.4f;
+                return (float)Math.Tanh(snap + (crackle + Low(ref b, buzz, 2100f) * 0.6f) * Mathf.Exp(-t * decay));
+            });
+        }
+
+        /// <summary>El cristal se enciende: un zumbido que sube y un tintineo de vidrio.</summary>
+        private static AudioClip PlagueDrawClip()
+        {
+            return Make("Báculo fuera", 0.8f, t =>
+            {
+                float swell = Mathf.Clamp01(t / 0.25f) * Mathf.Exp(-Mathf.Max(t - 0.25f, 0f) * 7f);
+                float hum = Mathf.Sin(2f * Mathf.PI * (90f * t + 110f * t * t)) * swell;
+                float local = Mathf.Max(t - 0.2f, 0f);
+                float glass = t < 0.2f ? 0f : Mathf.Exp(-local * 9f) * (Mathf.Sin(2f * Mathf.PI * 1870f * local) + 0.6f * Mathf.Sin(2f * Mathf.PI * 2790f * local)) * 0.28f;
+                return hum * 0.7f + glass;
             });
         }
 

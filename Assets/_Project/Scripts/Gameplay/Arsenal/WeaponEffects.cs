@@ -348,10 +348,6 @@ namespace GranVia.Gameplay
                     Random.value < 0.5f ? InkFx.Gold : InkFx.Ember);
             }
 
-            // Es una granada de la Muerte: también salta tinta.
-            InkFx.Instance.Splash(center, Vector3.up, Mathf.RoundToInt(Mathf.Lerp(5f, 10f, share)), new Vector2(2.5f, 5f) * Mathf.Sqrt(Mathf.Max(radius, 0.5f) / 3f),
-                new Vector2(0.06f, 0.14f), InkFx.Ink, 0.9f);
-
             _blastLight.transform.position = center + Vector3.up * 0.8f;
             _blastLight.range = radius * 5f;
             _blastGlow = Mathf.Max(_blastGlow, Mathf.Clamp01(radius / 4.5f));

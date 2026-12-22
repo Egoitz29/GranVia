@@ -86,6 +86,12 @@ namespace GranVia.Crowd
         /// </summary>
         private const int ShotPoolGrowth = 4;
 
+        /// <summary>
+        /// Ragdolls de más (sobre <see cref="CrowdRenderConfig.MaxRagdolls"/>) que se dejan hechos en los ratos tranquilos:
+        /// una ráfaga larga los pide todos, y crear cada uno en ese momento cuesta 1 ms.
+        /// </summary>
+        private const int SpareRagdolls = 96;
+
         /// <summary>Segundos seguidos por debajo de la velocidad de reposo para dar el cuerpo por parado.</summary>
         private const float RestConfirmTime = 0.5f;
 
@@ -108,9 +114,16 @@ namespace GranVia.Crowd
         /// <summary>
         /// Segundos entre tandas de cuerpos que se quedan quietos. Al quedarse quieto, el cuerpo copia su malla
         /// (<see cref="CrowdRagdoll.Freeze"/>) y eso obliga a esperar a la tarjeta gráfica: de uno en uno, tras
-        /// una matanza, se esperaba en cada fotograma durante segundos. En tandas se espera una vez por tanda.
+        /// una matanza, se esperaba en cada fotograma durante segundos. En tandas se espera una vez por tanda. La física
+        /// no espera a la tanda: se le quita en cuanto se queda quieto (<see cref="CrowdRagdoll.Hold"/>).
         /// </summary>
         private const float FreezeBatchInterval = 1f;
+
+        /// <summary>
+        /// Segundos entre dos miradas a si un cuerpo que ya parece quieto está apoyado: son varios rayos por cuerpo, y en un
+        /// montón, a ráfagas, hay decenas a la vez.
+        /// </summary>
+        private const float HoldCheckInterval = 0.2f;
 
         /// <summary>Metros desde la cámara a partir de los que un cuerpo quieto deja de proyectar sombra (con margen para no parpadear).</summary>
         private const float ShadowlessDistance = 30f;
@@ -126,7 +139,29 @@ namespace GranVia.Crowd
 
         private const float CrowdedInterpolatedDistance = 7f;
 
-        private static float NearPhysicsDistance(int falling) => falling > CrowdedFalling ? CrowdedInterpolatedDistance : InterpolatedDistance;
+        /// <summary>
+        /// Hay más de <see cref="CrowdedFalling"/> cuerpos cayendo: los de cerca siguen interpolados, pero todos van con la
+        /// física barata. Con la minigun a quemarropa hay más de cien cayendo a menos de 7 m, y la buena para todos hundía el
+        /// frame; al ir lento hacían falta más pasos de física por frame, y se hundía más.
+        /// </summary>
+        private static bool Crowded(int falling) => falling > CrowdedFalling;
+
+        /// <summary>
+        /// Paso de la física (s) mientras hay demasiados cayendo; el normal es de 0,02. Con cien cuerpos cada paso cuesta varios
+        /// ms, y a menos FPS hacen falta más pasos por frame: así se corta la espiral. Los de cerca van interpolados. Nada
+        /// más en el juego depende del paso, solo lo que cae.
+        /// </summary>
+        private const float CrowdedStep = 1f / 30f;
+
+        /// <summary>Como <see cref="RestConfirmTime"/>, con demasiados cayendo: cada cuerpo suelta antes la física.</summary>
+        private const float CrowdedRestConfirmTime = 0.3f;
+
+        /// <summary>Con demasiados cayendo, cada cuerpo mira si ya está en el suelo o quieto en uno de cada tantos frames.</summary>
+        private const int CrowdedCheckFrames = 3;
+
+        private float _normalStep;
+
+        private static float NearPhysicsDistance(int falling) => Crowded(falling) ? CrowdedInterpolatedDistance : InterpolatedDistance;
 
         /// <summary>Margen (m) entre apagar y volver a encender, para que un cuerpo en el límite no cambie cada pasada.</summary>
         private const float DistanceHysteresis = 3f;
@@ -135,6 +170,9 @@ namespace GranVia.Crowd
         private const float SweepInterval = 0.4f;
 
         private float _nextSweep;
+
+        /// <summary>Si en el último repaso había demasiados cayendo (ver <see cref="Crowded"/>).</summary>
+        private bool _crowded;
 
         private float _nextFreezeBatch;
 
@@ -169,6 +207,15 @@ namespace GranVia.Crowd
             /// <summary>Segundos desde la última muestra de desplazamiento, y si en ella ninguna pieza se había movido del sitio.</summary>
             public float DriftTime;
             public bool Settled;
+
+            /// <summary>Cuándo se vuelve a mirar si está apoyado (ver <see cref="HoldCheckInterval"/>).</summary>
+            public float NextHoldCheck;
+
+            /// <summary>Segundos desde la última mirada (ver <see cref="CrowdedCheckFrames"/>).</summary>
+            public float Unchecked;
+
+            /// <summary>Quieto y sin física, a la espera de la tanda que lo cambia por su copia fija (ver <see cref="FreezeBatchInterval"/>).</summary>
+            public bool AwaitsFreeze;
 
             public float4 StartTint;
 
@@ -262,6 +309,7 @@ namespace GranVia.Crowd
                 return;
             }
 
+            _normalStep = UnityEngine.Time.fixedDeltaTime;
             _config = config;
             _looks = looks;
             _warmSilhouettes = 0;
@@ -298,6 +346,7 @@ namespace GranVia.Crowd
                 EntityManager.DestroyEntity(_modeEntity);
             }
 
+            SetCrowded(false);
             _modeEntity = Entity.Null;
             _poolRoot = null;
             _slots.Clear();
@@ -349,9 +398,9 @@ namespace GranVia.Crowd
                 BreakPending();
             }
 
-            if (_slots.Count < _config.MaxRagdolls)
+            if (_falling.Count == 0 && _slots.Count < _config.MaxRagdolls + SpareRagdolls)
             {
-                CreateSlot(); // Va llenando el pool sin prisa, para tenerlo listo antes de la primera matanza.
+                CreateSlot(); // Va llenando el pool sin prisa y con nadie cayendo, para tenerlo listo antes de la primera matanza.
             }
 
             WarmNextSilhouette();
@@ -382,11 +431,15 @@ namespace GranVia.Crowd
         private void UpdateSlots(in CrowdSimulationSettings settings, float deltaTime)
         {
             float fadeDuration = math.max(settings.DeathFadeDuration, 0.01f);
-            bool freezeBatch = UnityEngine.Time.time >= _nextFreezeBatch;
+            float now = UnityEngine.Time.time;
+            bool freezeBatch = now >= _nextFreezeBatch;
             bool frozeAny = false;
             int petrified = 0;
+            float restConfirm = _crowded ? CrowdedRestConfirmTime : RestConfirmTime;
+            int turn = UnityEngine.Time.frameCount;
             foreach (Slot slot in _slots)
             {
+                turn++;
                 if (slot.State == SlotState.Free)
                 {
                     continue;
@@ -397,6 +450,13 @@ namespace GranVia.Crowd
                 {
                     Release(slot);
                     continue;
+                }
+
+                if (slot.AwaitsFreeze && freezeBatch)
+                {
+                    slot.AwaitsFreeze = false;
+                    slot.Ragdoll.Freeze();
+                    frozeAny = true;
                 }
 
                 // Un cuerpo quieto con su color definitivo ya no necesita nada cada frame: con cientos en el suelo,
@@ -474,14 +534,22 @@ namespace GranVia.Crowd
                 if (slot.State == SlotState.Falling)
                 {
                     slot.SimulationTime += deltaTime;
+                    slot.Unchecked += deltaTime;
+                    if (_crowded && turn % CrowdedCheckFrames != 0)
+                    {
+                        continue;
+                    }
+
+                    float elapsed = slot.Unchecked;
+                    slot.Unchecked = 0f;
                     if (!slot.Landed)
                     {
                         StoreLanding(slot, false);
                     }
 
-                    slot.RestTime = slot.Ragdoll.MaxSpeed() < _config.RagdollRestSpeed ? slot.RestTime + deltaTime : 0f;
-                    slot.DriftTime += deltaTime;
-                    if (slot.DriftTime >= RestConfirmTime)
+                    slot.RestTime = slot.Ragdoll.MaxSpeed() < _config.RagdollRestSpeed ? slot.RestTime + elapsed : 0f;
+                    slot.DriftTime += elapsed;
+                    if (slot.DriftTime >= restConfirm)
                     {
                         slot.DriftTime = 0f;
                         slot.Settled = slot.Ragdoll.DriftSinceSample() < RestDrift;
@@ -489,17 +557,23 @@ namespace GranVia.Crowd
 
                     // En lo alto del vuelo (una granada) el cuerpo parece quieto: si tiene una pieza en el aire no se
                     // congela, salvo que lleve el doble del tiempo máximo (que nada se quede simulando para siempre).
-                    if (freezeBatch && (slot.RestTime >= RestConfirmTime || slot.Settled
-                                        || slot.SimulationTime >= _config.RagdollMaxSimulationTime)
-                        && (slot.SimulationTime >= _config.RagdollMaxSimulationTime * 2f || !slot.Ragdoll.IsAirborne(AirClearance)))
+                    bool still = slot.RestTime >= restConfirm || slot.Settled
+                                 || slot.SimulationTime >= _config.RagdollMaxSimulationTime;
+                    if (still && now >= slot.NextHoldCheck)
                     {
-                        frozeAny = true;
+                        slot.NextHoldCheck = now + HoldCheckInterval;
+                        if (slot.SimulationTime < _config.RagdollMaxSimulationTime * 2f && slot.Ragdoll.IsAirborne(AirClearance))
+                        {
+                            continue;
+                        }
+
                         if (!slot.Landed)
                         {
                             StoreLanding(slot, true); // Se paró en alto (un banco, encima de otros) o no llegó a parar.
                         }
 
-                        slot.Ragdoll.Freeze();
+                        slot.Ragdoll.Hold();
+                        slot.AwaitsFreeze = true;
                         slot.State = SlotState.Resting;
                         slot.RestTime = 0f;
                         slot.Settled = false;
@@ -523,7 +597,7 @@ namespace GranVia.Crowd
 
             if (frozeAny)
             {
-                _nextFreezeBatch = UnityEngine.Time.time + FreezeBatchInterval;
+                _nextFreezeBatch = now + FreezeBatchInterval;
             }
         }
 
@@ -545,6 +619,7 @@ namespace GranVia.Crowd
                 falling += slot.State == SlotState.Falling ? 1 : 0;
             }
 
+            SetCrowded(Crowded(_crowded ? falling * 2 : falling)); // Para volver a lo normal tienen que quedar la mitad.
             float nearPhysics = NearPhysicsDistance(falling);
             foreach (Slot slot in _slots)
             {
@@ -562,11 +637,21 @@ namespace GranVia.Crowd
                     }
                     else if (distance < nearPhysics - DistanceHysteresis)
                     {
-                        slot.Ragdoll.SetFarPhysics(false);
+                        slot.Ragdoll.SetFarPhysics(false, _crowded);
+                    }
+                    else if (_crowded)
+                    {
+                        slot.Ragdoll.SetFarPhysics(slot.Ragdoll.HasFarPhysics, true); // Entre medias: interpolado o no, como estuviera, pero barato.
                     }
 
                     continue;
                 }
+
+                if (slot.AwaitsFreeze)
+                {
+                    continue; // Aún sin su copia fija, que es la que lleva la sombra.
+                }
+
                 if (distance > ShadowlessDistance + DistanceHysteresis)
                 {
                     slot.Ragdoll.HideShadowsFar(true);
@@ -575,6 +660,15 @@ namespace GranVia.Crowd
                 {
                     slot.Ragdoll.HideShadowsFar(false);
                 }
+            }
+        }
+
+        private void SetCrowded(bool crowded)
+        {
+            if (crowded != _crowded)
+            {
+                _crowded = crowded;
+                UnityEngine.Time.fixedDeltaTime = crowded ? Mathf.Max(CrowdedStep, _normalStep) : _normalStep;
             }
         }
 
@@ -746,6 +840,7 @@ namespace GranVia.Crowd
 
             slot.Twin = null;
             slot.IsTwin = false;
+            slot.AwaitsFreeze = false;
             slot.Ragdoll.Deactivate();
             slot.State = SlotState.Free;
             slot.Agent = Entity.Null;
@@ -892,7 +987,7 @@ namespace GranVia.Crowd
 
                 // Desde el primer paso: si caen muchos a la vez, solo los más cercanos con la física buena.
                 float nearPhysics = NearPhysicsDistance(falling);
-                slot.Ragdoll.SetFarPhysics(candidate.DistanceSq > nearPhysics * nearPhysics);
+                slot.Ragdoll.SetFarPhysics(candidate.DistanceSq > nearPhysics * nearPhysics, Crowded(falling));
             }
         }
 
@@ -1194,6 +1289,7 @@ namespace GranVia.Crowd
             slot.TintFinal = false;
             slot.RestTime = 0f;
             slot.DriftTime = 0f;
+            slot.Unchecked = 0f;
             slot.Settled = false;
             slot.StartTint = tint;
             slot.Landed = false;

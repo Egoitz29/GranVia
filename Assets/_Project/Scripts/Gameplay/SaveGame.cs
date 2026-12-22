@@ -37,6 +37,7 @@ namespace GranVia.Gameplay
             public int maxStreak;
             public bool bloodEnabled = true;
             public int errands;
+            public int flockKills;
             public GameEnding.RunStats stats;
         }
 
@@ -215,6 +216,7 @@ namespace GranVia.Gameplay
             }
 
             DeathList.Instance?.LoadState(data.errands);
+            CityLife.RestoreHuntKills(data.flockKills);
             GameEnding.Instance?.RestoreStats(data.stats);
             _restoreTime = Time.time;
             _state = LoadState.Restoring;
@@ -274,6 +276,7 @@ namespace GranVia.Gameplay
                 maxStreak = SoulCollectFx.Instance != null ? SoulCollectFx.Instance.MaxStreak : 0,
                 bloodEnabled = BloodStains.Instance == null || BloodStains.Instance.BloodEnabled,
                 errands = DeathList.Instance != null ? DeathList.Instance.Completed : 0,
+                flockKills = CityLife.HuntKills,
                 stats = GameEnding.Instance != null ? GameEnding.Instance.CaptureStats() : null,
             };
 

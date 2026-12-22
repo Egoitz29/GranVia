@@ -16,7 +16,7 @@ namespace GranVia.Gameplay
     /// la Muerte (<see cref="DeathArmView"/>) se estira y el peatón cae cuando llega el dedo. Se toca
     /// a quien esté en el punto de mira o, si no, al más cercano delante.
     /// Con la primera mejora de radio la mano empuña la guadaña (<see cref="WeaponView"/>): cada clic es un
-    /// barrido que mata a los que hay delante y arrastra los cuerpos hacia el lado del tajo.
+    /// barrido que mata a los que hay delante, hasta un tope (<see cref="MaxVictims"/>), y arrastra los cuerpos hacia el lado del tajo.
     /// Con un arma de fuego en la mano (<see cref="Arsenal"/>) el clic es para disparar y aquí no se hace nada.
     /// En la cámara libre (depuración) se sigue golpeando a distancia con el cursor; los edificios tapan.
     /// Se crea sola al cargar la escena; no hace falta añadirla a mano.
@@ -68,11 +68,17 @@ namespace GranVia.Gameplay
         [Tooltip("Velocidad (m/s) a la que salen los cuerpos hacia el lado del tajo. Poca: la hoja corta y los deja caer casi en el sitio.")]
         [SerializeField, Min(0f)] private float sweepImpulse = 1.4f;
 
+        [Tooltip("Tope de muertos por tajo sin contar el radio de la siega, que suma los suyos. Caen los más cercanos y centrados; los demás se libran. 0 = sin tope.")]
+        [SerializeField, Min(0)] private int sweepVictims = 2;
+
+        [Tooltip("Muertos que suma al tope cada metro de radio de la siega: con 2 y el radio de 1,5 m de la guadaña, 5 por tajo.")]
+        [SerializeField, Min(0f)] private float sweepVictimsPerMeter = 2f;
+
         [Header("Mejoras (las fija UpgradeSystem)")]
         [Tooltip("Mantener pulsado para segar sin parar.")]
         [SerializeField] private bool holdToReap;
 
-        [Tooltip("Eco de la guadaña: cada siega se repite un momento después en el mismo sitio.")]
+        [Tooltip("Eco de la guadaña: cada siega se repite un momento después en el mismo sitio, con su propio tope de muertos (el mismo que el tajo).")]
         [SerializeField] private bool reapEcho;
 
         [Tooltip("Segundos entre una siega y su eco.")]
@@ -110,6 +116,25 @@ namespace GranVia.Gameplay
         {
             get => cooldown;
             set => cooldown = Mathf.Max(0f, value);
+        }
+
+        /// <summary>La única que hay en la escena (null fuera del juego).</summary>
+        public static ScytheAttack Instance { get; private set; }
+
+        /// <summary>
+        /// Tope de muertos de un tajo (y de su eco) con <paramref name="scytheRadius"/> metros de radio: crece con él, para
+        /// que comprar radio siga mereciendo la pena entre la gente. 0 = sin tope.
+        /// </summary>
+        public int MaxVictims(float scytheRadius)
+        {
+            return sweepVictims <= 0 ? 0 : sweepVictims + Mathf.RoundToInt(sweepVictimsPerMeter * Mathf.Max(0f, scytheRadius));
+        }
+
+        /// <summary>Pruebas (DevCapture): cambia el tope en marcha.</summary>
+        internal void SetVictimCap(int victims, float perMeter)
+        {
+            sweepVictims = victims;
+            sweepVictimsPerMeter = perMeter;
         }
 
         public bool KillsSingleTarget => radius <= 0f;
@@ -159,8 +184,18 @@ namespace GranVia.Gameplay
             instance.AddComponent<ScytheAttack>();
         }
 
+        private void Awake()
+        {
+            Instance = this;
+        }
+
         private void OnDestroy()
         {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+
             if (_arm != null)
             {
                 _arm.Contact -= OnTouchContact;
@@ -267,7 +302,7 @@ namespace GranVia.Gameplay
             Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
             float length = sweepReach + radius;
             float halfAngle = sweepHalfAngle;
-            bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out Unity.Mathematics.float3 nearest);
+            bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out _, centered: true);
 
             // El plano del tajo: el del barrido, inclinado como la hoja (y algo más, para que la raya se lea en diagonal).
             Vector3 sweep = -eye.right;
@@ -277,19 +312,12 @@ namespace GranVia.Gameplay
             // cruza su cuerpo: apuntando al cuello salta la cabeza, al pecho se parte y a las rodillas pierde las piernas.
             Vector3 bladeNormal = Quaternion.AngleAxis(_lastTilt, eye.forward) * eye.up;
             CrowdCommands.KillInArc(feet, forward, length, halfAngle, sweep, sweepImpulse, feet.y + 1.1f, cutNormal,
-                eye.position, bladeNormal);
+                eye.position, bladeNormal, maxVictims: MaxVictims(radius));
             if (someone)
             {
                 Arsenal.Instance.Sounds.CutBody();
+                Arsenal.Instance.View.Scythe.Stain(CountInArc(feet, forward, length, halfAngle, MaxVictims(radius))); // Una mancha más por cada muerto.
                 _player.AddRecoil(0.25f, -0.8f);
-
-                // Del corte del más cercano salta tinta hacia donde va la hoja.
-                if (InkFx.Instance != null)
-                {
-                    Vector3 cutPoint = BladePoint(eye.position, bladeNormal, nearest);
-                    InkFx.Instance.Splash(cutPoint, (sweep + Vector3.up * 0.35f).normalized, 9, new Vector2(2.2f, 4.2f), new Vector2(0.035f, 0.08f), InkFx.Ink, 0.45f);
-                    InkFx.Instance.Splash(cutPoint, (-sweep + Vector3.up * 0.6f).normalized, 3, new Vector2(1f, 2f), new Vector2(0.03f, 0.05f), InkFx.Ink, 0.5f);
-                }
             }
 
             if (reapEcho)
@@ -298,13 +326,23 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Donde el plano de la hoja cruza la vertical de un peatón (dentro de su cuerpo).</summary>
-        private static Vector3 BladePoint(Vector3 point, Vector3 normal, Vector3 feet)
+        private readonly List<Vector4> _near = new List<Vector4>();
+
+        /// <summary>Cuántos siega el tajo: los vivos del sector, hasta su tope (la orden de matar no lo dice, va a la cola de la multitud).</summary>
+        private int CountInArc(Vector3 feet, Vector3 forward, float length, float halfAngle, int maxVictims)
         {
-            float height = Mathf.Abs(normal.y) > 0.2f
-                ? point.y - (normal.x * (feet.x - point.x) + normal.z * (feet.z - point.z)) / normal.y
-                : feet.y + 1.1f;
-            return new Vector3(feet.x, Mathf.Clamp(height, feet.y + 0.25f, feet.y + 1.68f), feet.z);
+            int count = 0;
+            CrowdCommands.CollectLivingInRadius(feet, length, _near);
+            foreach (Vector4 agent in _near)
+            {
+                var offset = new Vector3(agent.x - feet.x, 0f, agent.z - feet.z);
+                if (offset.magnitude < 0.7f || Vector3.Angle(forward, offset) <= halfAngle)
+                {
+                    count++;
+                }
+            }
+
+            return maxVictims > 0 ? Mathf.Min(count, maxVictims) : count;
         }
 
         // ------------------------------------------------------------ Tocar (primera persona con la mano)
@@ -459,7 +497,7 @@ namespace GranVia.Gameplay
 
                 (float _, Vector3 center, float echoRadius) = _echoes[i];
                 _echoes.RemoveAt(i);
-                CrowdCommands.KillInRadius(center, echoRadius, bloodless: true);
+                CrowdCommands.KillInRadius(center, echoRadius, bloodless: true, maxVictims: MaxVictims(radius));
                 SpawnRing(center, echoRadius, echoRingColor);
             }
         }

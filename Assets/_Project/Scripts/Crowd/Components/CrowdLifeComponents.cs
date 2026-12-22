@@ -427,6 +427,11 @@ namespace GranVia.Crowd
     public struct CrowdKillCommand : IBufferElementData
     {
         public CrowdKillMode Mode;
+
+        /// <summary>
+        /// Al azar: cuántos mueren, en media. En área y en sector: tope de muertos, los más cercanos y centrados
+        /// (ver <see cref="Score"/>); 0 = sin tope, todos los que estén dentro.
+        /// </summary>
         public int Count;
         public float2 Center;
         public float Radius;
@@ -476,5 +481,38 @@ namespace GranVia.Crowd
         /// maldita (también <see cref="AgentDeath.Blasted"/>). Tienen prioridad para el ragdoll mientras no haya demasiados.
         /// </summary>
         public bool Shot;
+
+        /// <summary>A menos de estos metros de la Muerte, un tajo alcanza aunque quede algo de lado.</summary>
+        private const float ArcTouching = 0.7f;
+
+        /// <summary>
+        /// Si alcanza a quien está en <paramref name="position"/> (área o sector) y, en <paramref name="score"/>, cómo de
+        /// a mano le queda: menos es antes. Con tope (<see cref="Count"/>) mueren los de menor valor.
+        /// </summary>
+        public bool Reaches(float2 position, out float score)
+        {
+            float2 offset = position - Center;
+            float distance = math.length(offset);
+            score = distance;
+            if (distance > Radius)
+            {
+                return false;
+            }
+
+            if (Mode != CrowdKillMode.Arc || distance < ArcTouching)
+            {
+                return true;
+            }
+
+            float cos = math.dot(offset / distance, Direction);
+            score = Score(distance, cos);
+            return cos >= MinCos;
+        }
+
+        /// <summary>La distancia, alargada para el que queda de lado: a 60° del centro del tajo cuenta como la mitad más lejos.</summary>
+        public static float Score(float distance, float cos)
+        {
+            return distance < ArcTouching ? distance : distance * (2f - cos);
+        }
     }
 }

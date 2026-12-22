@@ -14,16 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: scythe_radius
   displayName: "La guadaña"
-  description: "La herramienta de la Muerte. Cada tajo siega a tu víctima y a todos los que tiene a menos de 1,5 m."
+  description: "La herramienta de la Muerte. Cada tajo siega de golpe a varios de los que tienes delante, empezando por los más cercanos."
   icon: {fileID: 0}
   branch: 0
   nodePosition: {x: 0, y: 1.23}
   glyph: 2
   keystone: 0
-  flavor: "Donde cae uno, caen todos."
+  flavor: "Donde cae uno, caen unos cuantos."
   displayNameEn: "The Scythe"
-  descriptionEn: "Death's own tool. Each swing reaps your victim and everyone within 1.5 m of them."
-  flavorEn: "Where one falls, all fall."
+  descriptionEn: "Death's own tool. Each swing reaps several of the people in front of you at once, nearest first."
+  flavorEn: "Where one falls, a few more follow."
   baseCost: 15
   costGrowth: 1
   maxLevel: 1

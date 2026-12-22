@@ -54,6 +54,16 @@ namespace GranVia.Gameplay
         /// <summary>Saca y guarda el arma con su propia animación (sin el giro desde abajo de <see cref="WeaponView.Place"/>).</summary>
         public virtual bool AnimatesRaise => false;
 
+        /// <summary>La sangre que lleva encima (0 limpia); <see cref="WeaponView"/> la quita al cambiar de arma. Las que no se manchan, siempre 0.</summary>
+        public virtual int BloodLevel
+        {
+            get => 0;
+            set { }
+        }
+
+        /// <summary>Al cambiar de arma, sin ninguna a la vista: queda limpia.</summary>
+        public virtual void CleanBlood() => BloodLevel = 0;
+
         /// <summary>Lo que tarda en sacarse y en guardarse (segundos).</summary>
         public virtual float RaiseTime => 1f / 4.6f;
 
