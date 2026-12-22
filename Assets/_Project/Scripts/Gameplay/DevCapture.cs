@@ -36,7 +36,6 @@ namespace GranVia.Gameplay
     ///   rafaga NOMBRE [N] (N fotogramas seguidos: para ver parpadeos)
     ///   retrato [DISTANCIA] [GIRO] [CABECEO] [SALTAR] [ALTURA] (ante un peatón que viene de frente, la mano le toca el pecho)
     ///   foto NOMBRE [ANCHO] [ALTO] (la cámara con los brazos, sin HUD, a ese tamaño)
-    ///   exportar [RADIO] (la calle alrededor de la cámara, para la escena de Blender de Tools/Blender/Capsula)
     ///   cascadas N [DISTANCIA] (sombras del sol) · camara NOMBRE on|off · seguridad [debugger on|off] [fugas on|off] (para medir A/B)
     /// </summary>
     public sealed class DevCapture : MonoBehaviour
@@ -436,10 +435,6 @@ namespace GranVia.Gameplay
                     Log($"Foto {parts[1]} ({width}x{height})");
                     break;
                 }
-
-                case "exportar": // exportar [RADIO] : la calle alrededor de la cámara para Blender (escena.bin y escena.json, DevSceneExport)
-                    Log(DevSceneExport.Export(Camera.main.transform.position, parts.Length > 1 ? Number(parts[1]) : 120f, folder));
-                    break;
 
                 case "efecto": // efecto sombra [SEGUNDOS] | efecto aura RADIO [INTERVALO] | efecto lento ESCALA | efecto pajaro [N] [DIST] (B7)
                     switch (parts[1])

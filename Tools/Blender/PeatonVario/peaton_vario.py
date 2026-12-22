@@ -341,6 +341,15 @@ def boca_seria(b, q):
         b.box((0.006, face_y(q, 1.630) - 0.002, 1.630), (0.070, 0.018, 0.014), 'boca', HEAD_W, rot(0.08, 'Y'))
 
 
+def boca_morro(b, q):
+    """Morritos: los labios fruncidos y adelantados, como quien va a soltar «tremendo»."""
+    if not q:
+        return
+    y = face_y(q, 1.630)
+    b.ball((0.0, y - 0.012, 1.630), 0.030, 'boca', HEAD_W, 7 if q == 2 else 5, 4, (1.0, 0.75, 0.62))
+    b.ball((0.0, y - 0.030, 1.630), 0.012, 'pupila', HEAD_W, 5, 3, (1.0, 0.5, 0.8))
+
+
 def barba_bigote(b, q):
     for s in (1, -1):
         b.box((s * 0.046, face_y(q, 1.690) - 0.018, 1.681), (0.100, 0.034, 0.044), 'pelo', HEAD_W, rot(0.42 if s > 0 else math.pi - 0.42, 'Y'), 0.45)
@@ -392,6 +401,15 @@ def pelo_tupe(b, q):
     b.tube([(c, X * rx, Y * ry, HEAD_W) for c, rx, ry in quiff], 'pelo', 7 if q else 4)
 
 
+def pelo_barrido(b, q):
+    """Cardado rubio: nuca y lados, el casquete hinchado y una ola que barre de una sien a la otra y cae sobre la frente."""
+    pelo_corto(b, q)
+    cap(b, q, [(z + 0.012, rx + 0.022, ry + 0.024, cy - 0.004) for z, rx, ry, cy in TOP], tilt=0.0)
+    wave = (((0.128, -0.070, 1.900), 0.040, 0.044), ((0.080, -0.118, 1.950), 0.070, 0.062), ((0.000, -0.142, 1.968), 0.082, 0.066),
+            ((-0.080, -0.146, 1.948), 0.074, 0.058), ((-0.138, -0.118, 1.900), 0.046, 0.044), ((-0.160, -0.080, 1.858), 0.018, 0.020))
+    b.tube([(c, Y * ry, Z * rz, HEAD_W) for c, ry, rz in (wave if q else wave[::2] + wave[-1:])], 'pelo', 7 if q else 4)
+
+
 def pelo_melena(b, q):
     rows = [(1.470, 0.176, 0.150, -0.004), (1.600, 0.186, 0.168, -0.018), (1.760, 0.172, 0.164, -0.030), (1.885, 0.140, 0.144, -0.024)]
     shell(b, q, rows if q else [rows[0], rows[2], rows[3]], -28, 208, 'pelo', 0.03, 0.84, 9)
@@ -430,6 +448,74 @@ def pelo_cresta(b, q):
     for k, (y, z, h, turn) in enumerate(spikes):
         if q or k in (1, 2, 3):     # El extremo +X de la caja (el que se afila) mira hacia fuera de la cabeza.
             b.box((0, y, z), (h * 1.3, 0.080, 0.052), 'pelo', HEAD_W, rot(turn, 'X') @ rot(-math.pi / 2, 'Y'), 0.45)
+
+
+# ------------------------------------------------------------------ El político (segundo personaje especial)
+
+def pelo_raya(b, q):
+    """Canoso, peinado de lado: entradas altas y el tupé barrido desde la raya (lado +X) hacia el otro lado."""
+    pelo_corto(b, q)
+    # Casquete bajo y echado hacia atrás: la frente queda despejada (las entradas).
+    cap(b, q, [(z + 0.004, rx + 0.006, ry + 0.004, cy + 0.016) for z, rx, ry, cy in TOP], tilt=0.075)
+    # El volumen barrido: nace en la raya (lado +X) y cae hacia el otro lado, un poco por encima de la sien.
+    sweep = (((0.072, -0.060, 1.985), 0.016, 0.020), ((0.030, -0.098, 1.990), 0.050, 0.036), ((-0.040, -0.104, 1.972), 0.058, 0.036),
+             ((-0.104, -0.082, 1.936), 0.044, 0.030), ((-0.140, -0.046, 1.892), 0.016, 0.016))
+    b.tube([(c, Y * ry, Z * rz, HEAD_W) for c, ry, rz in (sweep if q else sweep[::2])], 'pelo', 7 if q else 4)
+
+
+def orejas_grandes(b, q):
+    """Orejas de soplillo: grandes, despegadas y con el lóbulo caído. Tapan las pequeñas del cuerpo."""
+    for s in (1, -1):
+        turn = rot(s * 0.55, 'Z')
+        if q:
+            b.ball((s * 0.172, -0.012, 1.758), 0.048, 'nariz', HEAD_W, 8 if q == 2 else 6, 5, (0.36, 0.95, 1.55), turn)
+            b.ball((s * 0.166, -0.022, 1.705), 0.024, 'nariz', HEAD_W, 6, 4, (0.55, 0.9, 1.0), turn)
+        else:
+            b.box((s * 0.170, -0.012, 1.750), (0.034, 0.080, 0.140), 'nariz', HEAD_W, turn)
+
+
+def cejas_pobladas(b, q):
+    """Cejas espesas y caídas por fuera, que dan cara de preocupación grave."""
+    for s in (1, -1) if q else ():
+        y = face_y(q, 1.870) - 0.036
+        b.box((s * 0.060, y, 1.878), (0.070, 0.030, 0.032), 'pelo', HEAD_W, rot(s * 0.10, 'Y'), 0.8)
+        b.box((s * 0.108, y + 0.010, 1.862), (0.046, 0.028, 0.026), 'pelo', HEAD_W, rot(s * 0.55, 'Y'), 0.6)
+
+
+def cara_papada(b, q):
+    """Papada y carrillos: la mandíbula se ensancha y cuelga un poco sobre el cuello de la camisa."""
+    if not q:
+        return
+    y = face_y(q, 1.600)
+    b.ball((0.0, y + 0.020, 1.575), 0.090, 'piel', HEAD_W, 9 if q == 2 else 7, 5, (1.25, 0.95, 0.55))
+    for s in (1, -1):
+        b.ball((s * 0.096, face_y(q, 1.650) + 0.046, 1.636), 0.044, 'piel', HEAD_W, 7, 5, (0.75, 0.7, 0.9))
+
+
+# ------------------------------------------------------------------ El líder (tercer personaje especial)
+
+def pelo_rapado(b, q):
+    """Rapado por los lados y la nuca; arriba, un bloque de pelo con volumen echado hacia atrás."""
+    top = [(1.905, 0.122, 0.132, -0.030), (1.965, 0.118, 0.130, -0.028), (2.020, 0.098, 0.112, -0.024), (2.052, 0.050, 0.060, -0.020)]
+    cap(b, q, top if q else [top[0], top[2], top[3]], tilt=0.0)
+    if q:       # El tupé de delante, un poco levantado.
+        b.box((0.0, -0.118, 1.990), (0.200, 0.060, 0.060), 'pelo', HEAD_W, rot(0.35, 'X'), 0.85)
+
+
+def torso_mao(b, q):
+    """Chaqueta Mao: cerrada hasta el cuello, cuello alto, botonadura al centro y cuatro bolsillos con solapa."""
+    rows = lite(q, JACKET)
+    trunk(b, q, rows, 'torso')
+    long_sleeves(b, q, 'torso')
+    neck = {'Spine2': 0.5, 'Neck': 0.5}
+    band(b, q, [(1.515, 0.096, 0.090, -0.030), (1.548, 0.086, 0.082, -0.030), (1.582, 0.082, 0.078, -0.030)], 'torso', neck)
+    strip(b, q, rows, lambda z: -0.006, lambda z: 0.006, 'torso2', 0.008, (1.50, 1.26, 0.99) if q else (1.50, 0.99))
+    buttons(b, q, rows, (1.47, 1.36, 1.25, 1.14, 1.03), 'boton', 0.022)
+    if q == 2:
+        for s in (-1, 1):
+            pocket(b, q, rows, s * 0.105, 1.370, 0.072, 'torso2', 0.028)
+            pocket(b, q, rows, s * 0.112, 1.020, 0.086, 'torso2', 0.030)
+        back_strip(b, q, rows, 0.004, 'torso2', 0.009, (1.40, 0.97), {'Hips': 0.5, 'Spine2': 0.5})
 
 
 # ------------------------------------------------------------------ Sombreros
@@ -972,6 +1058,18 @@ def scarf_end(b, q, x0, x1, top, bottom, gap, fringe):
             b.box(p, (0.010, 0.010, 0.032), 'bufanda', ring_w(SCARF_CHEST, bottom))
 
 
+def extra_corbata(b, q):
+    """Corbata larguísima, por debajo del cinturón, encima de la del traje."""
+    rows = lite(q, JACKET)
+    half = lambda z: 0.020 + 0.020 * (1.50 - z) / 0.50
+    levels = (1.50, 1.41, 1.26, 1.11, 0.99) if q else (1.50, 1.26, 0.99)
+    strip(b, q, rows, lambda z: -half(z), half, 'acento', 0.022, levels)
+    if q:
+        tip = [chest(rows, q, x, z, 0.022) for x, z in ((-half(0.99), 0.99), (half(0.99), 0.99), (0, 0.935))]
+        b.plate(tip, [(0, 1, 2)], 'acento', [{'Hips': 1.0}] * 3)
+        b.box(chest(rows, q, 0, 1.512, 0.024), (0.052, 0.030, 0.040), 'acento', {'Spine2': 1.0})
+
+
 def extra_bufanda(b, q):
     """Bufanda de lana: dos vueltas al cuello, nudo a un lado y dos puntas de distinto largo con rayas."""
     wrap = SCARF_WRAP if q else [SCARF_WRAP[i] for i in (0, 1, 3, 4)]
@@ -1105,10 +1203,10 @@ PIEZAS = {
     'Ojos_Susto': ojos_susto, 'Ojos_Tranquilos': ojos_tranquilos, 'Ojos_Pestanas': ojos_pestanas, 'Ojos_Muertos': ojos_muertos,
     'Cejas_Preocupadas': brows(0.38), 'Cejas_Enfadadas': brows(-0.34, 1.866, 0.024), 'Cejas_Rectas': brows(0.04, 1.878, 0.018),
     'Nariz_Patata': nariz_patata, 'Nariz_Larga': nariz_larga, 'Nariz_Chata': nariz_chata,
-    'Boca_Susto': boca_susto, 'Boca_Sonrisa': boca_sonrisa, 'Boca_Seria': boca_seria,
+    'Boca_Susto': boca_susto, 'Boca_Sonrisa': boca_sonrisa, 'Boca_Seria': boca_seria, 'Boca_Morro': boca_morro,
     'Barba_Bigote': barba_bigote, 'Barba_Manillar': barba_manillar, 'Barba_Perilla': barba_perilla, 'Barba_Poblada': barba_poblada,
     'Coronilla_Pelo': coronilla_pelo, 'Pelo_Corto': pelo_corto, 'Pelo_Tupe': pelo_tupe, 'Pelo_Melena': pelo_melena, 'Pelo_Flequillo': pelo_flequillo,
-    'Pelo_Coleta': pelo_coleta, 'Pelo_Mono': pelo_mono, 'Pelo_Afro': pelo_afro, 'Pelo_Cresta': pelo_cresta,
+    'Pelo_Coleta': pelo_coleta, 'Pelo_Mono': pelo_mono, 'Pelo_Afro': pelo_afro, 'Pelo_Cresta': pelo_cresta, 'Pelo_Barrido': pelo_barrido,
     'Sombrero_Bombin': sombrero_bombin, 'Sombrero_Chistera': sombrero_chistera, 'Sombrero_Panama': sombrero_panama,
     'Sombrero_Pamela': sombrero_pamela, 'Sombrero_Gorra': sombrero_gorra, 'Sombrero_Boina': sombrero_boina, 'Sombrero_Gorro': sombrero_gorro,
     'Gafas_Redondas': gafas(False), 'Gafas_Sol': gafas(True),
@@ -1117,7 +1215,9 @@ PIEZAS = {
     'Torso_Cuadros': torso_cuadros, 'Torso_Marinera': torso_marinera, 'Torso_Polo': torso_polo, 'Torso_VestidoRayas': torso_vestido_rayas,
     'Piernas_Pantalon': piernas_pantalon, 'Piernas_Pitillo': piernas_pitillo, 'Piernas_Corto': piernas_corto, 'Piernas_Medias': piernas_medias,
     'Zapatos_Zapato': zapatos_zapato, 'Zapatos_Deportiva': zapatos_deportiva, 'Zapatos_Bota': zapatos_bota,
-    'Extra_Bufanda': extra_bufanda, 'Extra_Mochila': extra_mochila,
+    'Extra_Bufanda': extra_bufanda, 'Extra_Mochila': extra_mochila, 'Extra_Corbata': extra_corbata,
+    'Pelo_Raya': pelo_raya, 'Orejas_Grandes': orejas_grandes, 'Cejas_Pobladas': cejas_pobladas, 'Cara_Papada': cara_papada,
+    'Pelo_Rapado': pelo_rapado, 'Torso_Mao': torso_mao,
 }
 
 MUESTRA = (     # Para la vista previa.
@@ -1137,6 +1237,8 @@ MUESTRA = (     # Para la vista previa.
     'Ojos_Susto Cejas_Preocupadas Nariz_Chata Boca_Seria Pelo_Corto Sombrero_Gorra Torso_Marinera Piernas_Pitillo Zapatos_Deportiva',
     'Ojos_Tranquilos Cejas_Enfadadas Nariz_Patata Boca_Sonrisa Barba_Bigote Pelo_Tupe Coronilla_Pelo Torso_Polo Piernas_Pantalon Zapatos_Zapato',
     'Ojos_Pestanas Cejas_Rectas Nariz_Chata Boca_Sonrisa Pelo_Coleta Coronilla_Pelo Torso_VestidoRayas Piernas_Medias Zapatos_Zapato',
+    'Ojos_Tranquilos Cejas_Pobladas Nariz_Patata Boca_Seria Pelo_Raya Orejas_Grandes Cara_Papada Torso_Traje Piernas_Pantalon Zapatos_Zapato',
+    'Ojos_Tranquilos Cejas_Rectas Nariz_Chata Boca_Sonrisa Pelo_Rapado Cara_Papada Torso_Mao Piernas_Pantalon Zapatos_Zapato',
 )
 
 
@@ -1212,6 +1314,11 @@ def preview(rig, made):
     for half, x in (('a', 2.1), ('b', 7.2), ('c', 12.3)):
         shot('cuerpo_' + half, 'Cerca', (x, 0, 1.05), (x + 0.6, -7.5, 1.7), 48)
         shot('cara_' + half, 'Cerca', (x, 0, 1.70), (x + 0.4, -6.0, 1.9), 46)
+    for name, k in (('politico', 2), ('lider', 1)):     # Los especiales, al final de la fila: de frente y de lado.
+        x = (len(MUESTRA) - k) * 0.85
+        shot(name + '_cara', 'Cerca', (x, 0, 1.78), (x + 0.3, -2.6, 1.88), 50)
+        shot(name + '_lado', 'Cerca', (x, 0, 1.78), (x - 2.2, -1.4, 1.95), 50)
+        shot(name + '_cuerpo', 'Cerca', (x, 0, 1.10), (x + 0.4, -4.6, 1.5), 45)
     shot('espalda', 'Cerca', (4.7, 0, 1.05), (4.0, 13.0, 2.0), 46)
     shot('medio', 'Medio', (4.7, 0, 1.05), (5.2, -13.0, 2.0), 46)
     shot('lejos', 'Lejos', (4.7, 0, 1.05), (5.2, -13.0, 2.0), 46)

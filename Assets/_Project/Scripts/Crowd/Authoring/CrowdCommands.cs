@@ -57,7 +57,8 @@ namespace GranVia.Crowd
 
             using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
-                .WithDisabled<AgentDeath>());
+                .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>());
             using NativeArray<Entity> entities = aliveQuery.ToEntityArray(Allocator.Temp);
             using NativeArray<AgentActivity> activities = aliveQuery.ToComponentDataArray<AgentActivity>(Allocator.Temp);
             using NativeArray<LocalTransform> transforms = aliveQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
@@ -180,7 +181,7 @@ namespace GranVia.Crowd
 
             EntityManager entityManager = world.EntityManager;
             if (!entityManager.Exists(agent) || !entityManager.HasComponent<AgentDeath>(agent)
-                || entityManager.IsComponentEnabled<AgentDeath>(agent))
+                || entityManager.IsComponentEnabled<AgentDeath>(agent) || entityManager.HasComponent<AgentUntouchable>(agent))
             {
                 return false;
             }
@@ -372,7 +373,8 @@ namespace GranVia.Crowd
 
             using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
-                .WithDisabled<AgentDeath>());
+                .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>());
             using NativeArray<Entity> entities = aliveQuery.ToEntityArray(Allocator.TempJob);
             using NativeArray<AgentActivity> activities = aliveQuery.ToComponentDataArray<AgentActivity>(Allocator.TempJob);
             using NativeArray<LocalTransform> transforms = aliveQuery.ToComponentDataArray<LocalTransform>(Allocator.TempJob);
@@ -471,6 +473,34 @@ namespace GranVia.Crowd
             return count;
         }
 
+        /// <summary>
+        /// El personaje especial (<see cref="AgentSpecial"/>) si sigue vivo: su entidad, sus pies y hacia dónde anda.
+        /// </summary>
+        public static bool TryGetSpecial(out Entity agent, out float3 position, out float2 velocity, World world = null)
+        {
+            agent = Entity.Null;
+            position = default;
+            velocity = default;
+            if (!TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return false;
+            }
+
+            using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentVelocity, AgentSpecial>()
+                .WithDisabled<AgentDeath>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            if (entities.Length == 0)
+            {
+                return false;
+            }
+
+            agent = entities[0];
+            position = entityManager.GetComponentData<LocalTransform>(agent).Position;
+            velocity = entityManager.GetComponentData<AgentVelocity>(agent).Value;
+            return true;
+        }
+
         /// <summary>Posición (pies) de un peatón si existe y sigue vivo.</summary>
         public static bool TryGetLivingAgentPosition(Entity agent, out float3 position, World world = null)
         {
@@ -518,7 +548,8 @@ namespace GranVia.Crowd
             float minCos = math.cos(math.radians(maxAngleDegrees));
             using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform>()
-                .WithDisabled<AgentDeath>());
+                .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>());
             using NativeArray<Entity> entities = aliveQuery.ToEntityArray(Allocator.Temp);
             using NativeArray<LocalTransform> transforms = aliveQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
 
@@ -560,7 +591,8 @@ namespace GranVia.Crowd
 
             using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform>()
-                .WithDisabled<AgentDeath, AgentMark>());
+                .WithDisabled<AgentDeath, AgentMark>()
+                .WithNone<AgentUntouchable>());
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
 
@@ -601,7 +633,8 @@ namespace GranVia.Crowd
 
             using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform, AgentVelocity>()
-                .WithDisabled<AgentDeath>());
+                .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>());
             using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
             using NativeArray<AgentVelocity> velocities = query.ToComponentDataArray<AgentVelocity>(Allocator.Temp);
             float radiusSq = radius * radius;
@@ -635,7 +668,8 @@ namespace GranVia.Crowd
 
             using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform, AgentVelocity>()
-                .WithDisabled<AgentDeath>());
+                .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>());
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
             using NativeArray<AgentVelocity> velocities = query.ToComponentDataArray<AgentVelocity>(Allocator.Temp);
@@ -1067,7 +1101,8 @@ namespace GranVia.Crowd
 
             using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent>()
-                .WithDisabled<AgentDeath>());
+                .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>());
             using NativeArray<Entity> alive = query.ToEntityArray(Allocator.Temp);
             count = math.min(count, alive.Length);
 

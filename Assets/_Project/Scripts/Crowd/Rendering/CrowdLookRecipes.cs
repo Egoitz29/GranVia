@@ -30,6 +30,12 @@ namespace GranVia.Crowd
 
         /// <summary>De vestir (traje, abrigo, falda): usa los conjuntos de colores formales.</summary>
         public bool Formal;
+
+        /// <summary>Solo los personajes especiales: sus colores fijos, en el orden de <see cref="CrowdLookZone"/>.</summary>
+        public UnityEngine.Color32[] Colors;
+
+        /// <summary>Solo los personajes especiales: nada de la Muerte le alcanza (<see cref="AgentUntouchable"/>).</summary>
+        public bool Untouchable;
     }
 
     /// <summary>
@@ -58,6 +64,63 @@ namespace GranVia.Crowd
             "Cuerpo_Base", "Ojos_Susto", "Cejas_Preocupadas", "Nariz_Patata", "Boca_Susto", "Barba_Bigote", "Pelo_Corto",
             "Sombrero_Bombin", "Torso_Traje", "Piernas_Pantalon", "Zapatos_Zapato",
         };
+
+        /// <summary>
+        /// El personaje especial: el magnate del cardado rubio, la corbata larguísima y los morritos. Hay uno solo en toda la
+        /// ciudad; ya no es intocable, la Muerte le alcanza como a cualquiera. Sus colores, en <see cref="CrowdLookPalette.Special"/>.
+        /// </summary>
+        public static readonly string[] Special =
+        {
+            "Cuerpo_Base", "Ojos_Tranquilos", "Cejas_Enfadadas", "Nariz_Patata", "Boca_Morro", "Pelo_Barrido", "Torso_Traje",
+            "Piernas_Pantalon", "Zapatos_Zapato", "Extra_Corbata",
+        };
+
+        /// <summary>
+        /// El segundo personaje especial, de broma: el político canoso de las orejas de soplillo, la raya al lado, las cejas
+        /// pobladas, la papada y el traje oscuro con corbata azul. Hay uno solo; ya no es intocable, la Muerte le
+        /// alcanza como a cualquiera. Sus colores, en <see cref="CrowdLookPalette.Politician"/>.
+        /// </summary>
+        public static readonly string[] Politician =
+        {
+            "Cuerpo_Base", "Ojos_Tranquilos", "Cejas_Pobladas", "Nariz_Patata", "Boca_Seria", "Pelo_Raya", "Orejas_Grandes",
+            "Cara_Papada", "Torso_Traje", "Piernas_Pantalon", "Zapatos_Zapato",
+        };
+
+        /// <summary>
+        /// El tercer personaje especial, de broma: el líder del corte rapado por los lados con el bloque de pelo arriba,
+        /// mofletes y papada, sonrisa satisfecha y chaqueta Mao abotonada hasta el cuello. Uno solo y, como el político, ya
+        /// no es intocable. Sus colores, en <see cref="CrowdLookPalette.Leader"/>.
+        /// </summary>
+        public static readonly string[] Leader =
+        {
+            "Cuerpo_Base", "Ojos_Tranquilos", "Cejas_Rectas", "Nariz_Chata", "Boca_Sonrisa", "Pelo_Rapado", "Cara_Papada",
+            "Torso_Mao", "Piernas_Pantalon", "Zapatos_Zapato",
+        };
+
+        /// <summary>
+        /// Las siluetas de los personajes especiales, en orden (el magnate primero). Falta el que necesite alguna pieza que
+        /// el ropero no tenga (FBX sin rehacer).
+        /// </summary>
+        public static List<CrowdLookRecipe> CreateSpecials(CrowdWardrobe wardrobe)
+        {
+            var specials = new List<CrowdLookRecipe>();
+            AddSpecial(specials, wardrobe, Special, CrowdLookPalette.Special, false);
+            AddSpecial(specials, wardrobe, Politician, CrowdLookPalette.Politician, false);
+            AddSpecial(specials, wardrobe, Leader, CrowdLookPalette.Leader, false);
+            return specials;
+        }
+
+        private static void AddSpecial(List<CrowdLookRecipe> specials, CrowdWardrobe wardrobe, string[] pieces,
+            UnityEngine.Color32[] colors, bool untouchable)
+        {
+            if (pieces.All(name => wardrobe.FindPiece(name) >= 0))
+            {
+                CrowdLookRecipe recipe = Finish(wardrobe, new List<string>(pieces), true);
+                recipe.Colors = colors;
+                recipe.Untouchable = untouchable;
+                specials.Add(recipe);
+            }
+        }
 
         /// <summary>
         /// <paramref name="count"/> siluetas distintas, primero las de vestir. La misma semilla da siempre la misma gente.
