@@ -87,22 +87,26 @@ namespace GranVia.Gameplay
             public bool Launcher;
             public bool SoulMagnet;
             public bool ScytheBoomerang;
+            public bool PlagueStaff;
         }
+
+        /// <summary>Las armas de prueba sin comprarlas: en el laboratorio, si se marca en el panel F1; fuera, en las capturas automáticas.</summary>
+        internal static bool FreeWeapons => Laboratorio.Active ? Laboratorio.FreeWeapons : DevCapture.Active;
 
         /// <summary>
         /// La motosierra sin comprarla: en el laboratorio (tecla 5) y en las capturas automáticas (<see cref="DevCapture"/>),
         /// para probarla en la calle. En la partida se compra en el árbol.
         /// </summary>
-        internal static bool ChainsawEnabled => Laboratorio.Active || DevCapture.Active;
+        internal static bool ChainsawEnabled => FreeWeapons;
 
         /// <summary>El cuchillo sin comprarlo: en el laboratorio (tecla 6) y en las capturas automáticas. En la partida se compra en el árbol.</summary>
-        internal static bool KnifeEnabled => Laboratorio.Active || DevCapture.Active;
+        internal static bool KnifeEnabled => FreeWeapons;
 
         /// <summary>La minigun sin comprarla: en el laboratorio (tecla 7) y en las capturas automáticas. En la partida se compra en el árbol.</summary>
-        internal static bool MinigunEnabled => Laboratorio.Active || DevCapture.Active;
+        internal static bool MinigunEnabled => FreeWeapons;
 
         /// <summary>El lanzagranadas sin comprarlo: en el laboratorio (tecla 8) y en las capturas automáticas. En la partida se compra en el árbol.</summary>
-        internal static bool LauncherEnabled => Laboratorio.Active || DevCapture.Active;
+        internal static bool LauncherEnabled => FreeWeapons;
 
         private const float GrenadeRecharge = 7f;
         private const float GrenadeSpeed = 15f;
@@ -186,10 +190,13 @@ namespace GranVia.Gameplay
                                 && (_view == null || !_view.IsThrowing) && !(WieldsScythe && Lab.ScytheBoomerang.Busy);
 
         public bool HasAnyWeapon => _pistol.Unlocked || _smg.Unlocked || _grenadeCapacity > 0 || _knifeOwned || _chainsawOwned || _minigunOwned
-                                    || _launcherOwned || SoulMagnetOwned;
+                                    || _launcherOwned || SoulMagnetOwned || PlagueStaffOwned;
 
         /// <summary>Comprado el imán de almas: sale en la ranura 4 (ver <see cref="Lab.SoulMagnet"/>).</summary>
         public bool SoulMagnetOwned { get; private set; }
+
+        /// <summary>Comprado el báculo de plaga: sale en la ranura 4 (ver <see cref="Lab.PlagueChain"/>).</summary>
+        public bool PlagueStaffOwned { get; private set; }
 
         /// <summary>Comprada la guadaña búmeran: con la guadaña en la mano, Q la lanza (ver <see cref="Lab.ScytheBoomerang"/>).</summary>
         public bool ScytheBoomerangOwned { get; private set; }
@@ -201,6 +208,25 @@ namespace GranVia.Gameplay
         public int Pierce { get; set; }
 
         public float ReloadScale { get; set; } = 1f;
+
+        /// <summary>Factor sobre el cargador de las armas a distancia (ver <see cref="Scaled"/>).</summary>
+        public float MagazineScale { get; set; } = 1f;
+
+        /// <summary>Factor sobre lo que tarda cada golpe del cuchillo y la motosierra (la guadaña lo lleva en su recarga).</summary>
+        public float MeleeTime { get; set; } = 1f;
+
+        /// <summary>Metros de más del cuchillo y la motosierra.</summary>
+        public float MeleeReach { get; set; }
+
+        /// <summary>Factor sobre la espera del báculo.</summary>
+        public float MagicWait { get; set; } = 1f;
+
+        /// <summary>Víctimas de más del báculo.</summary>
+        public int MagicPower { get; set; }
+
+        /// <summary>Un cargador de <paramref name="magazine"/> balas con las mejoras.</summary>
+        internal int Scaled(int magazine) => Mathf.Max(1, Mathf.RoundToInt(magazine * MagazineScale));
+
         public float BlastRadius { get; set; } = 4f;
 
         /// <summary>Cuánto suben los cuerpos en la explosión de la granada (fuerza hacia arriba por cada m/s de empuje).</summary>
@@ -241,8 +267,8 @@ namespace GranVia.Gameplay
             : Current == WeaponId.Launcher && _launcher != null
             ? (Loc.T("Lanzagranadas", "Grenade launcher"), _launcher.Ammo, _launcher.Magazine)
             : Current == WeaponId.Smg
-                ? (Loc.T(_smg.Name, "Submachine gun"), _smg.Ammo, _smg.Magazine)
-                : (Loc.T(_pistol.Name, "Pistol"), _pistol.Ammo, _pistol.Magazine);
+                ? (Loc.T(_smg.Name, "Submachine gun"), _smg.Ammo, Scaled(_smg.Magazine))
+                : (Loc.T(_pistol.Name, "Pistol"), _pistol.Ammo, Scaled(_pistol.Magazine));
 
         private Gun CurrentGun => Current == WeaponId.Smg ? _smg : Current == WeaponId.Pistol ? _pistol : null;
 
@@ -301,12 +327,14 @@ namespace GranVia.Gameplay
                 bought = WeaponId.Launcher;
             }
 
-            bool newMagnet = unlocks.SoulMagnet && !SoulMagnetOwned && !Laboratorio.Active;
+            bool newMagnet = unlocks.SoulMagnet && !SoulMagnetOwned && !FreeWeapons;
+            bool newStaff = unlocks.PlagueStaff && !PlagueStaffOwned && !FreeWeapons;
             _knifeOwned = unlocks.Knife;
             _chainsawOwned = unlocks.Chainsaw;
             _minigunOwned = unlocks.Minigun;
             _launcherOwned = unlocks.Launcher;
             SoulMagnetOwned = unlocks.SoulMagnet;
+            PlagueStaffOwned = unlocks.PlagueStaff;
             ScytheBoomerangOwned = unlocks.ScytheBoomerang;
             _pistol.Unlocked = pistol;
             _smg.Unlocked = smg;
@@ -334,15 +362,19 @@ namespace GranVia.Gameplay
             {
                 Current = WeaponId.Lab;
             }
+            else if (_statsApplied && newStaff && Lab.LabArsenal.Instance != null && Lab.LabArsenal.Instance.Pick<Lab.PlagueChain>())
+            {
+                Current = WeaponId.Lab;
+            }
 
             if (newPistol)
             {
-                _pistol.Ammo = _pistol.Magazine;
+                _pistol.Ammo = Scaled(_pistol.Magazine);
             }
 
             if (newSmg)
             {
-                _smg.Ammo = _smg.Magazine;
+                _smg.Ammo = Scaled(_smg.Magazine);
             }
 
             _statsApplied = true;
@@ -594,7 +626,7 @@ namespace GranVia.Gameplay
 
         private void TryReload(Gun gun)
         {
-            if (gun.Ammo < gun.Magazine && _view.CanAct)
+            if (gun.Ammo < Scaled(gun.Magazine) && _view.CanAct)
             {
                 _view.Reload(gun.ReloadTime * ReloadScale);
             }
@@ -605,7 +637,7 @@ namespace GranVia.Gameplay
             Gun gun = CurrentGun;
             if (gun != null)
             {
-                gun.Ammo = gun.Magazine;
+                gun.Ammo = Scaled(gun.Magazine);
             }
 
             _sounds.MagazineIn();

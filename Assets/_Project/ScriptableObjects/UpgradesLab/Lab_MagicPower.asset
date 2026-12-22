@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_MagicPower
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: magic_power
+  displayName: "Mancha que crece"
+  description: "Por nivel: la mano y cada cuervo matan a uno más, el charco crece 1 m y el báculo salta a dos más."
+  icon: {fileID: 0}
+  branch: 8
+  nodePosition: {x: 3.1, y: -2.4}
+  glyph: 9
+  keystone: 0
+  flavor: "Se extiende como la tinta."
+  displayNameEn: "Spreading Stain"
+  descriptionEn: "Per level: the hand and each crow kill one more, the pool grows 1 m and the staff leaps to two more."
+  flavorEn: "It spreads like ink."
+  baseCost: 700
+  costGrowth: 2.6
+  maxLevel: 4
+  stat: 39
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 1
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 1f714615b29ce7a9dc42e982d14becaf, type: 2}
+    minLevel: 1

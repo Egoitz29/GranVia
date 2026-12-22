@@ -228,6 +228,10 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "gratis": // gratis on|off : en el laboratorio, las armas de prueba sin comprarlas (en las capturas, encendido)
+                    Laboratorio.FreeWeapons = parts[1] == "on";
+                    break;
+
                 case "kill":
                     CrowdCommands.KillRandom(int.Parse(parts[1], CultureInfo.InvariantCulture));
                     break;
@@ -518,6 +522,20 @@ namespace GranVia.Gameplay
                 case "tocar": // el toque de la mano desnuda, sin objetivo
                     Log($"tocar: {(DeathArmView.Instance != null && DeathArmView.Instance.TryStartTouch(null) ? "sí" : "no")}");
                     break;
+
+                case "clicmano": // clicmano SEGUNDOS : toca con la mano una y otra vez, como con clics de verdad
+                {
+                    Arsenal.Instance.Select(WeaponId.None);
+                    int touches = 0;
+                    for (float end = Time.time + Number(parts[1]); Time.time < end;)
+                    {
+                        touches += ScytheAttack.Instance.DebugTouch() ? 1 : 0;
+                        yield return null;
+                    }
+
+                    Log($"clicmano: {touches} intentos");
+                    break;
+                }
 
                 case "tocarmano": // tocarmano [DISTANCIA]: la mano se estira al peatón de delante (a partir de esa distancia) y le mata al llegar el dedo
                     HandTouchOne(parts.Length > 1 ? Number(parts[1]) : 0f);

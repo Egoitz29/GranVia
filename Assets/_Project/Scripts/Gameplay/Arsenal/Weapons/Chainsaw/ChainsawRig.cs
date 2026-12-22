@@ -26,6 +26,10 @@ namespace GranVia.Gameplay
         private float _sweep;
         private float _startTime = -1f;
         private float _startDuration;
+
+        /// <summary>Factor sobre lo que tardan los tajos (1 = normal; menos, más rápidos).</summary>
+        public float SwingTime { get; set; } = 1f;
+
         private int _pulls;
         private Action<int> _onPull;
         private int _bloodLevel;
@@ -218,7 +222,7 @@ namespace GranVia.Gameplay
 
             ChainsawSwing s = _swing;
             float before = _chopTime / s.duration;
-            _chopTime += deltaTime;
+            _chopTime += deltaTime / SwingTime;
             float t = _chopTime / s.duration;
             if (before < s.hit && t >= s.hit)
             {

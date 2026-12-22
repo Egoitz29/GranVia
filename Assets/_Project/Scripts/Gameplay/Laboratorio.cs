@@ -15,6 +15,8 @@ namespace GranVia.Gameplay
     ///  - Munición y granadas infinitas.
     ///  - No se carga ni se guarda la partida (la de verdad no se toca) y la partida no se acaba al matar a todos.
     ///  - F1 abre el panel: mejoras una a una, velocidad del tiempo, repoblar la calle y los interruptores de prueba.
+    ///  - El árbol es el nuevo, en pruebas (<see cref="UpgradeCatalog.LabResourcePath"/>); el de la partida es otro.
+    ///  - Las armas se compran en el árbol; con «Armas sin comprar» en el panel están todas.
     ///  - 4: las armas experimentales (<see cref="LabArsenal"/>; una clase por arma en Arsenal/Lab/Weapons).
     /// Se crea sola en esa escena; en la del juego no hace nada.
     /// </summary>
@@ -52,6 +54,7 @@ namespace GranVia.Gameplay
 
         private void Awake()
         {
+            _freeWeapons = null; // Los estáticos sobreviven entre Plays si no se recarga el dominio.
             Instance = this; // LabArsenal se crea solo (también existe fuera del laboratorio).
         }
 
@@ -88,6 +91,18 @@ namespace GranVia.Gameplay
 
         /// <summary>Balas y granadas sin fin.</summary>
         public static bool InfiniteAmmo { get; set; } = true;
+
+        private static bool? _freeWeapons;
+
+        /// <summary>
+        /// Todas las armas de prueba sin comprarlas. Apagado, solo están las del árbol (para probarlo como en una partida).
+        /// En las capturas automáticas empieza encendido.
+        /// </summary>
+        public static bool FreeWeapons
+        {
+            get => _freeWeapons ?? DevCapture.Active;
+            set => _freeWeapons = value;
+        }
 
         private void TryUnlockEverything()
         {
@@ -232,6 +247,7 @@ namespace GranVia.Gameplay
 
             GUILayout.BeginHorizontal();
             InfiniteAmmo = GUILayout.Toggle(InfiniteAmmo, " Munición infinita");
+            FreeWeapons = GUILayout.Toggle(FreeWeapons, " Armas sin comprar");
             AgentCut.TouchFade = GUILayout.Toggle(AgentCut.TouchFade, " Toque: lerp con pulso");
             GUILayout.EndHorizontal();
 
@@ -286,6 +302,11 @@ namespace GranVia.Gameplay
             if (GUILayout.Button("Almas"))
             {
                 FillSouls();
+            }
+
+            if (GUILayout.Button("Almas a 0"))
+            {
+                SoulBank.Instance?.LoadState(0, 0); // Para probar los precios como en una partida.
             }
 
             GUILayout.EndHorizontal();

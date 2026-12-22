@@ -10,7 +10,7 @@ namespace GranVia.Gameplay.Lab
     /// Las armas experimentales (<see cref="LabWeapon"/>). Con 4 se sacan y, otra vez 4, se pasa a la siguiente. Busca solas
     /// todas las clases que heredan de <see cref="LabWeapon"/>: un arma nueva es un archivo.
     ///
-    /// En el laboratorio (<see cref="Laboratorio"/>) están todas. En la partida existe igual, pero en la ranura 4 solo salen
+    /// En el laboratorio (<see cref="Laboratorio"/>) están todas si se marca «armas sin comprar» en el panel F1. En la partida existe igual, pero en la ranura 4 solo salen
     /// las que se han comprado en el árbol (<see cref="LabWeapon.Owned"/>, como el imán de almas); las demás solo sirven
     /// de herramienta (la guadaña búmeran la usa la guadaña con Q). <see cref="Arsenal"/> le pasa el clic cuando la ranura 4
     /// está en la mano.
@@ -78,8 +78,8 @@ namespace GranVia.Gameplay.Lab
             }
         }
 
-        /// <summary>Sale en la ranura 4: en el laboratorio, todas; en la partida, solo las compradas.</summary>
-        public static bool Usable(LabWeapon weapon) => weapon != null && (Laboratorio.Active || weapon.Owned);
+        /// <summary>Sale en la ranura 4: las compradas y, en el laboratorio con las armas sin comprar, todas.</summary>
+        public static bool Usable(LabWeapon weapon) => weapon != null && ((Laboratorio.Active && Laboratorio.FreeWeapons) || weapon.Owned);
 
         private bool AnyUsable()
         {

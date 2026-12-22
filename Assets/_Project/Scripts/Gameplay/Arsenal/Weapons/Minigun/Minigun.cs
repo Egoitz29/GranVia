@@ -34,7 +34,7 @@ namespace GranVia.Gameplay
 
         public int Ammo { get; private set; } = -1;
 
-        public int Magazine => Motion.magazine;
+        public int Magazine => _arsenal.Scaled(Motion.magazine);
 
         /// <summary>Desvío actual de las balas (grados): la mira se abre con él.</summary>
         public float Spread { get; private set; }
@@ -51,13 +51,13 @@ namespace GranVia.Gameplay
             MinigunMotion m = rig.Motion;
             if (Ammo < 0)
             {
-                Ammo = m.magazine;
+                Ammo = Magazine;
             }
 
             bool ready = inHand && view.CanAct;
             bool press = trigger && !_held;
             _held = trigger;
-            if (ready && reload && (Ammo < m.magazine || _arsenal.InfiniteAmmo)) // Con balas sin fin (laboratorio), R la cambia igual: para verlo.
+            if (ready && reload && (Ammo < Magazine || _arsenal.InfiniteAmmo)) // Con balas sin fin (laboratorio), R la cambia igual: para verlo.
             {
                 StartReload(rig);
                 ready = false;
@@ -123,7 +123,7 @@ namespace GranVia.Gameplay
 
             rig.Reload(rig.Motion.reloadTime * _arsenal.ReloadScale, () =>
             {
-                Ammo = rig.Motion.magazine;
+                Ammo = Magazine;
                 _arsenal.Sounds.MagazineIn();
             });
         }

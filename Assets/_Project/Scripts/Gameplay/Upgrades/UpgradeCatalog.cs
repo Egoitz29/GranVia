@@ -22,6 +22,9 @@ namespace GranVia.Gameplay.Upgrades
     {
         public const string ResourcePath = "UpgradeCatalog";
 
+        /// <summary>El árbol nuevo, en pruebas: solo en la escena del laboratorio (ver <see cref="Laboratorio"/>).</summary>
+        public const string LabResourcePath = "UpgradeCatalogLab";
+
         [SerializeField] private List<UpgradeStatBase> baseStats = new List<UpgradeStatBase>
         {
             new UpgradeStatBase { stat = UpgradeStat.ScytheRadius, value = 0f },
@@ -80,6 +83,9 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeStat.MoveSpeed => 1f,
                 UpgradeStat.ReloadScale => 1f,
                 UpgradeStat.BlastRadius => 4f,
+                UpgradeStat.MeleeTime => 1f,
+                UpgradeStat.MagazineScale => 1f,
+                UpgradeStat.MagicWait => 1f,
                 _ => 0f,
             };
         }

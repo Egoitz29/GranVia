@@ -542,6 +542,10 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeBranch.Cosecha => new Color(1f, 0.76f, 0.36f),
                 UpgradeBranch.Aura => new Color(0.44f, 0.86f, 0.9f),
                 UpgradeBranch.Arsenal => new Color(1f, 0.46f, 0.34f),
+                UpgradeBranch.CuerpoACuerpo => new Color(0.9f, 0.27f, 0.36f),
+                UpgradeBranch.Distancia => new Color(1f, 0.62f, 0.3f),
+                UpgradeBranch.Magia => new Color(0.68f, 0.54f, 1f),
+                UpgradeBranch.Jugador => new Color(0.44f, 0.86f, 0.9f),
                 _ => Bone,
             };
         }

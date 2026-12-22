@@ -27,7 +27,7 @@ namespace GranVia.Gameplay
 
         public int Ammo { get; private set; } = -1;
 
-        public int Magazine => _arsenal.View.Launcher.Motion.magazine;
+        public int Magazine => _arsenal.Scaled(_arsenal.View.Launcher.Motion.magazine);
 
         /// <param name="inHand">Es el arma elegida y se puede jugar (sin menús ni cinemáticas).</param>
         /// <param name="trigger">Clic apretado.</param>
@@ -39,10 +39,10 @@ namespace GranVia.Gameplay
             LauncherMotion m = rig.Motion;
             if (Ammo < 0)
             {
-                Ammo = m.magazine;
+                Ammo = Magazine;
             }
 
-            Ammo = Mathf.Min(Ammo, m.magazine);
+            Ammo = Mathf.Min(Ammo, Magazine);
             bool press = trigger && !_held;
             _held = trigger;
             rig.Trigger = inHand && trigger;
@@ -52,7 +52,7 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            if (reload && (Ammo < m.magazine || _arsenal.InfiniteAmmo)) // Con munición sin fin (laboratorio), R recarga igual: para verlo.
+            if (reload && (Ammo < Magazine || _arsenal.InfiniteAmmo)) // Con munición sin fin (laboratorio), R recarga igual: para verlo.
             {
                 StartReload(rig);
                 return;
@@ -84,17 +84,17 @@ namespace GranVia.Gameplay
             }
 
             LauncherMotion m = rig.Motion;
-            int missing = _arsenal.InfiniteAmmo ? m.magazine : m.magazine - Ammo;
+            int missing = _arsenal.InfiniteAmmo ? Magazine : Magazine - Ammo;
             if (missing <= 0)
             {
                 return;
             }
 
             _arsenal.Sounds.MagazineOut();
-            float share = 0.35f + 0.65f * missing / m.magazine; // Meter una sola granada tarda menos que llenarlo.
+            float share = 0.35f + 0.65f * missing / Magazine; // Meter una sola granada tarda menos que llenarlo.
             rig.Reload(m.reloadTime * share * _arsenal.ReloadScale, missing, () =>
             {
-                Ammo = Mathf.Min(Ammo + 1, m.magazine);
+                Ammo = Mathf.Min(Ammo + 1, Magazine);
                 _arsenal.Sounds.CylinderClick();
             }, () => _arsenal.Sounds.MagazineIn());
         }

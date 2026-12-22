@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_Pistol
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: pistol
+  displayName: "Hierro frío"
+  description: "Una pistola en la tecla 2. Mata de lejos y el cuerpo sale hacia donde va la bala."
+  icon: {fileID: 0}
+  branch: 7
+  nodePosition: {x: 1.5, y: 0.9}
+  glyph: 28
+  keystone: 0
+  flavor: "Para los que corren más que tú."
+  displayNameEn: "Cold Iron"
+  descriptionEn: "A pistol on key 2. It kills from afar and the body flies the way the bullet goes."
+  flavorEn: "For those who run faster than you."
+  baseCost: 90
+  costGrowth: 1
+  maxLevel: 1
+  stat: 19
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 0
+  requirements: []

@@ -15,7 +15,7 @@ namespace GranVia.Gameplay
     /// </summary>
     internal sealed class Knife
     {
-        private const float StabDuration = 0.36f;
+        private const float BaseStabDuration = 0.36f;
 
         /// <summary>A quién se le echa encima al empezar la puñalada: hasta dónde (m, desde los pies) y en qué ángulo.</summary>
         private const float LungeReach = 3.1f;
@@ -29,6 +29,9 @@ namespace GranVia.Gameplay
         private const float LungeStop = 1.2f;
 
         private const float LungeMaxSpeed = 7f;
+
+        /// <summary>Lo que corre de más (m/s) por cada metro de alcance mejorado: si no, no llegaría a tiempo.</summary>
+        private const float LungeSpeedPerMeter = 5f;
 
         /// <summary>Más cerca que esto (m) no se le ve morir: se retrocede hasta ahí mientras baja la hoja, a esta velocidad (m/s).</summary>
         private const float TooClose = 0.85f;
@@ -87,6 +90,9 @@ namespace GranVia.Gameplay
         private const float ZoneAim = 20f;
 
         private readonly Arsenal _arsenal;
+
+        private float StabDuration => BaseStabDuration * _arsenal.MeleeTime;
+
         private readonly FirstPersonPlayer _player;
         private readonly CharacterController _controller;
         private Entity _target;
@@ -244,7 +250,7 @@ namespace GranVia.Gameplay
             Vector3 forward = Flat(view.Eye.forward);
             _target = Entity.Null;
             _lungeLeft = 0f;
-            if (CrowdCommands.TryFindAgentInCone(feet, forward, LungeReach, LungeHalfAngle, out Entity agent, out float3 position, sideWeight: SideWeight))
+            if (CrowdCommands.TryFindAgentInCone(feet, forward, LungeReach + _arsenal.MeleeReach, LungeHalfAngle, out Entity agent, out float3 position, sideWeight: SideWeight))
             {
                 _target = agent;
                 ChooseZone(view.Eye, agent, position);
@@ -284,7 +290,7 @@ namespace GranVia.Gameplay
             }
 
             // Lo que falta, repartido en el tiempo que queda, sin pasar de un arreón de pocos pasos.
-            float step = Mathf.Min(gap, Mathf.Min(gap / Mathf.Max(_lungeLeft + deltaTime, deltaTime) * deltaTime, LungeMaxSpeed * deltaTime));
+            float step = Mathf.Min(gap, Mathf.Min(gap / Mathf.Max(_lungeLeft + deltaTime, deltaTime) * deltaTime, (LungeMaxSpeed + LungeSpeedPerMeter * _arsenal.MeleeReach) / _arsenal.MeleeTime * deltaTime));
             _controller.Move(offset.normalized * step);
         }
 
