@@ -297,6 +297,10 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "brillos": // brillos N [RADIO] [guadana] : el corte del búmeran (o el de la guadaña) a N peatones cercanos, a alturas repartidas; dice qué cuerpos se encienden enteros con el destello del corte y pone la cámara ante el peor (o ante uno sin tapa)
+                    yield return CheckCutGlow((int)Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 14f, parts.Length > 3 && parts[3] == "guadana");
+                    break;
+
                 case "trozos": // trozos METROS : radio de la granada en el que los cuerpos salen en trozos (Arsenal.GibRadius)
                     Arsenal.Instance.GibRadius = Number(parts[1]);
                     break;
@@ -2078,6 +2082,100 @@ namespace GranVia.Gameplay
             }
 
             Log("vercorte: nadie partido");
+        }
+
+        /// <summary>
+        /// Corta a <paramref name="count"/> peatones y mide, en la malla cortada de cada uno, cuánta superficie está a
+        /// distancia cero del corte (UV3.x, ver CrowdCutMesh.AddInkDistances): esa parte brilla entera al morir.
+        /// </summary>
+        private IEnumerator CheckCutGlow(int count, float radius, bool scythe)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            Unity.Mathematics.float3 center = player.transform.position;
+            int killed = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (!CrowdCommands.TryFindRandomAgentInRadius(center, radius, (uint)(i + 1), out Unity.Entities.Entity agent, out Unity.Mathematics.float3 feet))
+                {
+                    break;
+                }
+
+                float height = Mathf.Lerp(0.25f, 1.65f, (i * 0.618f) % 1f);
+                Vector3 side = Quaternion.AngleAxis(i * 137.5f, Vector3.up) * Vector3.forward;
+                Vector3 point = (Vector3)feet + Vector3.up * height + side * 0.25f;
+                Vector3 fling = -side * 1.1f + Vector3.up * 0.6f;
+                killed += (scythe ? CrowdCommands.KillWithSlash(agent, point, fling, Vector3.up) : CrowdCommands.KillWithSever(agent, point, fling)) ? 1 : 0;
+            }
+
+            yield return null;
+            yield return null;
+            int broken = 0, glowing = 0, uncapped = 0;
+            float worst = 0f;
+            CrowdRagdoll worstBody = null;
+            foreach (CrowdRagdoll body in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
+            {
+                var skinned = body.isActiveAndEnabled && body.IsBroken ? body.GetComponentInChildren<SkinnedMeshRenderer>() : null;
+                if (skinned == null)
+                {
+                    continue;
+                }
+
+                broken++;
+                float share = GlowShare(skinned.sharedMesh, out bool capped);
+                uncapped += capped ? 0 : 1;
+                if (share < 0.02f)
+                {
+                    worstBody = capped || worst > 0f ? worstBody : body; // Sin encendidos, la cámara va a uno sin tapa.
+                    continue;
+                }
+
+                glowing++;
+                Log($"brillos: {skinned.sharedMesh.name} [{body.Plan}] se enciende el {share * 100f:0} %");
+                if (share > worst)
+                {
+                    worst = share;
+                    worstBody = body;
+                }
+            }
+
+            Log($"brillos: {(scythe ? "guadaña" : "búmeran")}, muertos {killed}, rotos {broken}, sin tapa {uncapped}, encendidos {glowing}");
+            if (worstBody != null)
+            {
+                Vector3 target = worstBody.Hips.position;
+                Vector3 back = Vector3.ProjectOnPlane(player.transform.position - target, Vector3.up).normalized;
+                Vector3 eye = target + back * 2.6f + Vector3.up * 0.5f;
+                Vector3 look = (target - eye).normalized;
+                player.DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+            }
+        }
+
+        /// <summary>Parte de la superficie (0..1), sin las tapas, que la malla da por pegada al corte.</summary>
+        private static float GlowShare(Mesh mesh, out bool capped)
+        {
+            capped = false;
+            var uv = new List<Vector4>();
+            var ink = new List<Vector4>();
+            mesh.GetUVs(0, uv);
+            mesh.GetUVs(3, ink);
+            Vector3[] vertices = mesh.vertices;
+            int[] triangles = mesh.triangles;
+            float near = mesh.bounds.size.magnitude * 1e-4f;
+            float total = 0f, lit = 0f;
+            for (int t = 0; t + 2 < triangles.Length; t += 3)
+            {
+                int a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
+                if (uv[a].x > 2.5f)
+                {
+                    capped = true;
+                    continue; // Una tapa: el shader la pinta aparte.
+                }
+
+                float area = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]).magnitude;
+                total += area;
+                lit += ink.Count == 0 || (ink[a].x < near && ink[b].x < near && ink[c].x < near) ? area : 0f;
+            }
+
+            return total > 0f ? lit / total : 0f;
         }
 
         /// <summary>La cámara mira un corte del muñeco desmembrado más reciente: el lado suelto o el muñón.</summary>

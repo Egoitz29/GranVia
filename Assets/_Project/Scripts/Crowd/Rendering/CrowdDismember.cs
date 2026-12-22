@@ -972,7 +972,7 @@ namespace GranVia.Crowd
             AddCaps(result.Caps, cuts, parentPiece, plan.Style, forwardInMesh, outVertices, outNormals, outTangents,
                 outColors, outUvs, outWeights, outSkin, subMeshes, triangleList, hasNormals, hasTangents, hasColors);
 
-            AddInkDistances(result.Caps, outVertices, triangleList, outUvs);
+            AddInkDistances(result.Caps, cuts, parentPiece, outVertices, triangleList, outUvs);
 
             var mesh = new Mesh { name = source.name + (plan.Style == CutStyle.Clean ? " (cortado)" : " (en trozos)"), hideFlags = HideFlags.DontSave };
             if (outVertices.Count > 65000)
@@ -1010,9 +1010,11 @@ namespace GranVia.Crowd
         /// y cambiarían de golpe al gris al final) sino de los cortes de cada trozo: cada vértice lleva en la UV3.x lo
         /// lejos que está (en la pose de reposo) de la tapa más cercana de su trozo, y el shader abre la mancha desde ahí
         /// (ver CrowdGreyTouch). Como va en la malla, la mancha viaja con cada trozo, igual que la del sombrero.
-        /// Las tapas quedan a 0 (el shader las pinta aparte).
+        /// Las tapas quedan a 0 (el shader las pinta aparte). A un trozo que se ha quedado sin tapa (el borde de su corte no
+        /// se cierra, ver <see cref="AddCaps"/>) se le mide desde el punto de su corte: a 0 entero, el shader lo tomaba todo
+        /// por la raya del tajo y el trozo, o el cuerpo, se encendía de golpe con su destello.
         /// </summary>
-        private static void AddInkDistances(List<CutCap> caps, List<Vector3> vertices,
+        private static void AddInkDistances(List<CutCap> caps, List<Cut> cuts, int[] parentPiece, List<Vector3> vertices,
             List<(int A, int B, int C, int Piece, int SubMesh)> triangles, List<Vector4>[] uvs)
         {
             var piece = new int[vertices.Count];
@@ -1026,6 +1028,12 @@ namespace GranVia.Crowd
                 piece[t.A] = t.Piece;
                 piece[t.B] = t.Piece;
                 piece[t.C] = t.Piece;
+            }
+
+            var capped = new bool[parentPiece.Length];
+            foreach (CutCap cap in caps)
+            {
+                capped[cap.Piece] = true;
             }
 
             var distances = new List<Vector4>(vertices.Count);
@@ -1047,6 +1055,15 @@ namespace GranVia.Crowd
                         float radius = Mathf.Max(cap.Right.magnitude, cap.Front.magnitude);
                         float aside = Mathf.Max(0f, (offset - cap.Outward * along).magnitude - radius);
                         best = Mathf.Min(best, Mathf.Sqrt(along * along + aside * aside));
+                    }
+
+                    // Sin tapa: el punto del corte que lo suelta o de los que han soltado algo de él.
+                    for (int k = 0; k < cuts.Count && !capped[piece[v]]; k++)
+                    {
+                        if (piece[v] == k + 1 || piece[v] == parentPiece[k + 1])
+                        {
+                            best = Mathf.Min(best, Vector3.Distance(vertices[v], cuts[k].Point));
+                        }
                     }
                 }
 
