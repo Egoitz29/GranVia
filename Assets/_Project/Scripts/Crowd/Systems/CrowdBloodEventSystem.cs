@@ -214,6 +214,7 @@ namespace GranVia.Crowd
                             IsStain = false,
                             Generation = death.ContagionGeneration,
                             Bloodless = death.Bloodless,
+                            OwnSplash = death.OwnSplash,
                         });
                         death.BloodStage = 1;
                     }

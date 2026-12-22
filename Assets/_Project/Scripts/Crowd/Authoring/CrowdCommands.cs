@@ -135,9 +135,9 @@ namespace GranVia.Crowd
         /// del cuerpo más cercana a <paramref name="point"/> cuando pasa a ser un muñeco. Con <paramref name="gib"/>
         /// (una bala que estalla) sale en trozos, como con una granada (ver <see cref="AgentDeath.Gibbed"/>).
         /// </summary>
-        public static bool KillWithImpact(Entity agent, float3 point, float3 velocity, bool gib = false, World world = null)
+        public static bool KillWithImpact(Entity agent, float3 point, float3 velocity, bool gib = false, World world = null, bool ownSplash = false)
         {
-            return KillNow(world, agent, false, null, point, velocity, true, gib: gib);
+            return KillNow(world, agent, false, null, point, velocity, true, gib: gib, ownSplash: ownSplash);
         }
 
         /// <summary>
@@ -175,7 +175,7 @@ namespace GranVia.Crowd
         /// de la simulación, no lo veía hasta el frame siguiente y entre tanto se quedaba congelado de pie.
         /// </summary>
         private static bool KillNow(World world, Entity agent, bool bloodless, float3? touch, float3 impactPoint, float3 impactVelocity, bool hasImpact = false, bool sever = false,
-            float3 halveNormal = default, float3 slashNormal = default, bool gib = false)
+            float3 halveNormal = default, float3 slashNormal = default, bool gib = false, bool ownSplash = false)
         {
             world ??= World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
@@ -198,6 +198,7 @@ namespace GranVia.Crowd
                 death.ImpactPoint = impactPoint;
                 death.ImpactVelocity = impactVelocity;
                 death.Shot = true;
+                death.OwnSplash = ownSplash;
                 death.Severed = sever;
                 death.Gibbed = gib;
                 death.Halved = math.lengthsq(halveNormal) > 0.5f;
@@ -495,6 +496,15 @@ namespace GranVia.Crowd
             return true;
         }
 
+        /// <summary>Lo grande que es un peatón (1 = la estatura del modelo; 1 también si no existe).</summary>
+        public static float GetAgentScale(Entity agent, World world = null)
+        {
+            world ??= World.DefaultGameObjectInjectionWorld;
+            return world != null && world.IsCreated && world.EntityManager.Exists(agent) && world.EntityManager.HasComponent<LocalTransform>(agent)
+                ? world.EntityManager.GetComponentData<LocalTransform>(agent).Scale
+                : 1f;
+        }
+
         /// <summary>Posición (pies) de un peatón si existe y sigue vivo.</summary>
         public static bool TryGetLivingAgentPosition(Entity agent, out float3 position, World world = null)
         {
@@ -521,12 +531,13 @@ namespace GranVia.Crowd
         /// <paramref name="maxDistance"/> y dentro de un cono de <paramref name="maxAngleDegrees"/> grados
         /// alrededor de <paramref name="forward"/>. Ayuda a apuntar cuando el rayo no acierta por poco.
         /// Con <paramref name="centered"/> no es el más cercano sin más, sino el primero al que alcanzaría un tajo con tope
-        /// (ver <see cref="CrowdKillCommand.Score"/>).
+        /// (ver <see cref="CrowdKillCommand.Score"/>). Con <paramref name="sideWeight"/>, cada metro que se aparte de la línea de
+        /// la mirada cuenta como esos metros más lejos: antes el de enfrente que el que pasa al lado.
         /// Recorre a todos los vivos en el hilo principal: pensado para un clic, no para cada frame.
         /// </summary>
         public static bool TryFindAgentInCone(
             float3 origin, float3 forward, float maxDistance, float maxAngleDegrees,
-            out Entity agent, out float3 position, World world = null, bool centered = false)
+            out Entity agent, out float3 position, World world = null, bool centered = false, float sideWeight = 0f)
         {
             agent = Entity.Null;
             position = default;
@@ -562,7 +573,9 @@ namespace GranVia.Crowd
                 }
 
                 float cos = math.dot(offset * math.rsqrt(distanceSq), direction);
-                float score = centered ? CrowdKillCommand.Score(math.sqrt(distanceSq), cos) : distanceSq;
+                float score = centered ? CrowdKillCommand.Score(math.sqrt(distanceSq), cos)
+                    : sideWeight > 0f ? math.sqrt(distanceSq) * (1f + sideWeight * math.sqrt(math.max(0f, 1f - cos * cos)))
+                    : distanceSq;
                 if (cos < minCos || score >= bestScore)
                 {
                     continue;

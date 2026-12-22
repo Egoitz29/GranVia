@@ -425,9 +425,13 @@ namespace GranVia.Gameplay
                     yield return ChainsawChop(parts.Length > 1 ? Number(parts[1]) : 1.7f, parts.Length > 2 ? (int)Number(parts[2]) : 0);
                     break;
 
-                case "cuchillo": // cuchillo [DISTANCIA] [SALTAR] [FOTOS] : con el cuchillo, el jugador se planta ante un peatón que viene de frente y le da una puñalada; FOTOS (cuchillo_DISTANCIA_aN) a lo largo de ella y de la caída, a cámara lenta
+                case "cuchillo": // cuchillo [DISTANCIA] [SALTAR] [FOTOS] [CLIC] : con el cuchillo, el jugador se planta ante un peatón que viene de frente y le da una puñalada; FOTOS (cuchillo_DISTANCIA_aN) a lo largo de ella y de la caída, a cámara lenta; con CLIC, los segundos que se mantiene (puñaladas encadenadas)
                     yield return KnifeStab(parts.Length > 1 ? Number(parts[1]) : 2f, parts.Length > 2 ? (int)Number(parts[2]) : 0,
-                        parts.Length > 3 ? (int)Number(parts[3]) : 8, folder);
+                        parts.Length > 3 ? (int)Number(parts[3]) : 8, parts.Length > 4 ? Number(parts[4]) : 0.06f, folder);
+                    break;
+
+                case "cuchillazos": // cuchillazos SEGUNDOS [FOTOS] : andando y girando entre la gente con el clic del cuchillo apretado; dice en qué parte de la pantalla cae cada puñalada que acierta (y guarda las FOTOS primeras, cuchillazo_N)
+                    yield return KnifeSpree(Number(parts[1]), parts.Length > 2 ? (int)Number(parts[2]) : 0, folder);
                     break;
 
                 case "sierra": // sierra vertical|lado|diagonal|cintura|cabeza|piernas|combo [DISTANCIA] [SALTAR] [FOTOS] : la motosierra ante un peatón que viene de frente, apuntando y con el tajo de ese corte (combo: tres clics seguidos); con FOTOS, tantas fotos (TIPO_aN) a lo largo del tajo
@@ -1784,9 +1788,9 @@ namespace GranVia.Gameplay
 
         /// <summary>
         /// El jugador, con el cuchillo, a <paramref name="distance"/> m delante de un peatón que viene de frente; una sola
-        /// puñalada, con fotos repartidas en 0,9 s, y a qué distancia de la víctima ha quedado.
+        /// puñalada (o las que quepan en <paramref name="hold"/> segundos de clic), con fotos repartidas en 0,9 s o en lo que dure, y a qué distancia de la víctima ha quedado.
         /// </summary>
-        private IEnumerator KnifeStab(float distance, int skip, int frames, string folder)
+        private IEnumerator KnifeStab(float distance, int skip, int frames, float hold, string folder)
         {
             var player = FindAnyObjectByType<FirstPersonPlayer>();
             if (Arsenal.Instance.Current != WeaponId.Knife)
@@ -1813,11 +1817,12 @@ namespace GranVia.Gameplay
             yield return null;
             float scale = Time.timeScale;
             Time.timeScale = 0.2f; // Las fotos tardan: a cámara lenta caen donde toca.
-            Arsenal.Instance.DebugFire(0.06f);
+            Arsenal.Instance.DebugFire(hold);
+            float span = Mathf.Max(0.9f, hold + 0.2f);
             float last = -1f;
             for (int n = 1; n <= frames; n++)
             {
-                for (float until = Time.time + 0.9f / frames; Time.time < until;)
+                for (float until = Time.time + span / frames; Time.time < until;)
                 {
                     yield return null;
                     if (CrowdCommands.TryGetLivingAgentPosition(agent, out feet))
@@ -1834,6 +1839,50 @@ namespace GranVia.Gameplay
             Time.timeScale = scale;
             bool alive = CrowdCommands.TryGetLivingAgentPosition(agent, out feet);
             Log($"cuchillo: empieza a {distance:0.00} m, la hoja entra a {last:0.00} m ({(alive ? "sigue vivo" : "muerto")})");
+        }
+
+        /// <summary>Puñaladas seguidas entre la gente: comprueba que a todo el que muere se le ve.</summary>
+        private IEnumerator KnifeSpree(float seconds, int photos, string folder)
+        {
+            if (Arsenal.Instance.Current != WeaponId.Knife)
+            {
+                Arsenal.Instance.Select(WeaponId.Knife);
+                yield return new WaitForSeconds(0.9f);
+            }
+
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            KnifeRig rig = Arsenal.Instance.View.Knife;
+            int seen = rig.FleshHits, hits = 0, outside = 0;
+            float left = 1f, right = 0f;
+            var places = new StringBuilder();
+            Arsenal.Instance.DebugFire(seconds);
+            StartCoroutine(WalkForward(seconds, 1.5f));
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                player.Turn(Mathf.Sin(Time.time * 1.3f) * 70f * Time.deltaTime);
+                yield return new WaitForEndOfFrame();
+                if (rig.FleshHits == seen)
+                {
+                    continue;
+                }
+
+                seen = rig.FleshHits;
+                hits++;
+                Vector3 screen = Camera.main.WorldToViewportPoint(rig.LastFlesh);
+                left = Mathf.Min(left, screen.x);
+                right = Mathf.Max(right, screen.x);
+                outside += screen.z <= 0f || screen.x < 0.05f || screen.x > 0.95f || screen.y < 0.03f || screen.y > 0.97f ? 1 : 0;
+                Vector3 gap = rig.LastFlesh - player.transform.position;
+                places.Append($" {hits}:({screen.x:0.00} {screen.y:0.00}, a {new Vector2(gap.x, gap.z).magnitude:0.00} m y {gap.y:0.00} de alto)");
+                if (hits <= photos)
+                {
+                    yield return new WaitForSeconds(0.1f); // Que haya aparecido el muñeco y se abra la tinta.
+                    yield return new WaitForEndOfFrame();
+                    RenderCamera(Camera.main, 960, 540, Path.Combine(folder, $"cuchillazo_{hits}.png"));
+                }
+            }
+
+            Log($"cuchillazos: {hits} aciertos, de {left:0.00} a {right:0.00} del ancho de la pantalla, {outside} fuera de la vista;{places}");
         }
 
         /// <summary>

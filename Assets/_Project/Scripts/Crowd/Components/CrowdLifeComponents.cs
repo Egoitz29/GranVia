@@ -80,6 +80,9 @@ namespace GranVia.Crowd
         /// <summary>Muere sin sangre (lo tocó el dedo o el aura de la Muerte, lo segó el charco de la Sombra o cayó por la marca del contagio): ni salpicadura ni mancha.</summary>
         public bool Bloodless;
 
+        /// <summary>La salpicadura al morir la pone el arma, en la herida (el cuchillo): no la del centro del cuerpo.</summary>
+        public bool OwnSplash;
+
         /// <summary>Ya ha asustado a los que lo han visto caer (ver <see cref="AgentFearSystem"/>).</summary>
         public bool FearSpread;
 
@@ -206,6 +209,9 @@ namespace GranVia.Crowd
         /// los contadores), pero no hay que dibujar salpicadura.
         /// </summary>
         public bool Bloodless;
+
+        /// <summary>La salpicadura ya la pone el arma en la herida (<see cref="AgentDeath.OwnSplash"/>).</summary>
+        public bool OwnSplash;
     }
 
     /// <summary>
