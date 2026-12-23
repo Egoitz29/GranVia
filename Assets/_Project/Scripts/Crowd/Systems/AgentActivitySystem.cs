@@ -264,7 +264,7 @@ namespace GranVia.Crowd
             }
 
             StreetPlace place = Set.Value.Places[activity.Place];
-            bool scared = Settings.FearEnabled && fear.Value > ScaredEnough;
+            bool scared = fear.Value > ScaredEnough;
             float2 position = transform.Position.xz;
             switch (activity.Stage)
             {

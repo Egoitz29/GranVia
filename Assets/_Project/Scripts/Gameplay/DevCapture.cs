@@ -1280,8 +1280,13 @@ namespace GranVia.Gameplay
                     break;
                 }
 
-                case "iman": // iman : lanza el imán de almas hacia delante, sin comprarlo
+                case "iman": // iman [medir] : lanza el imán de almas hacia delante, sin comprarlo
                     Lab.LabArsenal.Instance.Find<Lab.SoulMagnet>().OnPress();
+                    if (parts.Length > 1 && parts[1] == "medir")
+                    {
+                        yield return MeasureMagnet();
+                    }
+
                     break;
 
                 case "suelto": // suelto NOMBRE [N] [DISTANCIA] : la cámara ante el objeto activo N con ese nombre (Gafas, Bombin), p. ej. lo que se le cae a un muerto.
@@ -2543,6 +2548,35 @@ namespace GranVia.Gameplay
             {
                 RenderTexture.ReleaseTemporary(target);
             }
+        }
+
+        /// <summary>Cuánta gente viva hay a 3, 6 y 18 m del imán mientras tira (y cuántos se ha tragado).</summary>
+        private IEnumerator MeasureMagnet()
+        {
+            for (float limit = Time.time + 6f; Lab.SoulMagnet.Center == null && Time.time < limit;)
+            {
+                yield return null;
+            }
+
+            var found = new List<Vector4>();
+            CrowdCommands.TryGetPopulation(out CrowdPopulation before);
+            float start = Time.time;
+            while (Lab.SoulMagnet.Center is Vector3 center)
+            {
+                int Near(float radius)
+                {
+                    found.Clear();
+                    return CrowdCommands.CollectLivingInRadius(center, radius, found);
+                }
+
+                CrowdCommands.TryGetPopulation(out CrowdPopulation now);
+                Log($"iman {Time.time - start:0.0} s: a 3 m {Near(3f)}, a 6 m {Near(6f)}, a 18 m {Near(18f)}, muertos {now.Dead - before.Dead}");
+                yield return new WaitForSeconds(0.5f);
+            }
+
+            yield return new WaitForSeconds(0.5f);
+            CrowdCommands.TryGetPopulation(out CrowdPopulation after);
+            Log($"iman, tras reventar: muertos {after.Dead - before.Dead}");
         }
 
         private void TouchOne(float closeUp)

@@ -117,7 +117,7 @@ namespace GranVia.Crowd
                 in AgentFear fear)
             {
                 bool busy = activity.Stage != ActivityStage.None;
-                if (busy || fear.Dance > 0f || (Settings.FearEnabled && fear.Value > Scared))
+                if (busy || fear.Dance > 0f || fear.Value > Scared)
                 {
                     if (action.IsStopping || (action.IsStanding && !busy))
                     {
