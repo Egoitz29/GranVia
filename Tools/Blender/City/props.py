@@ -60,27 +60,33 @@ def bolardo(d):
 
 # ----------------------------------------------------------------------------------------- Papelera
 def papelera(d):
-    """Papelera madrileña: cubo verde con borde y banda, colgado de un poste de fundición por detrás."""
+    """Papelera madrileña: cubo verde con dos aros de latón y el escudo delante, colgado de un poste de fundición por
+    detrás que sube hasta una tapa en cúpula. De cerca, con papeles asomando."""
     T = 'tinta_parda'
     py = 0.262  # poste, detrás del cubo
     if d == 0:
-        cubo = [(0.15, 0.36, V), (0.20, 0.46, V), (0.205, 0.60, VL), (0.216, 0.61, VL),
-                (0.216, 0.65, V), (0.207, 0.66, V), (0.212, 0.86, FL), (0.226, 0.875, FL), (0.226, 0.925, FL),
-                (0.21, 0.94, T), (0.185, 0.94, T), (0.185, 0.84, T), (0.0, 0.84, T)]
+        cubo = [(0.13, 0.34, V), (0.19, 0.42, V), (0.196, 0.47, L), (0.212, 0.475, L), (0.214, 0.52, V), (0.203, 0.525, V),
+                (0.212, 0.78, L), (0.226, 0.785, L), (0.23, 0.83, VL), (0.245, 0.86, VL), (0.245, 0.90, VL),
+                (0.20, 0.91, T), (0.18, 0.82, T), (0.0, 0.82, T)]
     elif d == 1:
-        cubo = [(0.15, 0.36, V), (0.20, 0.45, V), (0.21, 0.87, FL), (0.225, 0.88, FL), (0.225, 0.93, T),
-                (0.185, 0.93, T), (0.0, 0.86, T)]
+        cubo = [(0.14, 0.34, V), (0.20, 0.44, V), (0.212, 0.78, L), (0.228, 0.83, VL), (0.245, 0.90, T), (0.0, 0.84, T)]
     else:
-        cubo = [(0.16, 0.36, V), (0.21, 0.45, V), (0.222, 0.93, T), (0.0, 0.88, T)]
+        cubo = [(0.16, 0.34, V), (0.24, 0.90, T), (0.0, 0.86, T)]
     partes = [E.torno('Cubo', cubo, lados=(8, 6, 6)[d])]
-    partes.append(C.tubo('Poste', (0, py, 0), (0, py, 1.04), 0.055, F, lados=(6, 6, 4)[d]))
+    partes.append(C.tubo('Poste', (0, py, 0), (0, py, 1.16), 0.055, F, lados=(6, 6, 4)[d]))
+    tapa = [(0.25, 1.10, V), (0.25, 1.14, V), (0.15, 1.22, V), (0.04, 1.25, L), (0.0, 1.31, L)] if d == 0 else \
+           [(0.25, 1.10, V), (0.25, 1.14, V), (0.0, 1.27, V)]
+    partes.append(C.transformar(E.torno('Tapa', tapa, lados=(8, 6, 6)[d]), (0, 0.04, 0)))
+    if d < 2:
+        partes.append(C.caja_en('Abrazadera', (0.1, 0.12, 0.08), (0, 0.215, 0.66), F, bisel=0))
     if d == 0:
-        pie = E.torno('Pie', [(0.11, 0.0, F), (0.11, 0.06, F), (0.055, 0.12, F)], lados=6)
-        partes.append(C.transformar(pie, (0, py, 0)))
-        remate = E.torno('Remate', [(0.08, 1.02, L), (0.08, 1.07, L), (0.0, 1.14, L)], lados=6)
-        partes.append(C.transformar(remate, (0, py, 0)))
-    for z in ((0.52, 0.80) if d == 0 else (0.66,) if d == 1 else ()):
-        partes.append(C.caja_en('Abrazadera', (0.1, 0.12, 0.08), (0, 0.215, z), F, bisel=biselado(d)))
+        partes.append(C.transformar(E.torno('Pie', [(0.12, 0.0, F), (0.12, 0.06, F), (0.055, 0.13, F)], lados=6), (0, py, 0)))
+        escudo = [(-0.075, 0.74), (-0.075, 0.64), (0.0, 0.57), (0.075, 0.64), (0.075, 0.74)]
+        partes.append(C.prisma('Escudo', escudo, 0.05, L, 'Y', bisel=0, centro=-0.205))
+        partes.append(C.bola('Papel', (0.07, -0.05, 0.90), (0.085, 0.08, 0.075), 'cornisa', subdiv=0))
+        partes.append(C.bola('Papel', (-0.08, 0.02, 0.885), (0.075, 0.075, 0.07), 'pergamino', subdiv=0))
+        lata = C.tubo('Lata', (-0.02, -0.12, 0.85), (-0.05, -0.15, 0.99), 0.035, 'toldo_rojo', lados=6)
+        partes.append(lata)
     return C.terminar(C.unir(partes, 'Papelera'))
 
 
@@ -88,32 +94,48 @@ def papelera(d):
 FAROLA_ALTO = 5.5
 
 
+def cesta(d, x):
+    """Cesta de flores que cuelga del brazo de la farola, en x."""
+    z = 3.20
+    partes = [E.torno('Cesta', [(0.07, z, 'madera_oscura'), (0.20, z + 0.17, 'madera_oscura'), (0.0, z + 0.18, 'madera_oscura')], lados=6),
+              C.bola('Mata', (x * 0, 0, z + 0.25), (0.29, 0.29, 0.19), 'hoja', subdiv=1 if d == 0 else 0, semilla=3, rugosidad=0.1)]
+    if d == 0:
+        partes.append(C.tubo('Cadena', (0, 0, z + 0.36), (0, 0, 3.80), 0.022, F, lados=4))
+        for k, (a, dz, color) in enumerate([(0.4, 0.33, 'flor_roja'), (1.7, 0.30, 'flor_amarilla'), (2.9, 0.33, 'flor_roja'),
+                                            (4.1, 0.29, 'flor_roja'), (5.3, 0.32, 'flor_amarilla')]):
+            partes.append(C.bola('Flor', (0.23 * math.cos(a), 0.23 * math.sin(a), z + dz), (0.075, 0.075, 0.065), color, subdiv=0))
+    return C.transformar(C.unir(partes, 'Cesta'), (x, 0, 0))
+
+
 def farola(d):
-    """Farola de fundición de las de Madrid: plinto, fuste estriado que adelgaza con anillos de latón,
-    travesaño de apoyo de escalera y farol hexagonal más ancho arriba con tejadillo y remate. El cristal va
-    aparte (farola_luz)."""
+    """Farola de fundición de las de Madrid: basa escalonada, fuste que adelgaza con anillos de latón, dos brazos con
+    su cesta de flores y farol hexagonal más ancho arriba con tejadillo y remate. El cristal va aparte (farola_luz)."""
     if d == 0:
-        fuste = [(0.30, 0.00, F), (0.30, 0.28, F), (0.28, 0.30, F), (0.25, 0.33, F), (0.25, 0.60, F),
-                 (0.18, 0.76, L), (0.215, 0.80, L), (0.215, 0.92, L), (0.15, 0.98, F),
-                 (0.115, 3.36, L), (0.175, 3.42, L), (0.175, 3.54, L), (0.115, 3.62, F), (0.105, 4.02, F),
+        fuste = [(0.33, 0.00, F), (0.33, 0.14, F), (0.27, 0.19, F), (0.27, 0.52, L), (0.30, 0.55, L), (0.30, 0.62, F),
+                 (0.17, 0.78, F), (0.15, 0.98, L), (0.19, 1.01, L), (0.19, 1.08, F), (0.13, 1.13, F),
+                 (0.11, 3.36, L), (0.17, 3.42, L), (0.17, 3.52, L), (0.11, 3.60, F), (0.10, 4.02, F),
                  (0.20, 4.20, F), (0.25, 4.25, L), (0.25, 4.34, L), (0.0, 4.37, L)]
-        tejado = [(0.30, 4.99, F), (0.34, 5.02, F), (0.34, 5.10, F), (0.15, 5.27, L),
-                  (0.10, 5.33, L), (0.12, 5.40, L), (0.0, FAROLA_ALTO, L)]
+        tejado = [(0.30, 4.99, F), (0.35, 5.02, F), (0.35, 5.09, F), (0.24, 5.19, F), (0.13, 5.27, L),
+                  (0.09, 5.33, L), (0.12, 5.40, L), (0.0, FAROLA_ALTO, L)]
     elif d == 1:
-        fuste = [(0.30, 0.00, F), (0.30, 0.30, F), (0.25, 0.33, F), (0.25, 0.62, F), (0.16, 0.78, L),
-                 (0.17, 0.90, F), (0.12, 0.96, F), (0.10, 3.42, L), (0.12, 3.54, F), (0.085, 3.60, F),
-                 (0.085, 4.02, F), (0.20, 4.24, L), (0.22, 4.33, L), (0.0, 4.37, L)]
-        tejado = [(0.30, 5.00, F), (0.30, 5.07, F), (0.13, 5.27, F), (0.06, 5.33, L), (0.0, 5.48, L)]
+        fuste = [(0.33, 0.00, F), (0.33, 0.14, F), (0.27, 0.19, F), (0.28, 0.60, F), (0.16, 0.78, F), (0.12, 1.10, F),
+                 (0.10, 3.40, L), (0.15, 3.50, F), (0.09, 3.60, F), (0.09, 4.02, F), (0.22, 4.28, L), (0.0, 4.37, L)]
+        tejado = [(0.32, 5.00, F), (0.33, 5.08, F), (0.13, 5.27, L), (0.0, 5.48, L)]
     else:
-        fuste = [(0.28, 0.0, F), (0.28, 0.6, F), (0.12, 0.9, F), (0.09, 4.0, F), (0.22, 4.33, F), (0.0, 4.36, F)]
+        fuste = [(0.30, 0.0, F), (0.28, 0.6, F), (0.12, 0.9, F), (0.09, 4.0, F), (0.22, 4.33, F), (0.0, 4.36, F)]
         tejado = [(0.29, 5.0, F), (0.29, 5.06, F), (0.0, 5.45, F)]
-    partes = [E.torno('Fuste', fuste, lados=6),
-              E.torno('Tejado', tejado, lados=6)]
-    if d < 2:  # travesaño de apoyo de escalera
-        partes.append(C.caja_en('Travesano', (0.74, 0.08, 0.08), (0, 0, 3.86), F, bisel=biselado(d)))
+    partes = [E.torno('Fuste', fuste, lados=6 if d < 2 else 4), E.torno('Tejado', tejado, lados=6 if d < 2 else 4)]
+    if d == 2:
+        for x in (-0.5, 0.5):
+            partes.append(C.bola('Mata', (x, 0, 3.42), (0.27, 0.27, 0.2), 'hoja', subdiv=0))
+    else:
+        partes.append(C.caja_en('Brazo', (1.06, 0.07, 0.07), (0, 0, 3.84), F, bisel=0))
+        for x in (-1, 1):
+            partes.append(C.caja_entre('Tornapunta', (0.08 * x, 0, 3.58), (0.36 * x, 0, 3.82), (0.05, 0.05), F, bisel=0))
+            partes.append(cesta(d, 0.5 * x))
     if d == 0:
-        for x in (-0.39, 0.39):
-            partes.append(C.bola('Pomo', (x, 0, 3.86), (0.075, 0.075, 0.075), L, subdiv=0))
+        for x in (-0.56, 0.56):
+            partes.append(C.bola('Pomo', (x, 0, 3.84), (0.07, 0.07, 0.07), L, subdiv=0))
         for i in range(6):  # montantes del farol, en las aristas del cristal
             a = 2 * PI * i / 6
             p = (0.18 * math.cos(a), 0.18 * math.sin(a), 4.36)
@@ -143,13 +165,21 @@ BANCO_LARGO = 1.90      # listones
 
 
 def banco(d):
-    """Banco de forja verde y listones de madera, gordo y con reposabrazos."""
+    """Banco de forja verde y listones de madera: costados con voluta y roseta de latón bajo el reposabrazos, tres
+    listones de respaldo y la placa del ayuntamiento."""
     b = biselado(d)
     partes = []
     for x in (-BANCO_X, BANCO_X):
         partes.append(C.prisma('Costado', COSTADO if d < 2 else COSTADO_SIMPLE, 0.11, V, 'X', bisel=b, centro=x))
         if d < 2:
-            partes.append(C.caja_en('Brazo', (0.14, 0.6, 0.09), (x, -0.07, 0.675), V, bisel=b))
+            partes.append(C.caja_en('Brazo', (0.13, 0.56, 0.07), (x, -0.05, 0.675), V, bisel=b))
+            partes.append(C.tubo('Voluta', (x - 0.075, -0.335, 0.655), (x + 0.075, -0.335, 0.655), 0.062, V, lados=6))
+        if d == 0:
+            partes.append(C.caja_en('Taco', (0.16, 0.17, 0.05), (x, -0.26, 0.025), V, bisel=0))
+            partes.append(C.caja_en('Taco', (0.16, 0.18, 0.05), (x, 0.25, 0.025), V, bisel=0))
+            aro = C.anillo('Aro', 0.105, 0.065, 0.05, V, 6)
+            partes.append(C.transformar(aro, (x, -0.10, 0.55), (0, PI / 2, 0)))
+            partes.append(C.tubo('Roseta', (x - 0.075, -0.335, 0.655), (x + 0.085 * (1 if x > 0 else -1), -0.335, 0.655), 0.03, L, lados=6))
     # Respaldo: a lo largo del canto delantero del poste del respaldo, de (0.15, 0.44) a (0.27, 0.92).
     du, dz = 0.12, 0.48
     largo = math.hypot(du, dz)
@@ -159,16 +189,21 @@ def banco(d):
     def en_respaldo(t, separa):
         return (0, 0.15 + du * t + nu * separa, 0.44 + dz * t + nz * separa)
 
-    if d < 2:
+    if d == 0:
+        for y, color in ((-0.215, 'madera_oscura'), (-0.12, M), (-0.025, M), (0.07, M)):
+            partes.append(C.caja_en('Liston', (BANCO_LARGO, 0.08, 0.07), (0, y, 0.47), color, bisel=0.012))
+        for t, alto, color in ((0.30, 0.10, M), (0.58, 0.10, M), (0.90, 0.13, 'madera_oscura')):
+            partes.append(C.caja_en('Liston', (BANCO_LARGO, 0.065, alto), en_respaldo(t, 0.036), color, giro, bisel=0.012))
+        partes.append(C.caja_en('Placa', (0.26, 0.05, 0.075), en_respaldo(0.90, 0.062), L, giro, bisel=0))
+        partes.append(C.tubo('Travesano', (-BANCO_X, -0.03, 0.37), (BANCO_X, -0.03, 0.36), 0.04, V, lados=6))
+    elif d == 1:
         for y in (-0.185, -0.06, 0.065):
-            partes.append(C.caja_en('Liston', (BANCO_LARGO, 0.108, 0.075), (0, y, 0.47), M, bisel=b))
-        for t in (0.42, 0.78):
-            partes.append(C.caja_en('Liston', (BANCO_LARGO, 0.07, 0.17), en_respaldo(t, 0.036), M, giro, bisel=b))
+            partes.append(C.caja_en('Liston', (BANCO_LARGO, 0.108, 0.075), (0, y, 0.47), M, bisel=0))
+        for t, color in ((0.42, M), (0.86, 'madera_oscura')):
+            partes.append(C.caja_en('Liston', (BANCO_LARGO, 0.07, 0.17), en_respaldo(t, 0.036), color, giro, bisel=0))
     else:
         partes.append(C.caja_en('Asiento', (BANCO_LARGO, 0.37, 0.05), (0, -0.055, 0.465), M, bisel=0))
-        partes.append(C.caja_en('Respaldo', (BANCO_LARGO, 0.045, 0.34), en_respaldo(0.6, 0.028), M, giro, bisel=0))
-    if d == 0:
-        partes.append(C.tubo('Travesano', (-BANCO_X, -0.03, 0.37), (BANCO_X, -0.03, 0.36), 0.04, V, lados=6))
+        partes.append(C.caja_en('Respaldo', (BANCO_LARGO, 0.045, 0.38), en_respaldo(0.62, 0.028), M, giro, bisel=0))
     return C.terminar(C.unir(partes, 'Banco'), 0.1, 0.7)
 
 
@@ -209,24 +244,36 @@ def jardinera(d):
 
 # ----------------------------------------------------------------------------------- Caja de servicios
 def caja_servicios(d):
-    """Armario de servicios: zócalo de granito, cuerpo de zinc, dos puertas de acero, tejadillo de pizarra,
-    rejilla y aviso amarillo."""
+    """Armario de la luz: zócalo de granito, cuerpo verde con dos puertas claras de rejilla, tejadillo a dos aguas, el
+    aviso amarillo con su rayo y, de cerca, carteles pegados en la puerta y en los costados."""
     b = biselado(d)
-    partes = [C.caja_en('Zocalo', (0.90, 0.42, 0.10), (0, 0, 0.05), 'granito_oscuro', bisel=b),
-              C.caja_en('Cuerpo', (0.84, 0.36, 1.08), (0, 0, 0.64), 'zinc', bisel=b),
-              C.caja_en('Tejado', (0.96, 0.48, 0.12), (0, 0, 1.23), 'pizarra', bisel=b)]
+    tejado = [(-0.26, 1.16), (-0.26, 1.21), (0.0, 1.32), (0.26, 1.21), (0.26, 1.16)]
+    partes = [C.caja_en('Zocalo', (0.92, 0.44, 0.12), (0, 0, 0.06), 'granito_oscuro', bisel=b),
+              C.caja_en('Cuerpo', (0.84, 0.36, 1.06), (0, 0, 0.64), V, bisel=b),
+              C.prisma('Tejado', tejado, 0.98, V, 'X', bisel=b)]
     if d < 2:
         for x in (-0.20, 0.20):
-            partes.append(C.caja_en('Puerta', (0.36, 0.06, 0.88), (x, -0.18, 0.65), 'acero', bisel=b))
-        partes.append(C.prisma('Aviso', [(-0.27, 0.95), (-0.13, 0.95), (-0.20, 1.07)], 0.03, 'cartel_amarillo', 'Y',
+            partes.append(C.caja_en('Puerta', (0.36, 0.06, 0.92), (x, -0.18, 0.65), VL, bisel=b))
+        partes.append(C.prisma('Aviso', [(-0.32, 0.80), (-0.08, 0.80), (-0.20, 1.02)], 0.05, 'cartel_amarillo', 'Y',
                                bisel=0, centro=-0.215))
+        partes.append(C.caja_en('Cartel', (0.25, 0.05, 0.34), (0.20, -0.215, 0.84), 'pergamino', (0, 0.07, 0), bisel=0))
     if d == 0:
-        for x in (-0.06, 0.06):
-            partes.append(C.caja_en('Tirador', (0.05, 0.06, 0.16), (x, -0.225, 0.72), F, bisel=0))
+        rayo = [(-0.185, 0.965), (-0.235, 0.88), (-0.205, 0.88), (-0.225, 0.815), (-0.165, 0.90), (-0.195, 0.90)]
+        partes.append(C.prisma('Rayo', rayo, 0.05, 'tinta', 'Y', bisel=0, centro=-0.24))
+        # El cartel de la puerta: sol, y dos renglones.
+        partes.append(C.prisma('Dibujo', [(0.20 + 0.075 * math.cos(k * PI / 4), 0.90 + 0.075 * math.sin(k * PI / 4)) for k in range(8)],
+                               0.05, 'toldo_rojo', 'Y', bisel=0, centro=-0.24))
+        for z, ancho in ((0.77, 0.17), (0.715, 0.12)):
+            partes.append(C.caja_en('Renglon', (ancho, 0.05, 0.03), (0.20, -0.24, z), 'cartel_azul', (0, 0.07, 0), bisel=0))
+        for x in (-0.05, 0.05):
+            partes.append(C.caja_en('Tirador', (0.045, 0.07, 0.14), (x, -0.225, 0.62), L, bisel=0))
         for x in (-0.20, 0.20):
-            for k in range(2):
-                partes.append(C.caja_en('Rejilla', (0.26, 0.03, 0.045), (x, -0.215, 0.29 + 0.09 * k), F, bisel=0))
-        partes.append(C.caja_en('Marca', (0.022, 0.02, 0.05), (-0.20, -0.232, 0.995), 'tinta', bisel=0))
+            for k in range(3):
+                partes.append(C.caja_en('Rejilla', (0.26, 0.05, 0.04), (x, -0.205, 0.28 + 0.08 * k), F, (0.5, 0, 0), bisel=0))
+        partes.append(C.caja_en('Pegatina', (0.05, 0.22, 0.30), (0.42, 0.02, 0.80), 'cartel_amarillo', (-0.08, 0, 0), bisel=0))
+        partes.append(C.caja_en('Pegatina', (0.05, 0.16, 0.08), (0.44, 0.02, 0.84), 'toldo_rojo', (-0.08, 0, 0), bisel=0))
+        partes.append(C.caja_en('Pegatina', (0.05, 0.20, 0.26), (-0.42, -0.03, 0.72), 'pergamino', (0.10, 0, 0), bisel=0))
+        partes.append(C.caja_en('Pegatina', (0.05, 0.14, 0.12), (-0.44, -0.03, 0.75), 'toldo_verde', (0.10, 0, 0), bisel=0))
     return C.terminar(C.unir(partes, 'CajaServicios'), 0.1, 0.7)
 
 
@@ -285,66 +332,163 @@ def lona_redonda(nombre, sectores, perfil, grosor, faldon, colores, festones=Tru
     return o
 
 
+def lona_tensa(nombre, gajos, perfil, grosor, faldon, colores, hueco=0.95, caida=0.03):
+    """Lona de sombrilla tirante entre varillas: entre una y otra el borde se mete hacia dentro y la tela baja un poco.
+    perfil: [(r, z), ...] del vértice (r = 0) al borde. Lleva cara de abajo y faldón con una onda por medio gajo."""
+    import bmesh
+    bm = bmesh.new()
+    caras = []  # (cara, color)
+    n = gajos * 2
+    borde = perfil[-1][0]
+
+    def punto(i, r, z, encoge=1.0):
+        a = 2 * PI * i / n
+        t = r / borde
+        if i % 2:  # a medio gajo: la cuerda entre varillas, algo más metida cuanto más cerca del borde
+            r *= math.cos(PI / gajos) * (1 - (1 - hueco) * t)
+            z -= caida * t
+        return (r * encoge * math.cos(a), r * encoge * math.sin(a), z)
+
+    def cara(ps, color, al_reves=False):
+        vs = [bm.verts.new(p) for p in ps]
+        caras.append((bm.faces.new(list(reversed(vs)) if al_reves else vs), color))
+
+    for i in range(n):
+        j = (i + 1) % n
+        color = colores[(i // 2) % len(colores)]
+        for (r0, z0), (r1, z1) in zip(perfil, perfil[1:]):
+            for baja, encoge, al_reves in ((0.0, 1.0, False), (grosor, 0.985, True)):
+                ps = [punto(i, r0, z0 - baja, encoge), punto(i, r1, z1 - baja, encoge), punto(j, r1, z1 - baja, encoge)]
+                if r0 > 1e-5:
+                    ps.append(punto(j, r0, z0 - baja, encoge))
+                cara(ps, color, al_reves)
+        if faldon > 0:
+            for encoge, al_reves in ((1.0, False), (0.985, True)):
+                a, b = punto(i, *perfil[-1], encoge), punto(j, *perfil[-1], encoge)
+                medio = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 - faldon * 1.5)
+                cara([a, (a[0], a[1], a[2] - faldon), medio, (b[0], b[1], b[2] - faldon), b], color, al_reves)
+    zs = [v.co.z for v in bm.verts]
+    for f, color in caras:
+        E._pintar_caras(bm, [f], color, min(zs), max(zs))
+    o = E._objeto(nombre, bm)
+    C.triangular_ngons(o)
+    return o
+
+
 def sombrilla(d):
-    """Sombrilla de terraza: gajos crema y rojo con faldón festoneado, varillas, mástil de madera y pie de
-    fundición. Se planta en el centro de la mesa de la terraza."""
-    MO = 'madera_oscura'
-    perfiles = ([(0, 2.64), (0.42, 2.55), (0.85, 2.42), (1.55, 2.19)], [(0, 2.64), (0.85, 2.42), (1.55, 2.19)],
-                [(0, 2.64), (1.55, 2.19)])
-    lona = lona_redonda('Lona', 8, perfiles[d], 0.05, (0.17, 0.17, 0)[d], ('toldo_crema', 'toldo_rojo'),
-                        festones=d == 0)
-    E.viento(lona, 1.0)
-    partes = [lona, C.tubo('Mastil', (0, 0, 0), (0, 0, 2.62), 0.045, M, lados=(6, 6, 4)[d])]
-    if d < 2:
-        partes.append(E.torno('Pie', [(0.26, 0.0, F), (0.26, 0.08, F), (0.09, 0.15, F), (0.07, 0.24, F),
-                                      (0.0, 0.245, F)], lados=8))
-        partes.append(E.torno('Remate', [(0.08, 2.60, MO), (0.09, 2.70, MO), (0.0, 2.80, MO)],
-                              lados=6))
-    else:
-        partes.append(E.torno('Pie', [(0.22, 0.0, F), (0.22, 0.06, F), (0.0, 0.14, F)], lados=6))
+    """Sombrilla de terraza: lona tirante de gajos crema y rojo con faldón de ondas, capuchón de respiro, ocho
+    varillas, mástil de madera con collarín de latón y pie de granito. Se planta en el centro de la mesa."""
+    MO, G = 'madera_oscura', 'granito_oscuro'
+    Cr, R = 'toldo_crema', 'toldo_rojo'
     if d == 0:
-        partes.append(E.torno('Cubo', [(0.085, 2.28, F), (0.085, 2.38, F), (0.0, 2.40, F)], lados=6))
-        for i in range(0, 8, 2):  # varillas por debajo de la lona, de dos tramos
+        lona = lona_tensa('Lona', 8, [(0, 2.66), (0.80, 2.45), (1.55, 2.19)], 0.05, 0.13, (Cr, R))
+    else:
+        lona = lona_redonda('Lona', 8, [[(0, 2.66), (0.80, 2.45), (1.55, 2.19)], [(0, 2.66), (1.55, 2.19)]][d - 1], 0.05,
+                            (0.15, 0)[d - 1], (Cr, R), festones=False)
+    telas = [lona]
+    if d < 2:
+        telas.append(lona_redonda('Capuchon', 8, [(0, 2.84), (0.40, 2.66)], 0.03, 0.07 if d == 0 else 0, (R, Cr),
+                                  festones=False, por_debajo=d == 0))
+    for tela in telas:
+        E.viento(tela, 1.0)
+    partes = telas + [C.tubo('Mastil', (0, 0, 0), (0, 0, 2.80 if d < 2 else 2.62), 0.05, M, lados=(6, 6, 4)[d])]
+    if d < 2:
+        partes.append(E.torno('Pie', [(0.29, 0.0, G), (0.29, 0.07, G), (0.24, 0.11, F), (0.09, 0.14, F), (0.08, 0.26, L),
+                                      (0.0, 0.265, L)], lados=8))
+        partes.append(E.torno('Remate', [(0.05, 2.80, L), (0.075, 2.86, L), (0.05, 2.92, L), (0.0, 2.98, L)], lados=6))
+    else:
+        partes.append(E.torno('Pie', [(0.25, 0.0, G), (0.25, 0.06, G), (0.0, 0.14, F)], lados=6))
+    if d == 0:
+        partes.append(E.torno('Collarin', [(0.09, 2.08, L), (0.09, 2.16, L), (0.0, 2.18, L)], lados=6))
+        for i in range(8):  # varillas en las costuras de la lona, y un tirante sí y otro no hasta el collarín
             a = 2 * PI * i / 8
             c, s = math.cos(a), math.sin(a)
-            p0, p1, p2 = (0.05 * c, 0.05 * s, 2.34), (0.83 * c, 0.83 * s, 2.37), (1.50 * c, 1.50 * s, 2.15)
-            partes.append(C.tubo('Varilla', p0, p1, 0.032, M, lados=4))
-            partes.append(C.tubo('Varilla', p1, p2, 0.032, M, lados=4))
+            medio = (0.80 * c, 0.80 * s, 2.385)
+            partes.append(C.tubo('Varilla', medio, (1.50 * c, 1.50 * s, 2.145), 0.03, MO, lados=4))
+            if i % 2 == 0:
+                partes.append(C.tubo('Tirante', (0.07 * c, 0.07 * s, 2.12), medio, 0.028, MO, lados=4))
     return C.terminar(C.unir(partes, 'Sombrilla'), 0.08, 0.7)
 
 
 # ------------------------------------------------------------------------------------------- Terraza
+def en_mesa(o, grados, dist, giro=0.0):
+    """Lleva una pieza hecha en el origen a su sitio del tablero (el centro es del mástil de la sombrilla)."""
+    a = math.radians(grados)
+    return C.transformar(o, (dist * math.cos(a), dist * math.sin(a), 0.767), (0, 0, giro))
+
+
 def mesa(d):
-    W = 'cornisa'
+    """Velador: tablero de mármol con canto de latón, columna torneada y cuatro patas arqueadas. De cerca, servida:
+    dos cafés, una botella, un vaso y la carta."""
+    W, TP, VB = 'cornisa', 'tinta_parda', 'toldo_verde'
+    if d == 2:
+        return [E.torno('Tablero', [(0.40, 0.69, W), (0.40, 0.76, W), (0.0, 0.762, W)], lados=6),
+                C.tubo('Pedestal', (0, 0, 0.03), (0, 0, 0.70), 0.065, F, lados=4),
+                E.torno('Pie', [(0.25, 0.0, F), (0.25, 0.04, F), (0.0, 0.05, F)], lados=6)]
+    if d == 1:
+        partes = [E.torno('Tablero', [(0.36, 0.69, L), (0.405, 0.70, L), (0.405, 0.73, W), (0.39, 0.765, W), (0.0, 0.767, W)],
+                          lados=8), C.tubo('Pedestal', (0, 0, 0.08), (0, 0, 0.70), 0.065, F, lados=6)]
+    else:
+        partes = [E.torno('Tablero', [(0.35, 0.68, L), (0.405, 0.69, L), (0.405, 0.73, W), (0.385, 0.765, W),
+                                      (0.0, 0.767, W)], lados=12),
+                  E.torno('Columna', [(0.10, 0.10, F), (0.065, 0.18, F), (0.06, 0.34, L), (0.09, 0.37, L), (0.09, 0.42, F),
+                                      (0.06, 0.46, F), (0.065, 0.58, F), (0.16, 0.68, F)], lados=6)]
+    for k in range(4):
+        a = PI / 4 + k * PI / 2
+        c, s = math.cos(a), math.sin(a)
+        partes.append(C.caja_entre('Pata', (0.04 * c, 0.04 * s, 0.17), (0.29 * c, 0.29 * s, 0.045), (0.075, 0.07), F, bisel=0))
+        if d == 0:
+            partes.append(C.caja_en('Taco', (0.10, 0.09, 0.05), (0.31 * c, 0.31 * s, 0.025), F, (0, 0, a), bisel=0))
     if d == 0:
-        tablero = [(0.35, 0.68, F), (0.395, 0.70, W), (0.395, 0.75, W), (0.375, 0.765, W), (0.0, 0.767, W)]
-    elif d == 1:
-        tablero = [(0.36, 0.70, F), (0.385, 0.715, W), (0.385, 0.76, W), (0.0, 0.762, W)]
-    else:
-        tablero = [(0.385, 0.70, W), (0.385, 0.76, W), (0.0, 0.762, W)]
-    partes = [E.torno('Tablero', tablero, lados=(10, 8, 6)[d]),
-              C.tubo('Pedestal', (0, 0, 0.03), (0, 0, 0.70), 0.065, F, lados=(6, 6, 4)[d])]
-    if d < 2:
-        for a in (PI / 4, 3 * PI / 4):
-            partes.append(C.caja_en('Pie', (0.64, 0.11, 0.07), (0, 0, 0.035), F, (0, 0, a), bisel=biselado(d)))
-    else:
-        partes.append(E.torno('Pie', [(0.25, 0.0, F), (0.25, 0.04, F), (0.0, 0.05, F)], lados=6))
+        for grados, dist in ((20, 0.27), (150, 0.25)):  # delante de dos de las sillas
+            taza = C.unir([E.torno('Plato', [(0.05, 0.0, W), (0.085, 0.018, W), (0.0, 0.02, W)], lados=8),
+                           E.torno('Taza', [(0.035, 0.02, W), (0.052, 0.085, W), (0.04, 0.085, TP), (0.0, 0.075, TP)], lados=6),
+                           C.caja_en('Asa', (0.04, 0.02, 0.035), (0.062, 0, 0.055), W, bisel=0)], 'Cafe')
+            partes.append(en_mesa(taza, grados, dist, math.radians(grados + 60)))
+        partes.append(en_mesa(E.torno('Botella', [(0.045, 0.0, VB), (0.047, 0.13, VB), (0.02, 0.19, VB), (0.02, 0.24, L),
+                                                  (0.024, 0.265, L), (0.0, 0.268, L)], lados=6), 85, 0.22))
+        partes.append(en_mesa(E.torno('Vaso', [(0.03, 0.0, 'cristal'), (0.042, 0.10, 'cristal'), (0.0, 0.085, 'cristal')],
+                                      lados=6), 290, 0.24))
+        carta = C.prisma('Carta', [(-0.05, 0.0), (0.05, 0.0), (0.0, 0.17)], 0.13, 'corbata', 'X', bisel=0)
+        partes.append(en_mesa(carta, 215, 0.22, math.radians(35)))
     return partes
 
 
 def silla(d):
-    """Silla de bistró: patas de fundición, asiento y respaldo de listones de madera. Frente a -Y."""
+    """Silla de café: patas de fundición, asiento de madera con cojín y respaldo en arco con rejilla. Frente a -Y."""
+    if d == 2:
+        partes = []
+        for x in (-0.185, 0.185):
+            partes.append(C.caja_entre('Pata', (x, -0.17, 0.0), (x, -0.16, 0.44), (0.062, 0.062), F, bisel=0))
+            partes.append(C.caja_entre('Pata', (x, 0.15, 0.0), (x, 0.24, 0.80), (0.062, 0.062), F, bisel=0))
+        partes.append(C.caja_en('Asiento', (0.47, 0.44, 0.07), (0, 0, 0.45), 'toldo_verde', bisel=0))
+        partes.append(C.caja_en('Respaldo', (0.43, 0.055, 0.28), (0, 0.22, 0.75), M, (-0.11, 0, 0), bisel=0))
+        return C.unir(partes, 'Silla')
     b = biselado(d)
-    seccion = (0.062, 0.062)
+    grueso = (0.06, 0.06)
     partes = []
-    for x in (-0.185, 0.185):
-        partes.append(C.caja_entre('Pata', (x, -0.17, 0.0), (x, -0.16, 0.44), seccion, F, bisel=b))
-        partes.append(C.caja_entre('Pata', (x, 0.15, 0.0), (x, 0.25, 0.88), seccion, F, bisel=b))
-    partes.append(C.caja_en('Asiento', (0.47, 0.44, 0.07), (0, 0, 0.45), M, bisel=b))
-    inclina = math.atan2(0.10, 0.88)
-    for z, h in (((0.64, 0.1), (0.80, 0.12)) if d < 2 else ((0.73, 0.20),)):
-        y = 0.15 + 0.10 * z / 0.88 - 0.03
-        partes.append(C.caja_en('Respaldo', (0.43, 0.055, h), (0, y, z), M, (-inclina, 0, 0), bisel=b))
+    for x in (-1, 1):
+        partes.append(C.caja_entre('Pata', (0.205 * x, -0.20, 0.0), (0.175 * x, -0.16, 0.42), grueso, F, bisel=b))
+        partes.append(C.caja_entre('Pata', (0.20 * x, 0.19, 0.0), (0.18 * x, 0.155, 0.44), grueso, F, bisel=b))
+    partes.append(C.caja_en('Asiento', (0.47, 0.44, 0.06), (0, 0, 0.43), M, bisel=b))
+    partes.append(C.caja_en('Cojin', (0.41, 0.38, 0.05), (0, -0.01, 0.468), 'toldo_verde', bisel=0.02 if d == 0 else 0))
+    # El arco del respaldo, inclinado hacia atrás.
+    arco = [(-0.20, 0.44), (-0.205, 0.70), (-0.13, 0.86), (0.13, 0.86), (0.205, 0.70), (0.20, 0.44)]
+
+    def atras(x, z):
+        return (x, 0.165 + 0.22 * (z - 0.44), z)
+
+    for p, q in zip(arco, arco[1:]):
+        partes.append(C.caja_entre('Arco', atras(*p), atras(*q), grueso, M, bisel=0))
+    partes.append(C.prisma('Rejilla', [(-0.18, 0.56), (0.18, 0.56), (0.18, 0.70), (0.115, 0.84), (-0.115, 0.84), (-0.18, 0.70)],
+                           0.03, 'toldo_crema', 'Y', bisel=0))
+    C.transformar(partes[-1], (0, 0.165 - 0.22 * 0.44, 0))
+    for v in partes[-1].data.vertices:
+        v.co.y += 0.22 * v.co.z
+    if d == 0:
+        partes.append(C.caja_entre('Travesano', atras(-0.2, 0.56), atras(0.2, 0.56), (0.05, 0.05), M, bisel=0))
+        for x in (-0.19, 0.19):
+            partes.append(C.caja_entre('Liston', (x, -0.18, 0.20), (x, 0.17, 0.20), (0.045, 0.045), F, bisel=0))
     return C.unir(partes, 'Silla')
 
 
@@ -354,7 +498,7 @@ SILLAS = [(math.radians(20), 0.72, math.radians(8)), (math.radians(145), 0.70, m
 
 
 def terraza(d):
-    """Mesa de velador con tablero claro y tres sillas mirándola."""
+    """Velador servido y tres sillas de café mirándolo."""
     partes = mesa(d)
     for a, dist, desvio in SILLAS:
         s = silla(d)

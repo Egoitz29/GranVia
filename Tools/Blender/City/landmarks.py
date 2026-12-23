@@ -354,46 +354,76 @@ MQ_FONDO = 0.62     # y del cristal trasero (el lado abierto mira a -Y)
 
 
 def marquesina(d):
-    """Marquesina del autobús: postes de fundición, techo de pizarra con su franja azul de línea, banco de
-    listones, panel trasero y lateral de cristal (aparte: «Cristal») y, al otro lado, el mupi iluminado
-    (aparte: «Luz»). Delante, el poste de la parada con su placa."""
+    """Marquesina del autobús: techo abovedado verde con canto de latón y su franja azul de línea, postes de fundición
+    con basa y anillo, banco de listones con reposabrazos, panel trasero y lateral de cristal (aparte: «Cristal») y, al
+    otro lado, el mupi iluminado con el cartel del teatro (aparte: «Luz»). Delante, el poste de la parada con el autobús."""
     b = biselado(d)
     W, Y = MQ_ANCHO, MQ_FONDO
+    V, L, A, Cr = 'verde_forja', 'laton', 'cartel_azul', 'cornisa'
     partes = []
-    # Techo: perfil con el canto delantero redondeado y algo de caída hacia atrás.
-    techo = [(-0.9, 2.62), (-0.86, 2.70), (-0.78, 2.74), (0.9, 2.68), (0.9, 2.58), (-0.78, 2.56)]
-    if d == 2:
-        techo = [(-0.9, 2.58), (-0.9, 2.74), (0.9, 2.68), (0.9, 2.58)]
-    partes.append(C.prisma('Techo', techo, W + 0.3, 'pizarra', 'X', bisel=b))
-    partes.append(C.caja_en('Franja', (W + 0.34, 0.05, 0.16), (0, -0.91, 2.65), 'cartel_azul', bisel=0))
+    # Techo: una bóveda rebajada (perfil a lo hondo), más alta en el centro.
+    n = (7, 5, 3)[d]
+    arriba = [(-0.95 + 1.9 * k / (n - 1), 2.68 + 0.26 * math.sin(PI * k / (n - 1))) for k in range(n)]
+    abajo = [(y * 0.97, z - 0.09) for y, z in reversed(arriba)]
+    partes.append(C.prisma('Techo', arriba + abajo, W + 0.3, V, 'X', bisel=0))
+    partes.append(C.caja_en('Franja', (W + 0.36, 0.09, 0.22), (0, -0.95, 2.63), A, bisel=b))
+    if d < 2:
+        for z in (2.50, 2.76):
+            partes.append(C.caja_en('Canto', (W + 0.40, 0.12, 0.045), (0, -0.95, z), L, bisel=0))
+        partes.append(C.caja_en('Rotulo', (1.5, 0.06, 0.12), (-0.9, -1.0, 2.63), Cr, bisel=0))
+        partes.append(C.caja_en('Numero', (0.34, 0.06, 0.15), (1.55, -1.0, 2.63), 'cartel_amarillo', bisel=0))
     # Postes traseros y sus ménsulas bajo el techo.
     xs = (-W / 2, 0.0, W / 2) if d < 2 else (-W / 2, W / 2)
     for x in xs:
-        partes.append(C.caja_en('Poste', (0.13, 0.13, 2.6), (x, Y + 0.06, 1.3), F, bisel=b))
+        partes.append(C.caja_en('Poste', (0.13, 0.13, 2.66), (x, Y + 0.06, 1.33), F, bisel=b))
         if d < 2:
-            partes.append(C.caja_entre('Mensula', (x, Y + 0.02, 2.2), (x, -0.55, 2.56), (0.1, 0.1), F, bisel=b))
+            partes.append(C.caja_entre('Mensula', (x, Y + 0.02, 2.15), (x, -0.62, 2.62), (0.09, 0.09), F, bisel=0))
+        if d == 0:
+            partes.append(C.caja_en('Basa', (0.24, 0.24, 0.16), (x, Y + 0.06, 0.08), F, bisel=b))
+            partes.append(C.caja_en('Anillo', (0.19, 0.19, 0.07), (x, Y + 0.06, 2.08), L, bisel=0))
     if d < 2:
         for z in (0.3, 2.3):
-            partes.append(C.caja_en('Larguero', (W, 0.1, 0.1), (0, Y + 0.06, z), F, bisel=b))
+            partes.append(C.caja_en('Larguero', (W, 0.1, 0.1), (0, Y + 0.06, z), F, bisel=0))
         # Banco de listones sobre dos ménsulas.
         for x in (-1.0, 1.0):
-            partes.append(C.caja_en('Apoyo', (0.1, 0.42, 0.09), (x, Y - 0.17, 0.41), F, bisel=b))
-        for k, y in enumerate((-0.03, 0.09, 0.21) if d == 0 else (0.09,)):
-            partes.append(C.caja_en('Liston', (2.6, 0.105 if d == 0 else 0.36, 0.07), (0, Y - 0.38 + y + 0.01, 0.47), M, bisel=b))
-        partes.append(C.caja_en('Respaldo', (2.6, 0.07, 0.18), (0, Y - 0.03, 0.74), M, bisel=b))
+            partes.append(C.caja_en('Apoyo', (0.1, 0.42, 0.09), (x, Y - 0.17, 0.41), F, bisel=0))
+        for y in ((-0.03, 0.09, 0.21) if d == 0 else (0.09,)):
+            partes.append(C.caja_en('Liston', (2.6, 0.105 if d == 0 else 0.36, 0.07), (0, Y - 0.37 + y, 0.47), M, bisel=b))
+        for z in ((0.68, 0.83) if d == 0 else (0.75,)):
+            partes.append(C.caja_en('Respaldo', (2.6, 0.07, 0.11 if d == 0 else 0.24), (0, Y - 0.03, z), M, bisel=b))
+    if d == 0:
+        for x in (-1.24, 0.0, 1.24):  # reposabrazos
+            partes.append(C.caja_en('Brazo', (0.07, 0.36, 0.06), (x, Y - 0.23, 0.70), F, bisel=0))
+            partes.append(C.caja_en('Brazo', (0.07, 0.06, 0.22), (x, Y - 0.38, 0.59), F, bisel=0))
+        partes.append(C.caja_en('Plano', (0.9, 0.05, 0.62), (-1.05, Y - 0.02, 1.55), 'pergamino', bisel=0))
+        for (y0, z0), (y1, z1), color in (((-1.40, 1.38), (-0.72, 1.72), 'toldo_rojo'), ((-1.40, 1.68), (-0.70, 1.42), A)):
+            partes.append(C.caja_entre('Linea', (y0, Y - 0.055, z0), (y1, Y - 0.055, z1), (0.045, 0.04), color, bisel=0))
     # Lateral del mupi (+X): caja de fundición; la cara luminosa va aparte.
-    partes.append(C.caja_en('Mupi', (0.24, 1.3, 2.0), (W / 2 + 0.17, Y - 0.62, 1.2), F, bisel=b))
+    mx, my = W / 2 + 0.17, Y - 0.62
+    partes.append(C.caja_en('Mupi', (0.24, 1.3, 2.0), (mx, my, 1.2), F, bisel=b))
     if d < 2:
-        partes.append(C.caja_en('MupiPie', (0.3, 1.0, 0.2), (W / 2 + 0.17, Y - 0.62, 0.1), FL, bisel=b))
-    # Poste de la parada, delante a la izquierda, con su placa de línea.
-    px, py = -W / 2 - 0.25, -0.62
-    partes.append(C.tubo('PosteParada', (px, py, 0), (px, py, 2.95), 0.065, F, lados=(6, 6, 4)[d]))
-    partes.append(C.caja_en('Placa', (0.09, 0.62, 0.5), (px, py, 2.6), 'cartel_azul', bisel=b))
+        partes.append(C.caja_en('MupiPie', (0.32, 1.1, 0.2), (mx, my, 0.1), FL, bisel=b))
+        partes.append(C.prisma('Copete', [(my - 0.68, 2.18), (my + 0.68, 2.18), (my + 0.50, 2.32), (my - 0.50, 2.32)], 0.30, V, 'X',
+                               bisel=0, centro=mx))
+    # Poste de la parada, delante a la izquierda: placa azul con el autobús (atraviesa la placa: se ve por las dos caras).
+    px, py = -W / 2 - 0.40, -0.62
+    partes.append(C.tubo('PosteParada', (px, py, 0), (px, py, 3.34), 0.065, F, lados=(6, 6, 4)[d]))
+    partes.append(C.caja_en('Placa', (0.09, 0.66, 0.60), (px, py, 2.90), A, bisel=b))
     if d < 2:
-        disco = E.torno('Disco', [(0.0, -0.05, 'toldo_rojo'), (0.27, -0.05, 'toldo_rojo'), (0.27, 0.05, 'toldo_rojo'),
-                                  (0.0, 0.05, 'toldo_rojo')], lados=(8, 8)[d])
-        partes.append(C.transformar(disco, (px, py, 3.1), (0, PI / 2, 0)))
-        partes.append(C.caja_en('Horario', (0.15, 0.4, 0.32), (px, py, 1.55), 'pergamino', bisel=b))
+        partes.append(C.caja_en('Autobus', (0.15, 0.46, 0.28), (px, py, 2.93), Cr, bisel=0))
+        partes.append(C.caja_en('Horario', (0.15, 0.42, 0.44), (px, py, 1.55), F, bisel=0))
+        partes.append(C.caja_en('Horario', (0.20, 0.34, 0.36), (px, py, 1.55), 'pergamino', bisel=0))
+        partes.append(C.caja_en('Linea', (0.13, 0.66, 0.14), (px, py, 2.50), 'toldo_rojo', bisel=0))
+    if d == 0:
+        for y in (-0.14, 0.0, 0.14):
+            partes.append(C.caja_en('Ventanilla', (0.20, 0.105, 0.10), (px, py + y, 2.98), A, bisel=0))
+        for y in (-0.13, 0.13):
+            rueda = E.torno('Rueda', [(0.055, -0.10, F), (0.055, 0.10, F)], lados=6)
+            partes.append(C.transformar(rueda, (px, py + y, 2.785), (0, PI / 2, 0)))
+        partes.append(C.transformar(E.torno('Pie', [(0.17, 0.0, F), (0.17, 0.07, F), (0.07, 0.18, F)], lados=6), (px, py, 0)))
+        partes.append(C.transformar(E.torno('Remate', [(0.09, 3.32, L), (0.09, 3.38, L), (0.0, 3.47, L)], lados=6), (px, py, 0)))
+        for z in (1.65, 1.56, 1.47):
+            partes.append(C.caja_en('Renglon', (0.235, 0.22, 0.03), (px, py, z), A, bisel=0))
     return C.terminar(C.unir(partes, 'Marquesina'), 0.1, 0.7)
 
 
@@ -406,19 +436,42 @@ def marquesina_cristal(d):
 
 
 def marquesina_luz(d):
-    """Las dos caras del mupi: un cartel de colores que se enciende de noche."""
+    """Las dos caras del mupi: el cartel de una función de la Muerte (calavera con bombín ante la luna), que se enciende
+    de noche. Cada pieza atraviesa la caja y asoma por los dos lados; va sin facetar para que las capas no se crucen."""
     W, Y = MQ_ANCHO, MQ_FONDO
-    x0 = W / 2 + 0.17
-    partes = []
-    for lado in (-1, 1):
-        x = x0 + lado * 0.125
-        partes.append(C.caja_en('Cartel', (0.01, 1.1, 1.75), (x, Y - 0.62, 1.25), 'pergamino', bisel=0))
-        if d < 2:
-            partes.append(C.caja_en('Mancha', (0.012, 0.8, 0.7), (x + lado * 0.004, Y - 0.62, 1.55), 'toldo_rojo', bisel=0))
-            partes.append(C.caja_en('Mancha', (0.012, 0.8, 0.22), (x + lado * 0.004, Y - 0.62, 0.78), 'cartel_azul', bisel=0))
+    x0, y0 = W / 2 + 0.17, Y - 0.62
+    H, T, R = 'hueso_calido', 'tinta', 'toldo_rojo'
+
+    def redondel(r, z, y=0.0, n=10, aplasta=1.0):
+        return [(y0 + y + r * math.cos(2 * PI * (k + 0.5) / n), z + r * aplasta * math.sin(2 * PI * (k + 0.5) / n)) for k in range(n)]
+
+    def capa(puntos, grosor, color):
+        return C.prisma('Capa', puntos, grosor, color, 'X', bisel=0, centro=x0)
+
+    def recuadro(y, z, ancho, alto):
+        return [(y0 + y - ancho / 2, z - alto / 2), (y0 + y + ancho / 2, z - alto / 2), (y0 + y + ancho / 2, z + alto / 2),
+                (y0 + y - ancho / 2, z + alto / 2)]
+
+    partes = [capa(recuadro(0, 1.25, 1.12, 1.78), 0.29, 'cartel_azul')]
+    if d < 2:
+        partes += [capa(redondel(0.46, 1.52, n=(12, 8)[d]), 0.305, 'cartel_amarillo'),
+                   capa(redondel(0.25, 1.50, n=8, aplasta=0.95), 0.32, H),                  # cráneo
+                   capa(recuadro(0, 1.27, 0.26, 0.17), 0.32, H),                            # mandíbula
+                   capa(recuadro(0, 1.70, 0.72, 0.07), 0.335, T),                           # ala del bombín
+                   capa([(y0 - 0.25, 1.72), (y0 + 0.25, 1.72), (y0 + 0.22, 1.90), (y0 + 0.12, 1.99), (y0 - 0.12, 1.99),
+                         (y0 - 0.22, 1.90)], 0.335, T),
+                   capa(recuadro(0, 0.88, 0.90, 0.20), 0.305, R),                           # título y renglones
+                   capa(recuadro(0, 0.66, 0.66, 0.07), 0.305, H)]
+    if d == 0:
+        partes += [capa(recuadro(0, 1.765, 0.50, 0.06), 0.35, R),                           # cinta del bombín
+                   capa(redondel(0.075, 1.50, -0.105, 6), 0.335, T), capa(redondel(0.075, 1.50, 0.105, 6), 0.335, T),
+                   capa([(y0 - 0.035, 1.38), (y0 + 0.035, 1.38), (y0, 1.44)], 0.335, T)]
+        partes += [capa(recuadro(y, 1.235, 0.022, 0.10), 0.335, T) for y in (-0.065, 0.0, 0.065)]   # dientes
+        partes += [capa(recuadro(y, 0.88, w, 0.10), 0.32, H) for y, w in ((-0.27, 0.22), (0.0, 0.20), (0.27, 0.22))]
+        partes.append(capa(recuadro(0, 0.54, 0.44, 0.05), 0.305, H))
     o = C.unir(partes, 'MarquesinaLuz')
     E.luz_propia(o, 1.0)
-    return C.terminar(o, 0, 1)
+    return C.terminar(o, 0, 1, facetas=False)
 
 
 # ========================================================================================== Boca de metro
