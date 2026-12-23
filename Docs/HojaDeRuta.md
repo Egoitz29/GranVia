@@ -246,7 +246,7 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
 - [x] **T14c. El peatón definitivo.** Un señor de traje azul, corbata roja y bombín, repetido 20.000 veces.
   - **Regla:** todos son iguales (mismo modelo, misma ropa); solo cambia la estatura. La opción de ropa al azar se ha eliminado.
   - **Modelo:** hecho con los guiones de `Tools/Blender/Peaton` (ver su README y los créditos CC0). Tres niveles de
-    detalle (15.000, 3.600 y 490 triángulos) con una sola textura. En Unity: «Tools/Gran Vía/Preparar el peatón».
+    detalle (15.000, 3.600 y 490 triángulos) con una sola textura. Retirado: su menú de Unity ya no existe.
   - **Muertes:** el ragdoll usa el mismo material; el bombín sale volando y rueda suelto (`CrowdRagdoll.DropHat`).
     Los muertos pierden el color, pero se les sigue viendo la ropa.
   - **Imagen:** MSAA 4x (antes no había suavizado), hojas y barandillas con cobertura por alfa, charcos de sangre con
@@ -254,8 +254,8 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   - Medido en el editor a 1600×900: 120 FPS con todos vivos, unos 76 durante una matanza de 12.000 y 90 después.
 - [ ] **T14e. Estilo low poly (en prueba).** El mismo señor del bombín, facetado y con colores planos: cabeza de patata, ojos
   saltones, bigote y manoplas; al morir, ojos en aspa. Referencia de estilo: How to Fish (diseño propio).
-  - El realista sigue intacto. Para cambiar: «Tools/Gran Vía/Usar el peatón low poly» o «Usar el peatón realista».
-  - Modelo: `Tools/Blender/PeatonToon/peaton_toon.py` (usa el esqueleto y las animaciones del realista); después, «Preparar el peatón low poly».
+  - El realista y este se quitaron del juego y del editor en diciembre de 2026: la calle usa los variados (`PeatonVario`).
+  - Modelo: `Tools/Blender/PeatonToon/peaton_toon.py` (usa el esqueleto y las animaciones del realista); lo aprovecha `PeatonVario`.
   - Mismos FPS que el realista en el editor a 1600×900 (unos 110 con todos vivos, unos 80 en una matanza).
   - **La mano** también: huesos gruesos de pocas caras y manga morada con ribete, en la suelta y en las que empuñan las armas.
     Modelo: `Tools/Blender/create_hands_toon.py` (mismo esqueleto, animaciones y agarres).

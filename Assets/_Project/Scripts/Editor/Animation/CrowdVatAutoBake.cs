@@ -7,9 +7,9 @@ using UnityEngine;
 namespace GranVia.EditorTools.Animation
 {
     /// <summary>
-    /// Prepara el peatón de principio a fin: ajusta la importación de los FBX de Art/Characters/Peaton
-    /// (hechos con Tools/Blender/Peaton), hornea la multitud (VAT), genera el ragdoll y asigna todo a
-    /// CrowdRenderConfig. Menú: Tools > Gran Vía > Preparar el peatón. También se lanza solo si aparece
+    /// Prepara los peatones de principio a fin: ajusta la importación de los FBX de Art/Characters/PeatonVario
+    /// (hechos con Tools/Blender/PeatonVario), hornea la multitud (VAT), genera el ragdoll y asigna todo a
+    /// CrowdRenderConfig. Menú: Tools > Gran Vía > Preparar los peatones variados. También se lanza solo si aparece
     /// el archivo <see cref="RequestPath"/>, para poder pedirlo desde fuera del editor.
     /// </summary>
     public static class CrowdVatAutoBake
@@ -19,14 +19,10 @@ namespace GranVia.EditorTools.Animation
 
         private const string DonePath = "Temp/GranViaAutoBake.hecho.txt";
 
-        /// <summary>El peatón de siempre y el low poly (Tools/Blender/PeatonToon): cada uno en su carpeta, con los mismos nombres de archivo.</summary>
-        public const string Realistic = "Peaton";
-        public const string LowPoly = "PeatonToon";
-
         /// <summary>El low poly por piezas (Tools/Blender/PeatonVario): cada peatón lleva su cara, su pelo, su sombrero y su ropa.</summary>
         public const string Varied = "PeatonVario";
 
-        private static string FolderOf(string character) => $"Assets/_Project/Art/Characters/{character}";
+        internal static string FolderOf(string character) => $"Assets/_Project/Art/Characters/{character}";
 
         private static double _nextPoll;
 
@@ -51,7 +47,7 @@ namespace GranVia.EditorTools.Animation
                 return;
             }
 
-            // El archivo puede llevar el nombre del peatón; vacío, el de siempre. Con «usar NOMBRE» solo se cambia de uno a otro.
+            // Vacío o con el nombre del peatón, lo prepara entero. Con «usar NOMBRE» solo se pone en la calle, sin hornear.
             string request = File.ReadAllText(RequestPath).Trim();
             File.Delete(RequestPath);
             if (request.StartsWith("usar "))
@@ -66,14 +62,15 @@ namespace GranVia.EditorTools.Animation
                 return;
             }
 
-            Prepare(request == LowPoly || request == Varied ? request : Realistic);
+            if (request.Length > 0 && request != Varied)
+            {
+                Debug.LogError($"Preparar los peatones: no se conoce «{request}».");
+                File.WriteAllText(DonePath, "error");
+                return;
+            }
+
+            Prepare(Varied);
         }
-
-        [MenuItem("Tools/Gran Vía/Preparar el peatón")]
-        public static void PreparePedestrian() => Prepare(Realistic);
-
-        [MenuItem("Tools/Gran Vía/Preparar el peatón low poly")]
-        public static void PrepareLowPoly() => Prepare(LowPoly);
 
         [MenuItem("Tools/Gran Vía/Preparar los peatones variados")]
         public static void PrepareVaried() => Prepare(Varied);
@@ -104,12 +101,6 @@ namespace GranVia.EditorTools.Animation
                 File.WriteAllText(DonePath, result);
             }
         }
-
-        [MenuItem("Tools/Gran Vía/Usar el peatón realista")]
-        public static void UseRealistic() => Use(Realistic);
-
-        [MenuItem("Tools/Gran Vía/Usar el peatón low poly")]
-        public static void UseLowPoly() => Use(LowPoly);
 
         [MenuItem("Tools/Gran Vía/Usar los peatones variados")]
         public static void UseVaried() => Use(Varied);
@@ -184,7 +175,7 @@ namespace GranVia.EditorTools.Animation
                 clip = CrowdVatBakerWindow.FindClip(model),
                 deathClips = CrowdVatBakerWindow.FindDeathClipsInFolder(folder).Take(CrowdVatBaker.MaxDeathClips).ToList(),
                 gestureClips = CrowdVatBakerWindow.FindGestureClipsInFolder(folder),
-                faceted = character != Realistic,
+                faceted = true,
             };
         }
 

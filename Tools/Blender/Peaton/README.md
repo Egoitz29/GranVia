@@ -17,7 +17,8 @@ blender -b --python 3_exportar.py  -- CARPETA C:/GranVia
 3. **Exportar**: niveles `Cerca`, `Medio` y `Lejos`, el cuerpo del muerto (`Muerto`, sin sombrero) y el `Sombrero` suelto; pasa el
    andar y las tres muertes de `Art/Characters` a su esqueleto y escribe los FBX en `Art/Characters/Peaton`.
 
-Después, en Unity: **Tools > Gran Vía > Preparar el peatón** (importa, hornea la multitud y crea el ragdoll).
+Este peatón ya no sale en el juego y no tiene menú en Unity. Sus FBX se conservan porque los scripts de `PeatonVario` sacan de ellos el
+esqueleto y las animaciones. Los FBX originales de Mixamo que lee el paso 3 (`Walking.fbx` y las tres muertes) se borraron: están en el historial de git.
 
 ## Origen
 

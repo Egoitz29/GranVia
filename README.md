@@ -142,8 +142,8 @@ Todo sigue `Docs/GuiaDeEstilo.md`, que manda sobre cualquier decisión de arte: 
 | Qué | Fuente | Cómo se regenera |
 |---|---|---|
 | Paleta (atlas de color) | `FILAS` en `Tools/Blender/estilo.py` → `Art/Estilo/Paleta.png` (la usa `Paleta.mat`) | Script de Blender. Un color nuevo va al final de su fila; nunca se reordena. |
-| Peatón del bombín (modelo, niveles de detalle y muertes) | `Tools/Blender/PeatonToon/peaton_toon.py` → `Art/Characters/PeatonToon/` | Blender, y luego **Tools > Gran Vía > Preparar el peatón low poly** (importa, hornea la VAT en `Art/Baked/PeatonToon/` y crea el ragdoll). |
-| **Gente distinta** (caras, pelo, barbas, sombreros y ropa por piezas) | `Tools/Blender/PeatonVario/peaton_vario.py` → `Art/Characters/PeatonVario/` | Blender, y luego **Tools > Gran Vía > Preparar los peatones variados**. Es el que está en uso; se cambia con los menús **Usar…**. |
+| Peatón del bombín (piezas base; ya no sale en el juego) | `Tools/Blender/PeatonToon/peaton_toon.py`, con el esqueleto y las animaciones de `Art/Characters/Peaton/*.fbx` | No se ejecuta solo: lo aprovechan los scripts de `Tools/Blender/PeatonVario/`. No borrar. |
+| **Gente distinta** (caras, pelo, barbas, sombreros y ropa por piezas) | `Tools/Blender/PeatonVario/peaton_vario.py` → `Art/Characters/PeatonVario/` | Blender, y luego **Tools > Gran Vía > Preparar los peatones variados** (importa, hornea la VAT en `Art/Baked/PeatonVario/` y crea el ragdoll). |
 | Calle: mobiliario, árboles, farolas, quioscos, fuentes, monumentos | `Tools/Blender/City/` (`props.py`, `calle.py`, `landmarks.py`) → `Art/City/Models/` | Blender, y luego **Gran Vía > Preparar el arte de la calle** (`StreetArtPreparer`: materiales, prefabs y `StreetKit.asset`). |
 | Mano y armas de la Muerte | `Tools/Blender/create_hands_toon.py`, `create_arsenal_toon.py` → `Resources/DeathArm/`, `Resources/Arsenal/` | Blender. Los colores están en `WeaponSurface.cs`. |
 | Shaders de la ciudad | `Tools/Shaders/City/` (`CityCore.hlsl` y un `.body` por shader) → `Assets/_Project/Shaders/City/` | `bash Tools/Shaders/mkshaders.sh` tras tocar un `.body` o un `.hlsl`. |

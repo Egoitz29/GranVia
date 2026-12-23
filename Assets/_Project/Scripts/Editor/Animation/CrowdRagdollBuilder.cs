@@ -20,7 +20,7 @@ namespace GranVia.EditorTools.Animation
     public static class CrowdRagdollBuilder
     {
         /// <summary>Peatón que se está generando: de su nombre salen todas las rutas.</summary>
-        private static string _character = CrowdVatAutoBake.Realistic;
+        private static string _character = CrowdVatAutoBake.Varied;
 
         private static string ModelPath => $"Assets/_Project/Art/Characters/{_character}/{_character}.fbx";
         private static string VatMaterialPath => $"Assets/_Project/Art/Baked/{_character}/{_character}_Near_Crowd.mat";
@@ -46,7 +46,13 @@ namespace GranVia.EditorTools.Animation
         private static readonly Vector3 Forward = Vector3.forward;
 
         [MenuItem("Tools/Gran Vía/Crear ragdoll del peatón")]
-        public static void Build() => Build(CrowdVatAutoBake.Realistic);
+        public static void Build()
+        {
+            Build(CrowdVatAutoBake.Varied);
+
+            // El prefab se genera de cero: sin esto se quedaría sin los gestos.
+            AssignGestures(CrowdVatAutoBake.Varied, CrowdVatAutoBake.FolderOf(CrowdVatAutoBake.Varied));
+        }
 
         /// <summary>Asigna a CrowdRenderConfig el ragdoll ya generado de un peatón. Falso si no existe.</summary>
         public static bool AssignExisting(string character)

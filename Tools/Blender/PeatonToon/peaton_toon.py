@@ -3,7 +3,7 @@
 Uso:  blender -b --factory-startup --python peaton_toon.py -- C:/GranVia [CARPETA_DE_IMÁGENES]
 Aprovecha el esqueleto y las animaciones de Art/Characters/Peaton (no hace falta nada más) y escribe
 Art/Characters/PeatonToon. Con una carpeta de imágenes, deja además unas vistas previas.
-Después, en Unity: Tools > Gran Vía > Preparar el peatón low poly.
+Este peatón ya no sale en el juego: sus piezas las aprovecha ../PeatonVario/peaton_vario.py.
 """
 import bpy, bmesh, math, os, random, sys
 from mathutils import Matrix, Vector
