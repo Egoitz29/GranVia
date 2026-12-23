@@ -124,7 +124,7 @@ namespace GranVia.Gameplay
         {
             Mouse mouse = Mouse.current;
             Camera camera = Camera.main;
-            if (!IsUnlocked || mouse == null || camera == null || GameInput.MenuOpen
+            if (!IsUnlocked || mouse == null || camera == null || GameInput.MenuOpen || GameInput.WheelOpen
                 || !mouse.rightButton.wasPressedThisFrame || Time.time < _readyTime)
             {
                 return;

@@ -202,6 +202,9 @@ namespace GranVia.Gameplay.Upgrades
         private UpgradeSystem _upgrades;
         private TreeBatch _batch;
         private TreeAudio _audio;
+
+        /// <summary>Los sonidos del árbol, que también usa la rueda de armas (null hasta que se crean).</summary>
+        internal TreeAudio Audio => _audio;
         private TreeBackdrop _backdrop;
 
         private Vector2 _pan;
@@ -532,7 +535,7 @@ namespace GranVia.Gameplay.Upgrades
             _edges.Add(edge);
         }
 
-        private static Color BranchColor(UpgradeBranch branch)
+        internal static Color BranchColor(UpgradeBranch branch)
         {
             return branch switch
             {

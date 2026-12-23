@@ -189,7 +189,10 @@ namespace GranVia.Gameplay
             if (!GameInput.MenuOpen)
             {
                 HandleCursor(keyboard, mouse);
-                HandleLook(mouse);
+                if (!GameInput.WheelOpen)
+                {
+                    HandleLook(mouse);
+                }
             }
 
             HandleMovement(keyboard, Time.deltaTime);
@@ -439,7 +442,7 @@ namespace GranVia.Gameplay
             }
 
             // Punto de mira: el clic y la J apuntan al centro de la pantalla. Un punto de hueso con su borde de tinta.
-            if (Event.current.type == EventType.Repaint && HudPainter.Begin())
+            if (Event.current.type == EventType.Repaint && !GameInput.WheelOpen && HudPainter.Begin())
             {
                 float u = HudPainter.Unit;
                 bool gun = Arsenal.Instance != null && Arsenal.Instance.UsingGun;
@@ -464,8 +467,8 @@ namespace GranVia.Gameplay
                 ? Hint(PrimaryHint(),
                     ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? Loc.T("[Clic dcho] sombra   ", "[Right click] shadow   ") : string.Empty,
                     Arsenal.Instance != null && Arsenal.Instance.HasAnyWeapon
-                      ? Loc.T("[Tab] mejoras   [Esc] soltar ratón", "[Tab] upgrades   [Esc] release mouse")
-                      : Loc.T("[Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón   [F] cámara libre", "[Tab] upgrades   [WASD] walk   [Shift] run   [Esc] release mouse   [F] free camera"))
+                      ? Loc.T("[E] armas   [Tab] mejoras   [Esc] soltar ratón", "[E] weapons   [Tab] upgrades   [Esc] release mouse")
+                      : Loc.T("[E] armas   [Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón   [F] cámara libre", "[E] weapons   [Tab] upgrades   [WASD] walk   [Shift] run   [Esc] release mouse   [F] free camera"))
                 : Loc.T("Clic para mirar con el ratón", "Click to look around with the mouse"));
         }
 

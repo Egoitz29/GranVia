@@ -46,6 +46,7 @@ namespace GranVia.Gameplay
     ///  - 7 minigun (se compra en el árbol, ver <see cref="GranVia.Gameplay.Minigun"/>): clic mantenido, los cañones giran y dispara.
     ///  - 8 lanzagranadas (se compra en el árbol, ver <see cref="GrenadeLauncher"/>): cada clic, una granada que estalla al chocar.
     ///  - 4 imán de almas (se compra en el árbol; es un arma de <see cref="Lab.LabArsenal"/>).
+    ///  - E mantenida (o el botón central del ratón): la rueda de armas (ver <see cref="WeaponWheel"/>).
     ///  - Q con la guadaña en la mano: la lanza como un búmeran, si se ha comprado (ver <see cref="Lab.ScytheBoomerang"/>).
     ///
     /// Las balas atraviesan a varios si se mejora, empujan el cuerpo por donde entran y también mueven a los
@@ -189,10 +190,10 @@ namespace GranVia.Gameplay
         /// <summary>La guadaña está en la mano (no la mano desnuda, que se saca con 1 aunque ya se tenga la guadaña).</summary>
         public bool WieldsScythe => Current == WeaponId.Scythe && ScytheOwned;
 
-        private bool ScytheOwned => _scythe != null && _scythe.HasScythe;
+        internal bool ScytheOwned => _scythe != null && _scythe.HasScythe;
 
         /// <summary>La mano o la guadaña están en uso: manda <see cref="ScytheAttack"/>.</summary>
-        public bool HandFree => !UsingGun && !UsingChainsaw && !UsingKnife && !UsingMinigun && !UsingLauncher && Current != WeaponId.Lab
+        public bool HandFree => !GameInput.WheelOpen && !UsingGun && !UsingChainsaw && !UsingKnife && !UsingMinigun && !UsingLauncher && Current != WeaponId.Lab
                                 && (_view == null || !_view.IsThrowing) && !(WieldsScythe && Lab.ScytheBoomerang.Busy);
 
         public bool HasAnyWeapon => _pistol.Unlocked || _smg.Unlocked || _grenadeCapacity > 0 || _knifeOwned || _chainsawOwned || _minigunOwned
@@ -276,6 +277,20 @@ namespace GranVia.Gameplay
                 ? (Loc.T(_smg.Name, "Submachine gun"), _smg.Ammo, Scaled(_smg.Magazine))
                 : (Loc.T(_pistol.Name, "Pistol"), _pistol.Ammo, Scaled(_pistol.Magazine));
 
+        /// <summary>Balas que le quedan a <paramref name="weapon"/> y las que le caben, esté o no en la mano. false si no lleva balas.</summary>
+        internal bool TryGetAmmo(WeaponId weapon, out int ammo, out int magazine)
+        {
+            (ammo, magazine) = weapon switch
+            {
+                WeaponId.Pistol => (_pistol.Ammo, Scaled(_pistol.Magazine)),
+                WeaponId.Smg => (_smg.Ammo, Scaled(_smg.Magazine)),
+                WeaponId.Minigun when _minigun != null => (_minigun.Ammo, _minigun.Magazine),
+                WeaponId.Launcher when _launcher != null => (_launcher.Ammo, _launcher.Magazine),
+                _ => (0, 0),
+            };
+            return magazine > 0;
+        }
+
         private Gun CurrentGun => Current == WeaponId.Smg ? _smg : Current == WeaponId.Pistol ? _pistol : null;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -286,6 +301,7 @@ namespace GranVia.Gameplay
                 var host = new GameObject(nameof(Arsenal));
                 host.AddComponent<Arsenal>();
                 host.AddComponent<ArsenalHud>();
+                host.AddComponent<WeaponWheel>();
             }
         }
 
@@ -407,7 +423,7 @@ namespace GranVia.Gameplay
 
             bool debugFire = Time.time < _debugFireUntil;
             bool playing = firstPerson && !GameInput.MenuOpen && !GameInput.Cinematic;
-            bool blocked = !playing || (Cursor.lockState != CursorLockMode.Locked && !debugFire);
+            bool blocked = !playing || GameInput.WheelOpen || (Cursor.lockState != CursorLockMode.Locked && !debugFire);
             if (!blocked)
             {
                 HandleSelection();

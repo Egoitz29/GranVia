@@ -26,6 +26,8 @@ más, buscando a gente suelta. Si se abaratara todo para terminar en 2 horas, el
 4. Al jugador lento el principio se le hace muy largo: en 40 minutos solo mata a 1.300 de 50.000.
 5. El juego puede quedarse sin memoria de la gráfica en una partida larga. Pasó una vez, y quizá ya esté arreglado.
 
+Hay varias soluciones para cada problema, comparadas, en [SolucionesDeRitmo.md](SolucionesDeRitmo.md).
+
 **Lo que tenéis que decidir** está al final, en [siete preguntas](#para-decidir-entre-los-dos) con mi propuesta en cada una.
 
 ---
@@ -58,7 +60,8 @@ calle hay 50.000 personas.
 - Lo que cuesta encontrar a los últimos. El bot siempre sabe dónde está el más cercano; una persona, no. **El final real
   será probablemente más largo que el medido.**
 
-La partida acaba con el 99,8 % muerto, porque hay algunos personajes a los que no se puede matar.
+El bot da la partida por acabada cuando quedan 100 vivos (el 99,8 % muerto). Hasta matar al último de verdad hay que sumar
+unos minutos más.
 
 ---
 
@@ -134,6 +137,30 @@ En las tres partidas completas del medio, los últimos 2.500 costaron entre 27 y
 | 130-140 | 76 | Más andar que matar |
 | 140-150 | 32 | Uno cada dos segundos |
 | 150-156 | 16 | Uno cada cuatro segundos, con todo el poder del juego en la mano |
+
+### Con los cuervos por toda la calle
+
+Partida nueva del medio, 23 de diciembre por la tarde, con los mismos precios y los cuervos cazando siempre por toda la calle.
+Las tablas de arriba son de antes de este cambio.
+
+| | Antes | Ahora |
+|---|---|---|
+| Cuervos comprados | min 99 | min 117 |
+| Árbol completo | min 108 (85 % muertos) | min 117 (84 % muertos) |
+| 95 % muertos | min 120 | min 129 |
+| Final | min 156 | **min 135** |
+| Del 95 % al final | 36 min | **6 min** |
+| Del 98 % al final | 21 min | 2 min |
+| Del 99 % al final | 15 min | 1 min |
+| Rato sin nadie a tiro, del 95 % al final | 15 min | menos de 2 min |
+
+- **No gana solo.** Desde que los compra, los cuervos matan a 3.300 de los 7.900 que caen (el 42 %). El resto es casi todo suyo.
+- **Los cuervos solos ya bastarían para el objetivo** de 15 minutos: en ese tramo mataron a unos 170 por minuto (antes, 18).
+- **El jugador también mata más al final**, y eso no se sabe si es solo por los cuervos. Entre una partida y otra se juntaron
+  los cambios de armas y de ciudad de Mikel, y esta se jugó en una versión compilada, no en el editor.
+- **Llegar al 95 % costó 9 minutos más.** Los cuervos no pueden ser la causa, porque aún no los tenía durante casi todo ese
+  tiempo. Compró en otro orden y usó menos el báculo; con una sola partida no se puede decir más.
+- Es sin la guadaña sin tope, que se hizo a la vez en otra tarea.
 
 ### Cuánto mata cada arma
 
@@ -263,9 +290,9 @@ llega a 17 por rayo.
 
 - El tope del tajo pasa de 5 a **8**.
 - Cada nivel de «Brazo largo» suma **2 más**: con los cuatro, **16 por tajo**, casi como el báculo.
-- El eco usa el mismo tope, así que mejora solo.
+- El eco repite el tajo entero. Ahora cuesta 80.000 y solo golpea en un círculo de 1,5 metros.
 
-Con eso, la guadaña debería quedar en unos 8-10 por segundo (estimación). Menos que el báculo y el lanzagranadas en
+Con eso, la guadaña debería quedar en unos 5-8 por segundo, más el eco (estimación). Menos que el báculo y el lanzagranadas en
 cantidad, pero al lado de la gente y con los cortes, que es su gracia.
 
 **Alternativa.** Dejarla floja y bajarla a rango 2, cambiándola por la motosierra. No me gusta: es el arma de la Muerte.
@@ -276,7 +303,7 @@ cantidad, pero al lado de la gente y con los cortes, que es su gracia.
 
 **Trabajo.** Pequeño.
 
-**Cómo comprobarlo.** El bot debe matar con ella al menos la mitad que con el báculo en el mismo tramo.
+**Cómo comprobarlo.** El bot debe matar con ella al menos un tercio que con el báculo en el mismo tramo, el doble que ahora.
 
 ### Tarea 4. Llenar los 51 minutos sin arma nueva
 
@@ -393,7 +420,8 @@ partidas y ajustar precios → 6 → 8. Los precios de ahora son buenos para el 
 
 ## Para decidir entre los dos
 
-1. **¿Los cuervos limpian el final por toda la calle?**
+1. **¿Los cuervos limpian el final por toda la calle?** — **Decidido (23 de diciembre): sí, siempre.** Hecho y medido
+   con el medio: del 95 % al final pasa de 36 minutos a 6. Faltan el lento y el rápido.
    Sí, solo con menos del 10 % vivo / sí, siempre / no. *Yo: sí, solo al final.*
 2. **¿Queréis además «La última hora»?**
    Sí / más adelante / no. *Yo: más adelante. Primero los cuervos, y ver si basta.*
