@@ -22,16 +22,6 @@ MonoBehaviour:
     normalizedPlateauSize: {x: 0.08, y: 2}
     height: 2.5
     rampLength: {x: 18, y: 0}
-  - name: Plaza hundida
-    normalizedCenter: {x: 0.84, y: 0.5}
-    normalizedPlateauSize: {x: 0.06, y: 0.4}
-    height: -1.6
-    rampLength: {x: 10, y: 8}
-  - name: "Mont\xEDculo lateral"
-    normalizedCenter: {x: 0.15, y: 0.25}
-    normalizedPlateauSize: {x: 0.05, y: 0.2}
-    height: 1.2
-    rampLength: {x: 8, y: 6}
   groundMeshResolution: 1
   generateBuildings: 1
   buildingHeightRange: {x: 18, y: 34}
