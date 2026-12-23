@@ -11,6 +11,8 @@ namespace GranVia.Gameplay
     /// <summary>
     /// Guardar y cargar la partida (T15). Se guarda en un JSON en la carpeta de datos del juego:
     /// almas, mejoras, cuántos han muerto, los datos del resumen final y si la sangre está puesta.
+    /// Cada mapa tiene la suya (<see cref="SaveFiles"/>): guardar, cargar y borrar solo tocan la del mapa en el que se está.
+    /// Para saber qué partidas hay sin cargarlas, <see cref="TryGetSummary"/>.
     ///
     /// Se guarda solo cada <see cref="autosaveInterval"/> segundos, al comprar una mejora y al salir;
     /// F5 guarda a mano y Shift+F9 borra la partida guardada. Al empezar, si hay partida, se carga:
@@ -41,6 +43,25 @@ namespace GranVia.Gameplay
             public GameEnding.RunStats stats;
         }
 
+        /// <summary>Lo básico de una partida guardada, para enseñarla sin cargarla.</summary>
+        public readonly struct Summary
+        {
+            public Summary(int dead, int total, DateTime savedAt)
+            {
+                Dead = dead;
+                Total = total;
+                SavedAt = savedAt;
+            }
+
+            public int Dead { get; }
+
+            /// <summary>Población de la calle cuando se guardó.</summary>
+            public int Total { get; }
+
+            /// <summary>Cuándo se guardó, en hora local.</summary>
+            public DateTime SavedAt { get; }
+        }
+
         private enum LoadState { WaitingForCrowd, Restoring, Done }
 
         [Tooltip("Cargar la partida guardada al empezar.")]
@@ -54,6 +75,7 @@ namespace GranVia.Gameplay
         private float _restoreTime;
         private float _nextAutosave;
         private bool _savingPaused;
+        private bool _untouchable;
         private UpgradeSystem _upgrades;
         private string _toast;
         private float _toastTime = -10f;
@@ -63,9 +85,36 @@ namespace GranVia.Gameplay
         /// <summary>Preferencia del editor: cargar la partida al dar a Play (la escribe el menú GranVia).</summary>
         public const string EditorLoadKey = "GranVia.CargarPartidaEnPlay";
 
-        public static string SavePath => Path.Combine(Application.persistentDataPath, "partida.json");
+        /// <summary>Mapa de esta partida: el nombre de su escena. Se fija al empezar para no guardar nunca en el de otra.</summary>
+        public string Map { get; private set; }
+
+        public string SavePath => SaveFiles.PathFor(Map);
 
         public bool HasSave => File.Exists(SavePath);
+
+        /// <summary>
+        /// Lo básico de la partida de un mapa (nombre de su escena, p. ej. <see cref="SaveFiles.OriginalMap"/>) sin
+        /// cargarla. Falso si no tiene o si no se puede leer. Lee el archivo: no llamarlo en cada fotograma.
+        /// </summary>
+        public static bool TryGetSummary(string map, out Summary summary)
+        {
+            summary = default;
+            SaveFiles.ConvertOldSave();
+            string path = SaveFiles.PathFor(map);
+            SaveData data = File.Exists(path) ? ReadSave(path) : null;
+            if (data == null)
+            {
+                return false;
+            }
+
+            if (!DateTime.TryParse(data.savedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime savedAt))
+            {
+                savedAt = File.GetLastWriteTime(path);
+            }
+
+            summary = new Summary(data.dead, data.spawned, savedAt);
+            return true;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
@@ -79,17 +128,21 @@ namespace GranVia.Gameplay
         private void Awake()
         {
             Instance = this;
+            Map = gameObject.scene.name;
+            // Capturas automáticas y laboratorio: la partida guardada ni se lee ni se escribe. Se decide aquí porque una
+            // captura que se pasa de tiempo deja de estar activa justo antes del guardado de salida.
+            _untouchable = DevCapture.Active || Laboratorio.Active;
+            SaveFiles.ConvertOldSave();
             _nextAutosave = Time.time + autosaveInterval;
             bool load = loadOnStart;
 #if UNITY_EDITOR
             // Menú GranVia > Partida > «Cargar partida al dar a Play» (SaveGame no existe hasta Play).
             load &= UnityEditor.EditorPrefs.GetBool(EditorLoadKey, true);
 #endif
-            load &= !DevCapture.Active; // Capturas automáticas: la partida guardada no se toca.
-            load &= !Laboratorio.Active; // En el laboratorio tampoco.
+            load &= !_untouchable;
             if (load && HasSave)
             {
-                _pending = ReadSave();
+                _pending = ReadSave(SavePath);
             }
         }
 
@@ -222,11 +275,11 @@ namespace GranVia.Gameplay
             _state = LoadState.Restoring;
         }
 
-        private static SaveData ReadSave()
+        private static SaveData ReadSave(string path)
         {
             try
             {
-                var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(SavePath));
+                var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(path));
                 if (data == null || data.version > CurrentVersion)
                 {
                     Debug.LogWarning($"SaveGame: la partida guardada no se puede leer (versión {data?.version}). Se empieza de cero.");
@@ -237,7 +290,7 @@ namespace GranVia.Gameplay
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"SaveGame: no se pudo leer {SavePath}: {exception.Message}. Se empieza de cero.");
+                Debug.LogWarning($"SaveGame: no se pudo leer {path}: {exception.Message}. Se empieza de cero.");
                 return null;
             }
         }
@@ -247,9 +300,9 @@ namespace GranVia.Gameplay
         /// <summary>Guarda ahora. Con <paramref name="announce"/> lo dice en pantalla.</summary>
         public void Save(bool announce)
         {
-            if (DevCapture.Active || Laboratorio.Active)
+            if (_untouchable)
             {
-                return; // Capturas automáticas: no se pisa la partida guardada.
+                return;
             }
 
             if (_savingPaused && !announce)
@@ -306,10 +359,10 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Borra la partida guardada (al empezar otra desde el final, o con Shift+F9).</summary>
+        /// <summary>Borra la partida guardada de este mapa (al empezar otra desde el final, o con Shift+F9).</summary>
         public void DeleteSave()
         {
-            if (DevCapture.Active || Laboratorio.Active)
+            if (_untouchable)
             {
                 return;
             }

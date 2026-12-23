@@ -1,26 +1,30 @@
 using System.IO;
+using GranVia.Gameplay;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace GranVia.EditorTools
 {
     /// <summary>
     /// Menú GranVia > Partida, para probar sin la partida guardada sin tener que estar en Play
-    /// (el objeto SaveGame se crea al darle a Play). Las claves y la ruta son las de
-    /// GranVia.Gameplay.SaveGame (EditorLoadKey y SavePath).
+    /// (el objeto SaveGame se crea al darle a Play). Cada mapa tiene su partida:
+    /// se borra la de la escena abierta.
     /// </summary>
     public static class SaveGameMenu
     {
-        private const string LoadKey = "GranVia.CargarPartidaEnPlay";
+        private const string LoadKey = SaveGame.EditorLoadKey;
         private const string LoadMenu = "GranVia/Partida/Cargar partida al dar a Play";
 
-        private static string SavePath => Path.Combine(Application.persistentDataPath, "partida.json");
+        /// <summary>La partida del mapa que está abierto en el editor.</summary>
+        private static string SavePath => SaveFiles.PathFor(SceneManager.GetActiveScene().name);
 
         private const string MovedKey = "GranVia.PartidaTraida";
 
         /// <summary>
         /// Al pasar el proyecto de "My project" a "Gazillion Souls" cambió la carpeta de la partida: la primera vez que se
-        /// abre el editor con el nombre nuevo se copia la que hubiera (la vieja no se toca).
+        /// abre el editor con el nombre nuevo se copia la que hubiera (la vieja no se toca). Era de cuando había una sola
+        /// partida: al dar a Play se convierte en la de la Gran Vía (<see cref="SaveFiles.ConvertOldSave"/>).
         /// </summary>
         [InitializeOnLoadMethod]
         private static void BringOldSave()
@@ -31,11 +35,11 @@ namespace GranVia.EditorTools
             }
 
             string old = Path.Combine(Application.persistentDataPath, "..", "..", "DefaultCompany", "My project", "partida.json");
-            if (File.Exists(old) && !File.Exists(SavePath))
+            if (File.Exists(old) && !File.Exists(SaveFiles.OldPath) && !File.Exists(SaveFiles.PathFor(SaveFiles.OriginalMap)))
             {
-                Directory.CreateDirectory(Application.persistentDataPath);
-                File.Copy(old, SavePath);
-                Debug.Log($"Partida guardada traída a {SavePath}.");
+                Directory.CreateDirectory(SaveFiles.Folder);
+                File.Copy(old, SaveFiles.OldPath);
+                Debug.Log($"Partida guardada traída a {SaveFiles.OldPath}.");
             }
 
             EditorPrefs.SetBool(MovedKey, true);
@@ -58,7 +62,7 @@ namespace GranVia.EditorTools
             return true;
         }
 
-        [MenuItem("GranVia/Partida/Borrar partida guardada", priority = 20)]
+        [MenuItem("GranVia/Partida/Borrar la partida de este mapa", priority = 20)]
         private static void DeleteSave()
         {
             if (EditorApplication.isPlaying)
@@ -67,20 +71,22 @@ namespace GranVia.EditorTools
                 return;
             }
 
+            string map = SceneManager.GetActiveScene().name;
+            SaveFiles.ConvertOldSave(); // Si no, la antigua volvería como partida de la Gran Vía al dar a Play.
             if (!File.Exists(SavePath))
             {
-                Debug.Log("No hay partida guardada.");
+                Debug.Log($"No hay partida guardada de {map}.");
                 return;
             }
 
             File.Delete(SavePath);
-            Debug.Log("Partida guardada borrada. La próxima vez que des a Play empezarás de cero.");
+            Debug.Log($"Partida de {map} borrada. La próxima vez que des a Play en este mapa empezarás de cero.");
         }
 
         [MenuItem("GranVia/Partida/Abrir carpeta de la partida", priority = 21)]
         private static void RevealSave()
         {
-            EditorUtility.RevealInFinder(File.Exists(SavePath) ? SavePath : Application.persistentDataPath);
+            EditorUtility.RevealInFinder(File.Exists(SavePath) ? SavePath : SaveFiles.Folder);
         }
     }
 }
