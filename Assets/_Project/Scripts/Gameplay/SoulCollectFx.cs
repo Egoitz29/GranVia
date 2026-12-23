@@ -911,47 +911,15 @@ namespace GranVia.Gameplay
 
         /// <summary>
         /// Material con mezcla alfa (lo negro oscurece, nada brilla) que además se apaga al acercarse a la cámara,
-        /// para que el gas nunca tape la vista.
+        /// para que el gas nunca tape la vista: de 0,8 m a 0,3 m (el hilo entra por abajo y debe verse llegar).
+        /// Todo eso va en el material de Resources, que mete su shader en el juego compilado; buscándolo por su
+        /// nombre, solo estaba en el editor.
         /// </summary>
         private static Material CreateMaterial(string name, Texture2D texture, Color baseColor)
         {
-            Shader particles = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            Material material;
-            if (particles != null)
-            {
-                material = new Material(particles) { name = name };
-                material.SetFloat("_Surface", 1f);
-                material.SetFloat("_Blend", 0f); // Alfa.
-                material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-                material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-                if (material.HasProperty("_SrcBlendAlpha"))
-                {
-                    material.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
-                    material.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
-                }
-
-                material.SetFloat("_ZWrite", 0f);
-                material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                material.renderQueue = (int)RenderQueue.Transparent;
-                material.SetTexture("_BaseMap", texture);
-                material.SetColor("_BaseColor", baseColor);
-
-                // Se desvanece entre 0,8 m y 0,3 m de la cámara (el hilo entra por abajo y debe verse llegar).
-                if (material.HasProperty("_CameraFadingEnabled"))
-                {
-                    const float nearFade = 0.3f;
-                    const float farFade = 0.8f;
-                    material.SetFloat("_CameraFadingEnabled", 1f);
-                    material.SetFloat("_CameraNearFadeDistance", nearFade);
-                    material.SetFloat("_CameraFarFadeDistance", farFade);
-                    material.SetVector("_CameraFadeParams", new Vector4(nearFade, 1f / (farFade - nearFade), 0f, 0f));
-                    material.EnableKeyword("_FADING_ON");
-                }
-
-                return material;
-            }
-
-            material = new Material(Shader.Find("Sprites/Default")) { name = name, mainTexture = texture, color = baseColor };
+            var material = new Material(Resources.Load<Material>("Souls/SoulParticles")) { name = name };
+            material.SetTexture("_BaseMap", texture);
+            material.SetColor("_BaseColor", baseColor);
             return material;
         }
 
