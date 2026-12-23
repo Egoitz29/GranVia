@@ -10,12 +10,14 @@ namespace GranVia.Crowd
     /// quien va lento da pasos lentos y quien está parado no mueve los pies (sin patinar).
     /// Solo afecta a agentes con modelo animado (componente <see cref="AgentAnimationPhase"/>).
     ///
+    /// Casi siempre lo hace ya <see cref="CrowdLocomotionSystem"/>, con todo lo demás de cada uno. Aquí queda para los frames en
+    /// los que muere gente por zonas: quien cae en este no da un paso más.
+    ///
     /// Va justo después de las muertes y antes del contagio, la sangre y el miedo: su job solo mira si el agente está
     /// muerto, y detrás de esos sistemas (que también escriben <see cref="AgentDeath"/>) tenía que esperarlos a todos,
     /// y el dibujado de la multitud, a él. Lo que contagia el frame lo recoge el siguiente.
     /// </summary>
     [UpdateInGroup(typeof(CrowdSimulationSystemGroup))]
-    [UpdateAfter(typeof(CrowdLocomotionSystem))]
     [UpdateAfter(typeof(AgentDeathSystem))]
     [UpdateBefore(typeof(AgentContagionSystem))]
     [UpdateBefore(typeof(CrowdBloodEventSystem))]
@@ -23,9 +25,11 @@ namespace GranVia.Crowd
     [BurstCompile]
     public partial struct AgentAnimationSystem : ISystem
     {
-        [BurstCompile]
+        private SystemHandle _locomotion;
+
         public void OnCreate(ref SystemState state)
         {
+            _locomotion = state.World.GetOrCreateSystem<CrowdLocomotionSystem>();
             state.RequireForUpdate<CrowdSimulationSettings>();
             state.RequireForUpdate<AgentAnimationPhase>();
         }
@@ -33,21 +37,39 @@ namespace GranVia.Crowd
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            CrowdSimulationSettings settings = SystemAPI.GetSingleton<CrowdSimulationSettings>();
-            float deltaTime = math.min(SystemAPI.Time.DeltaTime, settings.MaxDeltaTime);
+            if (state.WorldUnmanaged.GetUnsafeSystemRef<CrowdLocomotionSystem>(_locomotion).TakeAnimated())
+            {
+                return;
+            }
 
+            CrowdSimulationSettings settings = SystemAPI.GetSingleton<CrowdSimulationSettings>();
             state.Dependency = new AdvanceAnimationPhaseJob
             {
-                DeltaTime = deltaTime,
-                Seed = settings.RandomSeed,
+                Step = new AnimationPhaseStep(settings, SystemAPI.Time.DeltaTime),
             }.ScheduleParallel(state.Dependency);
         }
     }
 
+    /// <summary><see cref="AnimationPhaseStep"/> por su cuenta. La fase de los muertos la lleva <see cref="AgentDeathSystem"/>.</summary>
     [BurstCompile]
     [WithAll(typeof(CrowdAgent))]
-    [WithDisabled(typeof(AgentDeath))] // La fase de los muertos la lleva AgentDeathSystem (animación de muerte).
+    [WithDisabled(typeof(AgentDeath))]
     public partial struct AdvanceAnimationPhaseJob : IJobEntity
+    {
+        public AnimationPhaseStep Step;
+
+        private void Execute(
+            Entity entity,
+            ref AgentAnimationPhase phase,
+            ref AgentAction action,
+            in AgentAnimationGait gait,
+            in AgentVelocity velocity,
+            in AgentActivity activity,
+            in LocalTransform transform) => Step.Execute(entity, ref phase, ref action, gait, velocity, activity, transform);
+    }
+
+    /// <summary>Avanza el paso de cada vivo lo que ha andado.</summary>
+    public struct AnimationPhaseStep
     {
         public float DeltaTime;
         public uint Seed;
@@ -65,7 +87,13 @@ namespace GranVia.Crowd
         /// <summary>Por debajo de esta velocidad (m/s) ya no da pasos: junta los pies en vez de quedarse con uno en el aire.</summary>
         private const float StillSpeed = 0.12f;
 
-        private void Execute(
+        public AnimationPhaseStep(in CrowdSimulationSettings settings, float deltaTime)
+        {
+            DeltaTime = math.min(deltaTime, settings.MaxDeltaTime);
+            Seed = settings.RandomSeed;
+        }
+
+        public void Execute(
             Entity entity,
             ref AgentAnimationPhase phase,
             ref AgentAction action,

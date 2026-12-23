@@ -16,6 +16,9 @@ namespace GranVia.Crowd
     [BurstCompile]
     public partial struct AgentNavigationSystem : ISystem
     {
+        private AgentNavigationStep _step;
+        private bool _ready;
+
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
@@ -37,7 +40,7 @@ namespace GranVia.Crowd
             CrowdEnvironment environment = SystemAPI.GetSingleton<CrowdEnvironment>();
             CrowdSimulationSettings settings = SystemAPI.GetSingleton<CrowdSimulationSettings>();
 
-            state.Dependency = new UpdateAgentNavigationJob
+            _step = new AgentNavigationStep
             {
                 Routes = routes.Value,
                 HeightField = environment.HeightField,
@@ -47,15 +50,23 @@ namespace GranVia.Crowd
                 ElapsedTime = (float)SystemAPI.Time.ElapsedTime,
                 DeltaTime = SystemAPI.Time.DeltaTime,
                 Lanes = new CrowdLanes(environment.BoundsMin, environment.BoundsMax, settings.LaneWidth, environment.HeightField.Value.LargestObstacle),
-                PauseChance = UpdateAgentNavigationJob.PauseChanceFor(settings.StandingShare),
-            }.ScheduleParallel(state.Dependency);
+                PauseChance = AgentNavigationStep.PauseChanceFor(settings.StandingShare),
+            };
+            _ready = true;
+        }
+
+        /// <summary>Lo que hay que hacer con cada uno este frame, para <see cref="CrowdLocomotionSystem"/>.</summary>
+        internal bool Take(out AgentNavigationStep step)
+        {
+            step = _step;
+            bool ready = _ready;
+            _ready = false;
+            return ready;
         }
     }
 
-    [BurstCompile]
-    [WithAll(typeof(CrowdAgent))]
-    [WithDisabled(typeof(AgentDeath))] // Los muertos ya no van a ninguna parte.
-    public partial struct UpdateAgentNavigationJob : IJobEntity
+    /// <summary>A dónde va cada vivo. Los muertos ya no van a ninguna parte.</summary>
+    public struct AgentNavigationStep
     {
         /// <summary>Fracción de la velocidad deseada con la que arranca un agente recién colocado.</summary>
         private const float InitialSpeedFraction = 0.5f;
@@ -130,7 +141,7 @@ namespace GranVia.Crowd
         /// <summary>Hueco que se deja entre el punto de destino y el mobiliario.</summary>
         private const float ObstacleMargin = 1f;
 
-        private void Execute(
+        public void Execute(
             Entity entity,
             ref AgentNavigation navigation,
             ref AgentLocomotion locomotion,

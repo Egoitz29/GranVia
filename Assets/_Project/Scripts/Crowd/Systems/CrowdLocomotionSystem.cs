@@ -9,8 +9,9 @@ using Unity.Transforms;
 namespace GranVia.Crowd
 {
     /// <summary>
-    /// Decide CÓMO se mueve cada agente (<see cref="SteerAgentsJob"/>): fuerzas de objetivo, evitación y separación,
-    /// integración, adaptación al relieve y orientación.
+    /// Decide CÓMO se mueve cada agente (<see cref="SteerAgentsStep"/>): fuerzas de objetivo, evitación y separación,
+    /// integración, adaptación al relieve y orientación. Y, con lo que han preparado los sistemas de antes, los pone en
+    /// marcha a todos en una sola pasada (<see cref="WalkCrowdJob"/>).
     /// Lo que le hacen sus vecinos, que es lo caro, ya viene calculado del final del frame anterior: ver
     /// <see cref="CrowdNeighborSystem"/>. Cada uno escribe solo lo suyo, así que no hay condiciones de carrera.
     /// </summary>
@@ -19,19 +20,35 @@ namespace GranVia.Crowd
     [BurstCompile]
     public partial struct CrowdLocomotionSystem : ISystem
     {
-        private EntityQuery _agentQuery;
+        private SystemHandle _navigation;
+        private SystemHandle _activity;
+        private SystemHandle _action;
         private SystemHandle _neighbors;
+        private EntityQuery _agentQuery;
+
+        /// <summary>
+        /// Las órdenes de muerte. Es una consulta aparte del sistema a propósito: si contara como suya, quien las aplica
+        /// (<see cref="AgentDeathSystem"/>, en el hilo principal) esperaría a que acabara de andar toda la multitud.
+        /// </summary>
+        private EntityQuery _killQuery;
+        private bool _animated;
 
         public void OnCreate(ref SystemState state)
         {
+            _navigation = state.World.GetOrCreateSystem<AgentNavigationSystem>();
+            _activity = state.World.GetOrCreateSystem<AgentActivitySystem>();
+            _action = state.World.GetOrCreateSystem<AgentActionSystem>();
+            _neighbors = state.World.GetOrCreateSystem<CrowdNeighborSystem>();
+
             _agentQuery = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, AgentSlot, AgentLocomotion, AgentNavigation, AgentFear, AgentActivity>()
+                .WithAll<CrowdAgent, AgentSlot, AgentFear>()
+                .WithAllRW<AgentNavigation, AgentActivity>()
+                .WithAllRW<AgentLocomotion, AgentRandom>()
                 .WithAllRW<AgentVelocity, LocalTransform>()
                 .WithPresent<AgentDeath>() // Vivos y muertos: a los muertos se les para.
                 .WithNone<AgentSettled>() // Menos los ya asentados, que hace rato que están parados.
                 .Build(ref state);
-
-            _neighbors = state.World.GetOrCreateSystem<CrowdNeighborSystem>();
+            _killQuery = new EntityQueryBuilder(Allocator.Temp).WithAll<CrowdKillCommand>().Build(state.EntityManager);
 
             state.RequireForUpdate<CrowdSimulationSettings>();
             state.RequireForUpdate<CrowdEnvironment>();
@@ -44,33 +61,64 @@ namespace GranVia.Crowd
             CrowdSimulationSettings settings = SystemAPI.GetSingleton<CrowdSimulationSettings>();
             CrowdEnvironment environment = SystemAPI.GetSingleton<CrowdEnvironment>();
             SystemAPI.TryGetSingleton(out CrowdPlayerObstacle player); // Sin jugador: Active = false.
-
             float deltaTime = math.min(SystemAPI.Time.DeltaTime, settings.MaxDeltaTime);
-            if (deltaTime <= 0f || !environment.HeightField.IsCreated)
-            {
-                return;
-            }
 
-            NativeArray<NeighborInfluence> influences = state.WorldUnmanaged
-                .GetUnsafeSystemRef<CrowdNeighborSystem>(_neighbors)
-                .Take(out JobHandle ready);
-            state.Dependency = new SteerAgentsJob
+            // Quien muere en este frame por una orden no da un paso más: entonces los pasos van detrás de las muertes, en
+            // AgentAnimationSystem.
+            _animated = !_killQuery.TryGetSingletonBuffer(out DynamicBuffer<CrowdKillCommand> orders, true) || orders.Length == 0;
+
+            WorldUnmanaged world = state.WorldUnmanaged;
+            state.Dependency = new WalkCrowdJob
             {
-                Influences = influences,
-                HeightField = environment.HeightField,
-                BoundsMin = environment.BoundsMin,
-                BoundsMax = environment.BoundsMax,
-                Settings = settings,
-                Player = player,
-                DeltaTime = deltaTime,
-                ElapsedTime = (float)SystemAPI.Time.ElapsedTime,
-            }.ScheduleParallel(_agentQuery, JobHandle.CombineDependencies(state.Dependency, ready));
+                Navigates = world.GetUnsafeSystemRef<AgentNavigationSystem>(_navigation).Take(out AgentNavigationStep navigation),
+                Navigation = navigation,
+                UsesPlaces = world.GetUnsafeSystemRef<AgentActivitySystem>(_activity).Take(out UsePlacesStep places),
+                Places = places,
+                Acts = world.GetUnsafeSystemRef<AgentActionSystem>(_action).Take(out AgentActionSystem.ActStep action),
+                Action = action,
+                Steers = deltaTime > 0f && environment.HeightField.IsCreated,
+                Steering = new SteerAgentsStep
+                {
+                    Influences = world.GetUnsafeSystemRef<CrowdNeighborSystem>(_neighbors).Take(out JobHandle influencesReady),
+                    HeightField = environment.HeightField,
+                    BoundsMin = environment.BoundsMin,
+                    BoundsMax = environment.BoundsMax,
+                    Settings = settings,
+                    Player = player,
+                    DeltaTime = deltaTime,
+                    ElapsedTime = (float)SystemAPI.Time.ElapsedTime,
+                },
+                Animates = _animated,
+                Animation = new AnimationPhaseStep(settings, SystemAPI.Time.DeltaTime),
+                EntityHandle = SystemAPI.GetEntityTypeHandle(),
+                DeathHandle = SystemAPI.GetComponentTypeHandle<AgentDeath>(true),
+                SlotHandle = SystemAPI.GetComponentTypeHandle<AgentSlot>(true),
+                FearHandle = SystemAPI.GetComponentTypeHandle<AgentFear>(true),
+                GaitHandle = SystemAPI.GetComponentTypeHandle<AgentAnimationGait>(true),
+                NavigationHandle = SystemAPI.GetComponentTypeHandle<AgentNavigation>(),
+                ActivityHandle = SystemAPI.GetComponentTypeHandle<AgentActivity>(),
+                ActionHandle = SystemAPI.GetComponentTypeHandle<AgentAction>(),
+                LocomotionHandle = SystemAPI.GetComponentTypeHandle<AgentLocomotion>(),
+                RandomHandle = SystemAPI.GetComponentTypeHandle<AgentRandom>(),
+                VelocityHandle = SystemAPI.GetComponentTypeHandle<AgentVelocity>(),
+                TransformHandle = SystemAPI.GetComponentTypeHandle<LocalTransform>(),
+                FadeHandle = SystemAPI.GetComponentTypeHandle<AgentFade>(),
+                FadeDirectionHandle = SystemAPI.GetComponentTypeHandle<AgentFadeDirection>(),
+                PhaseHandle = SystemAPI.GetComponentTypeHandle<AgentAnimationPhase>(),
+            }.ScheduleParallel(_agentQuery, JobHandle.CombineDependencies(state.Dependency, influencesReady));
+        }
+
+        /// <summary>Si este frame ya se ha avanzado el paso de cada uno (ver <see cref="AgentAnimationSystem"/>).</summary>
+        internal bool TakeAnimated()
+        {
+            bool animated = _animated;
+            _animated = false;
+            return animated;
         }
     }
 
-    /// <summary>Calcula la nueva velocidad y posición de cada agente.</summary>
-    [BurstCompile]
-    public partial struct SteerAgentsJob : IJobEntity
+    /// <summary>Calcula la nueva velocidad y posición de cada vivo.</summary>
+    public struct SteerAgentsStep
     {
         /// <summary>Por debajo de esta velocidad (m/s) no se reorienta el cuerpo, evita giros erráticos al estar parado.</summary>
         private const float MinSpeedToTurn = 0.15f;
@@ -102,23 +150,15 @@ namespace GranVia.Crowd
         public float DeltaTime;
         public float ElapsedTime;
 
-        private void Execute(
+        public void Execute(
             ref LocalTransform transform,
             ref AgentVelocity velocity,
             in AgentSlot slot,
             in AgentLocomotion locomotion,
             in AgentNavigation navigation,
             in AgentFear fear,
-            in AgentActivity activity,
-            EnabledRefRO<AgentDeath> isDying)
+            in AgentActivity activity)
         {
-            if (isDying.ValueRO)
-            {
-                // Un muerto se queda quieto donde cayó (los vivos le pasan por encima, ver MeasureNeighborsJob).
-                velocity.Value = float2.zero;
-                return;
-            }
-
             if (activity.IsPlaced)
             {
                 return; // Sentado o entre muebles: lo coloca AgentActivitySystem y los demás lo rodean.

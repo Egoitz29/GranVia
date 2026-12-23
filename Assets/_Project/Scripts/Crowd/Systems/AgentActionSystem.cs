@@ -41,6 +41,8 @@ namespace GranVia.Crowd
         private EntityQuery _populationQuery;
         private int _alive;
         private float _alarm;
+        private ActStep _step;
+        private bool _ready;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -75,7 +77,7 @@ namespace GranVia.Crowd
 
             SystemAPI.TryGetSingleton(out CrowdViewpoint viewpoint);
             SystemAPI.TryGetSingleton(out CrowdPlayerObstacle player);
-            state.Dependency = new ActJob
+            _step = new ActStep
             {
                 Durations = gestures.Durations,
                 Settings = settings,
@@ -83,13 +85,21 @@ namespace GranVia.Crowd
                 Player = player,
                 Alarm = _alarm,
                 DeltaTime = deltaTime,
-            }.ScheduleParallel(state.Dependency);
+            };
+            _ready = true;
         }
 
-        [BurstCompile]
-        [WithAll(typeof(CrowdAgent))]
-        [WithDisabled(typeof(AgentDeath))]
-        private partial struct ActJob : IJobEntity
+        /// <summary>Lo que hay que hacer con cada uno este frame, para <see cref="CrowdLocomotionSystem"/>.</summary>
+        internal bool Take(out ActStep step)
+        {
+            step = _step;
+            bool ready = _ready;
+            _ready = false;
+            return ready;
+        }
+
+        /// <summary>Lo que hace cada vivo por la calle además de andar.</summary>
+        internal struct ActStep
         {
             /// <summary>Hasta dónde (m) de la cámara se para la gente a hacer algo.</summary>
             private const float StageDistance = 32f;
@@ -118,14 +128,14 @@ namespace GranVia.Crowd
 
             private const float Scared = 0.36f;
 
-            [Unity.Collections.ReadOnly] public Unity.Collections.FixedList512Bytes<float> Durations;
+            public FixedList512Bytes<float> Durations;
             public CrowdSimulationSettings Settings;
             public CrowdViewpoint Viewpoint;
             public CrowdPlayerObstacle Player;
             public float Alarm;
             public float DeltaTime;
 
-            private void Execute(
+            public void Execute(
                 ref AgentAction action,
                 ref AgentNavigation navigation,
                 ref AgentLocomotion locomotion,

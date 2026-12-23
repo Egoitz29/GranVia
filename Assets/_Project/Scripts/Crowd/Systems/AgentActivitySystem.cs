@@ -30,6 +30,8 @@ namespace GranVia.Crowd
         private NativeQueue<PlaceClaim> _claims;
         private NativeReference<float> _fillLeft;
         private uint _frame;
+        private UsePlacesStep _step;
+        private bool _ready;
         private AssignPlacesJob _pendingAssignment;
         private bool _hasPendingAssignment;
 
@@ -37,6 +39,15 @@ namespace GranVia.Crowd
         {
             _claims = new NativeQueue<PlaceClaim>(Allocator.Persistent);
             _fillLeft = new NativeReference<float>(Allocator.Persistent);
+            _places = new NativeArray<PlaceState>(1, Allocator.Persistent);
+            _company = new NativeArray<byte>(1, Allocator.Persistent);
+
+            // CrowdLocomotionSystem mete este paso en su job aunque aquí no haya nada que hacer: los arrays tienen que existir.
+            _step = new UsePlacesStep { States = _places, Company = _company, Claims = _claims.AsParallelWriter(), FillLeft = _fillLeft };
+
+            // Los jobs que usan esos arrays los programan otros sistemas, y todos escriben AgentActivity: al declararlo, la
+            // dependencia de este los incluye.
+            state.GetComponentTypeHandle<AgentActivity>();
             state.RequireForUpdate<CrowdSimulationSettings>();
             state.RequireForUpdate<CrowdEnvironment>();
             state.RequireForUpdate<CrowdPlaces>();
@@ -46,8 +57,9 @@ namespace GranVia.Crowd
 
         public void OnDestroy(ref SystemState state)
         {
-            // El reparto lo programa otro sistema: puede quedar un job suyo usando estos arrays.
+            // Los jobs que usan estos arrays los programan otros sistemas: puede quedar alguno.
             state.EntityManager.CompleteAllTrackedJobs();
+            _ready = false;
             _hasPendingAssignment = false;
             _claims.Dispose();
             _fillLeft.Dispose();
@@ -90,7 +102,7 @@ namespace GranVia.Crowd
             CrowdGestures gestures = SystemAPI.GetSingleton<CrowdGestures>();
             bool open = settings.RecycleMode == CrowdRecycleMode.ClosedStreet && settings.PlaceUse > 0f;
 
-            state.Dependency = new UsePlacesJob
+            _step = new UsePlacesStep
             {
                 Set = set,
                 States = _places,
@@ -105,10 +117,10 @@ namespace GranVia.Crowd
                 Open = open,
                 Frame = _frame,
                 DeltaTime = deltaTime,
-            }.ScheduleParallel(state.Dependency);
+            };
+            _ready = true;
 
-            // El reparto (un solo hilo) lo programa AgentPlaceAssignmentSystem al final del grupo. Aquí iba entre este
-            // job y la dirección de los peatones, que lo esperaba sin necesitarlo: la dirección no mira los sitios.
+            // El reparto (un solo hilo) lo programa AgentPlaceAssignmentSystem al final del grupo, para que nadie lo espere.
             _pendingAssignment = new AssignPlacesJob
             {
                 Set = set,
@@ -122,6 +134,15 @@ namespace GranVia.Crowd
                 Seed = math.hash(new uint2(settings.RandomSeed, _frame)) | 1u,
             };
             _hasPendingAssignment = true;
+        }
+
+        /// <summary>Lo que hay que hacer con cada uno este frame, para <see cref="CrowdLocomotionSystem"/>.</summary>
+        internal bool Take(out UsePlacesStep step)
+        {
+            step = _step;
+            bool ready = _ready;
+            _ready = false;
+            return ready;
         }
 
         /// <summary>El reparto de los sitios pedidos este frame, para <see cref="AgentPlaceAssignmentSystem"/>.</summary>
@@ -196,10 +217,7 @@ namespace GranVia.Crowd
     }
 
     /// <summary>Cada vivo: si no hace nada, mira si le apetece un sitio; si ya tiene uno, sigue con lo suyo.</summary>
-    [BurstCompile]
-    [WithAll(typeof(CrowdAgent))]
-    [WithDisabled(typeof(AgentDeath))]
-    public partial struct UsePlacesJob : IJobEntity
+    public struct UsePlacesStep
     {
         /// <summary>A qué distancia (m) ve un sitio libre.</summary>
         private const float SightDistance = 6.5f;
@@ -239,7 +257,7 @@ namespace GranVia.Crowd
         public uint Frame;
         public float DeltaTime;
 
-        private void Execute(
+        public void Execute(
             Entity entity,
             ref AgentActivity activity,
             ref AgentNavigation navigation,
@@ -727,7 +745,7 @@ namespace GranVia.Crowd
         private float VacantFor(StreetPlaceKind kind, ref Random random)
         {
             const float Approach = 9f; // Lo que pasa, de media, desde que queda libre hasta que el siguiente se instala.
-            float2 stay = UsePlacesJob.StayFor(kind);
+            float2 stay = UsePlacesStep.StayFor(kind);
             float vacant = 0.5f * (stay.x + stay.y) * (1f - PlaceUse) / PlaceUse * random.NextFloat(0.3f, 1.7f);
             return math.max(0f, vacant - Approach);
         }
