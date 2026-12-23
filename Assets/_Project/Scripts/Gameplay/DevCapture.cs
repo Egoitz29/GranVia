@@ -399,7 +399,7 @@ namespace GranVia.Gameplay
                 case "sangrehoja": // sangrehoja [on|off] : quita o pone la sangre del juego y dice cuánta lleva la hoja de la guadaña
                     if (parts.Length > 1)
                     {
-                        BloodStains.Instance.BloodEnabled = parts[1] == "on";
+                        GameSettings.Blood = parts[1] == "on";
                     }
 
                     Log($"sangrehoja: nivel {Arsenal.Instance.View.Scythe.BloodLevel}, sangre {BloodStains.Instance.BloodEnabled}");

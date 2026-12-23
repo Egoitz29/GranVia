@@ -251,9 +251,10 @@ namespace GranVia.Gameplay
             AgentCut.TouchFade = GUILayout.Toggle(AgentCut.TouchFade, " Toque: lerp con pulso");
             GUILayout.EndHorizontal();
 
-            if (BloodStains.Instance != null)
+            bool blood = GUILayout.Toggle(GameSettings.Blood, " Sangre");
+            if (blood != GameSettings.Blood)
             {
-                BloodStains.Instance.BloodEnabled = GUILayout.Toggle(BloodStains.Instance.BloodEnabled, " Sangre");
+                GameSettings.Blood = blood;
             }
 
             if (Arsenal.Instance != null)

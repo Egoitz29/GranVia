@@ -15,7 +15,7 @@ namespace GranVia.Gameplay
     /// en una llamada por anillo; al llenarse, lo nuevo sustituye a lo más viejo. Las gotas solo salen cerca de la
     /// cámara y nadie las mueve: su vuelo es una parábola que calcula el shader (BloodDrop.shader). Rojo vivo un par de
     /// minutos y luego tinta (BloodStain.shader).
-    /// Se quita y se pone con <see cref="BloodEnabled"/> (tecla B en depuración) para decidir si encaja.
+    /// Se quita y se pone en los ajustes (<see cref="GameSettings.Blood"/>; tecla B en las versiones de prueba).
     /// </summary>
     [DefaultExecutionOrder(50)]
     public sealed class BloodStains : MonoBehaviour
@@ -57,9 +57,6 @@ namespace GranVia.Gameplay
         private const int DropVertices = 60; // Icosaedro: 20 caras sueltas.
         private const float DropGravity = 13f;
 
-        [Tooltip("Interruptor de la sangre: manchas y salpicaduras.")]
-        [SerializeField] private bool bloodEnabled = true;
-
         [Tooltip("Manchas como máximo. Al llenarse, las nuevas sustituyen a las más viejas.")]
         [SerializeField, Min(64)] private int capacity = 20000;
 
@@ -96,10 +93,14 @@ namespace GranVia.Gameplay
 
         public static BloodStains Instance { get; private set; }
 
+        /// <summary>
+        /// Si hay sangre: lo que diga el ajuste del jugador (<see cref="GameSettings.Blood"/>). Escribirlo no hace nada: solo lo
+        /// intentan las partidas guardadas, que la llevaban dentro, y cargar una no debe cambiar los ajustes.
+        /// </summary>
         public bool BloodEnabled
         {
-            get => bloodEnabled;
-            set => bloodEnabled = value;
+            get => GameSettings.Blood;
+            set { }
         }
 
         public int StainCount => _stains != null ? _stains.Count : 0;
@@ -158,9 +159,9 @@ namespace GranVia.Gameplay
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.bKey.wasPressedThisFrame && !GameInput.MenuOpen)
+            if (GameInput.DevKeys && keyboard != null && keyboard.bKey.wasPressedThisFrame && !GameInput.MenuOpen)
             {
-                bloodEnabled = !bloodEnabled;
+                GameSettings.Blood = !GameSettings.Blood;
             }
         }
 
@@ -176,8 +177,8 @@ namespace GranVia.Gameplay
                 }
             }
 
-            _events.CollectStains = bloodEnabled;
-            if (bloodEnabled)
+            _events.CollectStains = BloodEnabled;
+            if (BloodEnabled)
             {
                 ConsumeEvents();
                 BleedGibs();
@@ -335,7 +336,7 @@ namespace GranVia.Gameplay
         /// <summary>El surtidor de una muerte, pero saliendo de la herida: hacia <paramref name="normal"/> (fuera del cuerpo) y hacia arriba.</summary>
         public void SplashFrom(Vector3 wound, Vector3 normal)
         {
-            if (!bloodEnabled || _drops == null)
+            if (!BloodEnabled || _drops == null)
             {
                 return;
             }
@@ -354,7 +355,7 @@ namespace GranVia.Gameplay
         /// <summary>Salpicadura dirigida: la bala saca la sangre por donde sale.</summary>
         public void Spray(Vector3 position, Vector3 direction, float amount)
         {
-            if (!bloodEnabled || _drops == null)
+            if (!BloodEnabled || _drops == null)
             {
                 return;
             }
@@ -376,7 +377,7 @@ namespace GranVia.Gameplay
         /// </summary>
         public void Jet(Vector3 position, Vector3 direction, int drops, Vector2 speed, float spread, Vector2 size, bool stain = true)
         {
-            if (!bloodEnabled || _drops == null)
+            if (!BloodEnabled || _drops == null)
             {
                 return;
             }
@@ -397,7 +398,7 @@ namespace GranVia.Gameplay
         /// </summary>
         public void Burst(Vector3 center, float radius, float amount)
         {
-            if (!bloodEnabled || _drops == null || amount <= 0f)
+            if (!BloodEnabled || _drops == null || amount <= 0f)
             {
                 return;
             }

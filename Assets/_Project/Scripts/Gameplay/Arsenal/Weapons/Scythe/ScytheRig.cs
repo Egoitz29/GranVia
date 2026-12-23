@@ -267,7 +267,7 @@ namespace GranVia.Gameplay
             Transform root = View.Root;
             _model.SetPositionAndRotation(Vector3.Lerp(root.TransformPoint(_flownPosition), Holder.position, k),
                 Quaternion.Slerp(root.rotation * _flownRotation, Holder.rotation, k));
-            _model.localScale = Vector3.one * Mathf.Lerp(_flownSize / Holder.lossyScale.x, 1f, k);
+            _model.localScale = Vector3.one * Mathf.Lerp(_flownSize / Holder.localScale.x, 1f, k);
         }
 
         /// <summary>Dónde está ahora la punta de la hoja en el mundo (la cámara de brazos va en la misma pose que la principal).</summary>
@@ -283,7 +283,7 @@ namespace GranVia.Gameplay
             GameObject copy = UnityEngine.Object.Instantiate(_model.gameObject);
             copy.name = "Guadaña lanzada";
             copy.transform.SetPositionAndRotation(_model.position, _model.rotation);
-            copy.transform.localScale = _model.lossyScale;
+            copy.transform.localScale = Vector3.one * (Holder.localScale.x * _model.localScale.x); // Sin lo que estira la lente de los brazos.
             for (int i = 1; i <= BloodLevels; i++)
             {
                 WeaponPart blood = Part("Blood" + i);
@@ -482,6 +482,7 @@ namespace GranVia.Gameplay
             Camera camera = View.ArmsCamera;
             Transform eye = camera.transform;
             float tan = Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * (1f + m.shaftEndMargin);
+            float thickness = m.shaftEndRadius * View.Root.lossyScale.y; // La lente de los brazos también lo ensancha.
             float push = 0f;
             for (int i = 0; i <= 4; i++)
             {
@@ -494,9 +495,9 @@ namespace GranVia.Gameplay
                 float halfHeight = point.z * tan;
                 float halfWidth = halfHeight * camera.aspect;
                 // Cerca de los lados o del borde de arriba se empuja menos, para que no haya saltos al cruzarlos.
-                float inside = Mathf.Clamp01((halfWidth + m.shaftEndRadius - Mathf.Abs(point.x)) / (0.15f * halfWidth))
-                               * Mathf.Clamp01((halfHeight + m.shaftEndRadius - point.y) / (0.15f * halfHeight));
-                push = Mathf.Max(push, (point.y + halfHeight + m.shaftEndRadius) * inside);
+                float inside = Mathf.Clamp01((halfWidth + thickness - Mathf.Abs(point.x)) / (0.15f * halfWidth))
+                               * Mathf.Clamp01((halfHeight + thickness - point.y) / (0.15f * halfHeight));
+                push = Mathf.Max(push, (point.y + halfHeight + thickness) * inside);
             }
 
             if (push > 0f)
