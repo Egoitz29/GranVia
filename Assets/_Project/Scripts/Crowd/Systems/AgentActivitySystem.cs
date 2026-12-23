@@ -287,7 +287,7 @@ namespace GranVia.Crowd
                     Place(place, 1f, ref transform);
                     transform.Rotation = Facing(place.Facing);
                     velocity.Value = float2.zero;
-                    StartUsing(place, ref activity, ref random.Value);
+                    StartUsing(place, action.IsActor, ref activity, ref random.Value);
                     // Cada uno por donde iba: si no, todos harían lo mismo a la vez.
                     activity.Time = random.Value.NextFloat(0f, 0.95f);
                     activity.Left *= random.Value.NextFloat(0.1f, 1f);
@@ -307,7 +307,7 @@ namespace GranVia.Crowd
                     return;
 
                 case ActivityStage.Settling:
-                    Settle(place, scared, ref activity, ref velocity, ref transform, ref phase, ref random.Value);
+                    Settle(place, scared, action.IsActor, ref activity, ref velocity, ref transform, ref phase, ref random.Value);
                     return;
 
                 case ActivityStage.Sitting:
@@ -322,7 +322,7 @@ namespace GranVia.Crowd
                     }
                     else if (activity.Time >= 1f)
                     {
-                        StartUsing(place, ref activity, ref random.Value);
+                        StartUsing(place, action.IsActor, ref activity, ref random.Value);
                     }
 
                     return;
@@ -343,7 +343,7 @@ namespace GranVia.Crowd
                     if (finished)
                     {
                         activity.Time = 0f;
-                        activity.Gesture = PickGesture(activity.Place, ref random.Value);
+                        activity.Gesture = PickGesture(activity.Place, action.IsActor, ref random.Value);
                     }
 
                     phase.Value = AgentAnimationPhase.Gesture(activity.Gesture, activity.Time);
@@ -432,7 +432,7 @@ namespace GranVia.Crowd
 
         /// <summary>Junta los pies y se gira: de esa pose salen todos los gestos.</summary>
         private void Settle(
-            in StreetPlace place, bool scared, ref AgentActivity activity, ref AgentVelocity velocity,
+            in StreetPlace place, bool scared, bool isActor, ref AgentActivity activity, ref AgentVelocity velocity,
             ref LocalTransform transform, ref AgentAnimationPhase phase, ref Random random)
         {
             velocity.Value = float2.zero;
@@ -461,16 +461,16 @@ namespace GranVia.Crowd
             }
             else
             {
-                StartUsing(place, ref activity, ref random);
+                StartUsing(place, isActor, ref activity, ref random);
             }
         }
 
-        private void StartUsing(in StreetPlace place, ref AgentActivity activity, ref Random random)
+        private void StartUsing(in StreetPlace place, bool isActor, ref AgentActivity activity, ref Random random)
         {
             Enter(ActivityStage.Using, ref activity);
-            activity.Gesture = PickGesture(activity.Place, ref random);
+            activity.Gesture = PickGesture(activity.Place, isActor, ref random);
             float2 stay = StayFor(place.Kind);
-            activity.Left = random.NextFloat(stay.x, stay.y) * (IsPerformer(activity.Place) ? 2f : 1f);
+            activity.Left = random.NextFloat(stay.x, stay.y) * (isActor && IsPerformer(activity.Place) ? 2f : 1f);
         }
 
         private bool IsPerformer(int place) => HasActions && Set.Value.Performer[Set.Value.Places[place].Group] == place;
@@ -505,12 +505,12 @@ namespace GranVia.Crowd
         }
 
         /// <summary>Con compañía se charla; solo, se mira alrededor. En la terraza, además, se bebe.</summary>
-        private CrowdGesture PickGesture(int index, ref Random random)
+        private CrowdGesture PickGesture(int index, bool isActor, ref Random random)
         {
             StreetPlace place = Set.Value.Places[index];
             bool accompanied = Company[place.Group] > 1;
             float luck = random.NextFloat();
-            if (HasActions && PickAction(index, place, accompanied, ref random, out CrowdAction action))
+            if (HasActions && isActor && PickAction(index, place, accompanied, ref random, out CrowdAction action))
             {
                 return (CrowdGesture)(int)action;
             }
@@ -530,7 +530,7 @@ namespace GranVia.Crowd
             }
         }
 
-        /// <summary>Lo que se hace en un sitio además de los gestos de siempre: actuar, aplaudir, leer el periódico, hacer fotos...</summary>
+        /// <summary>Lo que se hace en un sitio además de los gestos de siempre: actuar, leer el periódico, hacer fotos... Solo los pocos que hacen acciones.</summary>
         private bool PickAction(int index, in StreetPlace place, bool accompanied, ref Random random, out CrowdAction action)
         {
             float luck = random.NextFloat();
@@ -539,14 +539,6 @@ namespace GranVia.Crowd
             if (performer == index)
             {
                 action = ShowOf(place.Group);
-            }
-            else if (performer >= 0 && States[performer].Status == AgentActivitySystem.PlaceStatus.Taken)
-            {
-                action = luck < 0.45f ? CrowdAction.Clap
-                    : luck < 0.6f ? CrowdAction.Film
-                    : luck < 0.72f ? CrowdAction.Photo
-                    : luck < 0.86f ? CrowdAction.CrossArms
-                    : CrowdAction.None;
             }
             else if (place.Kind == StreetPlaceKind.Bench)
             {

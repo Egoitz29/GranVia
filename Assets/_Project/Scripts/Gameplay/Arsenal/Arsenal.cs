@@ -87,7 +87,7 @@ namespace GranVia.Gameplay
             public bool Minigun;
             public bool Launcher;
             public bool SoulMagnet;
-            public bool ScytheBoomerang;
+            public int ScytheBoomerang; // Niveles.
             public bool PlagueStaff;
         }
 
@@ -192,6 +192,11 @@ namespace GranVia.Gameplay
 
         internal bool ScytheOwned => _scythe != null && _scythe.HasScythe;
 
+        /// <summary>Lo que se lleva en la mano es magia: la mano desnuda, el báculo u otra de la ranura 4 (menos la guadaña búmeran, que tiene su propia Q).</summary>
+        public bool HoldsMagic => Current == WeaponId.None || (Current == WeaponId.Scythe && !ScytheOwned)
+                                  || (Current == WeaponId.Lab && Lab.LabArsenal.Instance != null
+                                      && Lab.LabArsenal.Instance.Current is not null and not Lab.ScytheBoomerang);
+
         /// <summary>La mano o la guadaña están en uso: manda <see cref="ScytheAttack"/>.</summary>
         public bool HandFree => !GameInput.WheelOpen && !UsingGun && !UsingChainsaw && !UsingKnife && !UsingMinigun && !UsingLauncher && Current != WeaponId.Lab
                                 && (_view == null || !_view.IsThrowing) && !(WieldsScythe && Lab.ScytheBoomerang.Busy);
@@ -206,7 +211,10 @@ namespace GranVia.Gameplay
         public bool PlagueStaffOwned { get; private set; }
 
         /// <summary>Comprada la guadaña búmeran: con la guadaña en la mano, Q la lanza (ver <see cref="Lab.ScytheBoomerang"/>).</summary>
-        public bool ScytheBoomerangOwned { get; private set; }
+        public bool ScytheBoomerangOwned => ScytheBoomerangLevel > 0;
+
+        /// <summary>Niveles comprados de la guadaña búmeran: cada uno la hace llegar más lejos y ser más grande.</summary>
+        public int ScytheBoomerangLevel { get; private set; }
         public int Grenades { get; private set; }
         public int GrenadeCapacity => _grenadeCapacity;
         public float GrenadeProgress => Grenades >= _grenadeCapacity ? 1f : Mathf.Clamp01(_grenadeTimer / GrenadeRecharge);
@@ -357,7 +365,7 @@ namespace GranVia.Gameplay
             _launcherOwned = unlocks.Launcher;
             SoulMagnetOwned = unlocks.SoulMagnet;
             PlagueStaffOwned = unlocks.PlagueStaff;
-            ScytheBoomerangOwned = unlocks.ScytheBoomerang;
+            ScytheBoomerangLevel = unlocks.ScytheBoomerang;
             _pistol.Unlocked = pistol;
             _smg.Unlocked = smg;
             if (grenades > _grenadeCapacity)
@@ -438,6 +446,18 @@ namespace GranVia.Gameplay
             if (blocked)
             {
                 return; // Con el ratón suelto, el clic es para capturarlo.
+            }
+
+            if (HoldsMagic && Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame && CityLife.TryCharge(_view.Eye))
+            {
+                if (Current == WeaponId.Lab)
+                {
+                    _view.Plague.Pulse(1f); // El cristal del báculo se enciende al mandarlos.
+                }
+                else
+                {
+                    DeathArmView.Instance?.TryStartTouch(null); // La mano señala el camino (sin objetivo: no toca a nadie).
+                }
             }
 
             if (Current == WeaponId.Lab)
@@ -729,7 +749,7 @@ namespace GranVia.Gameplay
 
             if (CursedRounds && (victims > 0 || solid))
             {
-                // En el suelo, la explosión de siempre (con su onda de polvo); en un cuerpo o una pared, el fuego
+                // En el suelo, la explosión sale a ras de suelo; en un cuerpo o una pared, el fuego
                 // sale donde pega la bala (separado un poco de la pared para que no se meta dentro).
                 bool grounded = victims == 0 && hit.normal.y > 0.7f;
                 Vector3 center = victims > 0 ? ray.GetPoint(_hits[0].Distance) : grounded ? hit.point : hit.point + hit.normal * 0.25f;

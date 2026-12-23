@@ -80,7 +80,7 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
       - Golpe certero (−0,94, 2,08)
       - Siega continua (0,94, 2,08)
       - Tajo devastador* (−0,6, 2,93)
-      - ★Eco de la guadaña* (0,5, 3,27)
+      - ★Guadaña errante* (0,5, 3,27)
     - **Sombra** (arriba a la izquierda; nace de Golpe certero):
       - Sombra errante (−2,15, 2,13)
       - Sombra voraz (−3,25, 1,74)
@@ -105,7 +105,11 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
       - ★Silencio sepulcral* (−2,7, −2,89)
   - **Efectos de las mejoras nuevas:**
     - Tajo devastador: el radio de los críticos pasa de ×2 a ×5.
-    - ★Eco de la guadaña: cada siega se repite medio segundo después en el mismo sitio.
+    - ★Guadaña errante: con la guadaña en la mano, Q la lanza como un búmeran; corta a la ida y a la vuelta. Cinco niveles: cada uno, 4 m más de alcance y un 15 % más grande.
+    - ★Oleada negra (rama de magia del árbol nuevo, solo en el Laboratorio; pide la Bandada de la Muerte): con la mano o el
+      báculo, Q lanza la bandada entera hacia donde miras y mata a quien cruza. Cinco niveles: de 25 m × 6 m de
+      ancho a 65 m × 14 m. Los cuervos tardan 1,5–2,7 s en llegar desde el corro. Recarga: 12 s.
+      «Mancha que crece» la ensancha y «Sin aliento» acorta la recarga. Script: `CityLife.Charge.cs`; en las capturas, `oleada`.
     - Sombra hambrienta: la sombra siega un 15 % más rápido por nivel.
     - ★Noche cerrada: la sombra dura el doble.
     - ★Peste negra: la marca llega ×1,5 más lejos.
@@ -116,7 +120,7 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
     - ★Silencio sepulcral: el aura tiene ×1,6 de radio.
 
     Las piedras angulares tienen un solo nivel y son caras (2.000–5.000 almas). Stats nuevos, al
-    final de `UpgradeStat`: CritPower, ReapEcho, ShadowKillInterval, AuraVictims y MoveSpeed. La
+    final de `UpgradeStat`: CritPower, ShadowKillInterval, AuraVictims y MoveSpeed. La
     mano no da para más alcance (`DeathArmView.maxStretch` = 2,4 m), así que no hay mejora de alcance.
   - **Datos:** `UpgradeDefinition` gana una posición libre (Vector2), la rama, la marca de piedra
     angular, un icono (enum de glifos) y la frase de ambiente. Los id no cambian, así que las

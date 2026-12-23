@@ -78,18 +78,9 @@ namespace GranVia.Gameplay
         [Tooltip("Mantener pulsado para segar sin parar.")]
         [SerializeField] private bool holdToReap;
 
-        [Tooltip("Eco de la guadaña: cada siega se repite un momento después en el mismo sitio, con su propio tope de muertos (el mismo que el tajo).")]
-        [SerializeField] private bool reapEcho;
-
-        [Tooltip("Segundos entre una siega y su eco.")]
-        [SerializeField, Min(0.05f)] private float echoDelay = 0.45f;
-
-        [Tooltip("Radio mínimo (m) del eco, para que también sirva cuando solo matas a uno.")]
-        [SerializeField, Min(0f)] private float echoMinRadius = 1.5f;
-
         [Header("Efecto")]
         [SerializeField] private Color ringColor = new Color(0.85f, 0.9f, 1f, 0.9f);
-        [SerializeField] private Color echoRingColor = new Color(0.45f, 0.36f, 0.62f, 0.85f);
+        [SerializeField] private Color handRingColor = new Color(0.45f, 0.36f, 0.62f, 0.85f);
         [SerializeField, Min(0.01f)] private float ringWidth = 0.12f;
         [Tooltip("Segundos que tarda el anillo en expandirse hasta el radio.")]
         [SerializeField, Min(0.01f)] private float ringExpandTime = 0.15f;
@@ -107,7 +98,6 @@ namespace GranVia.Gameplay
         private float _recoverStart;
         private float _recoverEnd;
         private Material _ringMaterial;
-        private readonly List<(float time, Vector3 center, float radius)> _echoes = new List<(float, Vector3, float)>();
 
         /// <summary>Radio de la siega (m); 0 = un solo peatón. Lo cambiarán las mejoras.</summary>
         public float Radius
@@ -126,7 +116,7 @@ namespace GranVia.Gameplay
         public static ScytheAttack Instance { get; private set; }
 
         /// <summary>
-        /// Tope de muertos de un tajo (y de su eco) con <paramref name="scytheRadius"/> metros de radio: crece con él, para
+        /// Tope de muertos de un tajo con <paramref name="scytheRadius"/> metros de radio: crece con él, para
         /// que comprar radio siga mereciendo la pena entre la gente. 0 = sin tope.
         /// </summary>
         public int MaxVictims(float scytheRadius)
@@ -165,13 +155,6 @@ namespace GranVia.Gameplay
         {
             get => holdToReap;
             set => holdToReap = value;
-        }
-
-        /// <summary>Cada siega se repite <c>echoDelay</c> segundos después en el mismo sitio.</summary>
-        public bool ReapEcho
-        {
-            get => reapEcho;
-            set => reapEcho = value;
         }
 
         /// <summary>
@@ -227,7 +210,6 @@ namespace GranVia.Gameplay
 
         private void Update()
         {
-            UpdateEchoes();
             HearScythe();
             Mouse mouse = Mouse.current;
             Camera camera = Camera.main;
@@ -349,11 +331,6 @@ namespace GranVia.Gameplay
                 Arsenal.Instance.Sounds.CutBody();
                 Arsenal.Instance.View.Scythe.Stain(CountInArc(feet, forward, length, halfAngle, MaxVictims(radius))); // Una mancha más por cada muerto.
                 _player.AddRecoil(0.25f, -0.8f);
-            }
-
-            if (reapEcho)
-            {
-                _echoes.Add((Time.time + echoDelay, feet + forward * (length * 0.55f), Mathf.Max(radius, echoMinRadius)));
             }
         }
 
@@ -520,42 +497,20 @@ namespace GranVia.Gameplay
                 SpawnRing(center, killRadius, ringColor);
             }
             BeginRecovery(cooldown);
-            if (reapEcho)
-            {
-                _echoes.Add((Time.time + echoDelay, center, Mathf.Max(killRadius, echoMinRadius)));
-            }
-
             return true;
         }
 
-        /// <summary>La mano por su cuenta: además del tocado caen los más cercanos a él, hasta <see cref="HandVictims"/>. Sin eco, que es de la guadaña.</summary>
+        /// <summary>La mano por su cuenta: además del tocado caen los más cercanos a él, hasta <see cref="HandVictims"/>.</summary>
         private void StrikeByHand(Vector3 center)
         {
             if (HandVictims > 1)
             {
                 float reachAround = HandRadius + HandRadiusPerVictim * HandVictims;
                 CrowdCommands.KillInRadius(center, reachAround, bloodless: true, maxVictims: HandVictims - 1);
-                SpawnRing(center, reachAround, echoRingColor);
+                SpawnRing(center, reachAround, handRingColor);
             }
 
             BeginRecovery(HandCooldown);
-        }
-
-        /// <summary>El eco de la guadaña: la siega se repite en el mismo sitio, con un anillo violeta.</summary>
-        private void UpdateEchoes()
-        {
-            for (int i = _echoes.Count - 1; i >= 0; i--)
-            {
-                if (Time.time < _echoes[i].time)
-                {
-                    continue;
-                }
-
-                (float _, Vector3 center, float echoRadius) = _echoes[i];
-                _echoes.RemoveAt(i);
-                CrowdCommands.KillInRadius(center, echoRadius, bloodless: true, maxVictims: MaxVictims(radius));
-                SpawnRing(center, echoRadius, echoRingColor);
-            }
         }
 
         /// <summary>

@@ -2,6 +2,8 @@
 // Reutiliza los pases de URP Simple Lit (iluminación, sombras, profundidad y normales para SSAO);
 // La palabra clave _SKINNED lo usa con mallas con huesos (ragdolls), para que se vean igual que los demás.
 // _CROWD_BONES, con los cameos: se animan con una matriz por hueso en vez de vértice a vértice.
+// _CROWD_POSE, con los cadáveres desmembrados: cada uno, en la postura en la que quedó. Su material se crea al jugar
+// (CrowdCorpses.cs), así que estas palabras no pueden ser shader_feature: la suya se quitaría del build.
 // Solo cambia la entrada del material (CrowdVatInput.hlsl) y desplaza los vértices antes de cada pase.
 Shader "GranVia/Crowd Vertex Animation"
 {
@@ -72,7 +74,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma shader_feature_local_vertex _ _SKINNED _CROWD_BONES
+            #pragma multi_compile_local_vertex _ _SKINNED _CROWD_BONES _CROWD_POSE
             #pragma vertex CrowdVatForwardVertex
             #pragma fragment CrowdVatForwardFragment
 
@@ -196,8 +198,9 @@ Shader "GranVia/Crowd Vertex Animation"
                 float4 inkUv : TEXCOORD3;
             };
 
-            CrowdVaryings CrowdVatForwardVertex(CrowdAttributes crowdInput)
+            CrowdVaryings CrowdVatForwardVertex(CrowdAttributes crowdInput CROWD_SKIN_INPUT)
             {
+                CROWD_SETUP_SKIN();
                 Attributes input = crowdInput.base;
                 UNITY_SETUP_INSTANCE_ID(input);
                 float2 vatCoordinates = input.texcoord;
@@ -414,7 +417,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma shader_feature_local_vertex _ _SKINNED _CROWD_BONES
+            #pragma multi_compile_local_vertex _ _SKINNED _CROWD_BONES _CROWD_POSE
             #pragma vertex CrowdVatShadowVertex
             #pragma fragment CrowdVatShadowFragment
 
@@ -439,8 +442,9 @@ Shader "GranVia/Crowd Vertex Animation"
                 return ApplyShadowClamping(TransformWorldToHClip(positionWS));
             }
 
-            Varyings CrowdVatShadowVertex(Attributes input)
+            Varyings CrowdVatShadowVertex(Attributes input CROWD_SKIN_INPUT)
             {
+                CROWD_SETUP_SKIN();
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyVertexAnimation(input.texcoord, input.positionOS.xyz, input.normalOS);
                 Varyings output = ShadowPassVertex(input);
@@ -470,7 +474,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma shader_feature_local_vertex _ _SKINNED _CROWD_BONES
+            #pragma multi_compile_local_vertex _ _SKINNED _CROWD_BONES _CROWD_POSE
             #pragma vertex CrowdVatDepthVertex
             #pragma fragment CrowdVatDepthFragment
 
@@ -480,8 +484,9 @@ Shader "GranVia/Crowd Vertex Animation"
             #include "CrowdVatInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
 
-            Varyings CrowdVatDepthVertex(Attributes input)
+            Varyings CrowdVatDepthVertex(Attributes input CROWD_SKIN_INPUT)
             {
+                CROWD_SETUP_SKIN();
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyVertexAnimationPosition(input.texcoord, input.position.xyz);
                 return DepthOnlyVertex(input);
@@ -506,7 +511,7 @@ Shader "GranVia/Crowd Vertex Animation"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma shader_feature_local_vertex _ _SKINNED _CROWD_BONES
+            #pragma multi_compile_local_vertex _ _SKINNED _CROWD_BONES _CROWD_POSE
             #pragma vertex CrowdVatDepthNormalsVertex
             #pragma fragment CrowdVatDepthNormalsFragment
 
@@ -517,8 +522,9 @@ Shader "GranVia/Crowd Vertex Animation"
             #include "CrowdVatInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitDepthNormalsPass.hlsl"
 
-            Varyings CrowdVatDepthNormalsVertex(Attributes input)
+            Varyings CrowdVatDepthNormalsVertex(Attributes input CROWD_SKIN_INPUT)
             {
+                CROWD_SETUP_SKIN();
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyVertexAnimation(input.texcoord, input.positionOS.xyz, input.normal);
                 return DepthNormalsVertex(input);

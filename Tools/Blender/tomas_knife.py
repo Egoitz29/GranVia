@@ -1,5 +1,5 @@
 """
-Las tomas del cuchillo: sacarlo (KnifeDraw) y las puñaladas (KnifeStab, KnifeCross). Las reproduce KnifeRig.
+Las tomas del cuchillo: sacarlo (KnifeDraw) y la puñalada (KnifeStab). Las reproduce KnifeRig.
 
     crear     Monta las tomas con los números de aquí en KnifeTomas.blend (rehacerlas pisa los retoques):
               blender --background --factory-startup --python Tools/Blender/tomas_knife.py -- crear
@@ -162,7 +162,7 @@ class Clavar(Toma):
 
     NOMBRE, JUEGO = "Clava", "Stab"
     ARRIBA, GOLPE, FONDO, SACA, SIGUE, FIN = 0.105, 11 / 60, 0.215, 0.275, 22 / 60, 54 / 60
-    MOMENTOS = {"golpe": GOLPE, "sigue": SIGUE, "guardia": 0.60}  # Antes de volver a la guardia, la siguiente es la que cruza.
+    MOMENTOS = {"golpe": GOLPE, "sigue": SIGUE}
     # (segundo, dónde el puño, hacia dónde la punta, hacia dónde el filo); sin nada, en guardia.
     VUELVE = ((0.435, (0.190, -0.040, 0.432), (-0.40, -0.36, 0.84), (-0.20, 0.92, 0.32)),
               (0.505, (0.212, -0.100, 0.448), (-0.20, -0.94, 0.27), (-0.12, 0.30, 0.94)),
@@ -203,25 +203,7 @@ class Clavar(Toma):
         return self.dedos_r(t)
 
 
-class Cruzar(Clavar):
-    """La que se encadena: el puño, recién sacado, cruza hacia el hombro izquierdo y vuelve a caer hacia la derecha. Empieza donde la otra dice SIGUE."""
-
-    NOMBRE, JUEGO = "Cruza", "Cross"
-    ARRIBA, GOLPE, FONDO, SACA, SIGUE, FIN = Clavar.ARRIBA, Clavar.GOLPE, Clavar.FONDO, Clavar.SACA, Clavar.SIGUE, Clavar.FIN
-    POSTURAS = ((0, *Clavar.POSTURAS[7][1:]),
-                (0.050, (0.022, -0.014, 0.415), (-0.58, -0.40, 0.71), (-0.30, 0.88, 0.36)),
-                (ARRIBA, (-0.070, 0.036, 0.392), (-0.84, -0.06, 0.54), (-0.20, 0.96, -0.10)),
-                (0.130, (-0.068, 0.034, 0.408), (-0.80, -0.10, 0.59), (-0.24, 0.96, 0.00)),
-                (GOLPE, (0.040, -0.050, 0.540), (-0.24, -0.58, 0.78), (-0.42, 0.72, 0.55)),
-                (FONDO, (0.094, -0.114, 0.578), (-0.06, -0.80, 0.59), (-0.50, 0.46, 0.73)),
-                (SACA, (0.096, -0.120, 0.570), (-0.12, -0.83, 0.54), (0.10, 0.54, 0.83)),
-                (SIGUE, (0.140, -0.054, 0.446), (-0.22, -0.70, 0.68), (-0.10, 0.68, 0.72))) + Clavar.VUELVE
-    SACUDE = ((FONDO, (-0.12, -0.12, 0.10), (90, -40, -120), 8.0, 0.28),)
-    CUERPO = ((0, (-0.02, -0.03, 0.05)), (ARRIBA, (-0.10, -0.10, 0.05)), (0.130, (-0.10, -0.10, 0.06)), (FONDO, (-0.02, -0.05, 0.10)), (SACA, (-0.02, -0.05, 0.10)), (0.50, (0, 0, 0)), (FIN, (0, 0, 0)))
-    ABRE = ((0, 0), (ARRIBA, 0.3), (GOLPE, 0.3), (0.5, 0), (FIN, 0))
-
-
-TOMAS = (Sacar, Clavar, Cruzar)
+TOMAS = (Sacar, Clavar)
 
 if __name__ == "__main__":
     main(__doc__, os.path.join(HERE, "KnifeTomas.blend"), ARMA, REPOSO, TOMAS, en_la_mano=True)

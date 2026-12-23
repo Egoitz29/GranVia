@@ -10,7 +10,7 @@ namespace GranVia.Crowd
     [CreateAssetMenu(fileName = "CrowdRenderConfig", menuName = "Gran Vía/Crowd Render Config")]
     public sealed class CrowdRenderConfig : ScriptableObject
     {
-        [Tooltip("Material del agente. Debe ser compatible con Entities Graphics (p. ej. URP/Lit).")]
+        [Tooltip("Material del agente. Su shader tiene que admitir DOTS Instancing (p. ej. URP/Lit).")]
         [SerializeField] private Material agentMaterial;
 
         [Tooltip("Personaje animado horneado (VAT). Si está asignado, sustituye a la cápsula y al material de arriba.")]

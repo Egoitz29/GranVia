@@ -1,18 +1,16 @@
 using Unity.Entities;
 using Unity.Mathematics;
-using Unity.Rendering;
 
 namespace GranVia.Crowd
 {
     /// <summary>
-    /// Fase del ciclo de animación (0..1). Entities Graphics la sube a la GPU por instancia
+    /// Fase del ciclo de animación (0..1). <see cref="CrowdRenderer"/> la sube a la GPU por instancia
     /// como la propiedad de material <c>_AnimPhase</c> del shader VAT.
     /// Un valor negativo indica "sin inicializar" (se le asigna una fase aleatoria).
     /// A partir de 1 reproduce una animación de muerte, si el modelo las tiene:
     /// valor = 1 + 2 * clip + progreso (progreso 0 = empieza a caer, 1 = tumbado).
     /// Por debajo de -1,5 reproduce un gesto (ver <see cref="CrowdGesture"/>): valor = -(2 + gesto + progreso).
     /// </summary>
-    [MaterialProperty("_AnimPhase")]
     public struct AgentAnimationPhase : IComponentData
     {
         public const float Uninitialized = -1f;
@@ -52,10 +50,7 @@ namespace GranVia.Crowd
     /// Visibilidad del agente (0..1), subida a la GPU como <c>_Fade</c>: el shader la usa para
     /// desvanecerlo por tramado al llegar a su destino y hacerlo aparecer al reaparecer,
     /// en vez de que salte de golpe de un sitio a otro.
-    /// Solo puede llevar este float: Entities Graphics sube el componente entero a la GPU y el
-    /// shader lee 4 bytes por instancia. Con más campos, cada agente leería el valor de otro.
     /// </summary>
-    [MaterialProperty("_Fade")]
     public struct AgentFade : IComponentData
     {
         public float Value;
@@ -69,9 +64,8 @@ namespace GranVia.Crowd
 
     /// <summary>
     /// Fila de colores del peatón (piel, pelo, ropa) en la textura de <see cref="CrowdLookPalette"/>, subida a la GPU como
-    /// <c>_Look</c>. Se fija al nacer y no cambia, así que se sube una sola vez. Solo puede llevar este float (ver <see cref="AgentFade"/>).
+    /// <c>_Look</c>. Se fija al nacer y no cambia, así que se sube una sola vez.
     /// </summary>
-    [MaterialProperty("_Look")]
     public struct AgentLook : IComponentData
     {
         public float Value;
@@ -81,6 +75,22 @@ namespace GranVia.Crowd
     public struct AgentSilhouette : IComponentData
     {
         public int Index;
+    }
+
+    /// <summary>Cómo se le está dibujando: lo decide <see cref="CrowdDetailLevelSystem"/>. Solo CPU.</summary>
+    public struct AgentDetail : IComponentData
+    {
+        public const byte Near = 0;
+        public const byte Mid = 1;
+        public const byte Low = 2;
+
+        /// <summary>Demasiado lejos: no se dibuja.</summary>
+        public const byte Hidden = 3;
+
+        /// <summary>Cerca y haciendo algo (<see cref="AgentAction"/>): su cuerpo con huesos y lo que lleve en la mano.</summary>
+        public const byte Acting = 4;
+
+        public byte Value;
     }
 
     /// <summary>
@@ -110,15 +120,12 @@ namespace GranVia.Crowd
         /// <summary>Bit k: el especial k nace intocable (<see cref="AgentUntouchable"/>).</summary>
         public int UntouchableSpecials;
 
-        /// <summary>La primera silueta de los cameos, que usan el último material y no cambian de nivel de detalle.</summary>
+        /// <summary>La primera silueta de los cameos.</summary>
         public int FirstCameo;
 
         /// <summary>¿Hace cosas la gente (<see cref="AgentAction"/>)? Y la acción de cada cameo, por orden.</summary>
         public bool HasActions;
         public Unity.Collections.FixedList512Bytes<CrowdAction> CameoActions;
-
-        /// <summary>El material de los cameos en el <c>RenderMeshArray</c>.</summary>
-        public int CameoMaterial;
     }
 
     /// <summary>Datos de la zancada del modelo animado.</summary>

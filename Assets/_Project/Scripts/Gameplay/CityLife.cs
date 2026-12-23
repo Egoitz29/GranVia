@@ -40,6 +40,8 @@ namespace GranVia.Gameplay
             public float Speed;
             public float Phase;
             public float Fright;
+            public float Lift; // Lo que suben por el susto (0..1): sin saltos.
+            public Vector3 Home; // El centro del corro ahora mismo, ya a su altura.
         }
 
         private readonly Bird[] _birds = new Bird[Flocks * BirdsPerFlock];
@@ -85,11 +87,19 @@ namespace GranVia.Gameplay
             CreateLeaves(kit.leafParticle);
             CreateWater();
             CreateSteam();
+            _instance = this;
             _ready = true;
         }
 
         private void OnDestroy()
         {
+            if (_instance == this)
+            {
+                _instance = null;
+            }
+
+            Destroy(_wings);
+            DestroyWave();
             Destroy(_birdMesh);
             Destroy(_waterMaterial);
             Destroy(_steamMaterial);
@@ -104,6 +114,7 @@ namespace GranVia.Gameplay
             }
 
             UpdateHuntBlend();
+            UpdateCharge();
             MoveBirds(view.transform.position);
             StartHunts(view.transform);
             BlowLeaves(view.transform);
@@ -183,25 +194,27 @@ namespace GranVia.Gameplay
                 }
 
                 flock.Fright = Mathf.MoveTowards(flock.Fright, 0f, Time.deltaTime / 6f);
-                flock.Phase += Time.deltaTime * flock.Speed * (1f + 1.1f * flock.Fright) / flock.Radius;
+                flock.Lift = Mathf.Lerp(flock.Lift, flock.Fright, 1f - Mathf.Exp(-1.2f * Time.deltaTime));
+                flock.Phase += Time.deltaTime * flock.Speed * (1f + 1.1f * flock.Lift) / flock.Radius;
+                flock.Home = new Vector3(home.x, _street.Layout.GroundHeight(home.x, home.z) + height, home.z);
                 _flocks[f] = flock;
 
-                float ground = _street.Layout.GroundHeight(home.x, home.z);
                 for (int i = 0; i < BirdsPerFlock; i++)
                 {
                     Bird bird = _birds[f * BirdsPerFlock + i];
-                    float angle = flock.Phase + i * 0.055f + 0.1f * Mathf.Sin(time * 0.5f + bird.Seed);
-                    float radius = flock.Radius * (1f + 0.2f * Mathf.Sin(angle * 2f + flock.Center.x));
-                    Vector3 position = home + new Vector3(Mathf.Cos(angle) * radius * 1.35f, 0f, Mathf.Sin(angle) * radius * 0.85f) + bird.Offset;
-                    position.y = ground + height + bird.Offset.y + 2.5f * Mathf.Sin(angle * 1.3f + flock.Center.x) + 9f * flock.Fright
-                        + 0.4f * Mathf.Sin(time * 2f + bird.Seed * 3f);
+                    Vector3 position = OrbitPoint(f * BirdsPerFlock + i, 0f);
                     position = HuntPosition(f * BirdsPerFlock + i, position, out float huntFlap);
+                    position = ChargePosition(f * BirdsPerFlock + i, position, ref huntFlap);
                     Vector3 step = position - bird.Body.position;
                     bird.Body.position = position;
                     if (step.sqrMagnitude > 1e-6f && step.sqrMagnitude < 25f)
                     {
-                        bird.Body.rotation = Quaternion.Slerp(bird.Body.rotation, Quaternion.LookRotation(step), 8f * Time.deltaTime)
-                            * Quaternion.identity;
+                        int index = f * BirdsPerFlock + i;
+                        _birdVelocity[index] = Vector3.Lerp(_birdVelocity[index], step / Mathf.Max(Time.deltaTime, 1e-4f), 1f - Mathf.Exp(-12f * Time.deltaTime));
+
+                        // En las curvas se tumba hacia dentro.
+                        Vector3 lean = Vector3.ProjectOnPlane(step.normalized - bird.Body.forward, Vector3.up);
+                        bird.Body.rotation = Quaternion.Slerp(bird.Body.rotation, Quaternion.LookRotation(step, Vector3.up + 2f * lean), 8f * Time.deltaTime);
                     }
 
                     // Aletea a rachas y planea entre medias.
@@ -219,6 +232,20 @@ namespace GranVia.Gameplay
                     bird.Renderer.SetPropertyBlock(_block);
                 }
             }
+        }
+
+        /// <summary>El sitio del ave en el corro de su bandada dentro de <paramref name="ahead"/> segundos (si el corro no se mueve).</summary>
+        private Vector3 OrbitPoint(int index, float ahead)
+        {
+            Flock flock = _flocks[index / BirdsPerFlock];
+            Bird bird = _birds[index];
+            float time = Time.time + ahead;
+            float phase = flock.Phase + ahead * flock.Speed * (1f + 1.1f * flock.Lift) / flock.Radius;
+            float angle = phase + index % BirdsPerFlock * 0.055f + 0.1f * Mathf.Sin(time * 0.5f + bird.Seed);
+            float radius = flock.Radius * (1f + 0.2f * Mathf.Sin(angle * 2f + flock.Center.x));
+            Vector3 position = flock.Home + new Vector3(Mathf.Cos(angle) * radius * 1.35f, 0f, Mathf.Sin(angle) * radius * 0.85f) + bird.Offset;
+            position.y += 2.5f * Mathf.Sin(angle * 1.3f + flock.Center.x) + 9f * flock.Lift + 0.4f * Mathf.Sin(time * 2f + bird.Seed * 3f);
+            return position;
         }
 
         /// <summary>

@@ -1,4 +1,5 @@
 using Unity.Burst;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
@@ -20,12 +21,31 @@ namespace GranVia.Crowd
         /// <summary>Segundos que tarda en pasarse el sobresalto de una muerte.</summary>
         private const float AlarmDuration = 5f;
 
+        /// <summary>Cuánta gente va con algo en la mano (móvil, café, helado, bolsas): uno de cada diez.</summary>
+        public const float CarrierShare = 0.1f;
+
+        /// <summary>
+        /// Cuánta gente, aparte, hace las demás acciones (selfies, reaccionar a la Muerte, correr...): uno de cada cien.
+        /// Los cameos con acción propia no cuentan.
+        /// </summary>
+        public const float ActorShare = 0.01f;
+
+        /// <summary>De esos, cuántos han salido a correr.</summary>
+        private const float JoggerShare = 0.1f;
+
+        /// <summary>
+        /// El recuento de vivos. Es una consulta aparte del sistema a propósito: pedido con SystemAPI, su job contaba como
+        /// lector de <see cref="CrowdPopulation"/>, y <see cref="AgentDeathSystem"/>, que lo escribe en el hilo principal, tenía
+        /// que esperar en cada frame a que acabara de andar toda la multitud.
+        /// </summary>
+        private EntityQuery _populationQuery;
         private int _alive;
         private float _alarm;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
+            _populationQuery = new EntityQueryBuilder(Allocator.Temp).WithAll<CrowdPopulation>().Build(state.EntityManager);
             state.RequireForUpdate<CrowdSimulationSettings>();
             state.RequireForUpdate<CrowdGestures>();
             state.RequireForUpdate<AgentAction>();
@@ -43,7 +63,7 @@ namespace GranVia.Crowd
             CrowdSimulationSettings settings = SystemAPI.GetSingleton<CrowdSimulationSettings>();
             float deltaTime = math.min(SystemAPI.Time.DeltaTime, settings.MaxDeltaTime);
             _alarm = math.max(0f, _alarm - deltaTime / AlarmDuration);
-            if (SystemAPI.TryGetSingleton(out CrowdPopulation population))
+            if (_populationQuery.TryGetSingleton(out CrowdPopulation population))
             {
                 if (population.Alive < _alive)
                 {
@@ -80,7 +100,7 @@ namespace GranVia.Crowd
 
             // Probabilidad por segundo de pararse a algo, de que un cameo haga lo suyo y de reaccionar a la Muerte
             // (de normal y recién muerto alguien).
-            private const float EverydayRate = 0.006f;
+            private const float EverydayRate = 0.12f;
             private const float FavoriteRate = 0.12f;
             private const float ReactionRate = 0.02f;
             private const float AlarmedRate = 0.15f;
@@ -186,7 +206,7 @@ namespace GranVia.Crowd
 
                 Walk(ref action, ref locomotion, velocity);
                 action.Time = math.max(0f, action.Time - DeltaTime);
-                if (action.Habit != CrowdAction.None || action.Time > 0f || navigation.Pause > 0f || !Viewpoint.Valid
+                if ((!action.IsActor && action.Favorite == CrowdAction.None) || action.Habit != CrowdAction.None || action.Time > 0f || navigation.Pause > 0f || !Viewpoint.Valid
                     || navigation.RouteIndex == AgentNavigation.Unassigned
                     || math.distancesq(position, Viewpoint.Position.xz) > StageDistance * StageDistance)
                 {
@@ -197,7 +217,7 @@ namespace GranVia.Crowd
                 float distance = math.length(toPlayer);
                 bool sees = Player.Active && distance > TooClose && distance < SeeDistance
                     && math.dot(math.forward(transform.Rotation).xz, toPlayer / distance) > 0.45f;
-                if (sees && luck < DeltaTime * math.lerp(ReactionRate, AlarmedRate, Alarm))
+                if (action.IsActor && sees && luck < DeltaTime * math.lerp(ReactionRate, AlarmedRate, Alarm))
                 {
                     Begin(PickReaction(ref random.Value), ref action, ref random.Value);
                 }
@@ -283,20 +303,24 @@ namespace GranVia.Crowd
             }
         }
 
-        /// <summary>Lo que va haciendo un peatón al nacer: casi uno de cada tres lleva algo entre manos.</summary>
+        /// <summary>Lo que va haciendo un peatón al nacer: casi todos, nada (<see cref="CarrierShare"/> y <see cref="ActorShare"/>).</summary>
         public static AgentAction Born(ref Random random)
         {
+            float share = random.NextFloat();
+            bool carries = share < CarrierShare;
+            bool isActor = !carries && share < CarrierShare + ActorShare;
             float luck = random.NextFloat();
-            CrowdAction habit = luck < 0.10f ? CrowdAction.PhoneWalk
-                : luck < 0.15f ? CrowdAction.CallWalk
-                : luck < 0.21f ? CrowdAction.CoffeeHold
-                : luck < 0.25f ? CrowdAction.IceCreamHold
-                : luck < 0.31f ? CrowdAction.Shopping
-                : luck < 0.32f ? CrowdAction.Jog
-                : CrowdAction.None;
+            CrowdAction habit = isActor && luck < JoggerShare ? CrowdAction.Jog
+                : !carries ? CrowdAction.None
+                : luck < 0.32f ? CrowdAction.PhoneWalk
+                : luck < 0.48f ? CrowdAction.CallWalk
+                : luck < 0.68f ? CrowdAction.CoffeeHold
+                : luck < 0.81f ? CrowdAction.IceCreamHold
+                : CrowdAction.Shopping;
             return new AgentAction
             {
                 Habit = habit,
+                IsActor = isActor,
                 Variant = (byte)random.NextInt(0, 240),
                 Repeats = (byte)random.NextInt(0, 8),
                 Time = random.NextFloat(0f, 25f),
@@ -307,6 +331,7 @@ namespace GranVia.Crowd
         public static AgentAction BornCameo(CrowdAction own, ref Random random)
         {
             AgentAction action = Born(ref random);
+            action.IsActor = false;
             action.Habit = own == CrowdAction.Jog ? own : CrowdAction.None;
             action.Favorite = own == CrowdAction.Jog ? CrowdAction.None : own;
             return action;

@@ -14,8 +14,7 @@ namespace GranVia.Gameplay
 
     /// <summary>
     /// El cuchillo de caza en la mano, empuñado al revés. Al sacarlo lo lanza con la muñeca, da media vuelta en el aire y lo coge al revés.
-    /// Apuñala de arriba abajo: la primera cae desde la derecha y, si se encadenan, la siguiente cruza desde la izquierda; la última sacude
-    /// la hoja y vuelve a la guardia. Son tomas de Blender (<see cref="WeaponTakes"/>, Tools/Blender/tomas_knife.py); encima, el brazo se
+    /// Apuñala de arriba abajo, siempre desde la derecha; si no se encadena otra, sacude la hoja y vuelve a la guardia. Son tomas de Blender (<see cref="WeaponTakes"/>, Tools/Blender/tomas_knife.py); encima, el brazo se
     /// desvía para que la punta entre en la herida (<see cref="Aim"/>): en carne se para en seco con la hoja dentro y contra algo duro rebota. Los números están en
     /// <see cref="KnifeMotion"/>; cuándo y a quién se apuñala lo lleva <see cref="Knife"/>.
     /// </summary>
@@ -25,8 +24,7 @@ namespace GranVia.Gameplay
 
         private static readonly int SinkPlaneId = Shader.PropertyToID("_SinkPlane");
 
-        private const string FromRight = "Stab";
-        private const string FromLeft = "Cross"; // Empieza donde la otra acaba de sacar la hoja.
+        private const string StabTake = "Stab";
 
         private readonly KnifeMotion _motion;
         private readonly WeaponTakes _takes;
@@ -63,7 +61,7 @@ namespace GranVia.Gameplay
                 AddBlade(Part("Blood" + i));
             }
 
-            _takes = new WeaponTakes(view, Name, _motion.draw, name => name == "Body" ? body : Part(name), FromRight, FromLeft);
+            _takes = new WeaponTakes(view, Name, _motion.draw, name => name == "Body" ? body : Part(name), StabTake);
             BloodLevel = 0; // Sale limpio.
         }
 
@@ -87,13 +85,13 @@ namespace GranVia.Gameplay
         public Action Caught { get; set; }
 
         /// <summary>Hasta que la hoja sale y se puede encadenar otra (lo que queda de la toma es la vuelta a la guardia).</summary>
-        public bool IsStabbing => (_takes.Is(FromRight) || _takes.Is(FromLeft)) && _takes.Time < _takes.Moment(FromRight, "sigue");
+        public bool IsStabbing => _takes.Is(StabTake) && _takes.Time < _takes.Moment(StabTake, "sigue");
 
         /// <summary>La hoja aún no ha llegado abajo: se puede seguir apuntando.</summary>
         public bool IsStriking => IsStabbing && !_hitDone;
 
         /// <summary>Lo que tarda desde que empieza la puñalada hasta que entra la hoja.</summary>
-        public float TimeToHit(float duration) => duration * _takes.Moment(FromRight, "golpe") / _takes.Moment(FromRight, "sigue");
+        public float TimeToHit(float duration) => duration * _takes.Moment(StabTake, "golpe") / _takes.Moment(StabTake, "sigue");
 
         /// <summary>La punta de la hoja en el mundo.</summary>
         public Vector3 Tip => MarkerPosition("Tip");
@@ -115,8 +113,7 @@ namespace GranVia.Gameplay
             _impact = KnifeImpact.Miss;
             _stop = 0f;
             ClearAim();
-            bool chained = _takes.Is(FromRight) && _takes.Time < _takes.Moment(FromRight, "guardia");
-            _takes.Play(chained ? FromLeft : FromRight, duration, "sigue", 0.06f);
+            _takes.Play(StabTake, duration, "sigue", 0.06f);
         }
 
         /// <summary>
@@ -218,9 +215,8 @@ namespace GranVia.Gameplay
             }
 
             KnifeMotion m = _motion;
-            string take = _takes.Is(FromLeft) ? FromLeft : FromRight;
-            float enters = _takes.Moment(take, "golpe");
-            float after = Mathf.InverseLerp(enters, _takes.Moment(take, "sigue"), _takes.Time); // 0 clavada, 1 ya fuera.
+            float enters = _takes.Moment(StabTake, "golpe");
+            float after = Mathf.InverseLerp(enters, _takes.Moment(StabTake, "sigue"), _takes.Time); // 0 clavada, 1 ya fuera.
             float weight = Mathf.InverseLerp(enters * 0.4f, enters, _takes.Time);
             weight = _hitDone ? 1f - Mathf.SmoothStep(0f, 1f, after) : weight * weight;
 

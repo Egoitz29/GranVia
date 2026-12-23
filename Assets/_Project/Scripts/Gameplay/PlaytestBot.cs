@@ -62,7 +62,6 @@ namespace GranVia.Gameplay
         private const float WalkSpeed = 2.2f;
         private const float RunSpeed = 5.5f;
         private const float ChestHeight = 1.25f;
-        private const int MaxCorpses = 300;
 
         private readonly List<CrowdCommands.NearAgent> _near = new List<CrowdCommands.NearAgent>();
         private readonly StringBuilder _csv = new StringBuilder("tipo;minuto;muertos;ganadas;almas;arma;niveles;desmembrados;MB de gráfica;cuervos;charco;sin nadie a tiro (s);por arma (muertos/segundos)\n");
@@ -94,12 +93,10 @@ namespace GranVia.Gameplay
         private int _cullingMask;
         private int _vSync;
         private int _frameRate;
-        private readonly Queue<CrowdCorpse> _corpses = new Queue<CrowdCorpse>();
         private readonly Dictionary<WeaponId, (float kills, float seconds)> _byWeapon = new Dictionary<WeaponId, (float, float)>();
         private int _lastDead;
         private int _lastAlone;
         private float _walkSeconds;
-        private readonly HashSet<CrowdCorpse> _known = new HashSet<CrowdCorpse>();
 
         public bool Done { get; private set; }
 
@@ -165,7 +162,6 @@ namespace GranVia.Gameplay
             if (Minutes >= _nextMinute)
             {
                 _nextMinute += 1f;
-                PruneCorpses();
                 Write("minuto", population.Dead);
             }
 
@@ -202,28 +198,12 @@ namespace GranVia.Gameplay
             Play();
         }
 
-        /// <summary>
-        /// Los cuerpos desmembrados llevan cada uno su malla y se quedan para siempre: con decenas de miles se acaba la
-        /// memoria de la gráfica. Al bot no le hacen falta: se quitan los más viejos.
-        /// </summary>
-        private void PruneCorpses()
+        /// <summary>Los desmembrados que se han quedado en el suelo como cadáver fijo (ver <see cref="CrowdCorpses"/>).</summary>
+        private static int Dismembered()
         {
-            foreach (CrowdCorpse corpse in FindObjectsByType<CrowdCorpse>())
-            {
-                if (_known.Add(corpse))
-                {
-                    _corpses.Enqueue(corpse);
-                }
-            }
-
-            while (_corpses.Count > MaxCorpses)
-            {
-                CrowdCorpse oldest = _corpses.Dequeue();
-                if (oldest != null)
-                {
-                    Destroy(oldest.gameObject);
-                }
-            }
+            World world = World.DefaultGameObjectInjectionWorld;
+            CrowdRagdollSystem ragdolls = world != null && world.IsCreated ? world.GetExistingSystemManaged<CrowdRagdollSystem>() : null;
+            return ragdolls?.Corpses?.Count ?? 0;
         }
 
         /// <summary>Lo que ha matado cada arma y el tiempo en la mano: lo que cae sin contar cuervos ni charco va a la que lleva puesta.</summary>
@@ -624,7 +604,7 @@ namespace GranVia.Gameplay
             }
 
             _csv.Append(string.Format(CultureInfo.InvariantCulture, "{0};{1:0.00};{2};{3:0};{4:0};{5};{6};{7};{8};{9};{10};{11:0};{12}\n",
-                kind, Minutes, dead, SoulBank.Instance.TotalEarned, SoulBank.Instance.Souls, _weapon, levels, _known.Count,
+                kind, Minutes, dead, SoulBank.Instance.TotalEarned, SoulBank.Instance.Souls, _weapon, levels, Dismembered(),
                 UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver() / 1048576,
                 CityLife.HuntKills, ShadowKills, _walkSeconds, weapons));
             File.WriteAllText(_path, _csv.ToString());
