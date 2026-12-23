@@ -302,8 +302,13 @@ namespace GranVia.Gameplay
             return _style;
         }
 
+        // IMGUI pinta los colores tal cual en el editor, pero en el juego compilado los pasa a lineal y salen más oscuros:
+        // se le dan ya compensados, para que las letras sean del mismo color en los dos sitios.
+        private static readonly bool Compensate = !Application.isEditor && QualitySettings.activeColorSpace == ColorSpace.Linear;
+
         internal static void SetColor(GUIStyle style, Color color)
         {
+            color = Compensate ? color.gamma : color;
             style.normal.textColor = color;
             style.hover.textColor = color;
         }

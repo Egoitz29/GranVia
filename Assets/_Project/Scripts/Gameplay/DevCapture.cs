@@ -760,6 +760,10 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "campo": // campo 70..110 : el campo de visión de los ajustes (en las capturas no se guarda)
+                    GameSettings.FieldOfView = (int)Number(parts[1]);
+                    break;
+
                 case "wait":
                     yield return new WaitForSeconds(float.Parse(parts[1], CultureInfo.InvariantCulture));
                     break;

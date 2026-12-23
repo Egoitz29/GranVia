@@ -37,7 +37,6 @@ namespace GranVia.Gameplay
             public int spawned;
             public int dead;
             public int maxStreak;
-            public bool bloodEnabled = true;
             public int errands;
             public int flockKills;
             public GameEnding.RunStats stats;
@@ -257,11 +256,6 @@ namespace GranVia.Gameplay
             SoulBank.Instance.LoadState(data.souls, data.totalEarned);
             UpgradeSystem.Instance.LoadProgress(string.IsNullOrEmpty(data.upgrades) ? new UpgradeProgress() : UpgradeProgress.FromJson(data.upgrades));
 
-            if (BloodStains.Instance != null)
-            {
-                BloodStains.Instance.BloodEnabled = data.bloodEnabled;
-            }
-
             if (SoulCollectFx.Instance != null)
             {
                 SoulCollectFx.Instance.ResetFx();
@@ -327,7 +321,6 @@ namespace GranVia.Gameplay
                 spawned = population.Spawned,
                 dead = population.Dead,
                 maxStreak = SoulCollectFx.Instance != null ? SoulCollectFx.Instance.MaxStreak : 0,
-                bloodEnabled = BloodStains.Instance == null || BloodStains.Instance.BloodEnabled,
                 errands = DeathList.Instance != null ? DeathList.Instance.Completed : 0,
                 flockKills = CityLife.HuntKills,
                 stats = GameEnding.Instance != null ? GameEnding.Instance.CaptureStats() : null,

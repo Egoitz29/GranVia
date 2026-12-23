@@ -93,15 +93,8 @@ namespace GranVia.Gameplay
 
         public static BloodStains Instance { get; private set; }
 
-        /// <summary>
-        /// Si hay sangre: lo que diga el ajuste del jugador (<see cref="GameSettings.Blood"/>). Escribirlo no hace nada: solo lo
-        /// intentan las partidas guardadas, que la llevaban dentro, y cargar una no debe cambiar los ajustes.
-        /// </summary>
-        public bool BloodEnabled
-        {
-            get => GameSettings.Blood;
-            set { }
-        }
+        /// <summary>Si hay sangre: lo que diga el ajuste del jugador (<see cref="GameSettings.Blood"/>).</summary>
+        public bool BloodEnabled => GameSettings.Blood;
 
         public int StainCount => _stains != null ? _stains.Count : 0;
 

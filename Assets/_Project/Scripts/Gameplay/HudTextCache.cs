@@ -56,7 +56,6 @@ namespace GranVia.Gameplay
         private readonly Dictionary<Key, Entry> _entries = new Dictionary<Key, Entry>();
         private readonly GUIContent _content = new GUIContent();
         private readonly Material _material;
-        private readonly bool _linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
         private RenderTexture _atlas;
         private int _x, _y, _rowHeight;
         private bool _previousSrgbWrite;
@@ -130,7 +129,6 @@ namespace GranVia.Gameplay
             float w = _atlas.width, h = _atlas.height;
             float left = slot.x / w, right = slot.xMax / w, bottom = slot.y / h, top = slot.yMax / h;
             float alpha = Mathf.Clamp01(color.a);
-            color = _linear ? color.linear : color; // Como IMGUI: sus letras salen algo más oscuras que las formas con el mismo color.
             GL.Color(new Color(color.r * alpha, color.g * alpha, color.b * alpha, alpha));
             GL.TexCoord2(left, top);
             GL.Vertex3(x, y, 0f);

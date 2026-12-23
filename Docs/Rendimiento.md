@@ -256,7 +256,7 @@ partidas en `Laboratorio`, cambiando de una manera a la otra cada medio segundo 
   que cambia entre dos fotos de la misma versión, sobre todo el anillo del medallón, que gira. Aparte, 500 textos al azar a 1080p: las letras
   caen en los mismos píxeles, con 3 tonos de diferencia como mucho. A 720p y 1440p, uno de cada 500 sale movido un píxel.
 - El sello de la Lista y el salto del número de almas van girados o ampliados: se pintan como antes, porque así salen más finos.
-- Comprobado solo en el juego compilado, no en el editor.
+- Las letras ya son del mismo color en el editor y en el juego compilado: antes, compiladas, salían más oscuras.
 - De lo demás que se sospechaba: la pasada de *Layout*, 0,006 ms; medir textos, 0,03; las formas, entre 0,1 y 0,2.
 
 ## 8. Probado y descartado
