@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: chainsaw
   displayName: "Sierra del enterrador"
-  description: "Una motosierra en la tecla 5. Mantén el clic y parte en dos a quien se cruce; si la fuerzas demasiado, se cala."
+  description: "Una motosierra en la tecla 5. Un clic da un tajo; mantenlo y corta sin parar a quien se cruce. Al aire se calienta y se cala; cortando se enfría."
   icon: {fileID: 0}
   branch: 2
   nodePosition: {x: 2.69, y: 0.38}
@@ -22,7 +22,7 @@ MonoBehaviour:
   keystone: 0
   flavor: "Hace el trabajo de la pala, pero antes."
   displayNameEn: "Gravedigger's Saw"
-  descriptionEn: "A chainsaw on key 5. Hold the click and split whoever crosses you in two; push it too hard and it stalls."
+  descriptionEn: "A chainsaw on key 5. Click to swing; hold it and cut down whoever crosses you, nonstop. Revving at nothing overheats and stalls it; cutting cools it."
   flavorEn: "It does the shovel's job, only sooner."
   baseCost: 1500
   costGrowth: 1

@@ -564,7 +564,7 @@ namespace GranVia.Gameplay
         {
             if (Arsenal.Instance != null && Arsenal.Instance.UsingChainsaw)
             {
-                return Loc.T("[Clic] mantener para cortar   ", "[Click] hold to cut   ");
+                return Loc.T("[Clic] tajo; mantener para cortar sin parar   ", "[Click] swing; hold to keep cutting   ");
             }
 
             if (Arsenal.Instance != null && Arsenal.Instance.UsingMinigun)

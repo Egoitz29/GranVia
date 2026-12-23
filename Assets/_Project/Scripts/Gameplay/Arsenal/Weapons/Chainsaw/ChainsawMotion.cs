@@ -26,6 +26,22 @@ namespace GranVia.Gameplay
 
         [Min(0f)] public float sweepSpeed = 5f;
 
+        [Header("Cortando seguido (clic mantenido)")]
+        [Tooltip("La espada delante, tumbada, para que la toquen.")]
+        public Vector3 sawPosition = new Vector3(0.22f, -0.24f, 0.46f);
+
+        [Tooltip("Cabeceo y giro; lo tumbada que va, en sawRolls.")]
+        public Vector2 sawRotation = new Vector2(-9f, -31f);
+
+        [Tooltip("Lo tumbada que va: cambia de una a otra con cada cuerpo (grados).")]
+        public Vector2 sawRolls = new Vector2(12f, -28f);
+
+        [Tooltip("Lo que se gira hacia el que corta, como mucho (grados).")]
+        [Min(0f)] public float sawTurn = 22f;
+
+        [Tooltip("Lo que se mete al morder (m).")]
+        [Min(0f)] public float sawPush = 0.07f;
+
         [Header("Al sacarla (el gesto, en Tools/Blender/tomas_chainsaw.py)")]
         public TakeMotion draw = new TakeMotion
         {

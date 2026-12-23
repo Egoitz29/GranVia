@@ -41,7 +41,7 @@ namespace GranVia.Gameplay
     ///
     ///  - 1: la mano; con la siega mejorada, la guadaña (la maneja <see cref="ScytheAttack"/>).
     ///  - 2 pistola, 3 metralleta (o la rueda). R recarga. G lanza una granada con cualquier arma.
-    ///  - 5 motosierra (se compra en el árbol, ver <see cref="GranVia.Gameplay.Chainsaw"/>): clic mantenido.
+    ///  - 5 motosierra (se compra en el árbol, ver <see cref="GranVia.Gameplay.Chainsaw"/>): clic, un tajo; mantenido, corta sin parar.
     ///  - 6 cuchillo de caza (se compra en el árbol, ver <see cref="GranVia.Gameplay.Knife"/>): puñaladas con el clic mantenido.
     ///  - 7 minigun (se compra en el árbol, ver <see cref="GranVia.Gameplay.Minigun"/>): clic mantenido, los cañones giran y dispara.
     ///  - 8 lanzagranadas (se compra en el árbol, ver <see cref="GrenadeLauncher"/>): cada clic, una granada que estalla al chocar.

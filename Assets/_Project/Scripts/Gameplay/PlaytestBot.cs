@@ -353,13 +353,13 @@ namespace GranVia.Gameplay
             }
         }
 
-        private static bool Automatic(WeaponId weapon) => weapon == WeaponId.Smg || weapon == WeaponId.Minigun || weapon == WeaponId.Knife;
+        private static bool Automatic(WeaponId weapon) => weapon == WeaponId.Smg || weapon == WeaponId.Minigun || weapon == WeaponId.Knife || weapon == WeaponId.Chainsaw;
 
         private static float Range(WeaponId weapon) => weapon switch
         {
             WeaponId.None => 2.1f,
             WeaponId.Knife => 2.6f,
-            WeaponId.Chainsaw => 2.4f,
+            WeaponId.Chainsaw => 1.8f,
             WeaponId.Scythe => 2.4f,
             WeaponId.Launcher => 24f,
             _ => 28f,

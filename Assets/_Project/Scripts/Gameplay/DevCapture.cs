@@ -475,6 +475,10 @@ namespace GranVia.Gameplay
                     break;
 
                 case "contartajos": // contartajos ETIQUETA N [RADIO] : N tajos de verdad, cada uno donde hay más gente: a cuántos alcanza, cuántos mata (tajo y eco) y si huyen los demás
+                case "serrar": // serrar SEGUNDOS [FOTOS] [CABECEO] : andando y girando entre la gente con el clic de la motosierra apretado; dice a cuántos corta por segundo y cuántas veces se cala (FOTOS serrar_N a partir de los primeros cortes)
+                    yield return SawSpree(Number(parts[1]), parts.Length > 2 ? (int)Number(parts[2]) : 0, parts.Length > 3 ? Number(parts[3]) : 14f, folder);
+                    break;
+
                     yield return CountSwings(parts[1], (int)Number(parts[2]), parts.Length > 3 ? Number(parts[3]) : -1f);
                     break;
 
@@ -2187,6 +2191,44 @@ namespace GranVia.Gameplay
 
                 seen = rig.FleshHits;
                 hits++;
+        /// <summary>La motosierra con el clic mantenido, andando entre la gente.</summary>
+        private IEnumerator SawSpree(float seconds, int photos, float pitch, string folder)
+        {
+            if (Arsenal.Instance.Current != WeaponId.Chainsaw)
+            {
+                Arsenal.Instance.Select(WeaponId.Chainsaw);
+                yield return new WaitForSeconds(1.4f);
+            }
+
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            player.DebugAim(player.DebugYaw, pitch);
+            int first = Chainsaw.TotalCuts, stalls = Chainsaw.TotalStalls, seen = first, taken = 0;
+            float hottest = 0f;
+            Arsenal.Instance.DebugFire(seconds);
+            StartCoroutine(WalkForward(seconds, 1.5f));
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                player.Turn(Mathf.Sin(Time.time * 1.3f) * 70f * Time.deltaTime);
+                yield return new WaitForEndOfFrame();
+                hottest = Mathf.Max(hottest, Arsenal.Instance.Chainsaw.Heat);
+                if (Chainsaw.TotalCuts == seen)
+                {
+                    continue;
+                }
+
+                seen = Chainsaw.TotalCuts;
+                if (taken < photos)
+                {
+                    yield return new WaitForSeconds(0.08f); // Que haya aparecido el muñeco.
+                    yield return new WaitForEndOfFrame();
+                    RenderCamera(Camera.main, 960, 540, Path.Combine(folder, $"serrar_{++taken}.png"));
+                }
+            }
+
+            int cuts = Chainsaw.TotalCuts - first;
+            Log($"serrar: {cuts} en {seconds:0.0} s ({cuts / seconds:0.00}/s), calada {Chainsaw.TotalStalls - stalls} veces, calor máximo {hottest:0.00}; último {Chainsaw.LastCut}");
+        }
+
                 Vector3 screen = Camera.main.WorldToViewportPoint(rig.LastFlesh);
                 left = Mathf.Min(left, screen.x);
                 right = Mathf.Max(right, screen.x);
