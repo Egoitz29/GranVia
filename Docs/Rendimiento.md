@@ -1,12 +1,38 @@
 # Rendimiento en plena matanza: análisis, cambios y siguientes pasos
 
-22 de diciembre de 2026. **Estado: fases 1 y 2 aplicadas en el proyecto, y el juego compilado, medido (apartado 5).** Lo que
-vendría después está en el apartado 6.
+22 y 23 de diciembre de 2026. **Estado: fases 1, 2 y 3 aplicadas en el proyecto.** La 3, la del 23, es la que más da: cambia cómo está
+montado el fotograma, no lo que se ve (apartado 5). Lo que vendría después está en el apartado 7.
 
 Prueba: 20 s de minigun con balas malditas andando entre la multitud, con todas las mejoras, 50.000 personas y unos
 1.700 muertos por partida. Editor a 1920×1080, Ryzen 9 5900XT y RTX 5080.
 
 ## 1. En corto
+
+**La fase 3**, con la misma partida y alternando la versión de antes y la de ahora:
+
+| | Antes | Ahora |
+|---|---|---|
+| Juego compilado, en calma | 8,0 ms (**125 FPS**) | 5,9 ms (**169 FPS**) |
+| Juego compilado, matanza | 12,6 ms (**79 FPS**) | 8,9 ms (**112 FPS**) |
+| Juego compilado, el 5 % de fotogramas peores de la matanza | 17,2 ms (58 FPS) | 12,6 ms (79 FPS) |
+| Juego compilado, los 11 s de la Oleada negra | 10,0 ms (**100 FPS**) | 6,8 ms (**146 FPS**) |
+| Editor, en calma | 13,0 ms (**77 FPS**) | 9,7 ms (**103 FPS**) |
+| Editor, matanza | 19,4 ms (**51 FPS**) | 14,8 ms (**67 FPS**) |
+| Editor, el 5 % de fotogramas peores de la matanza | 25,5 ms (39 FPS) | 20,5 ms (49 FPS) |
+
+- Medido el 23 de diciembre en la escena `Laboratorio`, con el PC tranquilo y alternando las dos versiones: tres partidas compiladas y
+  tres en el editor con cada una, y dos de la Oleada negra. Las compiladas son a 1280×1024, porque el monitor estaba apagado; limita
+  la CPU, así que la resolución no cambia el resultado.
+- En los otros mapas, en el editor, una partida corta con cada versión: Times Square pasa de 95 a 130 FPS en calma y de 55 a 75 en la
+  matanza; Campos Elíseos, de 90 a 130 y de 52 a 76; `GranViaCrowd`, de 89 a 128 y de 52 a 72.
+- **Se ve igual, comprobado píxel a píxel.** Con el tiempo parado y la misma gente en los mismos sitios, doce vistas de la calle, 30
+  cameos y 30 acciones salen iguales con las dos versiones: de 1,3 millones de píxeles cambian entre 0 y 6, y en un solo tono de 255.
+  Los brazos y las armas, también con el fondo desenfocado del árbol, son idénticos.
+- Los muertos caen igual: con 586 muñecos en una matanza, la física recibe los huesos en el mismo sitio y con el mismo giro. Lo que cambia
+  de una partida a otra es lo que ya iba al azar, como las gotas de sangre.
+- De cerca se sigue muriendo siempre con muñeco: 0 muertes horneadas a menos de 45 m, mirado en cada fotograma.
+
+**Las fases 1 y 2**, medidas el 22 en el editor. Aquel día el PC estaba más ocupado, así que no se comparan con la tabla de arriba:
 
 | | Antes | Ahora |
 |---|---|---|
@@ -23,8 +49,8 @@ Prueba: 20 s de minigun con balas malditas andando entre la multitud, con todas 
 - **Limitaba la CPU, y dentro de ella el hilo principal.** En plena matanza la gráfica acababa en 2–7 ms y el hilo principal en
   32–56. En este PC, bajar sombras, antialiasing o resolución no da ni un FPS.
 - El tirón no venía de una sola cosa: eran cinco o seis gastos que solo aparecen al matar en masa.
-- **Toda la ganancia está en la fase 1, que no cambia nada de lo que se ve.** La fase 2 no suma FPS que se puedan medir. Interesa
-  por cómo se ve: los trozos ya no se congelan mientras ruedan.
+- **De esas dos, toda la ganancia está en la fase 1, que no cambia nada de lo que se ve.** La fase 2 no suma FPS que se puedan medir.
+  Interesa por cómo se ve: los trozos ya no se congelan mientras ruedan.
 
 ## 2. Dónde se iba el tiempo
 
@@ -97,9 +123,69 @@ pero solo cuando caen muchos a la vez.
 | Trozo que más lejos llega (de media), reventados | 12 m | 8 m |
 | Tiempo en caer al suelo | 0,5 s | igual |
 
-## 5. El juego compilado, medido
+### La oleada de cuervos (23 de diciembre)
 
-La partida del apartado 9 con el mismo código, en el editor y compilada con los dos motores que ofrece Unity: Mono, que es con el que
+La Oleada negra al nivel 5 mata a unas 520 personas en 2 s. Dos partidas con cada versión, alternadas, en el editor:
+
+| | Antes | Ahora |
+|---|---|---|
+| Los 11 s desde que se pulsa Q, de media | 23,0 ms (43 FPS) | 19,9 ms (50 FPS) |
+| El 5 % de fotogramas peores | 43 ms (23 FPS) | 33 ms (30 FPS) |
+| Fotogramas de más de 33 ms | 77 | 26 |
+| Después, con los cuerpos en el suelo | 22,2 ms (45 FPS) | 18,0 ms (56 FPS) |
+
+- Sus víctimas contaban como muertas de bala: muñeco a cualquier distancia. Ahora cuentan como las de una explosión
+  (`KillWithImpact(massive: true)`): a más de 45 m, con muchos cayendo, usan la animación. De cerca, siempre muñeco.
+- Los colores de cada muñeco, su sombrero y sus gafas van en materiales propios (`CrowdRagdoll.Paint`), no en un
+  MaterialPropertyBlock, que los sacaba del SRP Batcher. Vale para todas las armas. Los cuerpos cortados que aún caen siguen con el bloque.
+- Con más de 80 cayendo, los que ya van por el suelo sueltan antes la física. Los cuerpos quietos se congelan de 24 en 24.
+
+## 5. Fase 3, aplicada el 23 de diciembre: cómo está montado
+
+Los fallos eran de estructura: trabajo hecho en el sitio o en el orden equivocado. Nada de esto cambia cómo se juega ni
+cómo se ve, salvo un arreglo: en el juego compilado, la mano desnuda ya mueve los dedos (apartado 6).
+
+| Qué pasaba | Qué se hace ahora | Archivos |
+|---|---|---|
+| **El hilo principal esperaba a que 50.000 personas miraran a sus vecinas.** Es lo más caro de la multitud y se calculaba al empezar el fotograma, justo antes de necesitarlo. | Se calcula al acabar el fotograma anterior, mientras se dibuja. Depende solo de dónde está cada uno, que es lo mismo en los dos momentos. | `CrowdNeighborSystem` (nuevo), `CrowdLocomotionSystem` |
+| **Se miraba a las 50.000 personas de una en una, por cada cámara y cada sombra.** *Entities Graphics* junta a la gente por su ropa y no por su sitio, así que ningún grupo queda fuera de la vista, y lo hacía en unas 14 etapas encadenadas. | La multitud se dibuja con un sistema propio, hecho para ella: una pasada prepara a todos y otra elige los que ve cada cámara. | `CrowdRenderer`, `CrowdFrustum`, `CrowdDrawCatalog` (nuevos), `CrowdDetailLevelSystem` |
+| **Los brazos eran una segunda cámara.** Para saber qué ve otra cámara, Unity espera a que nadie esté dibujando a la multitud. | Se dibujan dentro de la cámara principal, en un paso más, y lo que ven se mira antes de empezar. | `ArmsPass` (nuevo), `DeathArmView` |
+| **Una dependencia escondida:** quien contaba los vivos obligaba a esperar a que toda la multitud acabara de andar. | Consulta aparte para la población. | `AgentActionSystem` |
+| **Los sistemas de *Entities Graphics* seguían trabajando sin nada que dibujar.** | No se crean. El paquete sigue instalado: con él, Unity mete en el juego compilado los shaders que hacen falta. | `CrowdWorldBootstrap` (nuevo) |
+| **Por cada muerto se repasaba la física de toda la escena.** | Se le pasan solo los huesos de ese cuerpo. | `CrowdRagdoll` |
+| Un `LateUpdate` por muñeco, unos 170 por fotograma. | Uno para todos. | `CrowdLoosePieces` (nuevo) |
+| Cada explosión de bala maldita buscaba cuerpos aunque ya no cupiera ninguno, y las gotas de sangre probaban contra los muertos. | Ni se buscan. | `CrowdRagdollSystem`, `BloodStains` |
+
+### Los cuerpos desmembrados ya no llenan la gráfica (23 de diciembre)
+
+A Egoitz se le quedó la gráfica sin memoria con 38.000 muertos. Había dos causas. Una eran las mallas que el editor no borraba al parar
+Play, arregladas en la fase 1 (apartado 3). La otra eran los cuerpos desmembrados: se quedan en el suelo toda la partida, y cada uno
+guardaba una copia entera de su malla.
+
+Ahora los que se han roto igual comparten la malla, y cada uno guarda solo en qué postura quedó: una matriz por hueso, unos 3 KB. Los
+dibuja `CrowdCorpses` (nuevo), igual que `CrowdRenderer` dibuja la multitud, y el shader pone cada vértice en su sitio (`_CROWD_POSE`).
+
+La misma partida automática de nueve minutos con el juego compilado, una vez con cada versión (unos 28.000 muertos y 5.400 desmembrados):
+
+| | Antes | Ahora |
+|---|---|---|
+| Lo que sube la gráfica por cada desmembrado | 0,39 MB | 0,09 MB |
+| Lo que sube la memoria del PC por cada desmembrado | 0,88 MB | 0,22 MB |
+| Gráfica que ocupa el juego al acabar | 3,9 GB | 2,5 GB |
+| Memoria del PC que reserva el juego al acabar | 9,3 GB | 5,9 GB |
+| Mirando a una calle con 5.820 desmembrados, alternando las dos maneras | 12,4 ms (**80 FPS**) | 9,8 ms (**102 FPS**) |
+
+- **Se ven igual.** Se guardaron 11.645 cadáveres de las dos maneras: el vértice que más se mueve queda a 0,06 mm de donde estaba, y no
+  cambia ninguna pieza, material ni sombra. En las fotos cambian menos píxeles que al mover los cuerpos 0,03 mm.
+- **Lo que sigue creciendo, más despacio:** cada combinación de cortes nueva que hace la guadaña es una malla más, que no se borra hasta
+  acabar la partida (`CrowdCutMesh`). La mayor parte de los 0,09 MB de la tabla es eso; un cadáver solo ocupa 3 KB.
+- **No guardar nunca una malla, un material o un objeto por cadáver.** En una partida larga hay más de diez mil.
+
+## 6. El juego compilado, medido
+
+Medido el 22 de diciembre, antes de la fase 3. Lo de ahora está en el apartado 1.
+
+La partida del apartado 10 con el mismo código, en el editor y compilada con los dos motores que ofrece Unity: Mono, que es con el que
 sale hoy, e IL2CPP, que traduce el C# a C++ antes de compilar.
 
 | | Editor | Mono (el de hoy) | IL2CPP |
@@ -124,54 +210,55 @@ sale hoy, e IL2CPP, que traduce el C# a C++ antes de compilar.
   que en el editor, salvo lo de abajo.
 - Todo es con la ciudad anterior a la que entró el 22 de diciembre por la tarde.
 
-**Fallos que solo salen en el juego compilado**, con los dos motores. Arreglados y probados en una copia; en el proyecto, todavía no.
+**Fallos que solo salen en el juego compilado**, con los dos motores. El primero está arreglado desde la fase 3; el segundo, solo en una copia.
 
 | Qué pasa | Por qué | Arreglo |
 |---|---|---|
-| La mano desnuda mata, pero no mueve los dedos. Suelta un aviso en cada fotograma. | `SampleAnimation`, fuera del editor, solo mueve modelos que lleven un `Animator`. | Ponérselo a la mano en `DeathArmView`. |
+| La mano desnuda mata, pero no mueve los dedos. Suelta un aviso en cada fotograma. | `SampleAnimation`, fuera del editor, solo mueve modelos que lleven un `Animator`. | Hecho: `DeathArmView` se lo pone a la mano. |
 | Los hilos de las almas no se desvanecen al pasar pegados a la cámara. Apenas se nota. | El shader de sus partículas solo se pide por el nombre, y Unity no lo mete en el juego. | Un material en `Resources` que lo use. |
 
 **Solo se puede jugar en la Gran Vía.** Times Square y Campos Elíseos van dentro del juego compilado, pero nada los abre.
 `SampleScene` también va dentro y no se usa.
 
-## 6. Lo siguiente, por orden
+## 7. Lo siguiente, por orden
 
-La meta que ponía aquí de ejemplo, 60 FPS en la matanza, ya se cumple de media en el juego compilado, en este PC. Lo que queda es para
-ganar margen, o para equipos más flojos. Sin prototipo: el ahorro es una estimación hecha en el editor, y compilado puede ser menor.
+La meta que ponía aquí de ejemplo, 60 FPS en la matanza, se cumple con holgura en el juego compilado, en este PC. Lo que queda es para
+ganar margen, o para equipos más flojos.
 
-1. **Arreglar los dos fallos del juego compilado.** Son siete líneas y un material.
-2. **Marcador (IMGUI).** Son 1,4–2 ms en **todos** los fotogramas, también en calma. Podría ahorrarse alrededor de 1 ms siempre.
-   Casi todo pasa por un solo archivo (`HudPainter`), así que no hay que rehacer los marcadores uno a uno.
+1. **El fallo que queda del juego compilado**, el de los hilos de las almas (apartado 6). Es un material, pero cambia lo que se ve.
+2. **Marcador (IMGUI).** Es 1 ms en **todos** los fotogramas, también en calma, donde ya es de lo más caro. Retocar `HudPainter` no sirve
+   (apartado 8): habría que pasar los textos a otro sistema, y cambiaría un poco cómo se ven las letras.
 3. **Tinte y almas sin coste por fotograma.** Que el shader calcule el color del muerto a partir de la hora en que cayó, y mover las
    almas con Burst. Hasta 1 ms en la matanza, sin que se note.
 
-Lo más caro que queda es el dibujado: 7–8 ms en la matanza, frente a 4,9 en calma. Ahí no he encontrado nada fácil, así que si
-tras estos pasos falta para la meta, el siguiente análisis va ahí.
+No queda un gasto grande. En la matanza, con el perfilador puesto, el hilo principal se reparte entre dibujar (3,7 ms), los muñecos
+(1,8), la física (1,5) y los scripts (2).
 
-Aparte quedan flecos de 0,1–0,2 ms cada uno: un solo gestor en vez de un `LateUpdate` por muñeco (unos 170 por fotograma), y que
-los rayos que buscan suelo para la sangre se salten los cuerpos.
-
-## 7. Probado y descartado
+## 8. Probado y descartado
 
 - Gráficos: MSAA, sombras y resolución no cambian los FPS en este PC. En uno con peor gráfica habría que volver a medir.
-- Apagar la cámara aparte que pinta los brazos: en el perfil parecía costar 2 ms, pero sin ella la matanza no va más rápida.
+- Apagar la cámara aparte que pintaba los brazos: con el dibujado de antes, la matanza no iba más rápida sin ella. Con el de la fase 3
+  sí, y por eso ya no existe (apartado 5).
+- Pintar las formas del marcador en una sola malla y los textos con un estilo común: ni 0,1 ms. Lo que cuesta es que Unity vuelve a
+  medir cada texto cada vez que se pinta, unas 60 veces por fotograma.
 - Quitar la pasada de *Layout* del marcador: sin diferencia.
 - Sacar de la física los sombreros, las gafas y los huesos de los cuerpos ya quietos: sin diferencia clara.
 - Separar los muñecos en jerarquías propias: sin diferencia.
-- Pasar a IL2CPP para ganar FPS: da 1 o 2 (apartado 5). Se puede dejar para la versión final, que así carga 3 s antes.
+- Pasar a IL2CPP para ganar FPS: da 1 o 2 (apartado 6). Se puede dejar para la versión final, que así carga 3 s antes.
 - Soltar la copia que cada malla cortada guarda en la CPU: en el editor no baja la memoria. En una versión compilada, por mirar.
 - Menos huesos con física en los cuerpos lejanos: descartado sin probarlo. Daría 1 FPS o menos, porque con la minigun casi todos caen
   a menos de 7 m. Los cuerpos quedarían tiesos, y los cortes por el codo y la rodilla necesitan esos huesos.
-- Los cuerpos ya en el suelo cuestan poco: 13,5 ms (74 FPS) con 1.700 muertos, frente a 10,4 en calma.
+- Quitar cuerpos del suelo para ganar FPS: 13,5 ms (74 FPS) con 1.700 muertos, frente a 10,4 en calma, medido antes de que los
+  desmembrados compartieran malla. Ahora cuestan menos (apartado 5).
 
-## 8. Lo que no se toca
+## 9. Lo que no se toca
 
 - De cerca se muere siempre con ragdoll. Comprobado con las dos fases aplicadas: 0 «horneados de cerca» en una partida de unos 1.500
   muertos, con minigun, guadaña, cuchillo, motosierra y granada. También 0 en Times Square y en Campos Elíseos.
 - A los muertos no los empuja nada, salvo lo que ya hacen las granadas y las balas malditas.
 - La muerte se ve en el mismo fotograma que el golpe.
 
-## 9. Cómo repetir la medida
+## 10. Cómo repetir la medida
 
 La matanza es la media de tres partidas con cada versión, alternadas: entre dos iguales hay hasta 5 ms de diferencia, así que con una
 sola no basta. El búmeran son tres vuelos de cada versión.
@@ -192,7 +279,7 @@ cuerpos
 comomueren fin
 ```
 
-En el juego compilado `DevCapture` no funciona. Para el apartado 5 se adaptó en una copia del proyecto: allí lee el guion de un
+En el juego compilado `DevCapture` no funciona. Para los apartados 5 y 6 se adaptó en una copia del proyecto: allí lee el guion de un
 parámetro al arrancar.
 
 Al tocar algo de los muertos hay que comprobar además que `comomueren`, sin `andar`, sigue dando 0 «horneados de cerca».

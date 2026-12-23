@@ -1,7 +1,6 @@
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 
 namespace GranVia.Gameplay
 {
@@ -9,8 +8,8 @@ namespace GranVia.Gameplay
     /// La mano de la Muerte en primera persona (T6b). Modelo, rig y animaciones salen de Blender
     /// (Tools/Blender/create_death_arm.py → Resources/DeathArm/DeathArm.fbx).
     ///
-    ///  - Se dibuja con una cámara overlay propia que solo ve la capa <see cref="ArmsLayerName"/>, y la
-    ///    principal deja de ver esa capa: así la mano nunca atraviesa paredes ni gente.
+    ///  - La principal no ve la capa <see cref="ArmsLayerName"/>: la dibuja <see cref="ArmsPass"/> encima de su imagen, vista
+    ///    desde una cámara apagada que solo pone el ojo. Así la mano nunca atraviesa paredes ni gente.
     ///  - Reposo en bucle, balanceo al andar (por código) y "tocar" con <see cref="TryStartTouch"/>.
     ///    <see cref="Contact"/> se lanza cuando el dedo llega (<see cref="ContactTime"/>), que es
     ///    cuando muere el peatón.
@@ -59,6 +58,8 @@ namespace GranVia.Gameplay
         private CharacterController _playerBody;
         private Camera _mainCamera;
         private Camera _armsCamera;
+        private ArmsPass _armsPass;
+        private bool _visible;
         private Transform _pivot;
         private GameObject _model;
         private AnimationClip _idle;
@@ -99,7 +100,7 @@ namespace GranVia.Gameplay
         /// <summary>Dónde llegan las almas cuando la mano suelta está escondida.</summary>
         public Transform HandOverride { get; set; }
 
-        /// <summary>Cámara que dibuja brazos y armas por encima de la calle.</summary>
+        /// <summary>Cámara desde la que se ven los brazos y las armas. Apagada: los dibuja <see cref="ArmsPass"/>.</summary>
         public Camera ArmsCamera => _armsCamera;
 
         /// <summary>Balanceo al andar (espacio de la cámara).</summary>
@@ -115,7 +116,7 @@ namespace GranVia.Gameplay
         public bool IsTouching => _touchTime >= 0f;
 
         /// <summary>Si la mano se ve (primera persona, modelo cargado).</summary>
-        public bool IsVisible => _model != null && _armsCamera != null && _armsCamera.enabled;
+        public bool IsVisible => _model != null && _visible;
 
         /// <summary>Dónde está la palma en el mundo (la mano va pegada a la cámara).</summary>
         public Vector3 HandPosition => HandOverride != null ? HandOverride.position : _hand != null ? _hand.position : (_mainCamera != null ? _mainCamera.transform.TransformPoint(wristPosition) : Vector3.zero);
@@ -162,6 +163,7 @@ namespace GranVia.Gameplay
 
         private void OnDestroy()
         {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
             if (Instance == this)
             {
                 Instance = null;
@@ -204,10 +206,9 @@ namespace GranVia.Gameplay
             _lowered = Mathf.MoveTowards(_lowered, GameInput.MenuOpen ? 1f : 0f, Time.unscaledDeltaTime * (GameInput.MenuOpen ? 5f : 3.5f));
             // Al sacar un arma se aparta girando desde el hombro, y al guardarla vuelve a subir: lo que tarda WeaponView en cambiar.
             _away = Mathf.MoveTowards(_away, HandHidden ? 1f : 0f, Time.deltaTime * (HandHidden ? 9f : 4.6f));
-            bool visible = _player != null && _player.isActiveAndEnabled && _player.IsFirstPerson && _lowered < 0.999f;
-            _armsCamera.enabled = visible;
-            _pivot.gameObject.SetActive(visible && _away < 1f);
-            if (!visible)
+            _visible = _player != null && _player.isActiveAndEnabled && _player.IsFirstPerson && _lowered < 0.999f;
+            _pivot.gameObject.SetActive(_visible && _away < 1f);
+            if (!_visible)
             {
                 _touchTime = -1f;
                 return;
@@ -360,6 +361,7 @@ namespace GranVia.Gameplay
 
             _model = Instantiate(prefab, framing, false);
             _model.name = "DeathArm";
+            _model.AddComponent<Animator>(); // Sin él, fuera del editor SampleAnimation no mueve nada y suelta un error en cada frame.
             SetLayerRecursively(_model.transform, layer);
             SetupRenderers();
             _hand = FindDeep(_model.transform, "Hand");
@@ -377,16 +379,22 @@ namespace GranVia.Gameplay
             var cameraObject = new GameObject("Cámara de brazos");
             cameraObject.transform.SetParent(transform, false);
             _armsCamera = cameraObject.AddComponent<Camera>();
+            _armsCamera.enabled = false;
             _armsCamera.cullingMask = 1 << layer;
             _armsCamera.nearClipPlane = 0.01f;
             _armsCamera.farClipPlane = 10f;
             _armsCamera.fieldOfView = _mainCamera.fieldOfView;
-            _armsCamera.clearFlags = CameraClearFlags.Depth;
 
-            UniversalAdditionalCameraData armsData = _armsCamera.GetUniversalAdditionalCameraData();
-            armsData.renderType = CameraRenderType.Overlay;
-            armsData.renderShadows = false;
-            _mainCamera.GetUniversalAdditionalCameraData().cameraStack.Add(_armsCamera);
+            _armsPass = new ArmsPass(_armsCamera);
+            RenderPipelineManager.beginCameraRendering += OnBeginCamera;
+        }
+
+        private void OnBeginCamera(ScriptableRenderContext context, Camera camera)
+        {
+            if (_visible && camera == _mainCamera)
+            {
+                _armsPass.Enqueue(context, camera);
+            }
         }
 
         private void SetupRenderers()

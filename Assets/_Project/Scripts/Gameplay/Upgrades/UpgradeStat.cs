@@ -51,8 +51,7 @@ namespace GranVia.Gameplay.Upgrades
 
         // 14 era CritPower (crítico de la guadaña, quitado): no reutilizar el número.
 
-        /// <summary>1 o más = cada siega se repite medio segundo después en el mismo sitio (eco).</summary>
-        ReapEcho = 15,
+        // 15 era ReapEcho (eco de la guadaña, quitado): no reutilizar el número.
 
         /// <summary>Segundos entre las muertes de la sombra lanzable.</summary>
         ShadowKillInterval = 16,
@@ -99,7 +98,7 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>1 o más = se tiene el imán de almas (tecla 4).</summary>
         SoulMagnet = 30,
 
-        /// <summary>1 o más = la guadaña se puede lanzar como un búmeran (tecla Q con ella en la mano).</summary>
+        /// <summary>Niveles de la guadaña búmeran (tecla Q con ella en la mano): 0 = no se lanza; cada nivel llega más lejos y es más grande.</summary>
         ScytheBoomerang = 31,
 
         /// <summary>Segundos entre las cazas de la Bandada de la Muerte. 0 = sin bandada.</summary>
@@ -130,6 +129,9 @@ namespace GranVia.Gameplay.Upgrades
 
         /// <summary>Niveles de más de la magia: víctimas de la mano, del báculo y de cada cuervo, y metros del charco.</summary>
         MagicPower = 39,
+
+        /// <summary>Niveles de la oleada de cuervos (tecla Q con magia en la mano): 0 = no se lanza; cada nivel llega más lejos y es más ancha.</summary>
+        FlockCharge = 40,
     }
 
     /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>

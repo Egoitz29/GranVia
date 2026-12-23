@@ -237,10 +237,13 @@ namespace GranVia.Gameplay
         /// Suelo bajo el punto, saltándose los cuerpos (los ragdolls tienen Rigidbody) y las caras empinadas: un rayo
         /// que roza un tronco o una farola chocaba con su lado y la mancha se quedaba pegada a media altura.
         /// </summary>
+        /// <summary>Los muertos no son suelo: ni se miran (en un montón, además, llenaban <see cref="_hits"/> y la gota no lo encontraba).</summary>
+        private const int GroundLayers = Physics.DefaultRaycastLayers & ~(1 << CrowdRagdoll.BodyLayer);
+
         private bool TryFindGround(Vector3 position, out RaycastHit ground)
         {
             ground = default;
-            int count = Physics.RaycastNonAlloc(position + Vector3.up * 1.5f, Vector3.down, _hits, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(position + Vector3.up * 1.5f, Vector3.down, _hits, 4f, GroundLayers, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             for (int i = 0; i < count; i++)
             {

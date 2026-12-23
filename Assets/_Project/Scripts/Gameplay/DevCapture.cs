@@ -274,6 +274,10 @@ namespace GranVia.Gameplay
                     Log($"bandada: {(CityLife.HuntEnabled ? $"cada {CityLife.HuntInterval:0.0} s" : "apagada")}, cazados {CityLife.HuntKills}");
                     break;
 
+                case "oleada": // oleada : lanza la bandada entera hacia delante, como con Q (antes: bandada N y esperar 3 s); dice si ha salido, si lo de la mano vale y los muertos de la anterior
+                    Log($"oleada: la anterior {CityLife.LastChargeKills} muertos, magia en la mano {Arsenal.Instance.HoldsMagic}, sale {CityLife.TryCharge(Arsenal.Instance.View.Eye)}");
+                    break;
+
                 case "recargar": // recargar : las mejoras compradas van al texto de la partida guardada y vuelven, como al guardar y cargar
                 {
                     string saved = upgrades.Progress.ToJson();
@@ -296,7 +300,7 @@ namespace GranVia.Gameplay
                     Vector3 direction = Quaternion.AngleAxis(pitch, eye.right) * Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
                     GameObject model = Arsenal.Instance.View.CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds);
                     Lab.ScytheBoomerangFlight.Launch(model, tip, heel, bounds, eye.position + direction * 0.8f - Vector3.up * 0.15f,
-                        direction * Lab.ScytheBoomerang.Speed, eye, Arsenal.Instance.Sounds, 1f, Lab.ScytheBoomerang.Range, null);
+                        direction * Lab.ScytheBoomerang.Speed, eye, Arsenal.Instance.Sounds, 1f, Lab.ScytheBoomerang.CurrentReach, null);
                     int broken = 0, split = 0, limbs = 0;
                     foreach (CrowdRagdoll body in FindObjectsByType<CrowdRagdoll>(FindObjectsSortMode.None))
                     {
@@ -474,7 +478,7 @@ namespace GranVia.Gameplay
                     ScytheAttack.Instance.SetVictimCap((int)Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 0f);
                     break;
 
-                case "contartajos": // contartajos ETIQUETA N [RADIO] : N tajos de verdad, cada uno donde hay más gente: a cuántos alcanza, cuántos mata (tajo y eco) y si huyen los demás
+                case "contartajos": // contartajos ETIQUETA N [RADIO] : N tajos de verdad, cada uno donde hay más gente: a cuántos alcanza, cuántos mata y si huyen los demás
                     yield return CountSwings(parts[1], (int)Number(parts[2]), parts.Length > 3 ? Number(parts[3]) : -1f);
                     break;
 
@@ -726,6 +730,18 @@ namespace GranVia.Gameplay
                 case "acciones": // acciones : cuánta gente hace cada cosa ahora mismo (AgentAction)
                     CountActions();
                     break;
+
+                case "caidos": // caidos : cuántos objetos hay en el suelo (CrowdDroppedProps) y cuántos siguen con física o con collider
+                {
+                    Rigidbody[] dropped = FindObjectsByType<Rigidbody>().Where(body => body.name == "ObjetoCaido").ToArray();
+                    Log($"caidos: {dropped.Length}, con física {dropped.Count(body => !body.isKinematic)}, "
+                        + $"con collider {dropped.Count(body => body.GetComponent<Collider>().enabled)}, "
+                        + $"grises del todo {dropped.Count(body => !body.GetComponent<Renderer>().HasPropertyBlock())}");
+                    Rigidbody[] worn = FindObjectsByType<Rigidbody>().Where(body => body.name == "Gafas" || body.name.Contains("Sombrero")).ToArray();
+                    Log($"caidos: sombreros y gafas {worn.Length}, con física {worn.Count(body => !body.isKinematic)}, "
+                        + $"con collider {worn.Count(body => body.GetComponent<Collider>().enabled)}");
+                    break;
+                }
 
                 case "veraccion": // veraccion NOMBRE [N] [DISTANCIA] [ALTURA] [GIRO] : la cámara ante la persona N que ya la esté haciendo por su cuenta
                     ViewAction(parts);
@@ -1491,7 +1507,7 @@ namespace GranVia.Gameplay
             float reach = 1.9f + scythe.Radius; // Como sweepReach y sweepHalfAngle.
             int cap = scythe.MaxVictims(scythe.Radius);
             var inside = new List<(Unity.Entities.Entity agent, float score, float distance)>();
-            int totalInside = 0, totalKilled = 0, totalEcho = 0, mostKilled = 0, mostEcho = 0, best = 0, spared = 0, scared = 0;
+            int totalInside = 0, totalKilled = 0, mostKilled = 0, best = 0, spared = 0, scared = 0;
             float farther = 0f;
             var living = new List<(Unity.Entities.Entity agent, Vector3 feet)>();
             var detail = new StringBuilder();
@@ -1558,11 +1574,7 @@ namespace GranVia.Gameplay
                     best += IsDead(entities, inside[i].agent) ? 1 : 0;
                 }
 
-                yield return null;
-                yield return null;
-                int left = alive.CalculateEntityCount();
                 yield return new WaitForSeconds(0.9f);
-                int echo = Mathf.Max(0, left - alive.CalculateEntityCount());
                 foreach (var one in inside)
                 {
                     if (!CrowdCommands.TryGetLivingAgentPosition(one.agent, out Unity.Mathematics.float3 now))
@@ -1577,15 +1589,13 @@ namespace GranVia.Gameplay
 
                 totalInside += inside.Count;
                 totalKilled += killed;
-                totalEcho += echo;
                 mostKilled = Mathf.Max(mostKilled, killed);
-                mostEcho = Mathf.Max(mostEcho, echo);
-                detail.Append($" {inside.Count}>{killed}+{echo}");
+                detail.Append($" {inside.Count}>{killed}");
             }
 
             float count = Mathf.Max(1, swings);
             Log($"contartajos {label}: radio {scythe.Radius:0.0} m, tope {cap}, {swings} tajos · al alcance {totalInside / count:0.0}"
-                + $" · muertos por tajo {totalKilled / count:0.0} (máximo {mostKilled}), eco {totalEcho / count:0.0} (máximo {mostEcho})"
+                + $" · muertos por tajo {totalKilled / count:0.0} (máximo {mostKilled})"
                 + $" · eran los más a mano {best}/{totalKilled} · se libran {spared}: asustados {scared}, se alejan {farther / Mathf.Max(1, spared):0.0} m en 1 s ·{detail}");
         }
 
@@ -1678,31 +1688,7 @@ namespace GranVia.Gameplay
             }
 
             int pool = FindObjectsByType<CrowdRagdoll>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
-            CrowdCorpse[] corpseList = FindObjectsByType<CrowdCorpse>(FindObjectsSortMode.None);
-            int corpses = corpseList.Length;
-            if (corpses > 0)
-            {
-                int shown = 0, pieces = 0;
-                float nearest = float.MaxValue;
-                string sample = string.Empty;
-                foreach (CrowdCorpse corpse in corpseList)
-                {
-                    foreach (Renderer piece in corpse.GetComponentsInChildren<Renderer>(true))
-                    {
-                        pieces++;
-                        shown += piece.enabled && piece.gameObject.activeInHierarchy ? 1 : 0;
-                        float distance = Vector3.Distance(piece.bounds.center, Camera.main.transform.position);
-                        if (distance < nearest)
-                        {
-                            nearest = distance;
-                            var filter = piece.GetComponent<MeshFilter>();
-                            sample = $"{piece.name} en {piece.bounds.center} (caja {piece.bounds.size}), malla {(filter != null && filter.sharedMesh != null ? filter.sharedMesh.vertexCount : -1)} vértices, material {(piece.sharedMaterial != null ? piece.sharedMaterial.name : "ninguno")}";
-                        }
-                    }
-                }
-
-                Log($"cadáveres: {pieces} piezas, {shown} visibles; la más cercana a {nearest:0.0} m: {sample}");
-            }
+            int corpses = Unity.Entities.World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<CrowdRagdollSystem>()?.Corpses?.Count ?? 0;
             Log($"cuerpos: {total} muñecos en uso de {pool} en el pool, {corpses} cadáveres fijos, {moving} en movimiento ({slow} ya parados sin congelar, {crawling} temblando a menos de 1 m/s), máximo {fastest:0.0} m/s, parte más lejana de su cadera {stretched:0.00} m, el más alto {highest:0.0} m sobre la vista, bajo el suelo {sunkenCount}:{sunken}");
         }
 
@@ -2110,7 +2096,7 @@ namespace GranVia.Gameplay
             GameObject model = Arsenal.Instance.View.CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds);
             int before = Lab.ScytheBoomerangFlight.TotalCuts;
             var flight = Lab.ScytheBoomerangFlight.Launch(model, tip, heel, bounds, eye.position + direction * 0.8f - Vector3.up * 0.15f,
-                direction * Lab.ScytheBoomerang.Speed, eye, Arsenal.Instance.Sounds, 1f, Lab.ScytheBoomerang.Range, null);
+                direction * Lab.ScytheBoomerang.Speed, eye, Arsenal.Instance.Sounds, 1f, Lab.ScytheBoomerang.CurrentReach, null);
             float start = Time.time, seen = 0f, total = 0f, hidden = 0f, longest = 0f, farthest = 0f, step = 0f;
             int taken = 0;
             while (flight != null && Time.time - start < 12f)

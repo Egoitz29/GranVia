@@ -40,7 +40,6 @@ namespace GranVia.Gameplay.Upgrades
             new UpgradeStatBase { stat = UpgradeStat.ShadowDuration, value = 0f },
             new UpgradeStatBase { stat = UpgradeStat.ShadowRadius, value = 4f },
             new UpgradeStatBase { stat = UpgradeStat.ShadowCooldown, value = 20f },
-            new UpgradeStatBase { stat = UpgradeStat.ReapEcho, value = 0f },
             new UpgradeStatBase { stat = UpgradeStat.ShadowKillInterval, value = 0.3f },
             new UpgradeStatBase { stat = UpgradeStat.AuraVictims, value = 1f },
             new UpgradeStatBase { stat = UpgradeStat.MoveSpeed, value = 1f },

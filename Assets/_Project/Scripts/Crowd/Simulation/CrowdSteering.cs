@@ -144,6 +144,14 @@ namespace GranVia.Crowd
             return push * settings.WallStrength;
         }
 
+        /// <summary>Dirección de separación estable para dos agentes en la misma posición exacta.</summary>
+        public static float2 DeterministicDirection(int slot, int otherSlot)
+        {
+            float angle = (slot < otherSlot ? 0f : math.PI) + (slot ^ otherSlot) * 0.618034f;
+            math.sincos(angle, out float sin, out float cos);
+            return new float2(cos, sin);
+        }
+
         /// <summary>Vector perpendicular a la derecha de una dirección en el plano XZ (Unity: +Z adelante, +X derecha).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float2 RightOf(float2 direction) => new float2(direction.y, -direction.x);

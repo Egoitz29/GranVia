@@ -23,7 +23,7 @@ namespace GranVia.Gameplay
         private const int HuntFlocks = 3;
 
         private const float MarkDuration = 0.5f;
-        private const float ReturnDuration = 1.4f;
+        private const float ReturnDuration = 1.7f;
         private const float HuntHeight = 13f;
 
         /// <summary>Hasta dónde (m) de la presa caen los de más.</summary>
@@ -39,7 +39,7 @@ namespace GranVia.Gameplay
 
         public static float HuntInterval = 1.2f;
         public static float HuntRange = 25f;
-        public static float HuntDiveSpeed = 30f;
+        public static float HuntDiveSpeed = 25f;
 
         /// <summary>Segundos entre cazas que da la mejora del árbol (0 = sin comprar).</summary>
         private static float _upgradeInterval;
@@ -119,7 +119,7 @@ namespace GranVia.Gameplay
         /// <summary>Busca presa y la asigna al cuervo libre más cercano.</summary>
         private void StartHunts(Transform eye)
         {
-            if (_huntBlend < 0.95f || Time.time < _nextHunt || Time.timeScale <= 0f)
+            if (_charging || _huntBlend < 0.95f || Time.time < _nextHunt || Time.timeScale <= 0f)
             {
                 return;
             }
@@ -214,7 +214,7 @@ namespace GranVia.Gameplay
                         hunter.State = HuntState.Dive;
                         hunter.Time = 0f;
                         hunter.From = position;
-                        hunter.Duration = Mathf.Clamp(Vector3.Distance(position, hunter.Point) / HuntDiveSpeed, 0.35f, 1.4f);
+                        hunter.Duration = Mathf.Clamp(Vector3.Distance(position, hunter.Point) / HuntDiveSpeed, 0.45f, 1.5f);
                     }
 
                     break;
@@ -378,7 +378,16 @@ namespace GranVia.Gameplay
             HudPainter.Taper(body + new Vector2(-20f, -10f) * u, body + new Vector2(-24f, 2f) * u, 2f * u, 0.8f * u, ink);
             HudPainter.Taper(body, body + new Vector2(20f, -10f) * u, 6f * u, 1.5f * u, ink);
             HudPainter.Taper(body + new Vector2(20f, -10f) * u, body + new Vector2(24f, 2f) * u, 2f * u, 0.8f * u, ink);
+            if (ChargeUnlocked)
+            {
+                DrawCharge(center, alpha, u);
+            }
+
             HudPainter.End();
+            if (ChargeUnlocked)
+            {
+                DrawChargeText(center, alpha, u);
+            }
 
             HudPainter.Text(new Rect(center.x + 40f * u, center.y - 30f * u, 200f * u, 24f * u), Loc.T("Bandada", "Flock"), 16f, TextAnchor.MiddleLeft,
                 HudPainter.WithAlpha(HudPainter.BoneDim, alpha));

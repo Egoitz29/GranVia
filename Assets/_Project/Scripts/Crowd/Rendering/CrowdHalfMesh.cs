@@ -14,7 +14,8 @@ namespace GranVia.Crowd
     /// alrededor, con la franja de la ropa por fuera. La piel de debajo de la ropa lleva su tapa un pelo por detrás, para
     /// que no se pelee con la de la ropa.</para>
     /// La tinta de la Muerte se abre desde el corte (UV3.x: lo lejos que está cada vértice del plano).
-    /// Las mallas se guardan por cuerpo y lado: la segunda vez es inmediata.
+    /// Las mallas se guardan por cuerpo y lado: la segunda vez es inmediata. Las dibujan también los cadáveres (ver
+    /// <see cref="CrowdCutMesh"/>).
     /// </summary>
     internal static class CrowdHalfMesh
     {

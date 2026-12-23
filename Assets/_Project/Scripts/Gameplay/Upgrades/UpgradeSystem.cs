@@ -228,7 +228,6 @@ namespace GranVia.Gameplay.Upgrades
                 _scythe.HandVictims = handVictims > 1 ? handVictims + magicPower : handVictims;
                 _scythe.HandCooldown = GetStat(UpgradeStat.ScytheCooldown) * magicWait;
                 _scythe.HoldToReap = GetStat(UpgradeStat.HoldToReap) >= 1f;
-                _scythe.ReapEcho = GetStat(UpgradeStat.ReapEcho) >= 1f;
             }
 
             if (_bank != null)
@@ -269,7 +268,7 @@ namespace GranVia.Gameplay.Upgrades
                     Minigun = GetStat(UpgradeStat.Minigun) >= 1f,
                     Launcher = GetStat(UpgradeStat.Launcher) >= 1f,
                     SoulMagnet = GetStat(UpgradeStat.SoulMagnet) >= 1f,
-                    ScytheBoomerang = GetStat(UpgradeStat.ScytheBoomerang) >= 1f,
+                    ScytheBoomerang = Mathf.RoundToInt(GetStat(UpgradeStat.ScytheBoomerang)),
                     PlagueStaff = GetStat(UpgradeStat.PlagueStaff) >= 1f,
                 });
                 Arsenal.Instance.MeleeTime = GetStat(UpgradeStat.MeleeTime);
@@ -284,6 +283,7 @@ namespace GranVia.Gameplay.Upgrades
             }
 
             CityLife.ApplyUpgrade(GetStat(UpgradeStat.FlockInterval) * magicWait, magicPower);
+            CityLife.ApplyCharge(Mathf.RoundToInt(GetStat(UpgradeStat.FlockCharge)), magicWait, magicPower);
 
             if (_player == null)
             {

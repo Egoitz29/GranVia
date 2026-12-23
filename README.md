@@ -1,11 +1,11 @@
 # Gran Vía: simulación de multitudes (Unity DOTS)
 
-Prototipo de una multitud masiva de peatones (de miles a decenas de miles) caminando por una gran avenida con rampas, al estilo de la Gran Vía de Madrid en hora punta. Usa **ECS + Jobs + Burst** para simular y **Entities Graphics** para dibujar por GPU (instanciado con BatchRendererGroup). No hay GameObjects por agente.
+Prototipo de una multitud masiva de peatones (de miles a decenas de miles) caminando por una gran avenida con rampas, al estilo de la Gran Vía de Madrid en hora punta. Usa **ECS + Jobs + Burst** para simular y un sistema de dibujado propio por GPU (`CrowdRenderer`, instanciado con BatchRendererGroup). No hay GameObjects por agente.
 
 Sobre esta base va el juego **«Gran Vía: eres la Muerte»**. Su arte es low-poly estilizado y sigue `Docs/GuiaDeEstilo.md`. El apartado 5 explica de dónde sale cada cosa.
 
 - Unity **6000.5.3f1**, URP 17.5 (Forward+), Input System.
-- Paquetes DOTS: `com.unity.entities` 6.5.0 y `com.unity.entities.graphics` 6.5.0. Burst, Collections y Mathematics llegan como dependencias.
+- Paquetes DOTS: `com.unity.entities` 6.5.0 y `com.unity.entities.graphics` 6.5.0. El segundo ya no dibuja nada (`CrowdWorldBootstrap` no crea sus sistemas), pero no lo quites: con él, Unity mete en el juego compilado los shaders de la multitud. Burst, Collections y Mathematics llegan como dependencias.
 
 ---
 
@@ -14,7 +14,7 @@ Sobre esta base va el juego **«Gran Vía: eres la Muerte»**. Su arte es low-po
 1. **Paquetes.** Ya están añadidos en `Packages/manifest.json`. Al abrir el proyecto Unity los descarga solo. Si lo montas desde cero: *Window > Package Manager > + > Install package by name* → `com.unity.entities.graphics` (instala también `com.unity.entities`).
 2. **Configuración del proyecto** (comprueba que esté así, que es lo habitual en la plantilla URP de Unity 6):
    - *Project Settings > Player > Active Input Handling*: **Input System Package (New)** o *Both*.
-   - *Project Settings > Graphics*: el URP Asset activo con **SRP Batcher** activado (viene así por defecto). El renderer `PC_Renderer` usa **Forward+**, el recomendado para Entities Graphics.
+   - *Project Settings > Graphics*: el URP Asset activo con **SRP Batcher** activado (viene así por defecto). El renderer `PC_Renderer` usa **Forward+**, y tiene que seguir así: de ahí salen las luces de los brazos y las armas (`ArmsPass`).
    - Recomendado: *Project Settings > Editor > Enter Play Mode Settings* → **Do not reload Domain or Scene**. Con DOTS el Play arranca casi al instante.
 3. **Crear la escena:** menú **Tools > Gran Vía > Crear escena de demostración**. Esto genera:
    - `Assets/_Project/Materials`: materiales URP/Lit (agente, suelo, edificios) y un cielo procedural suave.
@@ -49,7 +49,7 @@ La gente llega hasta las casas que cierran la avenida. `Street Length` mide el t
 
 ### Rendimiento
 
-Para medir el rendimiento de verdad, desactiva en el editor *Jobs > Burst > Safety Checks* y *Jobs > Leak Detection*, o mide en una build. Para builds: *Project Settings > Graphics > BatchRendererGroup Variants* → **Keep All**, para que no se eliminen las variantes de shader que usa Entities Graphics.
+Para medir el rendimiento de verdad, desactiva en el editor *Jobs > Burst > Safety Checks* y *Jobs > Leak Detection*, o mide en una build. Para builds: *Project Settings > Graphics > BatchRendererGroup Variants* → **Keep All**, para que no se eliminen las variantes de shader que usa la multitud.
 
 ---
 
@@ -72,7 +72,7 @@ Assets/_Project/
 │   │   ├── Components/   datos ECS por agente y singletons
 │   │   ├── Simulation/   rejilla espacial, modelo de steering, rutas (código puro, Burst)
 │   │   ├── Systems/      grupo, spawn, navegación, locomoción
-│   │   ├── Rendering/    cápsula procedural + prototipo de Entities Graphics
+│   │   ├── Rendering/    dibujado de la multitud (CrowdRenderer), muñecos y cadáveres
 │   │   └── Authoring/    CrowdSimulationBootstrap (raíz de composición de la escena)
 │   ├── CameraControl/   GranVia.CameraControl: FreeFlyCamera
 │   └── Editor/          GranVia.Editor: generador de la escena de demostración
@@ -93,8 +93,11 @@ StreetEnvironment ──(IWalkableSurfaceProvider)──► CrowdSimulationBoots
                                                     │
                        ┌────────────────────────────┴──────────────────────────────┐
                        ▼                CrowdSimulationSystemGroup                  │
-            CrowdSpawnSystem ─► AgentNavigationSystem ─► CrowdLocomotionSystem ─► TransformSystemGroup ─► Entities Graphics
-            (puntual)           ¿a dónde voy?             ¿cómo me muevo?
+            CrowdSpawnSystem ─► AgentNavigationSystem ─► CrowdLocomotionSystem ─► CrowdDetailLevelSystem ─► CrowdRenderer
+            (puntual)           ¿a dónde voy?             ¿cómo me muevo?     │    ¿qué se ve de mí?          una llamada por malla
+                                                                ▲             ▼
+                                                                └── CrowdNeighborSystem: ¿quién tengo al lado?
+                                                                    (mientras se dibuja, para el frame siguiente)
 ```
 
 ### Decisiones clave
@@ -102,7 +105,7 @@ StreetEnvironment ──(IWalkableSurfaceProvider)──► CrowdSimulationBoots
 - **ECS puro para los agentes.** Cada peatón es una entidad con componentes pequeños (`AgentVelocity`, `AgentLocomotion`, `AgentNavigation`, `AgentRandom` y el `LocalTransform` estándar). Cada sistema solo toca lo que necesita, y los datos quedan contiguos en memoria.
 - **Bootstrap en tiempo de ejecución (sin SubScene/Baker).** Así la escena es trivial de montar y de depurar. Los parámetros llegan al ECS como *singletons* (`CrowdSimulationSettings`, `CrowdEnvironment`, `CrowdRoutes`). Cuando haya contenido estático grande (calles reales), se puede migrar a SubScenes con Bakers sin tocar los sistemas.
 - **Rejilla espacial acotada con counting sort** (`CrowdSpatialGrid`). Cada frame los agentes se reordenan por celda en un array contiguo, en O(N), sin hashing ni colisiones. Las consultas de vecinos recorren solo 3×3 celdas, con memoria secuencial. Todos los buffers son persistentes y solo se redimensionan si cambia la población: **cero asignaciones por frame**.
-- **Patrón foto → cálculo.** Un job copia el estado de todos los agentes (`AgentSnapshot`), otro construye la rejilla y el último calcula cada agente leyendo solo la foto y escribiendo solo a sí mismo. No hay condiciones de carrera ni locks, y el cálculo es 100 % paralelo.
+- **Patrón foto → cálculo.** Al acabar cada frame, un job copia el estado de todos los agentes (`AgentSnapshot`), otro construye la rejilla y otro suma lo que a cada uno le hacen sus vecinos, leyendo solo la foto (`CrowdNeighborSystem`). Es lo más caro y va mientras se dibuja: el frame siguiente se lo encuentra hecho. Entonces cada agente decide y escribe solo lo suyo (`CrowdLocomotionSystem`). No hay condiciones de carrera ni locks, y el cálculo es 100 % paralelo.
 - **Modelo peatonal** (`CrowdSteering`, funciones puras):
   - fuerza hacia el objetivo con tiempo de relajación (*social force*, Helbing);
   - **evitación anticipativa por tiempo-a-colisión** (ley de potencia universal de Karamouzas et al., 2014): se apartan *antes* de chocar;
@@ -119,7 +122,7 @@ StreetEnvironment ──(IWalkableSurfaceProvider)──► CrowdSimulationBoots
 
 | Objetivo | Cómo encaja en la base actual |
 |---|---|
-| **Más agentes (50k–100k+)** | Ya es lineal. Siguientes palancas: paralelizar el conteo del counting sort por bloques; bajar `maxNeighbors`; LOD de simulación (agentes lejanos a menor frecuencia, con un `SharedComponent` de LOD); LOD de malla vía `MaterialMeshInfo` con varias mallas. |
+| **Más agentes (50k–100k+)** | Ya es lineal. Siguientes palancas: paralelizar el conteo del counting sort por bloques; bajar `maxNeighbors`; LOD de simulación (agentes lejanos a menor frecuencia, con un `SharedComponent` de LOD); más niveles de malla (`CrowdDetailLevelSystem`). |
 | **Calles reales** | Implementar otro `IWalkableSurfaceProvider` sobre la geometría importada. El baker de alturas funciona tal cual. Para obstáculos y esquinas: añadir una máscara de transitabilidad a la rejilla y un **flow field** por destino (un job Burst por destino, consultado en `SteerAgentsJob`) en lugar de ir en línea recta al objetivo. |
 | **Pasos de cebra y semáforos** | Una entidad `TrafficLight` con estado y una zona. Un `TrafficLightSystem` en `CrowdSimulationSystemGroup`, antes de la locomoción, marca zonas cerradas. Los agentes las tratan como paredes temporales, o se detienen con una fuerza de "espera" antes del bordillo. Los pulsos de las rutas ya son un primer paso. |
 | **Tipos de peatón** | Un componente `PedestrianProfile` (turista lento, ejecutivo con prisa, grupos…) que module velocidad, espacio personal y sesgos. Los grupos: un `GroupId` y una fuerza de cohesión en el mismo bucle de vecinos. |

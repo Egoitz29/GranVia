@@ -1,6 +1,5 @@
 using Unity.Entities;
 using Unity.Mathematics;
-using Unity.Rendering;
 
 namespace GranVia.Crowd
 {
@@ -290,9 +289,8 @@ namespace GranVia.Crowd
     /// <summary>
     /// Muerto con la malla VAT ya en el suelo, quieto y gris del todo: nada suyo va a cambiar. Lo pone
     /// <see cref="AgentDeathSystem"/> una vez y, al cambiar de arquetipo, estos cuerpos pasan a chunks propios que ningún
-    /// sistema vuelve a escribir. Así Entities Graphics no recalcula ni vuelve a subir sus matrices ni sus colores cada
-    /// frame (con miles de muertos se notaba en los FPS). Siguen siendo bultos que se pisan (ver
-    /// <see cref="CrowdLocomotionSystem"/>).
+    /// sistema vuelve a escribir: con miles de muertos se notaba en los FPS. Siguen siendo bultos que se pisan (ver
+    /// <see cref="CrowdNeighborSystem"/>).
     /// </summary>
     public struct AgentSettled : IComponentData
     {
@@ -322,7 +320,6 @@ namespace GranVia.Crowd
     /// Color del peatón, subido a la GPU como <c>_BaseColor</c> (en espacio lineal).
     /// Permite oscurecer a los muertos y, más adelante, teñir a los marcados por el contagio.
     /// </summary>
-    [MaterialProperty("_BaseColor")]
     public struct AgentTint : IComponentData
     {
         public float4 Value;
@@ -334,7 +331,6 @@ namespace GranVia.Crowd
     /// GPU como <c>_Grey</c>: xyz = punto en el mundo, w = radio (m); 0 = sin toque. Mientras crece, el resto
     /// del cuerpo conserva su color.
     /// </summary>
-    [MaterialProperty("_Grey")]
     public struct AgentGrey : IComponentData
     {
         /// <summary>Metros por segundo que crece la mancha al final; al principio va <see cref="Burst"/> veces más rápido.</summary>
@@ -382,7 +378,6 @@ namespace GranVia.Crowd
     /// Con w = <see cref="TouchMode"/> (el dedo de la Muerte) no hay mancha: todo el cuerpo pasa a la vez al gris y
     /// acaba con un pulso violeta; el radio de <see cref="AgentGrey"/> solo marca el tiempo.
     /// </summary>
-    [MaterialProperty("_Cut")]
     public struct AgentCut : IComponentData
     {
         /// <summary>Valor de w para el toque del dedo. El shader lo repite.</summary>

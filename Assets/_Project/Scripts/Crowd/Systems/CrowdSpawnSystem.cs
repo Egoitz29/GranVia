@@ -1,7 +1,6 @@
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
-using Unity.Rendering;
 
 namespace GranVia.Crowd
 {
@@ -44,6 +43,11 @@ namespace GranVia.Crowd
             }
 
             NativeArray<Entity> agents = state.EntityManager.Instantiate(request.Prototype, request.Count, Allocator.Temp);
+            for (int i = 0; i < agents.Length; i++)
+            {
+                state.EntityManager.SetComponentData(agents[i], new AgentSlot { Value = i });
+            }
+
             if (SystemAPI.TryGetSingleton(out CrowdLookSet looks))
             {
                 // El magnate cuenta como un habitante más; los intocables (el político), no.
@@ -58,8 +62,8 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
-        /// Reparte siluetas y colores. Las siluetas van por tramos seguidos: quienes comparten malla quedan juntos en
-        /// memoria y se dibujan de una vez. No se nota en la calle, porque el sitio de cada uno se sortea aparte.
+        /// Reparte siluetas y colores. Las siluetas van por tramos seguidos. No se nota en la calle, porque el sitio de
+        /// cada uno se sortea aparte.
         /// </summary>
         /// <returns>Cuántos han nacido intocables (no cuentan como habitantes).</returns>
         private static int Dress(ref SystemState state, NativeArray<Entity> agents, in CrowdLookSet looks)
@@ -102,10 +106,6 @@ namespace GranVia.Crowd
                     state.EntityManager.SetComponentData(agents[i], !isSpecial ? AgentActionSystem.Born(ref actionRandom)
                         : AgentActionSystem.BornCameo(cameo >= 0 && cameo < looks.CameoActions.Length ? looks.CameoActions[cameo] : CrowdAction.None, ref actionRandom));
                 }
-
-                state.EntityManager.SetComponentData(agents[i], MaterialMeshInfo.FromRenderMeshArrayIndices(
-                    silhouette >= looks.FirstCameo ? looks.CameoMaterial : CrowdAgentPrototypeFactory.MidIndex,
-                    CrowdAgentPrototypeFactory.MeshIndex(CrowdAgentPrototypeFactory.MidIndex, silhouette, looks.Silhouettes)));
             }
 
             return untouchable;

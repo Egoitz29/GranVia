@@ -18,8 +18,6 @@ MonoBehaviour:
     time: 0.18333
   - name: sigue
     time: 0.36667
-  - name: guardia
-    time: 0.6
   - name: fin
     time: 0.9
   tracks:

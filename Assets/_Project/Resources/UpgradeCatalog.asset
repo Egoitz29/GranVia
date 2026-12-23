@@ -39,8 +39,6 @@ MonoBehaviour:
     value: 4
   - stat: 13
     value: 20
-  - stat: 15
-    value: 0
   - stat: 16
     value: 0.3
   - stat: 17
@@ -68,7 +66,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 8718bb3479ca4f958b90dffdbe52e67d, type: 2}
   - {fileID: 11400000, guid: 1faf6650dc414b33864baa65fb2c350b, type: 2}
   - {fileID: 11400000, guid: b618d17b6f974c5d80a1313ea90ea817, type: 2}
-  - {fileID: 11400000, guid: 09e184993fedfaafcb3e5aef5871a554, type: 2}
   - {fileID: 11400000, guid: eda83b2e489d420c7acb0a6e31ed9d9f, type: 2}
   - {fileID: 11400000, guid: 263d35e8267504232c5c0013f70ba1e8, type: 2}
   - {fileID: 11400000, guid: bf7cc53a40e903b4777273c05eb06608, type: 2}

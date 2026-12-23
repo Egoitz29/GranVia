@@ -8,22 +8,40 @@ using Unity.Mathematics;
 
 namespace GranVia.Crowd
 {
+    /// <summary>Qué es cada uno para sus vecinos (ver <see cref="AgentSnapshot"/>).</summary>
+    public enum AgentPresence : byte
+    {
+        /// <summary>Anda, o está de pie en medio de la calle: esquiva y lo esquivan.</summary>
+        Walking = 0,
+
+        /// <summary>Sentado o entre muebles: lo esquivan, pero a él no lo mueve nadie.</summary>
+        Placed = 1,
+
+        /// <summary>Muerto en el suelo: no es un obstáculo sólido sino un bulto que se pisa.</summary>
+        Corpse = 2,
+    }
+
     /// <summary>Copia compacta de un agente para consultas de vecindad (amigable con la caché).</summary>
     public struct AgentSnapshot
     {
         public float2 Position;
         public float2 Velocity;
-        public float Radius;
-
-        /// <summary>Índice del agente dentro de la consulta de agentes (no el Entity).</summary>
-        public int AgentIndex;
 
         /// <summary>
-        /// Muerto en el suelo: no es un obstáculo sólido sino un bulto que se pisa. Su cuerpo es el
-        /// segmento <see cref="Position"/> ± <see cref="CorpseHalfAxis"/> (de los pies a la cabeza).
+        /// Vivo: hacia dónde quiere ir (unitario). Muerto: su cuerpo es el segmento <see cref="Position"/> ± esto (de los
+        /// pies a la cabeza).
         /// </summary>
-        public bool IsCorpse;
-        public float2 CorpseHalfAxis;
+        public float2 Axis;
+
+        public float Radius;
+
+        /// <summary>Número fijo del agente (ver <see cref="AgentSlot"/>).</summary>
+        public int Slot;
+
+        /// <summary>De 0 a 1, cuánto tiene que colarse entre los demás porque no consigue avanzar (ver <see cref="AgentIntent"/>).</summary>
+        public float Squeeze;
+
+        public AgentPresence Presence;
     }
 
     /// <summary>Geometría de una rejilla uniforme acotada en el plano XZ.</summary>
@@ -74,10 +92,10 @@ namespace GranVia.Crowd
 
         public SpatialGridLayout Layout;
 
-        /// <summary>Datos de cada agente indexados por AgentIndex (escritos en paralelo).</summary>
+        /// <summary>Datos de cada agente, por su índice dentro de la consulta (escritos en paralelo).</summary>
         public NativeArray<AgentSnapshot> Snapshots;
 
-        /// <summary>Celda de cada agente, indexada por AgentIndex.</summary>
+        /// <summary>Celda de cada agente, por el mismo índice.</summary>
         public NativeArray<int> AgentCells;
 
         /// <summary>Agentes ordenados por celda.</summary>

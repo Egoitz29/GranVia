@@ -85,9 +85,6 @@ namespace GranVia.Gameplay.Upgrades
                     : Loc.T($"Siega {F(value, "0")} s", $"Reaps for {F(value, "0")} s"),
                 UpgradeStat.ShadowRadius => Loc.T($"Sombra de {F(value, "0")} m", $"{F(value, "0")} m shadow"),
                 UpgradeStat.ShadowCooldown => Loc.T($"Recarga {F(value, "0")} s", $"Cooldown {F(value, "0")} s"),
-                UpgradeStat.ReapEcho => value >= 1f
-                    ? Loc.T("Cada siega resuena", "Every reap echoes")
-                    : Loc.T("Sin eco", "No echo"),
                 UpgradeStat.ShadowKillInterval => Loc.T($"Siega cada {F(value, "0.00")} s", $"Reaps every {F(value, "0.00")} s"),
                 UpgradeStat.AuraVictims => value < 1.5f
                     ? Loc.T("1 víctima por pulso", "1 victim per pulse")
@@ -130,11 +127,16 @@ namespace GranVia.Gameplay.Upgrades
                     ? Loc.T("Imán de almas: tecla 4", "Soul magnet: key 4")
                     : Loc.T("Sin imán", "No magnet"),
                 UpgradeStat.ScytheBoomerang => value >= 1f
-                    ? Loc.T("Guadaña en mano: Q la lanza", "Scythe in hand: Q throws it")
+                    ? Loc.T($"Llega a {F(Lab.ScytheBoomerang.ReachAt((int)value), "0")} m · tamaño {F(100f * Lab.ScytheBoomerang.SizeAt((int)value), "0")} %",
+                            $"Flies {F(Lab.ScytheBoomerang.ReachAt((int)value), "0")} m · size {F(100f * Lab.ScytheBoomerang.SizeAt((int)value), "0")}%")
                     : Loc.T("La guadaña no se suelta", "The scythe stays in your hands"),
                 UpgradeStat.FlockInterval => value <= 0f
                     ? Loc.T("Los cuervos no cazan", "The crows don't hunt")
                     : Loc.T($"Una caza cada {F(value, "0.0")} s", $"One hunt every {F(value, "0.0")} s"),
+                UpgradeStat.FlockCharge => value >= 1f
+                    ? Loc.T($"Llega a {F(CityLife.ChargeRangeAt((int)value), "0")} m · {F(CityLife.ChargeWidthAt((int)value), "0")} m de ancho",
+                            $"Reaches {F(CityLife.ChargeRangeAt((int)value), "0")} m · {F(CityLife.ChargeWidthAt((int)value), "0")} m wide")
+                    : Loc.T("La bandada no se lanza", "The flock can't be sent"),
                 UpgradeStat.HandVictims => value < 1.5f
                     ? Loc.T("Un muerto por toque", "One death per touch")
                     : Loc.T($"{F(value, "0")} muertos por toque", $"{F(value, "0")} deaths per touch"),
@@ -194,17 +196,13 @@ namespace GranVia.Gameplay.Upgrades
             }
 
             bool boomerang = upgrades.GetStat(UpgradeStat.ScytheBoomerang) >= 1f;
-            if (upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f || upgrades.GetStat(UpgradeStat.ReapEcho) >= 1f || boomerang)
+            if (upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f || boomerang)
             {
                 string extras = upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f ? Loc.T("siega continua", "nonstop reaping") : string.Empty;
-                if (upgrades.GetStat(UpgradeStat.ReapEcho) >= 1f)
-                {
-                    extras += (extras.Length > 0 ? " · " : string.Empty) + Loc.T("eco", "echo");
-                }
-
                 if (boomerang)
                 {
-                    extras += (extras.Length > 0 ? " · " : string.Empty) + Loc.T("búmeran (Q)", "boomerang (Q)");
+                    extras += (extras.Length > 0 ? " · " : string.Empty) + Loc.T("búmeran (Q)", "boomerang (Q)")
+                        + $" {F(Lab.ScytheBoomerang.ReachAt((int)upgrades.GetStat(UpgradeStat.ScytheBoomerang)), "0")} m";
                 }
 
                 Line(text, Loc.T("Guadaña", "Scythe"), extras);
@@ -247,7 +245,8 @@ namespace GranVia.Gameplay.Upgrades
             float flock = upgrades.GetStat(UpgradeStat.FlockInterval) * upgrades.GetStat(UpgradeStat.MagicWait);
             if (flock > 0f)
             {
-                Line(text, Loc.T("Bandada", "Flock"), FormatStat(UpgradeStat.FlockInterval, flock).ToLower(Culture));
+                Line(text, Loc.T("Bandada", "Flock"), FormatStat(UpgradeStat.FlockInterval, flock).ToLower(Culture)
+                    + (upgrades.GetStat(UpgradeStat.FlockCharge) >= 1f ? Loc.T(" · oleada (Q)", " · wave (Q)") : string.Empty));
             }
 
             string guns = upgrades.GetStat(UpgradeStat.Pistol) >= 1f ? Loc.T("pistola", "pistol") : string.Empty;

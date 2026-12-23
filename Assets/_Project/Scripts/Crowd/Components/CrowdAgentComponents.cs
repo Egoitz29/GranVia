@@ -56,6 +56,15 @@ namespace GranVia.Crowd
         public float Pause;
     }
 
+    /// <summary>
+    /// Número fijo de cada agente, de 0 a la población, para guardar algo suyo en un array corriente. Su posición dentro de
+    /// una consulta no sirve: cambia en cuanto muere alguien.
+    /// </summary>
+    public struct AgentSlot : IComponentData
+    {
+        public int Value;
+    }
+
     /// <summary>Generador aleatorio propio de cada agente (determinista y sin estado compartido entre hilos).</summary>
     public struct AgentRandom : IComponentData
     {

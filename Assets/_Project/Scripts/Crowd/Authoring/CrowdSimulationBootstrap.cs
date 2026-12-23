@@ -31,6 +31,7 @@ namespace GranVia.Crowd
         private BlobAssetReference<CrowdPlaceSet> _places;
         private Mesh _generatedMesh;
         private CrowdLookBook _looks;
+        private CrowdRenderer _renderer;
 
         /// <summary>La gente de esta partida, o null si el modelo no va por piezas.</summary>
         public CrowdLookBook Looks => _looks;
@@ -83,19 +84,18 @@ namespace GranVia.Crowd
             {
                 // Personaje por piezas: se combina la gente de esta partida.
                 _looks = new CrowdLookBook(renderConfig);
-                CrowdLookSet lookSet = _looks.ToLookSet();
-                lookSet.CameoMaterial = CrowdAgentPrototypeFactory.CameoIndex(renderConfig);
-                entityManager.AddComponentData(_stateEntity, lookSet);
+                entityManager.AddComponentData(_stateEntity, _looks.ToLookSet());
             }
 
-            _prototype = CrowdAgentPrototypeFactory.Create(entityManager, mesh, material, renderConfig, _looks);
+            _prototype = CrowdAgentPrototypeFactory.Create(entityManager, material, renderConfig);
+            _renderer = new CrowdRenderer(
+                CrowdDrawCatalog.Create(mesh, material, renderConfig, _looks, out CrowdDrawCatalog catalog),
+                mesh.bounds, renderConfig.ShadowCasting, renderConfig.ReceiveShadows);
+            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(_renderer, renderConfig, catalog);
 
             // Muertes con física cerca de la cámara (si hay prefab de ragdoll).
             _world.GetExistingSystemManaged<CrowdRagdollSystem>()?.Configure(renderConfig, _looks);
             _world.GetExistingSystemManaged<CrowdBloodEventSystem>()?.Configure(renderConfig.UsesAnimatedModel ? renderConfig.AnimationProfile : null);
-
-            // Malla detallada cerca de la cámara (si el perfil VAT la tiene).
-            _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Configure(renderConfig, _looks?.SilhouetteCount ?? 1, _looks?.FirstCameo ?? int.MaxValue, _looks?.Props);
 
             _appliedSimulationVersion = simulationConfig.Version;
             _appliedFlowVersion = flowConfig.Version;
@@ -164,6 +164,7 @@ namespace GranVia.Crowd
             if (IsWorldAlive())
             {
                 _world.GetExistingSystemManaged<CrowdRagdollSystem>()?.Shutdown();
+                _world.GetExistingSystemManaged<CrowdDetailLevelSystem>()?.Shutdown();
                 EntityManager entityManager = _world.EntityManager;
                 entityManager.CompleteAllTrackedJobs();
                 DestroyIfExists(entityManager, _stateEntity);
@@ -186,6 +187,8 @@ namespace GranVia.Crowd
                 _places.Dispose();
             }
 
+            _renderer?.Dispose();
+            _renderer = null;
             _looks?.Dispose();
             _looks = null;
             if (_generatedMesh != null)

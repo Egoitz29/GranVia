@@ -136,14 +136,23 @@ namespace GranVia.Gameplay
 
             if (gun)
             {
-                bool low = ammo <= magazine / 5;
-                string total = MagazineText(magazine);
-                float totalWidth = HudPainter.Measure(total, 22f).x;
                 float numberTop = infoBottom - 32f * u - 60f * u;
-                HudPainter.Text(new Rect(right - totalWidth, numberTop + 22f * u, totalWidth + 4f * u, 34f * u), total, 22f, TextAnchor.MiddleLeft,
-                    HudPainter.WithAlpha(HudPainter.Bone, 0.6f));
-                HudPainter.Text(new Rect(right - totalWidth - 300f * u, numberTop, 300f * u, 60f * u), AmmoText(ammo), 52f, TextAnchor.MiddleRight,
-                    low ? HudPainter.Ember : HudPainter.Bone, FontStyle.Bold);
+                if (_arsenal.InfiniteAmmo)
+                {
+                    // Sin negrita: New Rocker no tiene el ∞ y Grenze sí.
+                    HudPainter.Text(new Rect(right - 300f * u, numberTop, 300f * u, 60f * u), "∞", 52f, TextAnchor.MiddleRight, HudPainter.Bone);
+                }
+                else
+                {
+                    bool low = ammo <= magazine / 5;
+                    string total = MagazineText(magazine);
+                    float totalWidth = HudPainter.Measure(total, 22f).x;
+                    HudPainter.Text(new Rect(right - totalWidth, numberTop + 22f * u, totalWidth + 4f * u, 34f * u), total, 22f, TextAnchor.MiddleLeft,
+                        HudPainter.WithAlpha(HudPainter.Bone, 0.6f));
+                    HudPainter.Text(new Rect(right - totalWidth - 300f * u, numberTop, 300f * u, 60f * u), AmmoText(ammo), 52f, TextAnchor.MiddleRight,
+                        low ? HudPainter.Ember : HudPainter.Bone, FontStyle.Bold);
+                }
+
                 HudPainter.Text(new Rect(right - 400f * u, numberTop - 22f * u, 400f * u, 26f * u), GameFonts.Title(gunName), 20f,
                     TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, 0.95f), FontStyle.Bold);
             }

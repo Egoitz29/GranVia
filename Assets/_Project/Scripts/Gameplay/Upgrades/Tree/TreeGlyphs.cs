@@ -12,7 +12,8 @@ namespace GranVia.Gameplay.Upgrades.Tree
         /// <summary>Antes la mira del crítico (quitado): el atlas está lleno, así que el cuervo ocupa su celda.</summary>
         Crow = 4,
         Infinity = 5,
-        Burst = 6,
+        /// <summary>Antes el tajo devastador (quitado): su celda la ocupa la oleada de cuervos.</summary>
+        CrowWave = 6,
         Echo = 7,
         Cloud = 8,
         CloudRing = 9,
@@ -69,7 +70,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 case UpgradeGlyph.Hourglass: Hourglass(c); break;
                 case UpgradeGlyph.Crow: Crow(c); break;
                 case UpgradeGlyph.Infinity: Infinity(c); break;
-                case UpgradeGlyph.Burst: Burst(c); break;
+                case UpgradeGlyph.CrowWave: CrowWave(c); break;
                 case UpgradeGlyph.Echo: Echo(c); break;
                 case UpgradeGlyph.Cloud: Cloud(c); break;
                 case UpgradeGlyph.CloudRing: CloudRing(c); break;
@@ -369,20 +370,20 @@ namespace GranVia.Gameplay.Upgrades.Tree
             c.Paint(G.Path(0.15f, xy));
         }
 
-        private static void Burst(GlyphCanvas c)
+        private static void CrowWave(GlyphCanvas c)
         {
-            // Tajo: un corte grande en diagonal, grueso en medio y afilado en las puntas, y dos menores al lado.
-            Slash(c, 0f, 0f, 1f, 0.3f);
-            Slash(c, -0.3f, 0.3f, 0.56f, 0.15f);
-            Slash(c, 0.3f, -0.3f, 0.56f, 0.15f);
-        }
+            // Un cuervo lanzado hacia la derecha, visto desde arriba: pico, alas echadas atrás, cola en abanico y su estela.
+            c.Paint(G.Ellipse(0.16f, 0f, 0.5f, 0.15f, 0f));
+            c.Paint(G.Circle(0.6f, 0f, 0.16f));
+            c.Paint(G.Poly(0.68f, 0.11f, 0.98f, 0f, 0.68f, -0.11f));
+            c.Paint(G.Poly(-0.2f, 0.07f, -0.66f, 0.2f, -0.6f, 0f, -0.66f, -0.2f, -0.2f, -0.07f));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                c.Paint(G.Poly(0.46f, side * 0.08f, 0.34f, side * 0.52f, -0.34f, side * 0.94f, -0.2f, side * 0.6f, -0.14f, side * 0.08f));
+                c.Paint(G.Line(-0.94f, side * 0.48f, -0.46f, side * 0.48f, 0.08f));
+            }
 
-        private static void Slash(GlyphCanvas c, float x, float y, float scale, float width)
-        {
-            c.Push(x, y, scale);
-            c.Paint(G.Curve(-0.12f, 0.14f, 0.1f, 0.36f, 0.4f, 0.62f, 0.8f, 0.8f, width, 0.01f));
-            c.Paint(G.Curve(-0.12f, 0.14f, -0.34f, -0.08f, -0.52f, -0.4f, -0.78f, -0.82f, width, 0.01f));
-            c.Pop();
+            c.Paint(G.Line(-0.96f, 0f, -0.76f, 0f, 0.08f));
         }
 
         private static void Echo(GlyphCanvas c)

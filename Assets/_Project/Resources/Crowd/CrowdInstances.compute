@@ -1,0 +1,76 @@
+// Pone al día en la gráfica lo que cambia de cada peatón (ver CrowdRenderer.cs). Cada uno tiene su sitio fijo en
+// _Instances: el de su AgentSlot. Las posiciones de cada dato, en bytes, las decide CrowdRenderer.
+#pragma kernel Move
+#pragma kernel Paint
+
+ByteAddressBuffer _Source;
+RWByteAddressBuffer _Instances;
+uint _Count;
+uint _SourcePhases;
+uint _ObjectToWorld;
+uint _WorldToObject;
+uint _Phases;
+uint _Fades;
+uint _Looks;
+uint _Tints;
+uint _Greys;
+uint _Cuts;
+
+// Las cuatro columnas de una matriz, seguidas y sin la última fila (siempre 0, 0, 0, 1): como las lee el shader.
+void StoreMatrix(uint address, float3 c0, float3 c1, float3 c2, float3 c3)
+{
+    _Instances.Store4(address, asuint(float4(c0, c1.x)));
+    _Instances.Store4(address + 16, asuint(float4(c1.yz, c2.xy)));
+    _Instances.Store4(address + 32, asuint(float4(c2.z, c3)));
+}
+
+// Todos, en cada frame: dónde están, en qué momento de la animación y cuánto se les ve.
+[numthreads(64, 1, 1)]
+void Move(uint3 id : SV_DispatchThreadID)
+{
+    uint slot = id.x;
+    if (slot >= _Count)
+    {
+        return;
+    }
+
+    // Un LocalTransform: posición, escala y cuaternión.
+    float4 place = asfloat(_Source.Load4(slot * 32));
+    float4 q = asfloat(_Source.Load4(slot * 32 + 16));
+    float scale = place.w;
+    float3 right = float3(1.0 - 2.0 * (q.y * q.y + q.z * q.z), 2.0 * (q.x * q.y + q.w * q.z), 2.0 * (q.x * q.z - q.w * q.y));
+    float3 up = float3(2.0 * (q.x * q.y - q.w * q.z), 1.0 - 2.0 * (q.x * q.x + q.z * q.z), 2.0 * (q.y * q.z + q.w * q.x));
+    float3 forward = float3(2.0 * (q.x * q.z + q.w * q.y), 2.0 * (q.y * q.z - q.w * q.x), 1.0 - 2.0 * (q.x * q.x + q.y * q.y));
+    StoreMatrix(_ObjectToWorld + slot * 48, right * scale, up * scale, forward * scale, place.xyz);
+
+    // Con la misma escala en los tres ejes, la inversa del giro es su traspuesta.
+    float inverse = 1.0 / max(scale, 1e-6);
+    StoreMatrix(
+        _WorldToObject + slot * 48,
+        float3(right.x, up.x, forward.x) * inverse,
+        float3(right.y, up.y, forward.y) * inverse,
+        float3(right.z, up.z, forward.z) * inverse,
+        -float3(dot(right, place.xyz), dot(up, place.xyz), dot(forward, place.xyz)) * inverse);
+
+    uint2 phaseAndFade = _Source.Load2(_SourcePhases + slot * 8);
+    _Instances.Store(_Phases + slot * 4, phaseAndFade.x);
+    _Instances.Store(_Fades + slot * 4, phaseAndFade.y);
+}
+
+// Solo los que han cambiado de aspecto (CrowdPaint).
+[numthreads(64, 1, 1)]
+void Paint(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count)
+    {
+        return;
+    }
+
+    uint source = id.x * 64;
+    uint2 slotAndLook = _Source.Load2(source);
+    uint slot = slotAndLook.x;
+    _Instances.Store(_Looks + slot * 4, slotAndLook.y);
+    _Instances.Store4(_Tints + slot * 16, _Source.Load4(source + 16));
+    _Instances.Store4(_Greys + slot * 16, _Source.Load4(source + 32));
+    _Instances.Store4(_Cuts + slot * 16, _Source.Load4(source + 48));
+}

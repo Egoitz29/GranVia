@@ -506,7 +506,8 @@ namespace GranVia.Crowd
     /// <para>Cada trozo se cierra por donde se separa: la tapa es una cara de verdad que el shader pinta como la sección
     /// (<c>_CROWD_CAPS</c>): en la UV0, su sitio en la sección corrido 4 en x (miembros) o 10 (el torso, con órganos);
     /// en la UV1, lo lejos que está del centro (0..1) y, si el borde es ropa, 1 + su columna del atlas.</para>
-    /// Las mallas se guardan por cuerpo, plan y estilo: la segunda vez es inmediata.
+    /// Las mallas se guardan por cuerpo, plan y estilo: la segunda vez es inmediata. Los cadáveres las dibujan toda la partida
+    /// (<see cref="CrowdCorpses"/>): ninguna se puede destruir antes que ellos.
     /// </summary>
     internal static class CrowdCutMesh
     {

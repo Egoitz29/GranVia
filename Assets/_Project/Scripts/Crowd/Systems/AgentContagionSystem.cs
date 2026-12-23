@@ -256,15 +256,14 @@ namespace GranVia.Crowd
 
         public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
         {
-            // Casi todos los frames no muere nadie que contagie: entonces no hay que mirar a nadie, ni tocar sus datos
-            // (pedir el color para escribir haría que Entities Graphics lo volviese a subir a la GPU entero).
+            // Casi todos los frames no muere nadie que contagie: entonces no hay que mirar a nadie.
             if (Sources.Length == 0)
             {
                 return;
             }
 
             NativeArray<AgentMark> marks = chunk.GetNativeArray(ref MarkHandle);
-            NativeArray<AgentTint> tints = chunk.GetNativeArray(ref TintHandle);
+            NativeArray<AgentTint> tints = default; // Solo se pide si se marca a alguien: pedirlo vuelve a mandar su color a la gráfica.
             NativeArray<LocalTransform> transforms = chunk.GetNativeArray(ref TransformHandle);
             float radiusSq = Settings.Radius * Settings.Radius;
 
@@ -296,6 +295,11 @@ namespace GranVia.Crowd
                         Generation = (byte)math.min(source.Generation + 1, 255),
                     };
                     chunk.SetComponentEnabled(ref MarkHandle, i, true);
+                    if (!tints.IsCreated)
+                    {
+                        tints = chunk.GetNativeArray(ref TintHandle);
+                    }
+
                     tints[i] = new AgentTint { Value = Settings.MarkedTint };
                     break;
                 }

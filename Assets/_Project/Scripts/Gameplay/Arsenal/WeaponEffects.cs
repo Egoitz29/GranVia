@@ -292,6 +292,7 @@ namespace GranVia.Gameplay
         /// <summary>
         /// Explosión en <paramref name="point"/>. Si <paramref name="grounded"/>, el punto es el suelo y sale la onda
         /// de polvo; si no (una bala en un cuerpo o una pared), el fuego nace en el mismo punto, sin polvo a ras de suelo.
+        /// Las pequeñas (balas malditas, también las de la minigun) nunca levantan esa onda, ni siquiera en el suelo.
         /// </summary>
         public void Explosion(Vector3 point, float radius, bool grounded = true)
         {
@@ -300,7 +301,8 @@ namespace GranVia.Gameplay
             float share = Mathf.Clamp01(radius / 6f);
 
             // Las explosiones pequeñas (balas malditas) se disipan mucho antes: si no, a ráfagas la calle se llena de humo.
-            float smokeLife = radius > 2.5f ? 1f : 0.12f;
+            bool big = radius > 2.5f;
+            float smokeLife = big ? 1f : 0.12f;
 
             // Destello: una bocanada enorme de puro corazón que dura un suspiro.
             Emit(_fire, center + Vector3.up * (0.3f * radius), Vector3.zero, radius * 2.1f, 0.12f, Color.white, true);
@@ -324,13 +326,14 @@ namespace GranVia.Gameplay
                     radius * Random.Range(0.55f, 0.95f), Random.Range(1.6f, 2.8f) * smokeLife, grey, true);
             }
 
-            // Polvo a ras de suelo: una onda que se abre y unas bocanadas que salen hacia fuera. Solo en el suelo.
-            if (grounded)
+            // Polvo a ras de suelo: una onda que se abre y unas bocanadas que salen hacia fuera. Solo las granadas, y en el suelo.
+            bool dust = grounded && big;
+            if (dust)
             {
                 Emit(_dustRing, ground + Vector3.up * 0.08f, Vector3.zero, radius * 3f, 0.42f, Color.Lerp(InkFx.Sand, InkFx.Cornice, 0.4f), false);
             }
 
-            int skirt = grounded ? Mathf.RoundToInt(Mathf.Lerp(4f, 8f, share)) : 0;
+            int skirt = dust ? Mathf.RoundToInt(Mathf.Lerp(4f, 8f, share)) : 0;
             for (int i = 0; i < skirt; i++)
             {
                 float angle = (i + Random.value * 0.5f) / skirt * Mathf.PI * 2f;
@@ -355,7 +358,7 @@ namespace GranVia.Gameplay
             _blastLight.transform.position = center + Vector3.up * 0.8f;
             _blastLight.range = radius * 5f;
             _blastGlow = Mathf.Max(_blastGlow, Mathf.Clamp01(radius / 4.5f));
-            if (grounded && radius > 2.5f)
+            if (grounded && big)
             {
                 Scorch(ground, radius * 1.25f);
             }

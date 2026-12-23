@@ -1,6 +1,5 @@
-// Silueta de lo que queda tapado: solo se pinta donde hay algo por delante (la guadaña búmeran entre la gente).
-// Va después de todo lo opaco y antes que la propia pieza (ver ScytheBoomerangFlight), que así no se tapa a sí misma.
-// Con _ZTest a 8 (siempre) se pinta por delante de todo: el arco que deja la hoja al girar.
+// El arco de luz que deja la hoja de la guadaña búmeran al girar (ver ScytheBoomerangFlight). La gente que tiene
+// delante lo tapa. Con _ZTest a 8 (siempre) se vería a través de todo: queda muy raro.
 // El stencil deja pintar cada píxel una sola vez: las piezas que se pisan no se suman.
 Shader "GranVia/Arsenal/WeaponXray"
 {
@@ -8,7 +7,7 @@ Shader "GranVia/Arsenal/WeaponXray"
     {
         [HDR] _BaseColor("Color (alfa: cuánto tapa)", Color) = (0.42, 0.25, 1, 0.8)
         _VertexFade("Alfa del vértice", Range(0, 1)) = 0
-        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest("Prueba de fondo", Float) = 5
+        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest("Prueba de fondo", Float) = 4
     }
 
     SubShader

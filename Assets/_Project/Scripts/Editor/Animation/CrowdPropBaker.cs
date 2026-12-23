@@ -243,7 +243,9 @@ namespace GranVia.EditorTools.Animation
                     Vector3 a = model.Vertices[3 * t];
                     Vector3 b = model.Vertices[3 * t + 1];
                     Vector3 c = model.Vertices[3 * t + 2];
-                    Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
+                    // Con las aristas ya normalizadas: el producto de dos aristas de milímetros es tan pequeño que
+                    // Vector3.normalized lo da por cero, y una normal nula se ve como una bola de luz (NaN y bloom).
+                    Vector3 normal = Vector3.Cross((b - a).normalized, (c - a).normalized).normalized;
                     foreach (Vector3 vertex in new[] { a, b, c })
                     {
                         vertices.Add(vertex);

@@ -102,6 +102,50 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
 #define _Cut                unity_DOTS_Sampled_Cut
 #endif
 
+// ---------------------------------------------------------------------------- Cadáveres
+
+// Los desmembrados que ya se han quedado en el suelo (CrowdCorpses.cs): todos los que se han roto igual comparten malla, la
+// del muñeco, y cada uno guarda en la memoria de su lote la postura en la que quedó, una matriz por hueso (tres filas).
+// _AnimPhase dice en qué fila empieza. En lo demás son como el muñeco (_SKINNED).
+#ifdef _CROWD_POSE
+    #define _SKINNED 1
+
+    // Qué huesos mueven un vértice, y cuánto cada uno.
+    struct CrowdSkin
+    {
+        float4 weights : BLENDWEIGHTS;
+        uint4 bones : BLENDINDICES;
+    };
+
+    static CrowdSkin CrowdVertexSkin;
+    #define CROWD_SKIN_INPUT , CrowdSkin skinInput
+    #define CROWD_SETUP_SKIN() CrowdVertexSkin = skinInput
+
+    void ApplyCrowdPose(inout float3 positionOS, inout float3 normalOS)
+    {
+    #ifdef UNITY_DOTS_INSTANCING_ENABLED // Solo se dibujan así.
+        float3x4 pose = 0.0;
+        [unroll] for (uint i = 0; i < 4; i++)
+        {
+            [branch] if (CrowdVertexSkin.weights[i] > 0.0)
+            {
+                uint address = ((uint)_AnimPhase + CrowdVertexSkin.bones[i] * 3u) * 16u;
+                pose += CrowdVertexSkin.weights[i] * float3x4(
+                    asfloat(DOTSInstanceData_Load4(address)),
+                    asfloat(DOTSInstanceData_Load4(address + 16u)),
+                    asfloat(DOTSInstanceData_Load4(address + 32u)));
+            }
+        }
+
+        positionOS = mul(pose, float4(positionOS, 1.0));
+        normalOS = mul((float3x3)pose, normalOS);
+    #endif
+    }
+#else
+    #define CROWD_SKIN_INPUT
+    #define CROWD_SETUP_SKIN()
+#endif
+
 TEXTURE2D(_SpecGlossMap);       SAMPLER(sampler_SpecGlossMap);
 TEXTURE2D(_DetailMap);          SAMPLER(sampler_DetailMap);
 TEXTURE2D(_VatPositionTex);
@@ -644,6 +688,12 @@ void ApplyVertexAnimation(float2 vatCoordinates, inout float3 positionOS, inout 
 #endif
     float lengthSquared = dot(normal, normal);
     normalOS = lengthSquared > 1e-8 ? normal * rsqrt(lengthSquared) : float3(0.0, 1.0, 0.0);
+#else
+  #ifdef _CROWD_POSE
+    ApplyCrowdPose(positionOS, normalOS);
+  #endif
+    // Lo mismo con las mallas que no pasan por la textura (ragdolls, objetos caídos).
+    normalOS = dot(normalOS, normalOS) > 1e-8 ? normalOS : float3(0.0, 1.0, 0.0);
 #endif
 }
 

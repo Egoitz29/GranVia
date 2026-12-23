@@ -133,11 +133,13 @@ namespace GranVia.Crowd
         /// <summary>
         /// Mata a un peatón con un golpe: <paramref name="velocity"/> (m/s) es el empujón que recibe la parte
         /// del cuerpo más cercana a <paramref name="point"/> cuando pasa a ser un muñeco. Con <paramref name="gib"/>
-        /// (una bala que estalla) sale en trozos, como con una granada (ver <see cref="AgentDeath.Gibbed"/>).
+        /// (una bala que estalla) sale en trozos, como con una granada (ver <see cref="AgentDeath.Gibbed"/>). Con
+        /// <paramref name="massive"/> (la oleada de cuervos: decenas por segundo) cuenta como la onda de una explosión: de cerca
+        /// siempre es un muñeco; lejos, solo si no hay ya muchos cayendo (ver <see cref="AgentDeath.Blasted"/>).
         /// </summary>
-        public static bool KillWithImpact(Entity agent, float3 point, float3 velocity, bool gib = false, World world = null, bool ownSplash = false)
+        public static bool KillWithImpact(Entity agent, float3 point, float3 velocity, bool gib = false, World world = null, bool ownSplash = false, bool massive = false)
         {
-            return KillNow(world, agent, false, null, point, velocity, true, gib: gib, ownSplash: ownSplash);
+            return KillNow(world, agent, false, null, point, velocity, true, gib: gib, ownSplash: ownSplash, massive: massive);
         }
 
         /// <summary>
@@ -175,7 +177,7 @@ namespace GranVia.Crowd
         /// de la simulación, no lo veía hasta el frame siguiente y entre tanto se quedaba congelado de pie.
         /// </summary>
         private static bool KillNow(World world, Entity agent, bool bloodless, float3? touch, float3 impactPoint, float3 impactVelocity, bool hasImpact = false, bool sever = false,
-            float3 halveNormal = default, float3 slashNormal = default, bool gib = false, bool ownSplash = false)
+            float3 halveNormal = default, float3 slashNormal = default, bool gib = false, bool ownSplash = false, bool massive = false)
         {
             world ??= World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
@@ -198,6 +200,7 @@ namespace GranVia.Crowd
                 death.ImpactPoint = impactPoint;
                 death.ImpactVelocity = impactVelocity;
                 death.Shot = true;
+                death.Blasted = massive;
                 death.OwnSplash = ownSplash;
                 death.Severed = sever;
                 death.Gibbed = gib;
