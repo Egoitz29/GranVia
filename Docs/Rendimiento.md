@@ -8,6 +8,9 @@ Prueba: 20 s de minigun con balas malditas andando entre la multitud, con todas 
 
 ## 1. En corto
 
+**La fase 4**, del 24 de diciembre y encima de la 3: en el juego compilado, de 179 a 205 FPS en calma y de 106 a 119 en la matanza, con
+otra partida de prueba. Está al final del apartado 5.
+
 **La fase 3**, con la misma partida y alternando la versión de antes y la de ahora:
 
 | | Antes | Ahora |
@@ -181,6 +184,36 @@ La misma partida automática de nueve minutos con el juego compilado, una vez co
   acabar la partida (`CrowdCutMesh`). La mayor parte de los 0,09 MB de la tabla es eso; un cadáver solo ocupa 3 KB.
 - **No guardar nunca una malla, un material o un objeto por cadáver.** En una partida larga hay más de diez mil.
 
+### Fase 4: el trabajo repetido (24 de diciembre)
+
+Se ve y se juega igual. Con el juego compilado, en este PC y con la partida exacta (`-fijo`): de 5,6 a 4,9 ms en calma (179 → 205 FPS) y de 9,4 a 8,4 en la matanza
+(106 → 119). Lo de ahora es la media de seis partidas; lo de antes, una sola, jugada horas antes. Se midió sin el menú ni el marcador nuevos.
+
+| Qué pasaba | Qué se hace ahora | Archivos |
+|---|---|---|
+| **A cada peatón se le recorría cinco veces por fotograma**, una por cada cosa que hace al andar. Las cuentas son cortas: casi todo el tiempo se iba en traer otra vez sus datos al núcleo de turno. | Una sola pasada, con los mismos pasos en el mismo orden. Los 50.000 peatones acaban idénticos, bit a bit, también tras una matanza. En calma ahorra entre 0,3 y 0,6 ms; en la matanza no se nota. | `WalkCrowdJob` (nuevo), que lanza `CrowdLocomotionSystem`; los sistemas de cada cosa solo preparan su paso |
+| **Con 31 hilos la multitud va más lenta que con 15**: los datos van y vienen entre los dos grupos de núcleos, y al hilo principal le quitan sitio. | 15 hilos como mucho. En procesadores de 8 núcleos o menos no cambia nada. | `CrowdWorkers` (nuevo) |
+| Para dibujar los brazos se preguntaba otra vez qué se ve. | Se aprovecha lo que ya ha mirado la cámara principal. Los brazos van en su capa, que el render normal se salta (`PC_Renderer`). | `ArmsPass`, `DeathArmView`, `WeaponView` |
+| Cada fotograma se miraban los 512 muñecos, y se les volvía a mandar el color aunque no cambiara. | Solo se atiende a los que tienen algo que hacer. | `CrowdSlotSet` (nuevo), `CrowdRagdollSystem`, `CrowdRagdoll` |
+| Las aves y las almas se movían una a una en el hilo principal. | Con Burst, todas de una vez. | `CityLife.Birds` (nuevo), `SoulCollectFx` |
+| Cada gota de sangre buscaba el suelo con su propio rayo. | Los rayos van juntos y repartidos entre los núcleos. | `BloodStains` |
+| Cada bala creaba sus consultas de la multitud, y la mano escondida se seguía animando. | Se guardan; y si no se ve, no se anima. | `CrowdCommands`, `DeathArmView` |
+
+Por partes, en la matanza: todo menos la pasada única y el tope de hilos, de 9,4 a 8,8 ms; el tope de 15 hilos, otros 0,4 a 0,8. Imitando
+un procesador flojo (4 núcleos y 8 hilos, con esta misma gráfica) van unos 147 FPS en calma y 102 en la matanza, con la pasada única o sin
+ella.
+
+### Los gráficos se pueden elegir (24 de diciembre)
+
+Para equipos modestos: Esc → Ajustes → Gráficos. Una calidad de un toque (Completa, Media, Baja y Mínima) y nueve ajustes sueltos, cada
+uno con lo que hace y a qué parte del PC alivia. «Completa» no toca nada del render.
+
+- `GraphicsOptions` tiene la lista, los niveles, las combinaciones y cómo se aplican. Añadir un ajuste es añadir una entrada.
+- `GraphicsLimits` es lo que recorta en la multitud, las farolas y el cielo: cada sistema lo lee cuando le toca.
+- `GraphicsPanel` es la página. Se abre desde `SettingsPanel`.
+- Ninguno cambia cómo se juega: la misma gente, los mismos muertos y la misma física.
+- **Falta medirlos en un equipo flojo.** Los niveles y lo que dice que ayuda cada uno son estimados.
+
 ## 6. El juego compilado, medido
 
 Medido el 22 de diciembre, antes de la fase 3. Lo de ahora está en el apartado 1.
@@ -227,8 +260,8 @@ ganar margen, o para equipos más flojos.
 1. **El fallo que queda del juego compilado**, el de los hilos de las almas (apartado 6). Es un material, pero cambia lo que se ve.
 2. **Lo que queda del marcador.** Ya cuesta entre un 30 y un 40 % menos (justo debajo de esta lista). El número de almas, mientras da el
    salto, aún se compone cinco veces por fotograma: quitarlo daría como mucho 0,1 ms, calculado sin probarlo.
-3. **Tinte y almas sin coste por fotograma.** Que el shader calcule el color del muerto a partir de la hora en que cayó, y mover las
-   almas con Burst. Hasta 1 ms en la matanza, sin que se note.
+3. **El miedo y el recuento de vecinos, en una sola pasada**, como el andar. Son otros dos recorridos de toda la multitud por fotograma.
+4. **Los muñecos que caen, con el dibujado propio.** Entre 0,6 y 1 ms en la matanza, calculado sin probarlo.
 
 No queda un gasto grande. En la matanza, con el perfilador puesto, el hilo principal se reparte entre dibujar (3,7 ms), los muñecos
 (1,8), la física (1,5) y los scripts (2).
@@ -261,6 +294,8 @@ partidas en `Laboratorio`, cambiando de una manera a la otra cada medio segundo 
 
 ## 8. Probado y descartado
 
+- Echar a andar a la multitud al principio del fotograma, dejar que se acumulen 1 o 3 fotogramas en cola, o quitar los objetos del trazado
+  de rayos: sin ganancia, y con 1 en cola va mucho peor.
 - Gráficos: MSAA, sombras y resolución no cambian los FPS en este PC. En uno con peor gráfica habría que volver a medir.
 - Apagar la cámara aparte que pintaba los brazos: con el dibujado de antes, la matanza no iba más rápida sin ella. Con el de la fase 3
   sí, y por eso ya no existe (apartado 5).
@@ -306,6 +341,9 @@ comomueren fin
 
 En el juego compilado `DevCapture` no funciona. Para los apartados 5 y 6 se adaptó en una copia del proyecto: allí lee el guion de un
 parámetro al arrancar.
+
+Para comparar dos versiones peatón a peatón, las dos tienen que tener los mismos sistemas de ECS: cada sistema es una entidad, así que uno
+nuevo corre el número de todos los peatones, y de ese número sale dónde nace cada uno.
 
 Al tocar algo de los muertos hay que comprobar además que `comomueren`, sin `andar`, sigue dando 0 «horneados de cerca».
 Andando da entre 8 y 49, antes y ahora: mide desde donde está el jugador al acabar, y para entonces ya ha avanzado 40 m.
