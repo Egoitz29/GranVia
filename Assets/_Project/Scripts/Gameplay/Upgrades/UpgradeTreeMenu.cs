@@ -28,7 +28,7 @@ namespace GranVia.Gameplay.Upgrades
     /// incremental): solo se suelta el ratón y se dejan de mirar y segar (<see cref="GameInput.MenuOpen"/>).
     /// Se crea solo al cargar la escena.
     /// </summary>
-    [DefaultExecutionOrder(10)] // Después del jugador: el Esc que cierra el menú no le llega como "soltar ratón".
+    [DefaultExecutionOrder(10)] // Después de la pausa: el Esc que cierra el árbol no la abre.
     public sealed class UpgradeTreeMenu : MonoBehaviour
     {
         // Medidas en píxeles a 1080 de alto y zoom 1 (todo se escala con la altura de la pantalla).
@@ -652,7 +652,7 @@ namespace GranVia.Gameplay.Upgrades
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null)
+            if (keyboard != null && !GameInput.Paused)
             {
                 if (keyboard.tabKey.wasPressedThisFrame && !GameInput.Cinematic)
                 {

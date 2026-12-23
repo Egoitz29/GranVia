@@ -332,6 +332,11 @@ namespace GranVia.Gameplay
         /// </summary>
         private void UpdateTime()
         {
+            if (GameInput.Paused)
+            {
+                return; // El menú de pausa lo tiene a cero y al cerrarse lo deja como estaba.
+            }
+
             if (!_slowing && _amount <= 0f)
             {
                 return;

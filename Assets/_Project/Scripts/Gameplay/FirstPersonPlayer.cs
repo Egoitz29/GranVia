@@ -188,14 +188,17 @@ namespace GranVia.Gameplay
             // Con un menú abierto el ratón es para el menú: ni se mira ni se recaptura el cursor.
             if (!GameInput.MenuOpen)
             {
-                HandleCursor(keyboard, mouse);
+                HandleCursor(mouse);
                 if (!GameInput.WheelOpen)
                 {
                     HandleLook(mouse);
                 }
             }
 
-            HandleMovement(keyboard, Time.deltaTime);
+            if (!GameInput.Paused)
+            {
+                HandleMovement(keyboard, Time.deltaTime);
+            }
         }
 
         private void LateUpdate()
@@ -376,13 +379,10 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Control
 
-        private void HandleCursor(Keyboard keyboard, Mouse mouse)
+        /// <summary>El ratón solo se suelta en los menús (Esc abre el de pausa, <see cref="PauseMenu"/>); si anda suelto, un clic lo captura.</summary>
+        private void HandleCursor(Mouse mouse)
         {
-            if (keyboard.escapeKey.wasPressedThisFrame)
-            {
-                SetCursorLocked(false);
-            }
-            else if (Cursor.lockState != CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame)
+            if (Cursor.lockState != CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame)
             {
                 SetCursorLocked(true);
             }
@@ -467,8 +467,8 @@ namespace GranVia.Gameplay
                 ? Hint(PrimaryHint(),
                     ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? Loc.T("[Clic dcho] sombra   ", "[Right click] shadow   ") : string.Empty,
                     Arsenal.Instance != null && Arsenal.Instance.HasAnyWeapon
-                      ? Loc.T("[E] armas   [Tab] mejoras   [Esc] soltar ratón", "[E] weapons   [Tab] upgrades   [Esc] release mouse")
-                      : Loc.T("[E] armas   [Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón", "[E] weapons   [Tab] upgrades   [WASD] walk   [Shift] run   [Esc] release mouse"))
+                      ? Loc.T("[E] armas   [Tab] mejoras   [Esc] pausa", "[E] weapons   [Tab] upgrades   [Esc] pause")
+                      : Loc.T("[E] armas   [Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] pausa", "[E] weapons   [Tab] upgrades   [WASD] walk   [Shift] run   [Esc] pause"))
                 : Loc.T("Clic para mirar con el ratón", "Click to look around with the mouse"));
         }
 

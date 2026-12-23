@@ -725,6 +725,41 @@ namespace GranVia.Gameplay
                     menu.SetOpen(false);
                     break;
 
+                case "pausa": // pausa Escape | DownArrow | Enter... | raton X Y (0..1, desde arriba) | clic [X Y] : el menú de pausa con entrada de verdad, y cómo queda todo
+                {
+                    var keyboard = UnityEngine.InputSystem.Keyboard.current;
+                    var mouse = UnityEngine.InputSystem.Mouse.current;
+                    var pointer = new UnityEngine.InputSystem.LowLevel.MouseState { position = mouse.position.ReadValue() };
+                    if (parts.Length > 3)
+                    {
+                        pointer.position = new Vector2(Number(parts[2]) * Screen.width, (1f - Number(parts[3])) * Screen.height);
+                    }
+
+                    if (parts[1] == "raton")
+                    {
+                        UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, pointer);
+                    }
+                    else if (parts[1] == "clic")
+                    {
+                        UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, pointer.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+                        yield return new WaitForSecondsRealtime(0.1f);
+                        pointer.buttons = 0; // WithButton lo deja pulsado también en el original.
+                        UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, pointer);
+                    }
+                    else
+                    {
+                        var key = (UnityEngine.InputSystem.Key)System.Enum.Parse(typeof(UnityEngine.InputSystem.Key), parts[1]);
+                        UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(key));
+                        yield return new WaitForSecondsRealtime(0.1f);
+                        UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+                    }
+
+                    float before = Time.time;
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    Log($"pausa {string.Join(" ", parts.Skip(1))}: en pausa {GameInput.Paused}, menú {GameInput.MenuOpen}, tiempo x{Time.timeScale:0.00} (+{Time.time - before:0.00} s), sonido parado {AudioListener.pause}, ratón {Cursor.lockState} en {mouse.position.ReadValue()}");
+                    break;
+                }
+
                 case "wait":
                     yield return new WaitForSeconds(float.Parse(parts[1], CultureInfo.InvariantCulture));
                     break;

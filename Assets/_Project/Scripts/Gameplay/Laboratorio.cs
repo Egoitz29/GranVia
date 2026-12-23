@@ -81,7 +81,7 @@ namespace GranVia.Gameplay
             }
 
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.f1Key.wasPressedThisFrame && !GameInput.Cinematic)
+            if (keyboard != null && keyboard.f1Key.wasPressedThisFrame && !GameInput.Cinematic && !GameInput.Paused)
             {
                 SetPanel(!_panelOpen);
             }

@@ -210,6 +210,11 @@ namespace GranVia.Gameplay
 
         private void UpdatePhase()
         {
+            if (GameInput.Paused)
+            {
+                return; // En pausa ni empieza el final ni cuenta el Intro.
+            }
+
             _phaseTime += Time.deltaTime;
             switch (_phase)
             {

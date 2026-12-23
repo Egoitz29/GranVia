@@ -11,6 +11,21 @@ namespace GranVia.Gameplay
 
         public static bool MenuOpen { get; set; }
 
+        private static bool _paused;
+        private static int _pauseChanged = -1;
+
+        /// <summary>
+        /// El menú de pausa está abierto. Sigue siendo verdad el frame en que se cierra: la tecla que lo cierra (Intro, Esc)
+        /// no le llega a nadie más.
+        /// </summary>
+        public static bool Paused => _paused || UnityEngine.Time.frameCount == _pauseChanged;
+
+        public static void SetPaused(bool paused)
+        {
+            _paused = paused;
+            _pauseChanged = UnityEngine.Time.frameCount;
+        }
+
         /// <summary>La rueda de armas está abierta: el ratón elige arma (se sigue andando, pero ni se mira ni se dispara).</summary>
         public static bool WheelOpen { get; set; }
 
