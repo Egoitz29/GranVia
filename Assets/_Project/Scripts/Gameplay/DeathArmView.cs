@@ -360,6 +360,16 @@ namespace GranVia.Gameplay
 
             _model = Instantiate(prefab, framing, false);
             _model.name = "DeathArm";
+
+            // Fuera del editor, SampleAnimation solo mueve modelos con Animator: sin él, la mano se queda tiesa.
+            if (!_model.TryGetComponent(out Animator animator))
+            {
+                animator = _model.AddComponent<Animator>();
+            }
+
+            animator.runtimeAnimatorController = null;
+            animator.applyRootMotion = false;
+
             SetLayerRecursively(_model.transform, layer);
             SetupRenderers();
             _hand = FindDeep(_model.transform, "Hand");
