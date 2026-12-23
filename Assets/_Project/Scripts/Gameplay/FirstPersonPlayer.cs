@@ -12,7 +12,7 @@ namespace GranVia.Gameplay
     /// Controles:
     ///  - WASD: andar · Shift: correr · ratón: mirar.
     ///  - Esc: soltar el ratón · clic: volver a capturarlo.
-    ///  - F: cambiar a la cámara libre de depuración (<see cref="FreeFlyCamera"/>) y volver.
+    ///  - F: cambiar a la cámara libre de depuración (no en el juego final) (<see cref="FreeFlyCamera"/>) y volver.
     ///  - Shift + F (en la cámara libre): traer al jugador bajo la cámara y volver a primera persona.
     ///
     /// Se crea solo al cargar la escena si no hay uno; no hace falta añadirlo a mano.
@@ -170,7 +170,7 @@ namespace GranVia.Gameplay
                 }
             }
 
-            if (keyboard.fKey.wasPressedThisFrame && !GameInput.MenuOpen)
+            if (GameInput.DevKeys && keyboard.fKey.wasPressedThisFrame && !GameInput.MenuOpen)
             {
                 if (!_firstPerson && keyboard.shiftKey.isPressed)
                 {

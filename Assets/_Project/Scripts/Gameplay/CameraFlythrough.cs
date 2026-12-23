@@ -58,7 +58,7 @@ namespace GranVia.Gameplay
             }
 
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.tKey.wasPressedThisFrame && !GameInput.MenuOpen)
+            if (GameInput.DevKeys && keyboard != null && keyboard.tKey.wasPressedThisFrame && !GameInput.MenuOpen)
             {
                 HandleKey(keyboard);
             }

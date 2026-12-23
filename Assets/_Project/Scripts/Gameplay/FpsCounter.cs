@@ -33,7 +33,7 @@ namespace GranVia.Gameplay
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.oKey.wasPressedThisFrame)
+            if (GameInput.DevKeys && keyboard != null && keyboard.oKey.wasPressedThisFrame)
             {
                 _visible = !_visible;
                 _elapsed = 0f;
