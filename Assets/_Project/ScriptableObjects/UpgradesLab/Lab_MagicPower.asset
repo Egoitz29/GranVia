@@ -24,8 +24,8 @@ MonoBehaviour:
   displayNameEn: "Spreading Stain"
   descriptionEn: "Per level: the hand and each crow kill one more, the pool grows 1 m and the staff leaps to two more."
   flavorEn: "It spreads like ink."
-  baseCost: 700
-  costGrowth: 2.6
+  baseCost: 800
+  costGrowth: 3.6
   maxLevel: 4
   stat: 39
   mode: 0

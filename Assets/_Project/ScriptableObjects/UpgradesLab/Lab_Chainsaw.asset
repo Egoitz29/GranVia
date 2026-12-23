@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Gravedigger's Saw"
   descriptionEn: "A chainsaw on key 5. Every click splits whoever crosses you in two; push it too hard and it stalls."
   flavorEn: "It does the shovel's job, only sooner."
-  baseCost: 1000
+  baseCost: 800
   costGrowth: 1
   maxLevel: 1
   stat: 27

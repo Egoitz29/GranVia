@@ -25,7 +25,7 @@ MonoBehaviour:
   descriptionEn: "All ranged weapons reload 12% faster per level."
   flavorEn: "Thin fingers fumble less."
   baseCost: 150
-  costGrowth: 2.6
+  costGrowth: 3.4
   maxLevel: 5
   stat: 23
   mode: 1

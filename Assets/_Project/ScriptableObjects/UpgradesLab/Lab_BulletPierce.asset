@@ -24,8 +24,8 @@ MonoBehaviour:
   displayNameEn: "Stray Bullet"
   descriptionEn: "Pistol, submachine gun and minigun: each bullet goes through one more pedestrian per level."
   flavorEn: "It wasn't lost. It knew who it was looking for."
-  baseCost: 2500
-  costGrowth: 2.6
+  baseCost: 3000
+  costGrowth: 3.2
   maxLevel: 3
   stat: 22
   mode: 0

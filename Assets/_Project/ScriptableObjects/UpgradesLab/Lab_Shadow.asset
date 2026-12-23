@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Shadow Pool"
   descriptionEn: "Right click, with any weapon: a pool of shadow where you aim that reaps whoever steps in it."
   flavorEn: "Your shadow works while you look the other way."
-  baseCost: 1000
+  baseCost: 800
   costGrowth: 1
   maxLevel: 1
   stat: 11

@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "The Scythe"
   descriptionEn: "Death's own tool, on key 1. Each swing reaps several of the people in front of you at once."
   flavorEn: "Where one falls, a few more follow."
-  baseCost: 10000
+  baseCost: 6500
   costGrowth: 1
   maxLevel: 1
   stat: 0

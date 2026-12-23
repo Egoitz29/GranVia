@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Echo of the Scythe"
   descriptionEn: "Scythe only: every swing strikes the same spot again a moment later and takes as many again."
   flavorEn: "Death always knocks twice."
-  baseCost: 30000
+  baseCost: 80000
   costGrowth: 1
   maxLevel: 1
   stat: 15

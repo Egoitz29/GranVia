@@ -523,6 +523,22 @@ namespace GranVia.Gameplay
                     Log($"tocar: {(DeathArmView.Instance != null && DeathArmView.Instance.TryStartTouch(null) ? "sí" : "no")}");
                     break;
 
+                case "bot": // bot lento|medio|rapido [SEMILLA] [MINUTOS] [ACELERAR] : un jugador de mentira juega una partida entera (PlaytestBot); con «limite SEGUNDOS» en el guion para que dé tiempo
+                {
+                    PlaytestBot bot = PlaytestBot.Launch(parts[1], parts.Length > 2 ? (int)Number(parts[2]) : 1, parts.Length > 3 ? Number(parts[3]) : 300f,
+                        parts.Length > 4 ? Number(parts[4]) : 12f, Path.Combine(folder, $"bot_{parts[1]}_{(parts.Length > 2 ? parts[2] : "1")}.csv"));
+                    while (!bot.Done)
+                    {
+                        yield return null;
+                    }
+
+                    Log($"bot {bot.Result}");
+                    break;
+                }
+
+                case "limite": // Lo lee el puente (DevCaptureBridge).
+                    break;
+
                 case "clicmano": // clicmano SEGUNDOS : toca con la mano una y otra vez, como con clics de verdad
                 {
                     Arsenal.Instance.Select(WeaponId.None);

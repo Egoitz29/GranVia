@@ -25,7 +25,7 @@ MonoBehaviour:
   descriptionEn: "You walk and run 6% faster per level."
   flavorEn: "Death is in no hurry, but it always arrives."
   baseCost: 60
-  costGrowth: 2.3
+  costGrowth: 2.6
   maxLevel: 8
   stat: 18
   mode: 0

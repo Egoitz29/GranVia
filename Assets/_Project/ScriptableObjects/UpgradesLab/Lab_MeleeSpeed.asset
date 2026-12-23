@@ -25,7 +25,7 @@ MonoBehaviour:
   descriptionEn: "Knife, chainsaw and scythe strike 8% faster per level."
   flavorEn: "The hourglass runs in your favour."
   baseCost: 150
-  costGrowth: 2.6
+  costGrowth: 3.4
   maxLevel: 5
   stat: 35
   mode: 1

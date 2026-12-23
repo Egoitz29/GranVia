@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Flock of Death"
   descriptionEn: "The crows circle above you and hunt on their own, without rest, those in front of you."
   flavorEn: "First they circle. Then they choose."
-  baseCost: 90000
+  baseCost: 160000
   costGrowth: 1
   maxLevel: 1
   stat: 32
