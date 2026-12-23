@@ -36,6 +36,7 @@ namespace GranVia.Gameplay
 
         private static TreeBatch _batch;
         private static GUIStyle _style;
+        private static HudTextCache _texts;
 
         /// <summary>Píxeles por unidad de diseño (todo está medido para 1080 de alto).</summary>
         public static float Unit => Mathf.Max(0.6f, Screen.height / 1080f);
@@ -229,20 +230,57 @@ namespace GranVia.Gameplay
             }
 
             GUIStyle style = Style(size, font, anchor);
+            float u = Unit;
+            float o = Mathf.Max(1f, 1.1f * u);
+            var drop = new Vector2(1.2f * u, 2f * u);
+            Color haloColor = WithAlpha(Ink, Mathf.Min(1f, 0.28f * color.a * shadow));
+            Color dropColor = WithAlpha(Ink, Mathf.Min(1f, 0.75f * color.a * shadow));
+
+            // Lo normal: el texto ya compuesto, pintado con cada color. Girado o ampliado (el sello, el salto de las
+            // almas) lo compone IMGUI cada vez, que así sale más fino.
+            HudTextCache texts = Texts;
+            if (texts != null && GUI.matrix.isIdentity && texts.TryGet(text, style, rect.size, out HudTextCache.Entry entry))
+            {
+                texts.Begin();
+                if (shadow > 0f)
+                {
+                    texts.Draw(entry, new Vector2(rect.x - o, rect.y), haloColor);
+                    texts.Draw(entry, new Vector2(rect.x + o, rect.y), haloColor);
+                    texts.Draw(entry, new Vector2(rect.x, rect.y - o), haloColor);
+                    texts.Draw(entry, rect.position + drop, dropColor);
+                }
+
+                texts.Draw(entry, rect.position, color);
+                texts.End();
+                return;
+            }
+
             if (shadow > 0f)
             {
-                float u = Unit;
-                float o = Mathf.Max(1f, 1.1f * u);
-                SetColor(style, WithAlpha(Ink, Mathf.Min(1f, 0.28f * color.a * shadow)));
+                SetColor(style, haloColor);
                 GUI.Label(new Rect(rect.x - o, rect.y, rect.width, rect.height), text, style);
                 GUI.Label(new Rect(rect.x + o, rect.y, rect.width, rect.height), text, style);
                 GUI.Label(new Rect(rect.x, rect.y - o, rect.width, rect.height), text, style);
-                SetColor(style, WithAlpha(Ink, Mathf.Min(1f, 0.75f * color.a * shadow)));
-                GUI.Label(new Rect(rect.x + 1.2f * u, rect.y + 2f * u, rect.width, rect.height), text, style);
+                SetColor(style, dropColor);
+                GUI.Label(new Rect(rect.x + drop.x, rect.y + drop.y, rect.width, rect.height), text, style);
             }
 
             SetColor(style, color);
             GUI.Label(rect, text, style);
+        }
+
+        private static HudTextCache Texts
+        {
+            get
+            {
+                if (_texts == null || !_texts.Ready)
+                {
+                    Shader shader = Resources.Load<Shader>("UpgradeTree/TreeQuad");
+                    _texts = shader != null ? new HudTextCache(shader) : null;
+                }
+
+                return _texts;
+            }
         }
 
         private static GUIStyle Style(float size, FontStyle font, TextAnchor anchor)
@@ -264,7 +302,7 @@ namespace GranVia.Gameplay
             return _style;
         }
 
-        private static void SetColor(GUIStyle style, Color color)
+        internal static void SetColor(GUIStyle style, Color color)
         {
             style.normal.textColor = color;
             style.hover.textColor = color;

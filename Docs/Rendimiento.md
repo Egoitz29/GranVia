@@ -225,21 +225,47 @@ La meta que ponía aquí de ejemplo, 60 FPS en la matanza, se cumple con holgura
 ganar margen, o para equipos más flojos.
 
 1. **El fallo que queda del juego compilado**, el de los hilos de las almas (apartado 6). Es un material, pero cambia lo que se ve.
-2. **Marcador (IMGUI).** Es 1 ms en **todos** los fotogramas, también en calma, donde ya es de lo más caro. Retocar `HudPainter` no sirve
-   (apartado 8): habría que pasar los textos a otro sistema, y cambiaría un poco cómo se ven las letras.
+2. **Lo que queda del marcador.** Ya cuesta entre un 30 y un 40 % menos (justo debajo de esta lista). El número de almas, mientras da el
+   salto, aún se compone cinco veces por fotograma: quitarlo daría como mucho 0,1 ms, calculado sin probarlo.
 3. **Tinte y almas sin coste por fotograma.** Que el shader calcule el color del muerto a partir de la hora en que cayó, y mover las
    almas con Burst. Hasta 1 ms en la matanza, sin que se note.
 
 No queda un gasto grande. En la matanza, con el perfilador puesto, el hilo principal se reparte entre dibujar (3,7 ms), los muñecos
 (1,8), la física (1,5) y los scripts (2).
 
+### Los textos del marcador se componen una sola vez (23 de diciembre)
+
+Casi todo lo que costaba la interfaz eran los textos: Unity compone cada uno cada vez que se pinta, y con la sombra son cinco veces por
+fotograma. Ahora `HudTextCache` (nuevo) guarda el dibujo de cada texto en una textura, y `HudPainter.Text` pinta la sombra, el halo y la
+letra con esa misma imagen. Solo se vuelve a componer lo que cambia (una cifra), y una vez en lugar de cinco.
+
+Milisegundos por fotograma de toda la interfaz en el hilo principal. Juego compilado a 1920×1080 en un portátil con RTX 5060, tres
+partidas en `Laboratorio`, cambiando de una manera a la otra cada medio segundo dentro de la misma partida:
+
+| | Antes | Ahora |
+|---|---|---|
+| En calma | 0,88 | 0,51 |
+| Matanza con la minigun | 1,10 | 0,78 |
+| Después, con los cuerpos en el suelo | 0,97 | 0,59 |
+| Fotograma entero, en calma | 10,1 | 10,1 |
+| Fotograma entero, matanza | 12,0 | 12,0 |
+
+- **En ese portátil no sube los FPS**: el ahorro es del hilo principal y el fotograma entero dura lo mismo. En el PC de los otros
+  apartados está sin medir.
+- **Se ve igual.** Con el tiempo parado, tres escenas a 720p, 1080p y 1440p: lo que cambia más de 8 tonos de 255 es lo mismo
+  que cambia entre dos fotos de la misma versión, sobre todo el anillo del medallón, que gira. Aparte, 500 textos al azar a 1080p: las letras
+  caen en los mismos píxeles, con 3 tonos de diferencia como mucho. A 720p y 1440p, uno de cada 500 sale movido un píxel.
+- El sello de la Lista y el salto del número de almas van girados o ampliados: se pintan como antes, porque así salen más finos.
+- Comprobado solo en el juego compilado, no en el editor.
+- De lo demás que se sospechaba: la pasada de *Layout*, 0,006 ms; medir textos, 0,03; las formas, entre 0,1 y 0,2.
+
 ## 8. Probado y descartado
 
 - Gráficos: MSAA, sombras y resolución no cambian los FPS en este PC. En uno con peor gráfica habría que volver a medir.
 - Apagar la cámara aparte que pintaba los brazos: con el dibujado de antes, la matanza no iba más rápida sin ella. Con el de la fase 3
   sí, y por eso ya no existe (apartado 5).
-- Pintar las formas del marcador en una sola malla y los textos con un estilo común: ni 0,1 ms. Lo que cuesta es que Unity vuelve a
-  medir cada texto cada vez que se pinta, unas 60 veces por fotograma.
+- Pintar las formas del marcador en una sola malla y los textos con un estilo común: ni 0,1 ms. Lo que costaba era componer cada texto
+  cada vez que se pinta, unas 60 veces por fotograma: arreglado guardándolos (apartado 7).
 - Quitar la pasada de *Layout* del marcador: sin diferencia.
 - Sacar de la física los sombreros, las gafas y los huesos de los cuerpos ya quietos: sin diferencia clara.
 - Separar los muñecos en jerarquías propias: sin diferencia.
