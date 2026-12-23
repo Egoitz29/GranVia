@@ -40,7 +40,7 @@ namespace GranVia.Gameplay
         [SerializeField, Min(0f)] private float gravity = 20f;
 
         [Header("Mirar")]
-        [Tooltip("Grados por píxel de movimiento del ratón.")]
+        [Tooltip("Grados por píxel de movimiento del ratón, con la sensibilidad de los ajustes al 100 %.")]
         [SerializeField, Min(0.001f)] private float lookSensitivity = 0.1f;
 
         [Header("Inicio")]
@@ -143,6 +143,18 @@ namespace GranVia.Gameplay
             _camera = Camera.main;
             _freeFly = _camera != null ? _camera.GetComponent<FreeFlyCamera>() : null;
             SetFirstPerson(true);
+            GameSettings.Changed += ApplyFieldOfView;
+            ApplyFieldOfView();
+        }
+
+        private void OnDestroy() => GameSettings.Changed -= ApplyFieldOfView;
+
+        private void ApplyFieldOfView()
+        {
+            if (_camera != null)
+            {
+                _camera.fieldOfView = GameSettings.VerticalFieldOfView; // Los brazos se ven siempre igual: DeathArmView.Lens.
+            }
         }
 
         private void OnDisable()
@@ -395,7 +407,7 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            Vector2 delta = mouse.delta.ReadValue() * lookSensitivity;
+            Vector2 delta = mouse.delta.ReadValue() * (lookSensitivity * GameSettings.Sensitivity);
             _yaw += delta.x;
             _pitch = Mathf.Clamp(_pitch - delta.y, -MaxPitch, MaxPitch);
         }

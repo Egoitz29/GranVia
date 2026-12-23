@@ -93,7 +93,7 @@ namespace GranVia.Gameplay
         public Vector3 Ejector => (ShownGun() ?? _pistol).Ejector;
         public Transform Eye => _arm.ArmsCamera.transform;
 
-        /// <summary>El objeto bajo la cámara de brazos del que cuelgan todas las armas.</summary>
+        /// <summary>El objeto bajo la cámara de brazos (en su <see cref="DeathArmView.Lens"/>) del que cuelgan todas las armas.</summary>
         internal Transform Root => _root;
 
         internal ChainsawRig Chainsaw => _chainsaw;
@@ -139,7 +139,7 @@ namespace GranVia.Gameplay
             _arm = arm;
             int layer = LayerMask.NameToLayer(DeathArmView.ArmsLayerName);
             _root = new GameObject("Armas").transform;
-            _root.SetParent(arm.ArmsCamera.transform, false);
+            _root.SetParent(arm.Lens, false);
 
             var unpacked = new Dictionary<string, (Transform Holder, Dictionary<string, WeaponPart> Parts)>();
             foreach (string weapon in ModelNames)

@@ -58,6 +58,7 @@ namespace GranVia.Gameplay
         private CharacterController _playerBody;
         private Camera _mainCamera;
         private Camera _armsCamera;
+        private Transform _lens;
         private ArmsPass _armsPass;
         private bool _visible;
         private Transform _pivot;
@@ -102,6 +103,17 @@ namespace GranVia.Gameplay
 
         /// <summary>Cámara desde la que se ven los brazos y las armas. Apagada: los dibuja <see cref="ArmsPass"/>.</summary>
         public Camera ArmsCamera => _armsCamera;
+
+        /// <summary>
+        /// De aquí cuelgan la mano y las armas, bajo la cámara de brazos. Están hechas para <see cref="DesignFieldOfView"/>: con otro
+        /// campo de visión en los ajustes, se estiran o se encogen a lo ancho y a lo alto lo justo para que en pantalla queden
+        /// igual que siempre. Así la cámara de brazos sigue viendo como la principal, y la boca de un arma o la punta del dedo
+        /// están en el mundo donde se ven.
+        /// </summary>
+        public Transform Lens => _lens;
+
+        /// <summary>Campo de visión (vertical) con el que se colocaron los brazos y las armas.</summary>
+        private const float DesignFieldOfView = 55f;
 
         /// <summary>Balanceo al andar (espacio de la cámara).</summary>
         public Vector3 Bob => _bob;
@@ -224,6 +236,8 @@ namespace GranVia.Gameplay
             // mismo campo de visión: así la mano que se estira llega justo a donde se ve al peatón.
             _armsCamera.transform.SetPositionAndRotation(_mainCamera.transform.position, _mainCamera.transform.rotation);
             _armsCamera.fieldOfView = _mainCamera.fieldOfView;
+            float wider = Mathf.Tan(0.5f * _mainCamera.fieldOfView * Mathf.Deg2Rad) / Mathf.Tan(0.5f * DesignFieldOfView * Mathf.Deg2Rad);
+            _lens.localScale = new Vector3(wider, wider, 1f);
 
             UpdateBob();
             Animate(Time.deltaTime);
@@ -264,7 +278,7 @@ namespace GranVia.Gameplay
                 return Vector3.zero;
             }
 
-            Vector3 needed = _armsCamera.transform.InverseTransformPoint(_targetWorld) - _fingertipAtContact;
+            Vector3 needed = _lens.InverseTransformPoint(_targetWorld) - _fingertipAtContact;
             _targetReachable = needed.magnitude <= maxStretch + touchTolerance;
             Vector3 offset = Vector3.ClampMagnitude(needed, maxStretch);
 
@@ -355,7 +369,7 @@ namespace GranVia.Gameplay
 
             // Pivote (balanceo) → encuadre → modelo.
             _pivot = new GameObject("Brazo").transform;
-            _pivot.SetParent(_armsCamera.transform, false);
+            _pivot.SetParent(_lens, false);
             var framing = new GameObject("Encuadre").transform;
             framing.SetParent(_pivot, false);
 
@@ -393,6 +407,9 @@ namespace GranVia.Gameplay
             _armsCamera.nearClipPlane = 0.01f;
             _armsCamera.farClipPlane = 10f;
             _armsCamera.fieldOfView = _mainCamera.fieldOfView;
+
+            _lens = new GameObject("Lente").transform;
+            _lens.SetParent(_armsCamera.transform, false);
 
             _armsPass = new ArmsPass(_armsCamera);
             RenderPipelineManager.beginCameraRendering += OnBeginCamera;
@@ -493,7 +510,7 @@ namespace GranVia.Gameplay
             const float lastPhalanxLength = 0.028f;
             Vector3 direction = (tip.position - before.position).normalized;
             Vector3 fingertip = tip.position + direction * (lastPhalanxLength * scale);
-            _fingertipAtContact = _armsCamera.transform.InverseTransformPoint(fingertip);
+            _fingertipAtContact = _lens.InverseTransformPoint(fingertip);
 
             if (_idle != null)
             {

@@ -4,8 +4,9 @@ using UnityEngine.InputSystem;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Contador de FPS en la esquina superior izquierda. Se enciende y se apaga con la tecla O.
-    /// Muestra los FPS medios del último medio segundo, el tiempo de frame y el peor frame del intervalo.
+    /// Contador de FPS arriba, en el centro. Se enciende y se apaga en los ajustes (<see cref="GameSettings.ShowFps"/>; tecla O en
+    /// las versiones de prueba). Muestra los FPS medios del último medio segundo; en las de prueba, también el tiempo de
+    /// frame y el peor frame del intervalo.
     /// </summary>
     public sealed class FpsCounter : MonoBehaviour
     {
@@ -16,8 +17,6 @@ namespace GranVia.Gameplay
         private int _frames;
         private float _worst;
         private string _text = string.Empty;
-        private GUIStyle _style;
-        private GUIStyle _shadow;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
@@ -35,7 +34,12 @@ namespace GranVia.Gameplay
             Keyboard keyboard = Keyboard.current;
             if (GameInput.DevKeys && keyboard != null && keyboard.oKey.wasPressedThisFrame)
             {
-                _visible = !_visible;
+                GameSettings.ShowFps = !GameSettings.ShowFps;
+            }
+
+            if (_visible != GameSettings.ShowFps)
+            {
+                _visible = GameSettings.ShowFps;
                 _elapsed = 0f;
                 _frames = 0;
                 _worst = 0f;
@@ -54,8 +58,9 @@ namespace GranVia.Gameplay
             if (_elapsed >= Interval)
             {
                 float fps = _frames / _elapsed;
-                float ms = _elapsed / _frames * 1000f;
-                _text = $"{fps:0} FPS  {ms:0.0} ms  (peor {_worst * 1000f:0.0} ms)";
+                _text = GameInput.DevKeys
+                    ? $"{fps:0} FPS   {_elapsed / _frames * 1000f:0.0} ms   {Loc.T("peor", "worst")} {_worst * 1000f:0.0} ms"
+                    : $"{fps:0} FPS";
                 _elapsed = 0f;
                 _frames = 0;
                 _worst = 0f;
@@ -64,22 +69,14 @@ namespace GranVia.Gameplay
 
         private void OnGUI()
         {
-            if (!_visible)
+            GUI.depth = -30; // Por encima también del menú de pausa: al encenderlo en los ajustes se ve ya.
+            if (!_visible || Event.current.type != EventType.Repaint)
             {
                 return;
             }
 
-            if (_style == null)
-            {
-                _style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 50), fontStyle = FontStyle.Bold };
-                _shadow = new GUIStyle(_style);
-                _style.normal.textColor = Color.white;
-                _shadow.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
-            }
-
-            var rect = new Rect(12f, 10f, 600f, _style.fontSize * 2f);
-            GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), _text, _shadow);
-            GUI.Label(rect, _text, _style);
+            float u = HudPainter.Unit;
+            HudPainter.Text(new Rect(0f, 10f * u, Screen.width, 26f * u), _text, 19f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.85f));
         }
     }
 }

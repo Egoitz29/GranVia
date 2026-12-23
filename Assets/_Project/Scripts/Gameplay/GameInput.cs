@@ -6,7 +6,7 @@ namespace GranVia.Gameplay
     /// </summary>
     public static class GameInput
     {
-        /// <summary>Teclas de prueba (F, T, O, Shift+F9): solo en el editor y en versiones de desarrollo, no en el juego final.</summary>
+        /// <summary>Teclas de prueba (F, T, O, B, Shift+F9): solo en el editor y en versiones de desarrollo, no en el juego final.</summary>
         public static bool DevKeys => UnityEngine.Debug.isDebugBuild;
 
         public static bool MenuOpen { get; set; }

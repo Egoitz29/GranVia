@@ -7,7 +7,8 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// Menú de pausa: Esc para el juego (tiempo y sonido) y deja la calle desenfocada detrás, como el árbol de
-    /// mejoras. Con el ratón, o con las flechas (o W y S) e Intro; Esc vuelve al juego.
+    /// mejoras. Con el ratón, o con las flechas (o W y S) e Intro; Esc vuelve al juego. Dentro lleva los ajustes
+    /// (<see cref="SettingsPanel"/>).
     /// Se crea solo al cargar la escena.
     /// </summary>
     [DefaultExecutionOrder(5)] // Antes que el árbol: el Esc que lo cierra a él no abre la pausa en el mismo frame.
@@ -24,12 +25,15 @@ namespace GranVia.Gameplay
         private enum Row
         {
             Resume,
+            Settings,
             Quit,
         }
 
-        private static readonly Row[] Rows = { Row.Resume, Row.Quit };
+        private static readonly Row[] Rows = { Row.Resume, Row.Settings, Row.Quit };
 
         private readonly float[] _highlight = new float[Rows.Length];
+        private readonly SettingsPanel _settings = new SettingsPanel();
+        private float _settingsAmount; // 0 el menú, 1 los ajustes: uno se va antes de que llegue el otro.
         private TreeBackdrop _backdrop;
         private FirstPersonPlayer _player;
         private bool _open;
@@ -77,7 +81,12 @@ namespace GranVia.Gameplay
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (_open)
+            if (_settings.IsOpen)
+            {
+                _settings.Tick(keyboard, Mouse.current);
+                _lastPointer = Pointer(Mouse.current); // Al volver, el ratón quieto no cambia lo elegido.
+            }
+            else if (_open)
             {
                 Navigate(keyboard, Mouse.current);
             }
@@ -88,6 +97,7 @@ namespace GranVia.Gameplay
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             _amount = Mathf.MoveTowards(_amount, _open ? 1f : 0f, dt / FadeSeconds);
+            _settingsAmount = Mathf.MoveTowards(_settingsAmount, _settings.IsOpen ? 1f : 0f, dt / FadeSeconds);
             _backdrop.SetAmount(Mathf.SmoothStep(0f, 1f, _amount));
             for (int i = 0; i < _highlight.Length; i++)
             {
@@ -139,6 +149,12 @@ namespace GranVia.Gameplay
             {
                 case Row.Resume:
                     SetOpen(false);
+                    break;
+
+                case Row.Settings:
+                    _pressed = -1;
+                    _settings.Open();
+                    UpgradeTreeMenu.Instance?.Audio?.Hover();
                     break;
 
                 case Row.Quit:
@@ -236,7 +252,7 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Dibujo
 
-        private static float TitleY => Screen.height * 0.5f - 130f * HudPainter.Unit;
+        private static float TitleY => Screen.height * 0.5f - 160f * HudPainter.Unit;
 
         private static Rect RowRect(int row)
         {
@@ -247,6 +263,7 @@ namespace GranVia.Gameplay
         private static string Label(Row row) => row switch
         {
             Row.Resume => Loc.T("Continuar", "Resume"),
+            Row.Settings => Loc.T("Ajustes", "Settings"),
             _ => Loc.T("Salir del juego", "Quit game"),
         };
 
@@ -260,12 +277,28 @@ namespace GranVia.Gameplay
 
             float u = HudPainter.Unit;
             float alpha = Mathf.SmoothStep(0f, 1f, _amount);
-            float middle = 0.5f * Screen.width;
             if (HudPainter.Begin())
             {
                 var screen = new Rect(0f, 0f, Screen.width, Screen.height);
                 HudPainter.Fill(screen, HudPainter.WithAlpha(Backdrop, 0.6f * alpha));
                 HudPainter.Sprite(TreeSprite.Vignette, screen.center, screen.size * 1.05f, HudPainter.WithAlpha(Color.black, 0.8f * alpha));
+                HudPainter.End();
+            }
+
+            _settings.Draw(alpha * Mathf.SmoothStep(0f, 1f, 2f * _settingsAmount - 1f));
+            DrawMenu(alpha * Mathf.SmoothStep(0f, 1f, 1f - 2f * _settingsAmount), u);
+        }
+
+        private void DrawMenu(float alpha, float u)
+        {
+            if (alpha <= 0f)
+            {
+                return;
+            }
+
+            float middle = 0.5f * Screen.width;
+            if (HudPainter.Begin())
+            {
                 HudPainter.Ornament(new Vector2(middle, TitleY + 66f * u), 190f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.4f * alpha));
                 for (int i = 0; i < Rows.Length; i++)
                 {
