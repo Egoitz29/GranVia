@@ -1,4 +1,5 @@
 using System.Threading;
+using GranVia.Core;
 using Unity.Burst;
 using Unity.Burst.Intrinsics;
 using Unity.Collections;
@@ -96,7 +97,8 @@ namespace GranVia.Crowd
             }
 
             float3 boundaries = _boundaries;
-            float maxRenderDistance = FreeCamera ? _freeCameraRenderDistance : _maxRenderDistance;
+            boundaries.xy = math.select(boundaries.xy, boundaries.xy * GraphicsLimits.CrowdDetail, boundaries.xy > 0f);
+            float maxRenderDistance = FreeCamera ? _freeCameraRenderDistance : _maxRenderDistance * GraphicsLimits.CrowdDistance;
             if (maxRenderDistance > 0f)
             {
                 // Desde arriba se espera ver toda la calle: la ocultación se aleja con la altura.

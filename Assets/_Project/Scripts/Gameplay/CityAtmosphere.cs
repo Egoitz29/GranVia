@@ -152,6 +152,8 @@ namespace GranVia.Gameplay
         private ColorAdjustments _colorAdjustments;
         private Vignette _vignette;
         private Bloom _bloom;
+        private float _clouds = 1f;
+        private float _cloudSteps;
         private float _darkness = -1f;
         private float _applied = -1f;
 
@@ -259,12 +261,26 @@ namespace GranVia.Gameplay
             volume.sharedProfile = _profile;
         }
 
+        /// <summary>Lo que el jugador haya recortado en los gráficos: el resplandor y lo finas que son las nubes.</summary>
+        private void FollowSettings()
+        {
+            _bloom.active = GraphicsLimits.Glow;
+            if (_sky != null && GraphicsLimits.Clouds != _clouds)
+            {
+                _clouds = GraphicsLimits.Clouds;
+                _cloudSteps = _cloudSteps > 0f ? _cloudSteps : _sky.GetFloat("_CloudSteps");
+                _sky.SetFloat("_CloudSteps", Mathf.Round(_cloudSteps * _clouds));
+            }
+        }
+
         private void Update()
         {
             if (_profile == null)
             {
                 return;
             }
+
+            FollowSettings();
 
             float target = previewDarkness >= 0f ? previewDarkness : Mathf.Max(GameHud.CityFadedFraction(), 0f);
             _darkness = _darkness < 0f

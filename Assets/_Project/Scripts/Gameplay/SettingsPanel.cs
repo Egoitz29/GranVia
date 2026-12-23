@@ -39,6 +39,7 @@ namespace GranVia.Gameplay
             FieldOfView,
             Screen,
             Resolution,
+            Graphics,
             Language,
             Fps,
             Blood,
@@ -48,6 +49,7 @@ namespace GranVia.Gameplay
         private const int RowCount = (int)Row.Back + 1;
 
         private readonly float[] _highlight = new float[RowCount];
+        private readonly GraphicsPanel _graphics = new GraphicsPanel();
         private List<Vector2Int> _sizes = new List<Vector2Int>();
         private bool _sizesFullscreen;
         private Vector2Int _wantedSize; // SetResolution tarda un frame: hasta entonces, la pedida.
@@ -85,6 +87,13 @@ namespace GranVia.Gameplay
         /// <summary>Ratón y teclado. Al volver con Esc o «Volver», <see cref="IsOpen"/> pasa a false.</summary>
         public void Tick(Keyboard keyboard, Mouse mouse)
         {
+            if (_graphics.IsOpen)
+            {
+                _graphics.Tick(keyboard, mouse);
+                _lastPointer = Pointer(mouse);
+                return;
+            }
+
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             for (int i = 0; i < RowCount; i++)
             {
@@ -298,6 +307,10 @@ namespace GranVia.Gameplay
 
                     break;
 
+                case Row.Graphics:
+                    _graphics.Open();
+                    break;
+
                 case Row.Language:
                     Loc.Toggle();
                     break;
@@ -428,7 +441,7 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Dibujo
 
-        private static float Top => Screen.height * 0.5f - 350f * HudPainter.Unit;
+        private static float Top => Screen.height * 0.5f - 379f * HudPainter.Unit;
 
         private static Rect RowRect(int row)
         {
@@ -467,6 +480,7 @@ namespace GranVia.Gameplay
             Row.FieldOfView => Loc.T("Campo de visión", "Field of view"),
             Row.Screen => Loc.T("Pantalla", "Display"),
             Row.Resolution => Loc.T("Resolución", "Resolution"),
+            Row.Graphics => Loc.T("Gráficos", "Graphics"),
             Row.Language => Loc.T("Idioma", "Language"),
             Row.Fps => Loc.T("Mostrar FPS", "Show FPS"),
             Row.Blood => Loc.T("Sangre", "Blood"),
@@ -487,6 +501,8 @@ namespace GranVia.Gameplay
                     return GameSettings.Fullscreen ? Loc.T("Completa", "Fullscreen") : Loc.T("Ventana", "Windowed");
                 case Row.Resolution:
                     return $"{CurrentSize.x} × {CurrentSize.y}";
+                case Row.Graphics:
+                    return GraphicsPanel.QualityName;
                 case Row.Language:
                     return Loc.LanguageName;
                 case Row.Fps:
@@ -505,6 +521,12 @@ namespace GranVia.Gameplay
         {
             if (alpha <= 0f)
             {
+                return;
+            }
+
+            if (_graphics.IsOpen)
+            {
+                _graphics.Draw(alpha);
                 return;
             }
 
@@ -569,8 +591,9 @@ namespace GranVia.Gameplay
             Arrow(new Vector2(control.xMax - 14f * u, control.center.y), 1f, u, HudPainter.WithAlpha(arrow, ArrowAlpha(row, 1, lit) * alpha));
         }
 
-        /// <summary>Apagada si por ese lado no hay más.</summary>
+        /// <summary>Apagada si por ese lado no hay más. Los gráficos solo tienen la de entrar en su página.</summary>
         private float ArrowAlpha(Row row, int side, float lit) =>
+            row == Row.Graphics && side < 0 ? 0f :
             row == Row.Resolution && NextSize(side) < 0 ? 0.15f : Mathf.Lerp(0.55f, 1f, lit);
 
         private static void Arrow(Vector2 center, float side, float u, Color color)

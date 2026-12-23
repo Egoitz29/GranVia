@@ -11,7 +11,7 @@ namespace GranVia.Environment
     /// </summary>
     public sealed class CityLights : MonoBehaviour
     {
-        private const int PoolSize = 40;
+        private const int PoolSize = GraphicsLimits.AllStreetLights;
         private const float LampHeight = 4.75f;
         private const float MaxDistance = 105f;
         private const float RefreshInterval = 0.2f;
@@ -85,7 +85,7 @@ namespace GranVia.Environment
             for (int i = 0; i < _pool.Length; i++)
             {
                 Light light = _pool[i];
-                light.enabled = i < _sorted.Count;
+                light.enabled = i < _sorted.Count && i < GraphicsLimits.StreetLights;
                 if (!light.enabled)
                 {
                     continue;
