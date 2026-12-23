@@ -298,6 +298,11 @@ namespace GranVia.Gameplay
         /// </summary>
         private void Hit(WeaponView view, ChainsawRig rig)
         {
+            if (Stalled)
+            {
+                return; // Se sobrecalentó a medio tajo: el golpe se queda en nada.
+            }
+
             _lastHit = Time.time;
             _nextSaw = Time.time + SawInterval * _arsenal.MeleeTime;
             Transform eye = view.Eye;
