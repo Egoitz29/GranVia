@@ -25,7 +25,7 @@ MonoBehaviour:
   descriptionEn: "All magic waits 8% less per level: the hand, the pool, the staff and the crows."
   flavorEn: "It has barely left and it's already back."
   baseCost: 150
-  costGrowth: 2.6
+  costGrowth: 3.4
   maxLevel: 5
   stat: 38
   mode: 1

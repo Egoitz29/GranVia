@@ -9,9 +9,6 @@ EditorBuildSettings:
     path: Assets/_Project/Scenes/GranViaCrowd.unity
     guid: aacd427e22cd14d43b4192aff055cda0
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
-  - enabled: 1
     path: Assets/_Project/Scenes/CamposEliseos.unity
     guid: 3f7b2d1a5c047e14090e85f846deeb44
   - enabled: 1

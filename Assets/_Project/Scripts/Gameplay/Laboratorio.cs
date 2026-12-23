@@ -266,11 +266,11 @@ namespace GranVia.Gameplay
             }
 
             GUILayout.Space(4f);
-            CityLife.HuntEnabled = GUILayout.Toggle(CityLife.HuntEnabled, " Bandada de la Muerte (los cuervos cazan delante de ti)");
+            CityLife.HuntEnabled = GUILayout.Toggle(CityLife.HuntEnabled, " Bandada de la Muerte (los cuervos cazan por toda la calle)");
             if (CityLife.HuntEnabled)
             {
                 CityLife.HuntInterval = HuntSlider("Segundos entre cazas", CityLife.HuntInterval, 0.2f, 5f);
-                CityLife.HuntRange = HuntSlider("Alcance (m)", CityLife.HuntRange, 8f, 60f);
+                CityLife.HuntRange = HuntSlider("Alcance de las cazas delante de ti (m)", CityLife.HuntRange, 8f, 60f);
                 CityLife.HuntDiveSpeed = HuntSlider("Velocidad del picado", CityLife.HuntDiveSpeed, 10f, 60f);
             }
 

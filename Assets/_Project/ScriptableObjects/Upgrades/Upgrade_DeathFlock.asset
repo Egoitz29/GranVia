@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: death_flock
   displayName: "Bandada de la Muerte"
-  description: "Los cuervos hacen corro sobre ti y cazan solos: cada pocos segundos, uno cae en picado sobre alguien que tienes delante. Cada nivel más, 0,5 s menos entre cazas."
+  description: "Los cuervos hacen corro sobre ti y cazan solos: cada pocos segundos, uno cae en picado sobre alguien, esté donde esté de la calle. Cada nivel más, 0,5 s menos entre cazas."
   icon: {fileID: 0}
   branch: 1
   nodePosition: {x: -1.75, y: 3.1}
@@ -22,7 +22,7 @@ MonoBehaviour:
   keystone: 0
   flavor: "Primero hacen corro. Luego eligen."
   displayNameEn: "Flock of Death"
-  descriptionEn: "The crows circle above you and hunt on their own: every few seconds, one dives on somebody in front of you. Each further level, 0.5 s less between hunts."
+  descriptionEn: "The crows circle above you and hunt on their own: every few seconds, one dives on somebody, anywhere on the street. Each further level, 0.5 s less between hunts."
   flavorEn: "First they circle. Then they choose."
   baseCost: 800
   costGrowth: 1.9

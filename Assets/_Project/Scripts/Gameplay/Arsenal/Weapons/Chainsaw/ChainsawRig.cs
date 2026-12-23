@@ -29,6 +29,11 @@ namespace GranVia.Gameplay
         private float _chain;
         private float _sweep;
         private float _steady = 1f;
+        private float _saw;
+        private float _sawYaw;
+        private float _sawYawTarget;
+        private float _sawRoll;
+        private bool _sawBack;
         private float _sinceCaught = 100f;
         private bool _cold = true;
 
@@ -166,6 +171,21 @@ namespace GranVia.Gameplay
         /// <summary>Largo de la espada desde el asa (m): con él se sigue la punta.</summary>
         private const float BarLength = 0.55f;
 
+        /// <summary>Cortando seguido: la espada se queda delante, tumbada.</summary>
+        public bool Sawing { get; set; }
+
+        /// <summary>El plano de la espada cortando seguido y hacia dónde va, como <see cref="CutNormal"/> y <see cref="CutSweep"/>.</summary>
+        public Vector3 SawNormal => Quaternion.AngleAxis(_sawBack ? 24f : -10f, Vector3.forward) * Vector3.up;
+
+        public Vector3 SawSweep => Quaternion.AngleAxis(_sawBack ? 24f : -10f, Vector3.forward) * (_sawBack ? Vector3.right : Vector3.left);
+
+        /// <summary>Cortando seguido, muerde a alguien a <paramref name="yaw"/> grados de la mirada: se gira hacia él y cambia de inclinación.</summary>
+        public void SawInto(float yaw)
+        {
+            _sawBack = !_sawBack;
+            _sawYawTarget = Mathf.Clamp(yaw, -_motion.sawTurn, _motion.sawTurn);
+        }
+
         private Action _onChop;
 
         /// <summary>
@@ -214,6 +234,16 @@ namespace GranVia.Gameplay
 
             Vector3 position = Vector3.Lerp(m.restPosition, m.cutPosition, gas) + Vector3.back * (m.biteBack * Bite * gas);
             Quaternion rotation = Quaternion.Slerp(Quaternion.Euler(m.restRotation), Quaternion.Euler(m.cutRotation), gas);
+
+            // Cortando seguido: delante y tumbada, metiéndose en quien muerde.
+            _saw = Mathf.MoveTowards(_saw, Sawing ? 1f : 0f, deltaTime * 6f);
+            float ease = 1f - Mathf.Exp(-14f * deltaTime);
+            _sawYawTarget = Mathf.MoveTowards(_sawYawTarget, 0f, deltaTime * 30f);
+            _sawYaw = Mathf.Lerp(_sawYaw, _sawYawTarget, ease);
+            _sawRoll = Mathf.Lerp(_sawRoll, _sawBack ? m.sawRolls.y : m.sawRolls.x, ease);
+            float saw = Mathf.SmoothStep(0f, 1f, _saw);
+            position = Vector3.Lerp(position, m.sawPosition + Vector3.forward * (m.sawPush * Bite), saw);
+            rotation = Quaternion.Slerp(rotation, Quaternion.Euler(m.sawRotation.x, m.sawRotation.y + _sawYaw, _sawRoll), saw);
             _takes.Stow(ref position, ref rotation);
             View.Place(Holder, position + rattle + chop, sway * rotation * Quaternion.Euler(chop.y * 600f, 0f, rattle.x * 400f + chop.x * 600f), true);
 

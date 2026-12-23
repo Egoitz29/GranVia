@@ -15,6 +15,9 @@ namespace GranVia.Gameplay.Lab
         private float _swallow = 1.5f;
         private float _finalBlast = 6f;
 
+        /// <summary>Dónde está el remolino abierto; null si no hay ninguno (pruebas).</summary>
+        public static Vector3? Center { get; private set; }
+
         public override string Name => "Imán de almas";
         public override string Description => "Clic: lanza el imán. Atrae a la gente en espiral, se traga a los del centro y revienta.";
         public override UpgradeGlyph Glyph => UpgradeGlyph.Soul;
@@ -29,6 +32,7 @@ namespace GranVia.Gameplay.Lab
 
         private IEnumerator Vortex(Vector3 center)
         {
+            Center = center;
             Ring(center, _radius * 0.5f, _duration);
             float start = Time.time;
             float nextSwallow = 0f;
@@ -68,6 +72,7 @@ namespace GranVia.Gameplay.Lab
                 yield return null;
             }
 
+            Center = null;
             InkPuff(center + Vector3.up * 0.5f);
             Blast(center, _finalBlast, 14f);
             Shake(0.6f);

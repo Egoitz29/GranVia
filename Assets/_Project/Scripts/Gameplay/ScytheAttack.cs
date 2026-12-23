@@ -16,7 +16,7 @@ namespace GranVia.Gameplay
     /// la Muerte (<see cref="DeathArmView"/>) se estira y el peatón cae cuando llega el dedo. Se toca
     /// a quien esté en el punto de mira o, si no, al más cercano delante.
     /// Con la primera mejora de radio la mano empuña la guadaña (<see cref="WeaponView"/>): cada clic es un
-    /// barrido que mata a los que hay delante, hasta un tope (<see cref="MaxVictims"/>), y arrastra los cuerpos hacia el lado del tajo.
+    /// barrido que mata a todos los que alcanza delante (<see cref="MaxVictims"/> permite ponerle un tope) y arrastra los cuerpos hacia el lado del tajo.
     /// Con un arma de fuego en la mano (<see cref="Arsenal"/>) el clic es para disparar y aquí no se hace nada.
     /// En la cámara libre (depuración) se sigue golpeando a distancia con el cursor; los edificios tapan.
     /// Se crea sola al cargar la escena; no hace falta añadirla a mano.
@@ -69,9 +69,9 @@ namespace GranVia.Gameplay
         [SerializeField, Min(0f)] private float sweepImpulse = 1.4f;
 
         [Tooltip("Tope de muertos por tajo sin contar el radio de la siega, que suma los suyos. Caen los más cercanos y centrados; los demás se libran. 0 = sin tope.")]
-        [SerializeField, Min(0)] private int sweepVictims = 2;
+        [SerializeField, Min(0)] private int sweepVictims = 0;
 
-        [Tooltip("Muertos que suma al tope cada metro de radio de la siega: con 2 y el radio de 1,5 m de la guadaña, 5 por tajo.")]
+        [Tooltip("Muertos que suma al tope cada metro de radio de la siega. Solo cuenta si hay tope.")]
         [SerializeField, Min(0f)] private float sweepVictimsPerMeter = 2f;
 
         [Header("Mejoras (las fija UpgradeSystem)")]

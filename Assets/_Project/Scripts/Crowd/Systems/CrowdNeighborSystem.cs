@@ -211,10 +211,10 @@ namespace GranVia.Crowd
             float wander = settings.WanderAngle * math.sin(elapsedTime * settings.WanderFrequency + locomotion.WanderPhase);
             intent.Direction = CrowdSteering.Rotate(intent.ToTarget, wander);
             intent.Dancing = fear.Dance > 0f;
-            intent.Standing = intent.Dancing || (navigation.Pause > 0f && !(settings.FearEnabled && fear.Value > 0f));
+            intent.Standing = intent.Dancing || (navigation.Pause > 0f && fear.Value <= 0f);
 
             // Miedo: la dirección se tuerce hacia la huida y aprietan el paso (con mucho, corren).
-            float panic = settings.FearEnabled && !intent.Dancing ? math.saturate(fear.Value * 1.4f) : 0f;
+            float panic = !intent.Dancing ? math.saturate(fear.Value * 1.4f) : 0f;
             intent.SpeedFactor = 1f + (settings.FearSpeedBoost - 1f) * panic;
             if (panic > 0f)
             {

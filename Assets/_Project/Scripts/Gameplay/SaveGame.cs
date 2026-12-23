@@ -167,7 +167,7 @@ namespace GranVia.Gameplay
             {
                 Save(true);
             }
-            else if (keyboard.f9Key.wasPressedThisFrame && keyboard.shiftKey.isPressed)
+            else if (GameInput.DevKeys && keyboard.f9Key.wasPressedThisFrame && keyboard.shiftKey.isPressed)
             {
                 DeleteSave();
                 _savingPaused = true;

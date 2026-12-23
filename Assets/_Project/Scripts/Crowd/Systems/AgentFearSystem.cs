@@ -200,6 +200,9 @@ namespace GranVia.Crowd
     [BurstCompile]
     public partial struct UpdateFearJob : IJobEntity
     {
+        /// <summary>Lo que baja por segundo el tirón del imán cuando el miedo está apagado.</summary>
+        private const float CalmAfterPull = 2f;
+
         [ReadOnly] public NativeArray<float2> Sources;
         [ReadOnly] public NativeArray<CrowdScare> Scares;
         public CrowdSimulationSettings Settings;
@@ -208,7 +211,9 @@ namespace GranVia.Crowd
 
         private void Execute(ref AgentFear fear, in LocalTransform transform)
         {
-            fear.Value = math.max(0f, fear.Value - Settings.FearDecay * DeltaTime);
+            // Con el miedo apagado solo mueve a la gente el imán: al soltarla se le pasa enseguida.
+            float decay = Settings.FearEnabled ? Settings.FearDecay : CalmAfterPull;
+            fear.Value = math.max(0f, fear.Value - decay * DeltaTime);
             float2 position = transform.Position.xz;
 
             // Baile (laboratorio): quien lo oye se para a bailar y, mientras, no se asusta de nada.
@@ -222,12 +227,6 @@ namespace GranVia.Crowd
             }
 
             if (fear.Dance > 0f)
-            {
-                fear.Value = 0f;
-                return;
-            }
-
-            if (!Settings.FearEnabled)
             {
                 fear.Value = 0f;
                 return;
@@ -252,7 +251,7 @@ namespace GranVia.Crowd
                     continue;
                 }
 
-                if (Scares[s].Kind == CrowdScareKind.Dance)
+                if (!Settings.FearEnabled || Scares[s].Kind == CrowdScareKind.Dance)
                 {
                     continue;
                 }
@@ -266,6 +265,11 @@ namespace GranVia.Crowd
                         fear.Away = math.normalizesafe(offset, fear.Away);
                     }
                 }
+            }
+
+            if (!Settings.FearEnabled)
+            {
+                return;
             }
 
             // Ver caer a alguien: más miedo cuanto más cerca.

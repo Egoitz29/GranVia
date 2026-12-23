@@ -13,7 +13,7 @@ namespace GranVia.EditorTools
     /// para que lo ejecute <c>GranVia.Gameplay.DevCapture</c> (que hace las capturas y sale de Play).
     /// Si el editor ya está en Play, no hace nada. Mientras dura, la partida guardada no se toca.
     /// Una línea «resolucion ANCHO ALTO» en el guion pone la vista Game a ese tamaño durante la captura
-    /// (y al acabar la deja como estaba).
+    /// (y al acabar la deja como estaba). «limite SEGUNDOS» deja que dure más que lo normal (las partidas del bot).
     /// </summary>
     [InitializeOnLoad]
     internal static class DevCaptureBridge
@@ -23,7 +23,8 @@ namespace GranVia.EditorTools
         private const string StartKey = "GranVia.Capture.Start";
         private const string SizeKey = "GranVia.Capture.PreviousSize";
         private const string Folder = "Temp/GranViaCapture";
-        private const double TimeoutSeconds = 180.0;
+        private const string LimitKey = "GranVia.Capture.Limit";
+        private const float TimeoutSeconds = 180f;
 
         private static double _nextPoll;
 
@@ -56,7 +57,7 @@ namespace GranVia.EditorTools
                 }
 
                 // En marcha: por si se queda colgada, se sale de Play pasado un rato.
-                if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0f) > TimeoutSeconds)
+                if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0f) > SessionState.GetFloat(LimitKey, TimeoutSeconds))
                 {
                     WriteStatus("se ha pasado el tiempo: saliendo de Play");
                     EditorApplication.isPlaying = false;
@@ -92,9 +93,25 @@ namespace GranVia.EditorTools
 
             SetCaptureResolution(script);
             SessionState.SetString(ScriptKey, script);
+            SessionState.SetFloat(LimitKey, Limit(script));
             SessionState.SetFloat(StartKey, (float)EditorApplication.timeSinceStartup);
             WriteStatus("en marcha");
             EditorApplication.isPlaying = true;
+        }
+
+        /// <summary>Segundos que puede durar la captura: «limite SEGUNDOS» en el guion o, si no lo pide, <see cref="TimeoutSeconds"/>.</summary>
+        private static float Limit(string script)
+        {
+            foreach (string raw in script.Split('\n'))
+            {
+                string[] parts = raw.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 2 && parts[0] == "limite" && float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float seconds))
+                {
+                    return seconds;
+                }
+            }
+
+            return TimeoutSeconds;
         }
 
         private static void OnPlayModeChanged(PlayModeStateChange change)

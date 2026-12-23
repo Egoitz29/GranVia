@@ -126,7 +126,7 @@ Shader "GranVia/Crowd Vertex Animation"
                 surface.occlusion = 1.0;
                 surface.alpha = 1.0;
 
-                float3 normalWS = normalize(input.normalWS);
+                float3 normalWS = CrowdSafeNormal(input.normalWS);
                 InputData inputData;
                 InitializeInputData(input, half3(0, 0, 1), inputData);
                 inputData.normalWS = normalWS;
@@ -359,15 +359,17 @@ Shader "GranVia/Crowd Vertex Animation"
                 if (!IS_FRONT_VFACE(isFrontFace, true, false))
                 {
                     outColor = CrowdSectionShade(input.positionWS, outDepth);
+                    outColor.rgb = min(max(outColor.rgb, 0.0), 16.0);
                     return;
                 }
             #endif
             #ifdef _CROWD_CAPS
                 if (crowdInput.capCoord.z > 0.5)
                 {
-                    float3 capNormal = normalize(input.normalWS);
+                    float3 capNormal = CrowdSafeNormal(input.normalWS);
                     outColor = CrowdCapShade(crowdInput.capCoord.xy, crowdInput.capCoord.z, crowdInput.capRing, input.positionWS,
                         IS_FRONT_VFACE(isFrontFace, true, false) ? capNormal : -capNormal);
+                    outColor.rgb = min(max(outColor.rgb, 0.0), 16.0);
                     return;
                 }
             #endif
@@ -396,8 +398,9 @@ Shader "GranVia/Crowd Vertex Animation"
             #ifdef _CROWD_DETAIL
                 outColor.rgb += CrowdSkyRim(input.uv, input.positionWS, input.normalWS);
             #endif
-                outColor.rgb += CrowdMoonRim(input.positionWS, normalize(input.normalWS));
+                outColor.rgb += CrowdMoonRim(input.positionWS, CrowdSafeNormal(input.normalWS));
                 outColor.rgb += CrowdGreyAuraColor * greyAura + CrowdCutGlint;
+                outColor.rgb = min(max(outColor.rgb, 0.0), 16.0); // Un solo píxel roto (NaN) lo haría el bloom una bola de luz.
             }
             ENDHLSL
         }

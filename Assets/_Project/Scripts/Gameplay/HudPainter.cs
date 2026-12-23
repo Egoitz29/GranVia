@@ -118,6 +118,14 @@ namespace GranVia.Gameplay
             float fromDegrees, float sweepDegrees, Color color, float additive = 0f) =>
             _batch.PenArc(center, radius, thick, thin, nibDegrees, taperIn, taperOut, fromDegrees, sweepDegrees, color, additive);
 
+        /// <summary>Gajo macizo de una rueda. Ver <see cref="TreeBatch.Sector"/>.</summary>
+        public static void Sector(Vector2 center, float inner, float outer, float middleDegrees, float sweepDegrees, float gap, Color color) =>
+            _batch.Sector(center, inner, outer, middleDegrees, sweepDegrees, gap, color);
+
+        /// <summary>El filo de un <see cref="Sector"/>.</summary>
+        public static void SectorBorder(Vector2 center, float inner, float outer, float middleDegrees, float sweepDegrees, float gap, float width, Color color, float additive = 0f) =>
+            _batch.SectorBorder(center, inner, outer, middleDegrees, sweepDegrees, gap, width, color, additive);
+
         public static void NineSlice(TreeSprite sprite, Rect rect, float sourceBorder, float border, Color color) =>
             _batch.NineSlice(sprite, rect, sourceBorder, border, color);
 

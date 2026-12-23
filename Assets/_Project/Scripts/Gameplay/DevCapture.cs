@@ -362,6 +362,33 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "rueda": // rueda abrir | mover X Y (píxeles, Y hacia arriba) | rodar N | soltar : la rueda de armas con entrada de verdad (E mantenida, ratón y rueda)
+                {
+                    var keyboard = UnityEngine.InputSystem.Keyboard.current;
+                    var mouse = UnityEngine.InputSystem.Mouse.current;
+                    switch (parts[1])
+                    {
+                        case "abrir":
+                            Cursor.lockState = CursorLockMode.Locked;
+                            yield return null;
+                            UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.E));
+                            break;
+                        case "mover":
+                            UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, new UnityEngine.InputSystem.LowLevel.MouseState { delta = new Vector2(Number(parts[2]), Number(parts[3])) });
+                            break;
+                        case "rodar":
+                            UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, new UnityEngine.InputSystem.LowLevel.MouseState { scroll = new Vector2(0f, Number(parts[2])) });
+                            break;
+                        case "soltar":
+                            UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+                            break;
+                    }
+
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    Log($"rueda {string.Join(" ", parts.Skip(1))}: abierta {GameInput.WheelOpen}, arma {Arsenal.Instance.Current}, tiempo x{Time.timeScale:0.00}, giro {FindAnyObjectByType<FirstPersonPlayer>().DebugYaw:0.0}");
+                    break;
+                }
+
                 case "manchar": // manchar N : la guadaña, el cuchillo y la motosierra con N niveles de sangre (0 = limpios)
                     Log($"manchar: la motosierra estaba en {Arsenal.Instance.View.Chainsaw.BloodLevel}");
                     Arsenal.Instance.View.Chainsaw.BloodLevel = (int)Number(parts[1]);
@@ -452,6 +479,14 @@ namespace GranVia.Gameplay
                         parts.Length > 4 ? (int)Number(parts[4]) : 0, folder);
                     break;
 
+                case "serrar": // serrar SEGUNDOS [FOTOS] [CABECEO] : andando y girando entre la gente con el clic de la motosierra apretado; dice a cuántos corta por segundo y cuántas veces se cala (FOTOS serrar_N a partir de los primeros cortes)
+                    yield return SawSpree(Number(parts[1]), parts.Length > 2 ? (int)Number(parts[2]) : 0, parts.Length > 3 ? Number(parts[3]) : 14f, folder);
+                    break;
+
+                case "sobrecalentar": // sobrecalentar : con la motosierra casi al tope y el clic apretado, dice cuándo se sobrecalienta, cuánto tarda en volver y si corta entre medias (foto sobrecalentada)
+                    yield return OverheatSaw(folder);
+                    break;
+
                 case "versierra": // versierra [DISTANCIA] [ALTURA] [GIRO] : la cámara libre mira dónde cortó la motosierra la última vez (GIRO 0: desde donde estaba el jugador; 90: desde su derecha)
                 {
                     float distance = parts.Length > 1 ? Number(parts[1]) : 2.4f;
@@ -525,6 +560,22 @@ namespace GranVia.Gameplay
 
                 case "tocar": // el toque de la mano desnuda, sin objetivo
                     Log($"tocar: {(DeathArmView.Instance != null && DeathArmView.Instance.TryStartTouch(null) ? "sí" : "no")}");
+                    break;
+
+                case "bot": // bot lento|medio|rapido [SEMILLA] [MINUTOS] [ACELERAR] : un jugador de mentira juega una partida entera (PlaytestBot); con «limite SEGUNDOS» en el guion para que dé tiempo
+                {
+                    PlaytestBot bot = PlaytestBot.Launch(parts[1], parts.Length > 2 ? (int)Number(parts[2]) : 1, parts.Length > 3 ? Number(parts[3]) : 300f,
+                        parts.Length > 4 ? Number(parts[4]) : 12f, Path.Combine(folder, $"bot_{parts[1]}_{(parts.Length > 2 ? parts[2] : "1")}.csv"));
+                    while (!bot.Done)
+                    {
+                        yield return null;
+                    }
+
+                    Log($"bot {bot.Result}");
+                    break;
+                }
+
+                case "limite": // Lo lee el puente (DevCaptureBridge).
                     break;
 
                 case "clicmano": // clicmano SEGUNDOS : toca con la mano una y otra vez, como con clics de verdad
@@ -635,6 +686,14 @@ namespace GranVia.Gameplay
                     Arsenal.Instance.Pierce = int.Parse(parts[1], CultureInfo.InvariantCulture);
                     Arsenal.Instance.CursedRounds = parts.Length > 2 && parts[2] == "1";
                     break;
+
+                case "flotan": // flotan ETIQUETA : cuerpos que se han quedado en el aire desde la última vez (la primera solo empieza a medir)
+                {
+                    var ragdolls = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<CrowdRagdollSystem>();
+                    CrowdRagdollSystem.MeasureFloating = true;
+                    Log($"flotan {(parts.Length > 1 ? parts[1] : string.Empty)}: {ragdolls.ReportFloating()}");
+                    break;
+                }
 
                 case "comomueren": // comomueren ETIQUETA : muertos con ragdoll, con la animación horneada o esperando (los de bala aparte)
                     ReportDeathKinds(parts.Length > 1 ? parts[1] : string.Empty);
@@ -1237,8 +1296,13 @@ namespace GranVia.Gameplay
                     break;
                 }
 
-                case "iman": // iman : lanza el imán de almas hacia delante, sin comprarlo
+                case "iman": // iman [medir] : lanza el imán de almas hacia delante, sin comprarlo
                     Lab.LabArsenal.Instance.Find<Lab.SoulMagnet>().OnPress();
+                    if (parts.Length > 1 && parts[1] == "medir")
+                    {
+                        yield return MeasureMagnet();
+                    }
+
                     break;
 
                 case "suelto": // suelto NOMBRE [N] [DISTANCIA] : la cámara ante el objeto activo N con ese nombre (Gafas, Bombin), p. ej. lo que se le cae a un muerto.
@@ -2130,6 +2194,85 @@ namespace GranVia.Gameplay
                 + $"llega a {farthest:0.0} m, cortes {Lab.ScytheBoomerangFlight.TotalCuts - before}");
         }
 
+        /// <summary>Lleva la motosierra al tope con el clic apretado y mide lo que tarda en poder cortar otra vez.</summary>
+        private IEnumerator OverheatSaw(string folder)
+        {
+            Chainsaw saw = Arsenal.Instance.Chainsaw;
+            saw.DebugHeat(0.999f);
+            Arsenal.Instance.DebugFire(12f);
+            float limit = Time.time + 3f;
+            while (!saw.Stalled && Time.time < limit)
+            {
+                saw.DebugHeat(0.999f);
+                yield return null;
+            }
+
+            float start = Time.time, cold = -1f;
+            int cuts = Chainsaw.TotalCuts;
+            bool shot = false;
+            while (saw.Stalled && Time.time - start < 9f)
+            {
+                if (cold < 0f && saw.Heat <= 0f)
+                {
+                    cold = Time.time - start;
+                }
+
+                if (!shot && Time.time - start > 1.2f)
+                {
+                    shot = true;
+                    yield return new WaitForEndOfFrame();
+                    Texture2D screen = ScreenCapture.CaptureScreenshotAsTexture();
+                    File.WriteAllBytes(Path.Combine(folder, "sobrecalentada.png"), screen.EncodeToPNG());
+                    Destroy(screen);
+                }
+
+                yield return null;
+            }
+
+            int during = Chainsaw.TotalCuts - cuts;
+            float back = Time.time - start;
+            yield return new WaitForSeconds(3f);
+            Log($"sobrecalentar: barra vacía a los {cold:0.0} s, arranca a los {back:0.0} s, cortes entre medias {during}, en los 3 s siguientes {Chainsaw.TotalCuts - cuts - during}, calada {saw.Stalled}");
+        }
+
+        /// <summary>La motosierra con el clic mantenido, andando entre la gente.</summary>
+        private IEnumerator SawSpree(float seconds, int photos, float pitch, string folder)
+        {
+            if (Arsenal.Instance.Current != WeaponId.Chainsaw)
+            {
+                Arsenal.Instance.Select(WeaponId.Chainsaw);
+                yield return new WaitForSeconds(1.4f);
+            }
+
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            player.DebugAim(player.DebugYaw, pitch);
+            int first = Chainsaw.TotalCuts, stalls = Chainsaw.TotalStalls, seen = first, taken = 0;
+            float hottest = 0f;
+            Arsenal.Instance.DebugFire(seconds);
+            StartCoroutine(WalkForward(seconds, 1.5f));
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                player.Turn(Mathf.Sin(Time.time * 1.3f) * 70f * Time.deltaTime);
+                yield return new WaitForEndOfFrame();
+                hottest = Mathf.Max(hottest, Arsenal.Instance.Chainsaw.Heat);
+                if (Chainsaw.TotalCuts == seen)
+                {
+                    continue;
+                }
+
+                seen = Chainsaw.TotalCuts;
+                if (taken < photos)
+                {
+                    yield return new WaitForSeconds(0.08f); // Que haya aparecido el muñeco.
+                    yield return new WaitForEndOfFrame();
+                    RenderCamera(Camera.main, 960, 540, Path.Combine(folder, $"serrar_{++taken}.png"));
+                }
+            }
+
+            int cuts = Chainsaw.TotalCuts - first;
+            Log($"serrar: {cuts} en {seconds:0.0} s ({cuts / seconds:0.00}/s), calada {Chainsaw.TotalStalls - stalls} veces, calor máximo {hottest:0.00}; último {Chainsaw.LastCut}");
+        }
+
         /// <summary>Puñaladas seguidas entre la gente: comprueba que a todo el que muere se le ve.</summary>
         private IEnumerator KnifeSpree(float seconds, int photos, string folder)
         {
@@ -2391,6 +2534,35 @@ namespace GranVia.Gameplay
             {
                 RenderTexture.ReleaseTemporary(target);
             }
+        }
+
+        /// <summary>Cuánta gente viva hay a 3, 6 y 18 m del imán mientras tira (y cuántos se ha tragado).</summary>
+        private IEnumerator MeasureMagnet()
+        {
+            for (float limit = Time.time + 6f; Lab.SoulMagnet.Center == null && Time.time < limit;)
+            {
+                yield return null;
+            }
+
+            var found = new List<Vector4>();
+            CrowdCommands.TryGetPopulation(out CrowdPopulation before);
+            float start = Time.time;
+            while (Lab.SoulMagnet.Center is Vector3 center)
+            {
+                int Near(float radius)
+                {
+                    found.Clear();
+                    return CrowdCommands.CollectLivingInRadius(center, radius, found);
+                }
+
+                CrowdCommands.TryGetPopulation(out CrowdPopulation now);
+                Log($"iman {Time.time - start:0.0} s: a 3 m {Near(3f)}, a 6 m {Near(6f)}, a 18 m {Near(18f)}, muertos {now.Dead - before.Dead}");
+                yield return new WaitForSeconds(0.5f);
+            }
+
+            yield return new WaitForSeconds(0.5f);
+            CrowdCommands.TryGetPopulation(out CrowdPopulation after);
+            Log($"iman, tras reventar: muertos {after.Dead - before.Dead}");
         }
 
         private void TouchOne(float closeUp)

@@ -10,8 +10,9 @@ namespace GranVia.Gameplay
     /// <summary>
     /// La bandada de la Muerte (la mejora «Bandada de la Muerte» del árbol; en el <see cref="Laboratorio"/>, también con su
     /// casilla): las tres primeras bandadas se vuelven
-    /// cuervos de tinta que hacen corro sobre el jugador y, cada <see cref="HuntInterval"/> segundos, uno caza a un peatón
-    /// delante de la cámara. Para que se entienda qué pasa:
+    /// cuervos de tinta que hacen corro sobre el jugador y, cada <see cref="HuntInterval"/> segundos, uno caza a un peatón de
+    /// cualquier punto de la calle, empezando por los que están más solos; una de cada <see cref="NearEvery"/> cazas es delante de
+    /// la cámara, si hay alguien, para que se las vea trabajar. Para que se entienda qué pasa:
     ///  1. aviso: un aro de tinta violeta a los pies de la presa y un graznido que suena desde el cuervo;
     ///  2. picado: el cuervo baja en curva con las alas recogidas;
     ///  3. caza: la presa sale despedida con una salpicadura de tinta y el cuervo vuelve al corro;
@@ -28,6 +29,18 @@ namespace GranVia.Gameplay
 
         /// <summary>Hasta dónde (m) de la presa caen los de más.</summary>
         private const float ExtraPreyRadius = 2.5f;
+
+        /// <summary>Una de cada tantas cazas busca delante del jugador; las demás, por toda la calle.</summary>
+        private const int NearEvery = 3;
+
+        /// <summary>Entre cuántos al azar se elige al más solo.</summary>
+        private const int LonelySamples = 48;
+
+        /// <summary>A partir de estos metros es una caza lejana: vuela por alto y más deprisa, y sin aro ni humo, que no se verían.</summary>
+        private const float FarHunt = 60f;
+        private const float FarSpeed = 70f;
+        private const float FarMaxDuration = 6f;
+        private const float FarRise = 14f;
 
         private static readonly List<Vector4> _nearPrey = new List<Vector4>();
 
@@ -70,6 +83,8 @@ namespace GranVia.Gameplay
 
         private readonly Hunter[] _hunters = new Hunter[HuntFlocks * BirdsPerFlock];
         private float _huntBlend;
+        private readonly List<Entity> _hunted = new List<Entity>();
+        private int _huntTurn;
         private float _nextHunt;
         private float _killPulse;
         private AudioSource _cawSource;
@@ -131,11 +146,7 @@ namespace GranVia.Gameplay
             }
 
             _nextHunt = Time.time + Mathf.Min(HuntInterval, RetryDelay); // Sin presa, se vuelve a mirar pronto.
-            Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
-            forward = forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward;
-            Vector3 center = eye.position + forward * (HuntRange * 0.55f);
-            if (!CrowdCommands.TryFindRandomAgentInRadius(center, HuntRange * 0.5f, (uint)Random.Range(1, int.MaxValue), out Entity prey, out _)
-                || !CrowdCommands.TryGetLivingAgentPosition(prey, out float3 feet))
+            if (!FindPrey(eye, out Entity prey, out float3 feet))
             {
                 return;
             }
@@ -167,6 +178,7 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            _huntTurn++;
             _nextHunt = Time.time + HuntInterval * Random.Range(0.75f, 1.25f);
             Hunter hunter = _hunters[best];
             hunter.State = HuntState.Mark;
@@ -177,9 +189,49 @@ namespace GranVia.Gameplay
             hunter.From = _birds[best].Body.position;
             _hunters[best] = hunter;
 
-            InkFx.Instance?.Enso((Vector3)feet + Vector3.up * 0.05f, 0.25f, 1.1f, 0.16f, InkFx.ShadowViolet, 0.3f, 0.7f, 0.5f);
+            if (Vector3.Distance(feet, eye.position) < FarHunt)
+            {
+                InkFx.Instance?.Enso((Vector3)feet + Vector3.up * 0.05f, 0.25f, 1.1f, 0.16f, InkFx.ShadowViolet, 0.3f, 0.7f, 0.5f);
+            }
+
             Caw(hunter.From);
         }
+
+        /// <summary>A por quién va el siguiente: cada <see cref="NearEvery"/>, alguien de delante; si no, uno de los más solos de toda la calle.</summary>
+        private bool FindPrey(Transform eye, out Entity prey, out float3 feet)
+        {
+            _hunted.Clear();
+            foreach (Hunter hunter in _hunters)
+            {
+                if (hunter.State == HuntState.Mark || hunter.State == HuntState.Dive)
+                {
+                    _hunted.Add(hunter.Prey);
+                }
+            }
+
+            var seed = (uint)Random.Range(1, int.MaxValue);
+            if (_huntTurn % NearEvery == 0)
+            {
+                Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
+                forward = forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward;
+                Vector3 center = eye.position + forward * (HuntRange * 0.55f);
+                if (CrowdCommands.TryFindRandomAgentInRadius(center, HuntRange * 0.5f, seed, out prey, out feet)
+                    && !_hunted.Contains(prey) && Vector3.Distance(feet, eye.position) >= 4f)
+                {
+                    return true;
+                }
+            }
+
+            return CrowdCommands.TryFindLonelyAgent(seed, LonelySamples, _hunted, out prey, out feet);
+        }
+
+        /// <summary>Lo que tarda un vuelo de <paramref name="distance"/> metros: los lejanos van más deprisa y con un tope.</summary>
+        private static float FlightDuration(float distance) => distance < FarHunt
+            ? Mathf.Clamp(distance / HuntDiveSpeed, 0.45f, FarHunt / HuntDiveSpeed)
+            : Mathf.Min(FarHunt / HuntDiveSpeed + (distance - FarHunt) / FarSpeed, FarMaxDuration);
+
+        /// <summary>0..1: lo lejana que es una caza; sube el vuelo para pasar por encima de la calle.</summary>
+        private static float Farness(Vector3 from, Vector3 to) => Mathf.InverseLerp(FarHunt * 0.5f, FarHunt * 2f, Vector3.Distance(from, to));
 
         /// <summary>
         /// Dónde va el cuervo <paramref name="index"/> si está cazando (si no, devuelve <paramref name="flockPosition"/>).
@@ -214,7 +266,7 @@ namespace GranVia.Gameplay
                         hunter.State = HuntState.Dive;
                         hunter.Time = 0f;
                         hunter.From = position;
-                        hunter.Duration = Mathf.Clamp(Vector3.Distance(position, hunter.Point) / HuntDiveSpeed, 0.45f, 1.5f);
+                        hunter.Duration = FlightDuration(Vector3.Distance(position, hunter.Point));
                     }
 
                     break;
@@ -230,15 +282,18 @@ namespace GranVia.Gameplay
                     float t = Mathf.Clamp01(hunter.Time / hunter.Duration);
                     float eased = t * t * (1.6f - 0.6f * t); // Acelera al bajar.
                     // Curva: primero avanza alto y luego cae encima, como un ave de presa.
-                    Vector3 control = new Vector3(hunter.Point.x, hunter.From.y, hunter.Point.z) * 0.55f + hunter.From * 0.45f;
+                    // De lejos, va casi todo el camino por alto y solo cae al final.
+                    float far = Farness(hunter.From, hunter.Point);
+                    Vector3 control = Vector3.Lerp(hunter.From, new Vector3(hunter.Point.x, hunter.From.y, hunter.Point.z), Mathf.Lerp(0.55f, 0.8f, far))
+                        + Vector3.up * (FarRise * far);
                     position = Bezier(hunter.From, control, hunter.Point, eased);
-                    flap = 0.45f; // Alas recogidas en uve.
+                    flap = far > 0f && t < 0.7f ? Mathf.Sin(Time.time * 22f + index) * 0.9f : 0.45f; // Al caer, alas recogidas en uve.
                     if (t >= 1f)
                     {
                         Strike(hunter, position);
                         hunter.State = HuntState.Return;
                         hunter.Time = 0f;
-                        hunter.Duration = ReturnDuration;
+                        hunter.Duration = Mathf.Max(ReturnDuration, FlightDuration(Vector3.Distance(position, flockPosition)));
                         hunter.From = position;
                     }
 
@@ -249,6 +304,8 @@ namespace GranVia.Gameplay
                 {
                     float t = Mathf.Clamp01(hunter.Time / hunter.Duration);
                     Vector3 rise = hunter.From + Vector3.up * 3f + (hunter.From - hunter.Point).normalized * 2f;
+                    float far = Farness(hunter.From, flockPosition);
+                    rise = Vector3.Lerp(rise, Vector3.Lerp(hunter.From, flockPosition, 0.3f) + Vector3.up * (HuntHeight + FarRise), far);
                     position = Bezier(hunter.From, rise, flockPosition, Mathf.SmoothStep(0f, 1f, t));
                     flap = Mathf.Sin(Time.time * 22f + index) * 0.9f;
                     if (t >= 1f)
@@ -281,6 +338,12 @@ namespace GranVia.Gameplay
             }
 
             _killPulse = 1f;
+            Camera view = Camera.main;
+            if (view != null && Vector3.Distance(point, view.transform.position) > FarHunt)
+            {
+                return;
+            }
+
             InkFx.Instance?.Smoke(point, 3, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.5f, 0.9f), Vector3.up * 0.6f, InkFx.Hex(0x6A5A86));
         }
 

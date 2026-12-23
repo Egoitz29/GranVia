@@ -162,7 +162,7 @@ namespace GranVia.Gameplay.Upgrades
             };
         }
 
-        /// <summary>« · hasta 5 por tajo»: el tope de la guadaña con ese radio (nada si no tiene).</summary>
+        /// <summary>« · hasta N por tajo»: el tope de la guadaña con ese radio (nada si no tiene, que es lo normal).</summary>
         private static string SwingVictims(float radius)
         {
             int victims = ScytheAttack.Instance != null ? ScytheAttack.Instance.MaxVictims(radius) : 0;

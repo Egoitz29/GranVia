@@ -714,6 +714,121 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
+        /// Alguien vivo y sin marcar de cualquier punto de la calle, de los más solos: de <paramref name="samples"/> al azar, el
+        /// que tiene menos gente alrededor. Con la calle llena salen presas repartidas; con pocos vivos, los desperdigados.
+        /// Se salta a los de <paramref name="skip"/> (los que ya tienen quien vaya a por ellos).
+        /// </summary>
+        public static bool TryFindLonelyAgent(uint seed, int samples, System.Collections.Generic.List<Entity> skip,
+            out Entity agent, out float3 position, World world = null)
+        {
+            agent = Entity.Null;
+            position = default;
+            if (!TryGetWalkableBounds(out Rect bounds, world) || !TryGetState(world, out EntityManager entityManager, out _))
+            {
+                return false;
+            }
+
+            using EntityQuery query = UnmarkedQuery(entityManager);
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.TempJob);
+            if (entities.Length == 0)
+            {
+                return false;
+            }
+
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.TempJob);
+            using var skipped = new NativeArray<Entity>(skip.Count, Allocator.TempJob);
+            for (int i = 0; i < skip.Count; i++)
+            {
+                NativeArray<Entity> writable = skipped;
+                writable[i] = skip[i];
+            }
+
+            int2 size = (int2)math.ceil(new float2(bounds.width, bounds.height) / LonelyCell) + 1;
+            using var counts = new NativeArray<int>(size.x * size.y, Allocator.TempJob);
+            using var pick = new NativeReference<int>(-1, Allocator.TempJob);
+            new FindLonelyJob
+            {
+                Entities = entities,
+                Transforms = transforms,
+                Skip = skipped,
+                Origin = new float2(bounds.xMin, bounds.yMin),
+                Size = size,
+                Samples = samples,
+                Seed = seed,
+                Counts = counts,
+                Pick = pick,
+            }.Run();
+
+            if (pick.Value < 0)
+            {
+                return false;
+            }
+
+            agent = entities[pick.Value];
+            position = transforms[pick.Value].Position;
+            return true;
+        }
+
+        /// <summary>Lado (m) de las celdas con las que se mira lo solo que está alguien: cuentan la suya y las ocho de al lado.</summary>
+        private const float LonelyCell = 8f;
+
+        [Unity.Burst.BurstCompile]
+        private struct FindLonelyJob : IJob
+        {
+            [ReadOnly] public NativeArray<Entity> Entities;
+            [ReadOnly] public NativeArray<LocalTransform> Transforms;
+            [ReadOnly] public NativeArray<Entity> Skip;
+            public float2 Origin;
+            public int2 Size;
+            public int Samples;
+            public uint Seed;
+            public NativeArray<int> Counts;
+            public NativeReference<int> Pick;
+
+            public void Execute()
+            {
+                for (int i = 0; i < Transforms.Length; i++)
+                {
+                    int2 cell = Cell(i);
+                    Counts[cell.y * Size.x + cell.x]++;
+                }
+
+                // Con pocos vivos se miran todos; con muchos, unos cuantos al azar.
+                bool all = Transforms.Length <= Samples;
+                int tries = math.min(Samples, Transforms.Length);
+                var random = Unity.Mathematics.Random.CreateFromIndex(Seed);
+                int fewest = int.MaxValue;
+                for (int s = 0; s < tries; s++)
+                {
+                    int i = all ? s : random.NextInt(Transforms.Length);
+                    int around = Around(Cell(i));
+                    if (around < fewest && !Skip.Contains(Entities[i]))
+                    {
+                        fewest = around;
+                        Pick.Value = i;
+                    }
+                }
+            }
+
+            private int2 Cell(int i) =>
+                math.clamp((int2)math.floor((Transforms[i].Position.xz - Origin) / LonelyCell), 0, Size - 1);
+
+            private int Around(int2 cell)
+            {
+                int total = 0;
+                for (int y = math.max(0, cell.y - 1); y <= math.min(Size.y - 1, cell.y + 1); y++)
+                {
+                    for (int x = math.max(0, cell.x - 1); x <= math.min(Size.x - 1, cell.x + 1); x++)
+                    {
+                        total += Counts[y * Size.x + x];
+                    }
+                }
+
+                return total;
+            }
+        }
+
+        /// <summary>
         /// Los peatones vivos a menos de <paramref name="radius"/> (en XZ) de <paramref name="center"/>: en xyz sus pies
         /// y en w su rapidez (m/s). Recorre a todos los vivos en el hilo principal: unas pocas veces por segundo.
         /// </summary>

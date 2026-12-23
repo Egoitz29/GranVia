@@ -302,6 +302,8 @@ namespace GranVia.Crowd
         /// <summary>Los desmembrados que ya se han quedado en el suelo (ver <see cref="Petrify"/>), o null sin ragdolls.</summary>
         public CrowdCorpses Corpses { get; private set; }
 
+        /// <summary>Las posturas de los que ceden su ragdoll (ver <see cref="LeaveBody"/>).</summary>
+        private CrowdLyingPoses _lying;
         private Entity _modeEntity;
         private EntityQuery _waitingQuery;
         private EntityQuery _settingsQuery;
@@ -336,6 +338,7 @@ namespace GranVia.Crowd
 
             _normalStep = UnityEngine.Time.fixedDeltaTime;
             _config = config;
+            _lying = CrowdLyingPoses.Read(config.AnimationProfile);
             _looks = looks;
             _lookMaterial = looks?.Colorize(config.RagdollPrefab.BaseMaterial);
             _poolRoot = new GameObject("CrowdRagdollPool").transform;
@@ -610,6 +613,11 @@ namespace GranVia.Crowd
                         if (!slot.Landed)
                         {
                             StoreLanding(slot, true); // Se paró en alto (un banco, encima de otros) o no llegó a parar.
+                        }
+
+                        if (MeasureFloating)
+                        {
+                            MeasureHold(slot, slot.RestTime >= restConfirm);
                         }
 
                         slot.Ragdoll.Hold();
@@ -1085,7 +1093,7 @@ namespace GranVia.Crowd
             return farthest;
         }
 
-        /// <summary>El cuerpo cede su ragdoll y se queda en el mismo sitio como malla VAT tumbada.</summary>
+        /// <summary>El cuerpo cede su ragdoll y se queda en el mismo sitio como malla VAT tumbada (el final de una animación de muerte).</summary>
         private void LeaveBody(Slot slot)
         {
             Entity agent = slot.Agent;
@@ -1094,17 +1102,47 @@ namespace GranVia.Crowd
                 AgentDeath death = EntityManager.GetComponentData<AgentDeath>(agent);
                 LocalTransform transform = EntityManager.GetComponentData<LocalTransform>(agent);
                 Vector3 hips = slot.Ragdoll.Hips.position;
-                float2 axis = death.HasBodyPlacement ? math.normalizesafe(death.BodyHalfAxis) : float2.zero;
-                if (math.lengthsq(axis) > 0.5f)
+                var random = new Unity.Mathematics.Random(math.hash(new int2(agent.Index, agent.Version)) | 1u);
+                slot.Ragdoll.LyingPose(out Vector3 toHeadFlat, out bool faceUp);
+                float3 along = math.normalizesafe(new float3(toHeadFlat.x, 0f, toHeadFlat.z));
+                if (math.lengthsq(along) < 0.5f)
                 {
-                    // Girado para que pies y cabeza sigan la línea en la que quedó el ragdoll.
-                    death.FallAxis = math.cross(new float3(0f, 1f, 0f), new float3(axis.x, 0f, axis.y));
+                    along = math.cross(death.FallAxis, new float3(0f, 1f, 0f));
                 }
 
-                float3 along = math.cross(death.FallAxis, new float3(0f, 1f, 0f));
-                transform.Rotation = math.mul(quaternion.AxisAngle(death.FallAxis, 0.5f * math.PI), death.StartRotation);
-                transform.Position = new float3(hips.x, death.StartHeight + AdvanceDyingAgentsJob.LyingLift * transform.Scale, hips.z)
-                    - along * (0.9f * transform.Scale);
+                // A la altura del suelo de donde ha quedado, no de donde murió, y siguiendo la cuesta: lanzado por un golpe unos
+                // metros más abajo, se quedaba flotando (y más arriba, hundido).
+                const float HalfBody = 0.9f;
+                float half = HalfBody * transform.Scale;
+                var middle = new float2(hips.x, hips.z);
+                ref WalkableHeightField street = ref SystemAPI.GetSingleton<CrowdEnvironment>().HeightField.Value;
+                float feetGround = street.SampleHeight(middle - along.xz * half);
+                float headGround = street.SampleHeight(middle + along.xz * half);
+                float ground = math.max(street.SampleHeight(middle), 0.5f * (feetGround + headGround));
+                float slope = math.atan2(headGround - feetGround, 2f * half);
+
+                death.FallAxis = math.cross(new float3(0f, 1f, 0f), along);
+                quaternion tilt = quaternion.AxisAngle(death.FallAxis, -slope);
+                if (_lying.Count > 0 && EntityManager.HasComponent<AgentAnimationPhase>(agent))
+                {
+                    // El final de una animación de muerte: tumbado de verdad. Con la postura de andar girada (lo que se hacía
+                    // antes) quedaba tieso, con una pierna y los brazos en el aire.
+                    int clip = _lying.Pick(faceUp, random.NextUInt());
+                    float3 head = _lying.Head(clip);
+                    float turn = math.atan2(along.x, along.z) - math.atan2(head.x, head.z);
+                    transform.Rotation = math.mul(tilt, quaternion.RotateY(turn));
+                    float3 offset = _lying.Center(clip) + new float3(0f, _lying.Bottom[clip], 0f);
+                    transform.Position = new float3(hips.x, ground, hips.z) - math.rotate(transform.Rotation, offset * transform.Scale);
+                    death.DeathClip = clip;
+                    EntityManager.SetComponentData(agent, new AgentAnimationPhase { Value = 2f + 2f * clip });
+                }
+                else
+                {
+                    transform.Rotation = math.mul(tilt, math.mul(quaternion.AxisAngle(death.FallAxis, 0.5f * math.PI), death.StartRotation));
+                    transform.Position = new float3(hips.x, ground + AdvanceDyingAgentsJob.LyingLift * transform.Scale, hips.z)
+                        - math.rotate(tilt, along) * half;
+                }
+
                 death.Rigid = true;
                 death.Elapsed = 1000f; // Ya en el suelo y apagado.
                 EntityManager.SetComponentData(agent, death);
@@ -1451,7 +1489,7 @@ namespace GranVia.Crowd
             if (lyingLeft > 0 && !_lyingQuery.IsEmpty)
             {
                 using var found = new NativeList<FallenBody>(32, Allocator.TempJob);
-                new FindLyingJob { Center = blast.Center, Radius = blast.Radius, Found = found }.Run(_lyingQuery);
+                new FindLyingJob { Lying = _lying, Center = blast.Center, Radius = blast.Radius, Found = found }.Run(_lyingQuery);
                 for (int i = 0; i < found.Length; i++)
                 {
                     _fallen.Add(found[i]);
@@ -1505,9 +1543,8 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
-        /// Pone un ragdoll donde está la malla VAT tumbada de ese muerto. El que cedió el suyo (<see cref="LeaveBody"/>)
-        /// queda clavado: es la misma pose de pie, girada. El que cayó lejos con la animación horneada se tumba hacia donde
-        /// caía, que no es su postura exacta: el fuego y la sangre de la granada tapan el cambio.
+        /// Pone un ragdoll donde está la malla VAT tumbada de ese muerto. Se tumba sobre
+        /// el sitio y hacia donde apunta la cabeza en su animación de muerte (ver <see cref="CrowdLyingPoses"/>), que no es su postura exacta: el fuego y la sangre de la granada tapan el cambio.
         /// </summary>
         private void LayRagdoll(Slot slot, Entity agent)
         {
@@ -1519,9 +1556,17 @@ namespace GranVia.Crowd
             if (math.mul(transform.Rotation, new float3(0f, 1f, 0f)).y > 0.5f)
             {
                 float3 along = math.cross(death.FallAxis, new float3(0f, 1f, 0f));
-                rotation = math.mul(quaternion.AxisAngle(death.FallAxis, 0.5f * math.PI), death.StartRotation);
-                position = new float3(transform.Position.x, death.StartHeight + AdvanceDyingAgentsJob.LyingLift * transform.Scale, transform.Position.z)
-                           - along * (0.9f * transform.Scale);
+                float3 center = transform.Position;
+                if (_lying.Count > 0)
+                {
+                    int clip = math.clamp(death.DeathClip, 0, _lying.Count - 1);
+                    along = math.rotate(transform.Rotation, _lying.Head(clip));
+                    along = math.normalizesafe(new float3(along.x, 0f, along.z), new float3(0f, 0f, 1f));
+                    center += math.rotate(transform.Rotation, _lying.Center(clip) * transform.Scale);
+                }
+
+                rotation = math.mul(quaternion.AxisAngle(math.cross(new float3(0f, 1f, 0f), along), 0.5f * math.PI), death.StartRotation);
+                position = center + new float3(0f, AdvanceDyingAgentsJob.LyingLift * transform.Scale, 0f) - along * (0.9f * transform.Scale);
             }
 
             DressBody(slot, agent);
@@ -1574,13 +1619,16 @@ namespace GranVia.Crowd
         {
             public float3 Center;
             public float Radius;
+            public CrowdLyingPoses Lying;
             public NativeList<FallenBody> Found;
 
             private void Execute(Entity entity, in AgentDeath death, in LocalTransform transform)
             {
-                // Girado (cedió su ragdoll) la posición son los pies: el centro del cuerpo está a 0,9 m hacia la cabeza.
+                // De pie en los datos: tumbado por su animación de muerte. Girado: la posición son los pies, y el centro está a 0,9 m hacia la cabeza.
                 float3 up = math.mul(transform.Rotation, new float3(0f, 1f, 0f));
-                float3 center = up.y > 0.5f ? transform.Position : transform.Position + up * (0.9f * transform.Scale);
+                float3 center = up.y <= 0.5f ? transform.Position + up * (0.9f * transform.Scale)
+                    : Lying.Count > 0 ? transform.TransformPoint(Lying.Center(math.clamp(death.DeathClip, 0, Lying.Count - 1)))
+                    : transform.Position;
                 float distanceSq = math.distancesq(center.xz, Center.xz);
                 if (distanceSq < Radius * Radius && math.abs(center.y - Center.y) < BodyBlastHeight)
                 {

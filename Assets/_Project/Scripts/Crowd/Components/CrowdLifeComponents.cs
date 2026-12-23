@@ -174,7 +174,8 @@ namespace GranVia.Crowd
     }
 
     /// <summary>
-    /// Miedo de un peatón (T13). 0 = tranquilo, 1 = huye corriendo. Baja solo con el tiempo.
+    /// Miedo de un peatón (T13). 0 = tranquilo, 1 = huye corriendo. Baja solo con el tiempo. Con el miedo apagado
+    /// (FearEnabled) solo lo sube el imán, así que quien lo lee no tiene que mirar ese ajuste.
     /// Lo sube <see cref="AgentFearSystem"/> y lo usa <see cref="CrowdLocomotionSystem"/>.
     /// </summary>
     public struct AgentFear : IComponentData

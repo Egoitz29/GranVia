@@ -218,7 +218,6 @@ sale hoy, e IL2CPP, que traduce el C# a C++ antes de compilar.
 | Los hilos de las almas no se desvanecen al pasar pegados a la cámara. Apenas se nota. | El shader de sus partículas solo se pide por el nombre, y Unity no lo mete en el juego. | Un material en `Resources` que lo use. |
 
 **Solo se puede jugar en la Gran Vía.** Times Square y Campos Elíseos van dentro del juego compilado, pero nada los abre.
-`SampleScene` también va dentro y no se usa.
 
 ## 7. Lo siguiente, por orden
 

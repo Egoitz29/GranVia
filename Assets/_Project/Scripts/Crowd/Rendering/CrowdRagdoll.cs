@@ -66,6 +66,7 @@ namespace GranVia.Crowd
         private Vector3 _hatOffset;
         private Quaternion _hatTurn;
         private Vector3 _headUp;
+        private Vector3 _hipsFront;
         private bool _wearsHat;
         private bool _hasHat = true;
         private float _hatTime;
@@ -313,6 +314,11 @@ namespace GranVia.Crowd
                     skinned.updateWhenOffscreen = false;
                     skinned.rootBone = hips;
                 }
+            }
+
+            if (hips != null)
+            {
+                _hipsFront = hips.InverseTransformDirection(transform.forward);
             }
 
             if (hat != null && head != null)
@@ -911,18 +917,54 @@ namespace GranVia.Crowd
         /// </summary>
         private const float AirLift = 0.5f;
 
+        /// <summary>Una pieza que baja más deprisa que esto (m/s) y tiene el suelo a más de <see cref="FallingClearance"/> m aún está cayendo.</summary>
+        private const float FallingSpeed = 0.5f;
+        private const float FallingClearance = 0.2f;
+
+        private static int _supportMask;
+
         /// <summary>
-        /// ¿Alguna pieza está en el aire (sin suelo ni mueble a menos de <paramref name="clearance"/> m por debajo; los demás
-        /// muertos no cuentan, que entre ellos se atraviesan)? Lanzado hacia arriba por una granada, en lo más alto del vuelo el
-        /// cuerpo apenas se desplaza entre dos muestras de <see cref="DriftSinceSample"/> y se daba por quieto: se
-        /// congelaba flotando en el cielo.
+        /// Capas que de verdad sujetan a un muerto: las que chocan con él. Ni el jugador ni las formas que solo paran disparos
+        /// (copas, toldos): el rayo daba en ellas y el cuerpo se congelaba encima, en el aire.
+        /// </summary>
+        private static int SupportMask
+        {
+            get
+            {
+                if (_supportMask == 0)
+                {
+                    for (int layer = 0; layer < 32; layer++)
+                    {
+                        _supportMask |= Physics.GetIgnoreLayerCollision(BodyLayer, layer) ? 0 : 1 << layer;
+                    }
+                }
+
+                return _supportMask;
+            }
+        }
+
+        /// <summary>Al empezar una partida: las capas que chocan se vuelven a mirar con el primer cuerpo que se pare.</summary>
+        public static void ForgetSupports() => _supportMask = 0;
+
+        /// <summary>
+        /// ¿Alguna pieza está en el aire: sin suelo ni mueble a menos de <paramref name="clearance"/> m por debajo, o cerca de él pero
+        /// aún cayendo (los demás muertos no cuentan, que entre ellos se atraviesan)? Lanzado hacia arriba por una granada, en lo
+        /// más alto del vuelo el cuerpo apenas se desplaza entre dos muestras de <see cref="DriftSinceSample"/> y se daba por
+        /// quieto: se congelaba flotando en el cielo o, si volaba bajo, a un palmo del suelo.
         /// </summary>
         public bool IsAirborne(float clearance)
         {
+            int mask = SupportMask;
             foreach (Rigidbody piece in bodies)
             {
-                if (piece != null && !Physics.Raycast(piece.worldCenterOfMass + Vector3.up * AirLift, Vector3.down, clearance + AirLift,
-                        ~(1 << BodyLayer), QueryTriggerInteraction.Ignore))
+                if (piece == null)
+                {
+                    continue;
+                }
+
+                if (!Physics.Raycast(piece.worldCenterOfMass + Vector3.up * AirLift, Vector3.down, out RaycastHit hit, clearance + AirLift,
+                        mask, QueryTriggerInteraction.Ignore)
+                    || (hit.distance - AirLift > FallingClearance && piece.linearVelocity.y < -FallingSpeed))
                 {
                     return true;
                 }
@@ -1060,6 +1102,13 @@ namespace GranVia.Crowd
             float share = 1f / Mathf.Max(bodies.Length, 1);
             speed = velocity.magnitude * share;
             return position * share;
+        }
+
+        /// <summary>Tumbado: hacia dónde apunta la cabeza desde la cadera y si mira al cielo.</summary>
+        public void LyingPose(out Vector3 toHead, out bool faceUp)
+        {
+            toHead = head != null && hips != null ? head.position - hips.position : Vector3.zero;
+            faceUp = hips != null && hips.TransformDirection(_hipsFront).y > 0f;
         }
 
         /// <summary>

@@ -120,7 +120,7 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
     - ★Silencio sepulcral: el aura tiene ×1,6 de radio.
 
     Las piedras angulares tienen un solo nivel y son caras (2.000–5.000 almas). Stats nuevos, al
-    final de `UpgradeStat`: CritPower, ReapEcho, ShadowKillInterval, AuraVictims y MoveSpeed. La
+    final de `UpgradeStat`: CritPower, ShadowKillInterval, AuraVictims y MoveSpeed. La
     mano no da para más alcance (`DeathArmView.maxStretch` = 2,4 m), así que no hay mejora de alcance.
   - **Datos:** `UpgradeDefinition` gana una posición libre (Vector2), la rama, la marca de piedra
     angular, un icono (enum de glifos) y la frase de ambiente. Los id no cambian, así que las

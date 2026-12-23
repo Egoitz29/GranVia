@@ -205,6 +205,39 @@ namespace GranVia.Gameplay.Upgrades.Tree
         }
 
         /// <summary>
+        /// Sector de corona macizo, separado de sus vecinos por <paramref name="gap"/> píxeles con los lados paralelos.
+        /// Mismos ángulos que <see cref="Arc"/>. El borde va sin suavizar: se remata con un filo encima.
+        /// </summary>
+        public void Sector(Vector2 center, float inner, float outer, float middleDegrees, float sweepDegrees, float gap, Color color)
+        {
+            float halfInner = 0.5f * sweepDegrees - GapDegrees(gap, inner), halfOuter = 0.5f * sweepDegrees - GapDegrees(gap, outer);
+            int segments = Mathf.Max(2, Mathf.CeilToInt(sweepDegrees / 3f));
+            for (int i = 0; i < segments; i++)
+            {
+                float a = 2f * i / segments - 1f, b = 2f * (i + 1) / segments - 1f;
+                Quad(At(outer, a * halfOuter), At(outer, b * halfOuter), At(inner, b * halfInner), At(inner, a * halfInner), _whiteUv, color, 0f);
+            }
+
+            Vector2 At(float radius, float degrees) => center + Direction(middleDegrees + degrees) * radius;
+        }
+
+        /// <summary>El filo de un <see cref="Sector"/>: los dos arcos y los dos lados.</summary>
+        public void SectorBorder(Vector2 center, float inner, float outer, float middleDegrees, float sweepDegrees, float gap, float width, Color color, float additive = 0f)
+        {
+            float halfInner = 0.5f * sweepDegrees - GapDegrees(gap, inner), halfOuter = 0.5f * sweepDegrees - GapDegrees(gap, outer);
+            Arc(center, outer, width, middleDegrees - halfOuter, 2f * halfOuter, color, additive);
+            Arc(center, inner, width, middleDegrees - halfInner, 2f * halfInner, color, additive);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Line(center + Direction(middleDegrees + side * halfInner) * inner, center + Direction(middleDegrees + side * halfOuter) * outer, width, color, additive);
+            }
+        }
+
+        private static float GapDegrees(float gap, float radius) => Mathf.Asin(Mathf.Clamp01(0.5f * gap / radius)) * Mathf.Rad2Deg;
+
+        private static Vector2 Direction(float degrees) => new Vector2(Mathf.Sin(degrees * Mathf.Deg2Rad), -Mathf.Cos(degrees * Mathf.Deg2Rad));
+
+        /// <summary>
         /// Arco de <paramref name="width"/> píxeles de grosor, de bordes suaves como <see cref="Line"/> pero sin juntas:
         /// cada trozo es un sector de corona. Los ángulos en grados, 0 arriba y creciendo en el sentido de las agujas
         /// del reloj (en pantalla, con la Y hacia abajo).

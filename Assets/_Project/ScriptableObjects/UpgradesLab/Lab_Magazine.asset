@@ -24,8 +24,8 @@ MonoBehaviour:
   displayNameEn: "Deep Magazine"
   descriptionEn: "All ranged weapons hold 25% more bullets or grenades per level."
   flavorEn: "There is always one left for you."
-  baseCost: 700
-  costGrowth: 2.6
+  baseCost: 800
+  costGrowth: 3.6
   maxLevel: 4
   stat: 37
   mode: 0

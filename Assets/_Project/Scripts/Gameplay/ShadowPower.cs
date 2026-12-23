@@ -58,6 +58,9 @@ namespace GranVia.Gameplay
 
         public static ShadowPower Instance { get; private set; }
 
+        /// <summary>Los que ha segado el charco desde que arrancó la escena (para medir el ritmo en las pruebas).</summary>
+        public int Kills { get; private set; }
+
         public float Duration
         {
             get => duration;
@@ -121,7 +124,7 @@ namespace GranVia.Gameplay
         {
             Mouse mouse = Mouse.current;
             Camera camera = Camera.main;
-            if (!IsUnlocked || mouse == null || camera == null || GameInput.MenuOpen
+            if (!IsUnlocked || mouse == null || camera == null || GameInput.MenuOpen || GameInput.WheelOpen
                 || !mouse.rightButton.wasPressedThisFrame || Time.time < _readyTime)
             {
                 return;
@@ -154,6 +157,12 @@ namespace GranVia.Gameplay
             Transform eye = camera.transform;
             Vector3 start = eye.position + eye.forward * 0.8f + eye.right * 0.25f - eye.up * 0.25f;
             Launch(start, target);
+        }
+
+        private bool CountKill(bool killed)
+        {
+            Kills += killed ? 1 : 0;
+            return killed;
         }
 
         /// <summary>Pruebas (DevCapture): lanza la sombra hacia el centro de la pantalla aunque esté bloqueada o recargando.</summary>
@@ -193,7 +202,7 @@ namespace GranVia.Gameplay
         internal bool TryReapAround(Vector3 center, uint seed)
         {
             if (!CrowdCommands.TryFindRandomAgentInRadius(center, radius, seed, out Unity.Entities.Entity victim, out float3 feet)
-                || !CrowdCommands.Kill(victim, bloodless: true))
+                || !CountKill(CrowdCommands.Kill(victim, bloodless: true)))
             {
                 return false;
             }

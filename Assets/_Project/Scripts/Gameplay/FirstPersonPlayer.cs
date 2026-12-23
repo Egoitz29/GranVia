@@ -12,7 +12,7 @@ namespace GranVia.Gameplay
     /// Controles:
     ///  - WASD: andar · Shift: correr · ratón: mirar.
     ///  - Esc: soltar el ratón · clic: volver a capturarlo.
-    ///  - F: cambiar a la cámara libre de depuración (<see cref="FreeFlyCamera"/>) y volver.
+    ///  - F: cambiar a la cámara libre de depuración (no en el juego final) (<see cref="FreeFlyCamera"/>) y volver.
     ///  - Shift + F (en la cámara libre): traer al jugador bajo la cámara y volver a primera persona.
     ///
     /// Se crea solo al cargar la escena si no hay uno; no hace falta añadirlo a mano.
@@ -170,7 +170,7 @@ namespace GranVia.Gameplay
                 }
             }
 
-            if (keyboard.fKey.wasPressedThisFrame && !GameInput.MenuOpen)
+            if (GameInput.DevKeys && keyboard.fKey.wasPressedThisFrame && !GameInput.MenuOpen)
             {
                 if (!_firstPerson && keyboard.shiftKey.isPressed)
                 {
@@ -189,7 +189,10 @@ namespace GranVia.Gameplay
             if (!GameInput.MenuOpen)
             {
                 HandleCursor(keyboard, mouse);
-                HandleLook(mouse);
+                if (!GameInput.WheelOpen)
+                {
+                    HandleLook(mouse);
+                }
             }
 
             HandleMovement(keyboard, Time.deltaTime);
@@ -439,7 +442,7 @@ namespace GranVia.Gameplay
             }
 
             // Punto de mira: el clic y la J apuntan al centro de la pantalla. Un punto de hueso con su borde de tinta.
-            if (Event.current.type == EventType.Repaint && HudPainter.Begin())
+            if (Event.current.type == EventType.Repaint && !GameInput.WheelOpen && HudPainter.Begin())
             {
                 float u = HudPainter.Unit;
                 bool gun = Arsenal.Instance != null && Arsenal.Instance.UsingGun;
@@ -464,8 +467,8 @@ namespace GranVia.Gameplay
                 ? Hint(PrimaryHint(),
                     ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? Loc.T("[Clic dcho] sombra   ", "[Right click] shadow   ") : string.Empty,
                     Arsenal.Instance != null && Arsenal.Instance.HasAnyWeapon
-                      ? Loc.T("[Tab] mejoras   [Esc] soltar ratón", "[Tab] upgrades   [Esc] release mouse")
-                      : Loc.T("[Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón   [F] cámara libre", "[Tab] upgrades   [WASD] walk   [Shift] run   [Esc] release mouse   [F] free camera"))
+                      ? Loc.T("[E] armas   [Tab] mejoras   [Esc] soltar ratón", "[E] weapons   [Tab] upgrades   [Esc] release mouse")
+                      : Loc.T("[E] armas   [Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón   [F] cámara libre", "[E] weapons   [Tab] upgrades   [WASD] walk   [Shift] run   [Esc] release mouse   [F] free camera"))
                 : Loc.T("Clic para mirar con el ratón", "Click to look around with the mouse"));
         }
 
@@ -564,7 +567,7 @@ namespace GranVia.Gameplay
         {
             if (Arsenal.Instance != null && Arsenal.Instance.UsingChainsaw)
             {
-                return Loc.T("[Clic] mantener para cortar   ", "[Click] hold to cut   ");
+                return Loc.T("[Clic] tajo; mantener para cortar sin parar   ", "[Click] swing; hold to keep cutting   ");
             }
 
             if (Arsenal.Instance != null && Arsenal.Instance.UsingMinigun)

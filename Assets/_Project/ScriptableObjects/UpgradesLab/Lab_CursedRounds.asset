@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Cursed Lead"
   descriptionEn: "Pistol, submachine gun and minigun: every bullet that hits explodes and takes those beside it."
   flavorEn: "A bullet never travels alone."
-  baseCost: 30000
+  baseCost: 80000
   costGrowth: 1
   maxLevel: 1
   stat: 25

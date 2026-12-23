@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Litany"
   descriptionEn: "A minigun on key 7: hold the click, the barrels spin and never stop firing."
   flavorEn: "A prayer that never ends."
-  baseCost: 90000
+  baseCost: 160000
   costGrowth: 1
   maxLevel: 1
   stat: 28

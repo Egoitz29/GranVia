@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Leaden Rosary"
   descriptionEn: "A drum-fed submachine gun on key 3: hold the click. The more you shoot, the less it aims."
   flavorEn: "Fifty beads, fifty prayers."
-  baseCost: 1000
+  baseCost: 800
   costGrowth: 1
   maxLevel: 1
   stat: 20

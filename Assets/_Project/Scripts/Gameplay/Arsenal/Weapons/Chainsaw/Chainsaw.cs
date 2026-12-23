@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GranVia.Crowd;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -6,9 +7,10 @@ using UnityEngine;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// La motosierra (arma de prueba, tecla 5; no está en el árbol de mejoras). Cada clic es un tajo (ver
-    /// <see cref="ChainsawRig.Swing"/>); mantener solo acelera el motor. Los tajos se encadenan: un clic a medio tajo
-    /// deja el siguiente en cola y sale en cuanto la espada empieza a volver. Qué tajo sale:
+    /// La motosierra (tecla 5). El clic da un tajo (ver <see cref="ChainsawRig.Swing"/>); si se mantiene, al acabarlo la espada
+    /// se queda delante y corta sin parar a quien la toque (<see cref="Saw"/>). Los tajos sueltos se encadenan: un clic a medio
+    /// tajo deja el siguiente en cola y sale en cuanto la espada empieza a volver. El primero, con impulso, se lleva a dos si
+    /// están juntos; los encadenados, a uno. Qué tajo sale:
     /// <list type="bullet">
     /// <item>Apuntando a la cabeza o a las piernas, el horizontal (de derecha a izquierda, plano).</item>
     /// <item>Si no, uno tras otro: vertical, diagonal, horizontal (y vuelta a empezar si se deja de cortar un rato).</item>
@@ -18,7 +20,8 @@ namespace GranVia.Gameplay
     /// (<see cref="CrowdCommands.KillWithHalve"/>), aunque le pase por un lado; los demás cortan por las
     /// articulaciones que cruza el plano (<see cref="CrowdCommands.KillWithSlash"/>, ver DismemberPlanner): el horizontal a
     /// la altura de la cabeza la cabeza, del vientre la cintura y bajo las piernas; el diagonal, en inclinado.
-    /// No gasta munición: se calienta y, si se pasa, se cala y hay que volver a tirar de la cuerda. La maneja
+    /// No gasta munición: acelerar al aire la calienta y cada corte la enfría; si llega al tope se
+    /// sobrecalienta: no corta hasta que la barra baja del todo, y entonces hay que volver a tirar de la cuerda. La maneja
     /// <see cref="Arsenal"/>; cómo se ve lo lleva <see cref="ChainsawRig"/>.
     /// </summary>
     internal sealed class Chainsaw
@@ -30,10 +33,13 @@ namespace GranVia.Gameplay
         private const float HeatTime = 5f;
 
         private const float CoolTime = 3.5f;
+
+        /// <summary>Sobrecalentada: lo que tarda la barra en bajar del todo, sin poder cortar.</summary>
+        private const float OverheatTime = 3f;
         private const float StartTime = 1.2f;
 
-        /// <summary>El calor con el que se queda al volver a arrancar.</summary>
-        private const float HeatAfterStart = 0.25f;
+        /// <summary>Lo que la enfría cada corte: cortando a uno por segundo ya no se calienta.</summary>
+        private const float CutCooling = 0.2f;
 
         private const float BaseReach = 2.8f;
         private const float HalfAngle = 40f;
@@ -47,7 +53,26 @@ namespace GranVia.Gameplay
         private const float SolidReach = 1.4f;
 
         private const float ScareRadius = 16f;
-        private const float BiteSlowdown = 0.45f;
+        private const float BiteSlowdown = 0.5f;
+
+        /// <summary>Lo que tarda en soltar cada cuerpo (1/s): dando tajos y cortando seguido, que le cuesta más.</summary>
+        private const float SwingBiteFade = 4.5f;
+
+        private const float SawBiteFade = 2.6f;
+
+        /// <summary>Cortando seguido: segundos entre un cuerpo y el siguiente, hasta dónde llega (m) y cuánto abarca a cada lado (grados).</summary>
+        private const float SawInterval = 0.33f;
+
+        private const float SawBaseReach = 1.9f;
+        private const float SawHalfAngle = 32f;
+
+        /// <summary>Cada cuánto mira si hay alguien a quien cortar, y cada cuánto da en la pared o el caído que tenga delante (s).</summary>
+        private const float SawLook = 0.06f;
+
+        private const float SawSolidInterval = 0.22f;
+
+        /// <summary>El segundo del primer tajo: a menos de esto del primero (m).</summary>
+        private const float PairDistance = 0.9f;
 
         /// <summary>Apuntando por encima de esto (m sobre sus pies) sale el horizontal a la cabeza; por debajo de lo otro, a las piernas.</summary>
         private const float HeadAim = 1.45f;
@@ -66,6 +91,8 @@ namespace GranVia.Gameplay
 
         private float Reach => BaseReach + _arsenal.MeleeReach;
 
+        private float SawReach => SawBaseReach + _arsenal.MeleeReach;
+
         private readonly Arsenal _arsenal;
         private readonly ChainsawSound _sound;
         private readonly FirstPersonPlayer _player;
@@ -76,6 +103,10 @@ namespace GranVia.Gameplay
         private bool _held;
         private bool _queued;
         private int _combo;
+        private bool _fresh;
+        private float _nextSaw;
+        private float _nextSolid;
+        private readonly List<CrowdCommands.NearAgent> _near = new List<CrowdCommands.NearAgent>();
         private float _lastHit = -10f;
         private Entity _victim;
 
@@ -86,10 +117,13 @@ namespace GranVia.Gameplay
             _sound = new ChainsawSound(arsenal.gameObject);
         }
 
-        /// <summary>0 fría, 1 se cala.</summary>
+        /// <summary>0 fría, 1 se sobrecalienta.</summary>
         public float Heat { get; private set; }
 
-        /// <summary>Calada: hay que arrancarla otra vez.</summary>
+        /// <summary>Pruebas: la pone así de caliente.</summary>
+        public void DebugHeat(float heat) => Heat = heat;
+
+        /// <summary>Sobrecalentada: no corta hasta que se enfría del todo y se arranca otra vez.</summary>
         public bool Stalled { get; private set; }
 
         /// <summary>Pruebas: el próximo tajo será este, apunte a donde apunte (una vez).</summary>
@@ -102,6 +136,11 @@ namespace GranVia.Gameplay
         public static Vector3 LastCutFeet { get; private set; }
 
         public static Vector3 LastCutForward { get; private set; } = Vector3.forward;
+
+        /// <summary>Pruebas: cuántos ha cortado y cuántas veces se ha calado.</summary>
+        public static int TotalCuts { get; private set; }
+
+        public static int TotalStalls { get; private set; }
 
         /// <param name="inHand">Es el arma elegida y se puede jugar (sin menús ni cinemáticas).</param>
         /// <param name="trigger">Clic apretado.</param>
@@ -116,7 +155,7 @@ namespace GranVia.Gameplay
             _held = trigger;
             if (ready && Stalled)
             {
-                if (!rig.Cold) // Recién sacada ya la está arrancando.
+                if (Heat <= 0f && !rig.Cold) // Recién sacada ya la está arrancando.
                 {
                     rig.StartEngine(StartTime);
                 }
@@ -142,15 +181,22 @@ namespace GranVia.Gameplay
                 StartSwing(view, rig);
             }
 
+            // Si se mantiene, al acabar el tajo la espada se queda delante cortando.
+            rig.Sawing = ready && trigger && !_queued && !rig.IsChopping;
+            if (rig.Sawing && _throttle > 0.6f && Time.time >= _nextSaw)
+            {
+                Saw(view, rig);
+            }
+
             // Un tajo empezado se acaba aunque se suelte el clic: el motor sigue a todo gas hasta que vuelve.
-            bool gas = (ready && trigger) || (inHand && rig.IsChopping);
+            bool gas = !Stalled && ((ready && trigger) || (inHand && rig.IsChopping));
             _throttle = Mathf.MoveTowards(_throttle, gas ? 1f : 0f, deltaTime / (gas ? SpinUp : SpinDown));
-            _bite = Mathf.MoveTowards(_bite, 0f, deltaTime * 4.5f);
-            Heat = Mathf.Clamp01(Heat + (gas ? deltaTime / HeatTime : -deltaTime / CoolTime));
+            _bite = Mathf.MoveTowards(_bite, 0f, deltaTime * (rig.Sawing ? SawBiteFade : SwingBiteFade));
+            Heat = Mathf.Clamp01(Heat + (gas ? deltaTime / HeatTime : -deltaTime / (Stalled ? OverheatTime : CoolTime)));
 
             if (gas && _throttle > 0.5f)
             {
-                _player.HoldShake(Mathf.Lerp(0.2f, 0.5f, _bite));
+                _player.HoldShake(Mathf.Lerp(0.2f, rig.Sawing ? 0.36f : 0.5f, _bite)); // Seguido, menos: si no, marea.
                 if (Time.time >= _nextScare)
                 {
                     _nextScare = Time.time + 0.4f;
@@ -161,6 +207,8 @@ namespace GranVia.Gameplay
             if (gas && Heat >= 1f && !Stalled)
             {
                 Stalled = true;
+                rig.Sawing = false;
+                TotalStalls++;
                 _sound.Stall();
                 for (int i = 0; i < 4; i++)
                 {
@@ -169,9 +217,9 @@ namespace GranVia.Gameplay
             }
 
             bool running = inHand && !Stalled && !rig.Cold;
-            if (running && view.CanAct && Time.time >= _nextSmoke)
+            if ((running || (inHand && Heat > 0f)) && view.CanAct && Time.time >= _nextSmoke)
             {
-                _nextSmoke = Time.time + Mathf.Lerp(0.45f, 0.09f, Mathf.Max(_throttle, rig.StartRev));
+                _nextSmoke = Time.time + Mathf.Lerp(0.45f, 0.09f, Mathf.Max(_throttle, rig.StartRev, Stalled ? Heat : 0f));
                 _arsenal.Effects.Exhaust(rig.Exhaust, view.Eye.forward, Mathf.Max(_throttle * 0.6f, Heat));
             }
 
@@ -182,13 +230,12 @@ namespace GranVia.Gameplay
             _sound.Tick(running, Mathf.Max(_throttle, rig.StartRev), _bite, Heat, Time.unscaledDeltaTime);
         }
 
-        /// <summary>El motor arranca de un tirón de la cuerda: humo, y deja de estar calada.</summary>
+        /// <summary>El motor arranca de un tirón de la cuerda: humo. Si aún está sobrecalentada (la guardó y la volvió a sacar), no coge.</summary>
         private void OnCaught()
         {
-            if (Stalled)
+            if (Heat <= 0f)
             {
                 Stalled = false;
-                Heat = Mathf.Min(Heat, HeatAfterStart);
             }
 
             WeaponView view = _arsenal.View;
@@ -219,7 +266,8 @@ namespace GranVia.Gameplay
                 aim = AimPoint(eye, feet + forward * 2f).y - feet.y;
             }
 
-            if (Time.time - _lastHit > ComboReset && !rig.IsChopping)
+            _fresh = Time.time - _lastHit > ComboReset && !rig.IsChopping;
+            if (_fresh)
             {
                 _combo = 0;
             }
@@ -246,11 +294,17 @@ namespace GranVia.Gameplay
 
         /// <summary>
         /// La espada llega al final del golpe: corta al elegido (si sigue a tiro; si no, al más cercano) por donde le cruza
-        /// el plano de la espada. Solo a uno.
+        /// el plano de la espada. El primer tajo, con impulso, también a quien tenga pegado.
         /// </summary>
         private void Hit(WeaponView view, ChainsawRig rig)
         {
+            if (Stalled)
+            {
+                return; // Se sobrecalentó a medio tajo: el golpe se queda en nada.
+            }
+
             _lastHit = Time.time;
+            _nextSaw = Time.time + SawInterval * _arsenal.MeleeTime;
             Transform eye = view.Eye;
             Vector3 feet = _player.transform.position;
             Vector3 forward = Flat(eye.forward);
@@ -262,23 +316,87 @@ namespace GranVia.Gameplay
                 if (!CrowdCommands.TryFindAgentInCone(feet, forward, Reach + ChopSlack, HalfAngle, out victim, out found))
                 {
                     LastCut = $"{rig.SwingKind}: al aire";
-                    BiteSolid(eye); // No hay nadie: la hoja da en lo que haya.
+                    BiteSolid(eye, Reach); // No hay nadie: la hoja da en lo que haya.
                     return;
                 }
             }
 
+            Entity second = Entity.Null;
+            float3 secondFeet = default;
+            if (_fresh)
+            {
+                CrowdCommands.CollectNearestAgents(found, PairDistance, _near);
+                foreach (CrowdCommands.NearAgent near in _near)
+                {
+                    Vector3 to = (Vector3)near.Position - feet;
+                    to.y = 0f;
+                    if (near.Agent != victim && to.magnitude < Reach + ChopSlack && Vector3.Angle(to, forward) < HalfAngle)
+                    {
+                        second = near.Agent;
+                        secondFeet = near.Position;
+                        break;
+                    }
+                }
+            }
+
+            Cut(eye, rig, victim, found, rig.SwingKind, rig.CutNormal, rig.CutSweep);
+            if (second != Entity.Null)
+            {
+                Cut(eye, rig, second, secondFeet, rig.SwingKind, rig.CutNormal, rig.CutSweep);
+            }
+
+            Vector3 kick = rig.CutSweep;
+            _player.AddRecoil(-0.6f * Mathf.Abs(kick.y), kick.x * 0.8f);
+            _player.AddShake(0.25f);
+        }
+
+        /// <summary>
+        /// La espada quieta delante y a todo gas: corta al que más de frente la toque, a la altura a la que se apunte, y la
+        /// inclinación cambia de uno a otro. Si no hay nadie, roe lo que tenga delante.
+        /// </summary>
+        private void Saw(WeaponView view, ChainsawRig rig)
+        {
+            Transform eye = view.Eye;
+            Vector3 feet = _player.transform.position;
+            Vector3 forward = Flat(eye.forward);
+            if (!CrowdCommands.TryFindAgentInCone(feet, forward, SawReach, SawHalfAngle, out Entity victim, out float3 found, sideWeight: 1f))
+            {
+                _nextSaw = Time.time + SawLook;
+                if (Time.time >= _nextSolid)
+                {
+                    _nextSolid = Time.time + SawSolidInterval;
+                    BiteSolid(eye, SawReach);
+                }
+
+                return;
+            }
+
+            _nextSaw = Time.time + SawInterval * _arsenal.MeleeTime;
+            _lastHit = Time.time;
+            Vector3 to = (Vector3)found - feet;
+            rig.SawInto(Vector3.SignedAngle(forward, Flat(to), Vector3.up));
+            Cut(eye, rig, victim, found, ChainsawSwingKind.Horizontal, rig.SawNormal, rig.SawSweep);
+        }
+
+        /// <summary>
+        /// Corta a <paramref name="victim"/>, con los pies en <paramref name="found"/>, por donde le cruza la espada:
+        /// <paramref name="planeNormal"/> y <paramref name="planeSweep"/> son su plano y hacia dónde va, vistos desde los ojos.
+        /// </summary>
+        private void Cut(Transform eye, ChainsawRig rig, Entity victim, float3 found, ChainsawSwingKind kind, Vector3 planeNormal, Vector3 planeSweep)
+        {
             // El plano de la espada en el mundo: el de la animación, girado con la mirada, y pasa por el punto de mira a la
             // distancia del peatón.
+            Vector3 forward = Flat(eye.forward);
             Vector3 body = found;
-            Vector3 normal = (eye.rotation * rig.CutNormal).normalized;
-            Vector3 sweep = (eye.rotation * rig.CutSweep).normalized;
+            Vector3 normal = (eye.rotation * planeNormal).normalized;
+            Vector3 sweep = (eye.rotation * planeSweep).normalized;
             Vector3 aimPoint = AimPoint(eye, body);
             float aimHeight = aimPoint.y - body.y;
             Vector3 push = (sweep * 0.6f + forward * 0.4f).normalized * Impulse;
             Vector3 point;
             string cut;
             bool killed;
-            if (rig.SwingKind == ChainsawSwingKind.Vertical)
+            if (kind == ChainsawSwingKind.Vertical)
             {
                 // De arriba abajo: siempre lo parte en dos (lo que se aparta su eje del plano es solo para las pruebas).
                 Vector3 side = Flat(normal);
@@ -298,7 +416,7 @@ namespace GranVia.Gameplay
                 float height = Mathf.Abs(normal.y) > 0.2f
                     ? aimHeight - Vector3.Dot(new Vector3(normal.x, 0f, normal.z), body - new Vector3(aimPoint.x, body.y, aimPoint.z)) / normal.y
                     : aimHeight;
-                if (rig.SwingKind == ChainsawSwingKind.Horizontal)
+                if (kind == ChainsawSwingKind.Horizontal)
                 {
                     height = aimHeight >= HeadAim ? Mathf.Max(height, HeadCut) : aimHeight <= LegAim ? Mathf.Min(height, LegCut) : height;
                 }
@@ -309,12 +427,17 @@ namespace GranVia.Gameplay
                 cut = $"a {height:0.00} m";
             }
 
-            if (killed && (BloodStains.Instance == null || BloodStains.Instance.BloodEnabled))
+            if (killed)
             {
-                rig.BloodLevel++; // Se mancha un poco más con cada muerte.
+                TotalCuts++;
+                Heat = Mathf.Max(0f, Heat - CutCooling);
+                if (BloodStains.Instance == null || BloodStains.Instance.BloodEnabled)
+                {
+                    rig.BloodLevel++; // Se mancha un poco más con cada muerte.
+                }
             }
 
-            LastCut = $"{rig.SwingKind}: {cut} (apuntando a {aimHeight:0.00} m; plano de la espada {rig.CutNormal:F2})";
+            LastCut = $"{kind}: {cut} (apuntando a {aimHeight:0.00} m; plano de la espada {planeNormal:F2})";
             LastCutFeet = body;
             LastCutForward = forward;
 
@@ -323,9 +446,6 @@ namespace GranVia.Gameplay
             BloodStains.Instance?.Spray(point, (Vector3.up * 1.2f - forward * 0.5f).normalized, 1.6f);
             BloodStains.Instance?.Spray(point, (-sweep + Vector3.up * 0.8f).normalized, 1.2f);
             _arsenal.Sounds.CutBody();
-            Vector3 kick = Quaternion.Inverse(eye.rotation) * sweep;
-            _player.AddRecoil(-0.6f * Mathf.Abs(kick.y), kick.x * 0.8f);
-            _player.AddShake(0.25f);
             _bite = 1f;
         }
 
@@ -343,9 +463,9 @@ namespace GranVia.Gameplay
             return direction.sqrMagnitude > 1e-6f ? direction.normalized : Vector3.zero;
         }
 
-        private void BiteSolid(Transform eye)
+        private void BiteSolid(Transform eye, float reach)
         {
-            if (Physics.Raycast(eye.position, eye.forward, out RaycastHit hit, Reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            if (Physics.Raycast(eye.position, eye.forward, out RaycastHit hit, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 && (hit.rigidbody != null || hit.distance < SolidReach))
             {
                 _arsenal.HitSolid(hit, eye.forward, 3.5f); // Remata a los caídos; contra la piedra, chispas.
