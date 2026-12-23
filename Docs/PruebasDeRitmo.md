@@ -20,7 +20,8 @@ más, buscando a gente suelta. Si se abaratara todo para terminar en 2 horas, el
 
 **Los cinco problemas gordos:**
 
-1. El final se hace eterno: los últimos 2.500 peatones están desperdigados.
+1. El final se hace eterno: los últimos 2.500 peatones están desperdigados. **Arreglado:** los cuervos cazan por toda la calle y
+   los tres jugadores acaban en 12 minutos o menos ([medidas](#con-los-cuervos-por-toda-la-calle)).
 2. Entre las armas de rango 3 y las de rango 4, el medio pasa 51 minutos sin estrenar arma. El lento, 86.
 3. La guadaña, el arma de la Muerte, mata unas cinco veces menos que el báculo, que cuesta lo mismo.
 4. Al jugador lento el principio se le hace muy largo: en 40 minutos solo mata a 1.300 de 50.000.
@@ -161,6 +162,41 @@ Las tablas de arriba son de antes de este cambio.
 - **Llegar al 95 % costó 9 minutos más.** Los cuervos no pueden ser la causa, porque aún no los tenía durante casi todo ese
   tiempo. Compró en otro orden y usó menos el báculo; con una sola partida no se puede decir más.
 - Es sin la guadaña sin tope, que se hizo a la vez en otra tarea.
+
+El rápido, en las mismas condiciones:
+
+| | Antes | Ahora |
+|---|---|---|
+| Cuervos comprados | min 82 | min 66 |
+| Árbol completo | min 85 (83 % muertos) | min 70 (83 % muertos) |
+| 95 % muertos | min 100 | min 81 |
+| Final | min 116 | **min 88** |
+| Del 95 % al final | 16 min | **7 min** |
+| Del 98 % al final | 6 min | 3 min |
+| Del 99 % al final | 4 min | 1 min |
+
+- De los 28 minutos que gana, unos 9 son del tramo final. Otros 16 ya los llevaba ganados al comprar los cuervos, así que no son
+  por ellos: compró en otro orden y además cuentan los cambios de armas y de ciudad.
+- Desde que los compra, los cuervos matan al 34 % de los que caen.
+
+El lento:
+
+| | Antes | Ahora |
+|---|---|---|
+| Cuervos comprados | min 161 | min 154 |
+| Árbol completo | min 179 (90 % muertos) | min 177 (89 % muertos) |
+| 95 % muertos | min 190 | min 187 |
+| Final | min 230 | **min 199** |
+| Del 95 % al final | 40 min | **12 min** |
+| Del 98 % al final | 26 min | 5 min |
+| Del 99 % al final | 17 min | 2 min |
+
+- Aquí la partida va casi igual que la de antes hasta el 95 %, así que es la comparación más limpia: lo que gana está en el final.
+- **Por decidir:** desde que los compra, los cuervos matan al 60 % de los que caen, y en el tramo final a unos 7 de cada 10. Al
+  medio le hacen el 42 % y al rápido el 34 %. A quien juega flojo le terminan la ciudad casi ellos solos.
+- El principio sigue igual de lento: en 40 minutos mata a unos 1.600.
+
+Los tres cumplen el objetivo de bajar de 15 minutos.
 
 ### Cuánto mata cada arma
 
@@ -421,7 +457,8 @@ partidas y ajustar precios → 6 → 8. Los precios de ahora son buenos para el 
 ## Para decidir entre los dos
 
 1. **¿Los cuervos limpian el final por toda la calle?** — **Decidido (23 de diciembre): sí, siempre.** Hecho y medido
-   con el medio: del 95 % al final pasa de 36 minutos a 6. Faltan el lento y el rápido.
+   con el medio: del 95 % al final pasa de 36 minutos a 6; con el rápido, de 16 a 7, y con el
+   lento, de 40 a 12.
    Sí, solo con menos del 10 % vivo / sí, siempre / no. *Yo: sí, solo al final.*
 2. **¿Queréis además «La última hora»?**
    Sí / más adelante / no. *Yo: más adelante. Primero los cuervos, y ver si basta.*

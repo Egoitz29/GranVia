@@ -63,7 +63,7 @@ El bot para cuando quedan 100, así que hasta matar al último de verdad hay que
 >
 > **Partida entera del medio (*medido*):** del 95 % al final tarda **6 minutos**; antes, 36. Desde el 98 % son 2 (antes 21) y
 > desde el 99 %, 1 (antes 15). Acaba en el **minuto 135**; antes, en el 156. Con esto, la opción B ya casi no ahorraría tiempo
-> al medio. Faltan el lento y el rápido. Detalle en [PruebasDeRitmo.md](PruebasDeRitmo.md#con-los-cuervos-por-toda-la-calle).
+> al medio. El rápido pasa de 16 minutos a 7 en ese tramo, y el lento de 40 a 12. Detalle en [PruebasDeRitmo.md](PruebasDeRitmo.md#con-los-cuervos-por-toda-la-calle).
 >
 > Lo de abajo es la propuesta original.
 
