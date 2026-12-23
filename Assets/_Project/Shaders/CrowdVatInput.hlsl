@@ -146,6 +146,14 @@ float CrowdInkBlotch(float3 p)
     return n; // ~ -1,8 .. 1,8
 }
 
+// Normal de largo 1; si viene nula (un vértice de una malla cortada), hacia arriba: normalize(0) da NaN y el bloom lo
+// convierte en una bola de luz.
+float3 CrowdSafeNormal(float3 normal)
+{
+    float lengthSquared = dot(normal, normal);
+    return lengthSquared > 1e-8 ? normal * rsqrt(lengthSquared) : float3(0.0, 1.0, 0.0);
+}
+
 // Paso limpio con antialias de un píxel (como Crisp de Arsenal/WeaponFx).
 half CrowdCrisp(float value, float width)
 {
@@ -491,7 +499,7 @@ inline void InitializeSimpleLitSurfaceData(float2 uv, out SurfaceData outSurface
 // las derivadas en pantalla de la posición y de la UV del atlas. Se apaga antes de cambiar de nivel de detalle.
 half3 CrowdDetailNormal(float2 uv, float3 positionWS, half3 normalWS)
 {
-    float3 normal = normalize((float3)normalWS);
+    float3 normal = CrowdSafeNormal(normalWS);
     float2 packed = SAMPLE_TEXTURE2D(_DetailMap, sampler_DetailMap, uv).rg * 2.0 - 1.0;
     float3 dpx = ddx(positionWS);
     float3 dpy = ddy(positionWS);

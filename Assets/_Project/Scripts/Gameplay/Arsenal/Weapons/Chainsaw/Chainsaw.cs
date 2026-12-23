@@ -20,8 +20,8 @@ namespace GranVia.Gameplay
     /// (<see cref="CrowdCommands.KillWithHalve"/>), aunque le pase por un lado; los demás cortan por las
     /// articulaciones que cruza el plano (<see cref="CrowdCommands.KillWithSlash"/>, ver DismemberPlanner): el horizontal a
     /// la altura de la cabeza la cabeza, del vientre la cintura y bajo las piernas; el diagonal, en inclinado.
-    /// No gasta munición: acelerar al aire la calienta y cada corte la enfría; si se pasa, se cala y hay que volver a tirar de
-    /// la cuerda. La maneja
+    /// No gasta munición: acelerar al aire la calienta y cada corte la enfría; si llega al tope se
+    /// sobrecalienta: no corta hasta que la barra baja del todo, y entonces hay que volver a tirar de la cuerda. La maneja
     /// <see cref="Arsenal"/>; cómo se ve lo lleva <see cref="ChainsawRig"/>.
     /// </summary>
     internal sealed class Chainsaw
@@ -33,13 +33,13 @@ namespace GranVia.Gameplay
         private const float HeatTime = 5f;
 
         private const float CoolTime = 3.5f;
+
+        /// <summary>Sobrecalentada: lo que tarda la barra en bajar del todo, sin poder cortar.</summary>
+        private const float OverheatTime = 3f;
         private const float StartTime = 1.2f;
 
         /// <summary>Lo que la enfría cada corte: cortando a uno por segundo ya no se calienta.</summary>
         private const float CutCooling = 0.2f;
-
-        /// <summary>El calor con el que se queda al volver a arrancar.</summary>
-        private const float HeatAfterStart = 0.25f;
 
         private const float BaseReach = 2.8f;
         private const float HalfAngle = 40f;
@@ -117,10 +117,13 @@ namespace GranVia.Gameplay
             _sound = new ChainsawSound(arsenal.gameObject);
         }
 
-        /// <summary>0 fría, 1 se cala.</summary>
+        /// <summary>0 fría, 1 se sobrecalienta.</summary>
         public float Heat { get; private set; }
 
-        /// <summary>Calada: hay que arrancarla otra vez.</summary>
+        /// <summary>Pruebas: la pone así de caliente.</summary>
+        public void DebugHeat(float heat) => Heat = heat;
+
+        /// <summary>Sobrecalentada: no corta hasta que se enfría del todo y se arranca otra vez.</summary>
         public bool Stalled { get; private set; }
 
         /// <summary>Pruebas: el próximo tajo será este, apunte a donde apunte (una vez).</summary>
@@ -152,7 +155,7 @@ namespace GranVia.Gameplay
             _held = trigger;
             if (ready && Stalled)
             {
-                if (!rig.Cold) // Recién sacada ya la está arrancando.
+                if (Heat <= 0f && !rig.Cold) // Recién sacada ya la está arrancando.
                 {
                     rig.StartEngine(StartTime);
                 }
@@ -186,10 +189,10 @@ namespace GranVia.Gameplay
             }
 
             // Un tajo empezado se acaba aunque se suelte el clic: el motor sigue a todo gas hasta que vuelve.
-            bool gas = (ready && trigger) || (inHand && rig.IsChopping);
+            bool gas = !Stalled && ((ready && trigger) || (inHand && rig.IsChopping));
             _throttle = Mathf.MoveTowards(_throttle, gas ? 1f : 0f, deltaTime / (gas ? SpinUp : SpinDown));
             _bite = Mathf.MoveTowards(_bite, 0f, deltaTime * (rig.Sawing ? SawBiteFade : SwingBiteFade));
-            Heat = Mathf.Clamp01(Heat + (gas ? deltaTime / HeatTime : -deltaTime / CoolTime));
+            Heat = Mathf.Clamp01(Heat + (gas ? deltaTime / HeatTime : -deltaTime / (Stalled ? OverheatTime : CoolTime)));
 
             if (gas && _throttle > 0.5f)
             {
@@ -214,9 +217,9 @@ namespace GranVia.Gameplay
             }
 
             bool running = inHand && !Stalled && !rig.Cold;
-            if (running && view.CanAct && Time.time >= _nextSmoke)
+            if ((running || (inHand && Heat > 0f)) && view.CanAct && Time.time >= _nextSmoke)
             {
-                _nextSmoke = Time.time + Mathf.Lerp(0.45f, 0.09f, Mathf.Max(_throttle, rig.StartRev));
+                _nextSmoke = Time.time + Mathf.Lerp(0.45f, 0.09f, Mathf.Max(_throttle, rig.StartRev, Stalled ? Heat : 0f));
                 _arsenal.Effects.Exhaust(rig.Exhaust, view.Eye.forward, Mathf.Max(_throttle * 0.6f, Heat));
             }
 
@@ -227,13 +230,12 @@ namespace GranVia.Gameplay
             _sound.Tick(running, Mathf.Max(_throttle, rig.StartRev), _bite, Heat, Time.unscaledDeltaTime);
         }
 
-        /// <summary>El motor arranca de un tirón de la cuerda: humo, y deja de estar calada.</summary>
+        /// <summary>El motor arranca de un tirón de la cuerda: humo. Si aún está sobrecalentada (la guardó y la volvió a sacar), no coge.</summary>
         private void OnCaught()
         {
-            if (Stalled)
+            if (Heat <= 0f)
             {
                 Stalled = false;
-                Heat = Mathf.Min(Heat, HeatAfterStart);
             }
 
             WeaponView view = _arsenal.View;
