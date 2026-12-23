@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using GranVia.Crowd;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -147,6 +148,7 @@ namespace GranVia.Gameplay
             _stains?.Clear();
             _drips?.Clear();
             _drops?.Clear();
+            _falling.Clear();
         }
 
         private void Update()
@@ -175,6 +177,7 @@ namespace GranVia.Gameplay
             {
                 ConsumeEvents();
                 BleedGibs();
+                Land();
                 Draw();
             }
         }
@@ -211,14 +214,7 @@ namespace GranVia.Gameplay
                     continue;
                 }
 
-                Vector3 normal = Vector3.up;
-                if (_raycastsLeft-- > 0 && TryFindGround(position, out RaycastHit ground))
-                {
-                    position = ground.point;
-                    normal = ground.normal;
-                }
-
-                AddStain(position, normal, bloodEvent.Scale);
+                AddStain(position, bloodEvent.Scale);
             }
         }
 
@@ -236,31 +232,143 @@ namespace GranVia.Gameplay
 
         private bool TryFindGround(Vector3 position, out RaycastHit ground)
         {
+            int count = Physics.RaycastNonAlloc(position + Vector3.up * GroundRayLift, Vector3.down, _hits, GroundRayLength, GroundLayers, QueryTriggerInteraction.Ignore);
+            return NearestGround(_hits, count, out ground);
+        }
+
+        private static bool NearestGround(System.ReadOnlySpan<RaycastHit> hits, int count, out RaycastHit ground)
+        {
             ground = default;
-            int count = Physics.RaycastNonAlloc(position + Vector3.up * 1.5f, Vector3.down, _hits, 4f, GroundLayers, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             for (int i = 0; i < count; i++)
             {
-                if (_hits[i].collider.attachedRigidbody == null && _hits[i].normal.y >= MinGroundNormalY && _hits[i].distance < best)
+                if (hits[i].distance < best && hits[i].normal.y >= MinGroundNormalY && hits[i].collider.attachedRigidbody == null)
                 {
-                    best = _hits[i].distance;
-                    ground = _hits[i];
+                    best = hits[i].distance;
+                    ground = hits[i];
                 }
             }
 
             return best < float.MaxValue;
         }
 
-        private void AddStain(Vector3 position, Vector3 normal, float scale)
+        /// <summary>El charco de un cuerpo.</summary>
+        private void AddStain(Vector3 position, float scale)
         {
-            _stains.Add(new Stain
+            _falling.Add(new Falling
             {
-                Position = position,
-                Size = Random(stainSize.x, stainSize.y) * Mathf.Max(scale, 0.1f),
-                Normal = normal,
-                SpawnTime = Time.time,
-                Seed = Random(0f, 1f),
+                HasStain = true,
+                FindsGround = _raycastsLeft-- > 0,
+                Stain = new Stain
+                {
+                    Position = position,
+                    Size = Random(stainSize.x, stainSize.y) * Mathf.Max(scale, 0.1f),
+                    Normal = Vector3.up,
+                    SpawnTime = Time.time,
+                    Seed = Random(0f, 1f),
+                },
             });
+        }
+
+        // ------------------------------------------------------------ Dónde cae cada una
+
+        /// <summary>El rayo que busca el suelo sale de estos metros por encima del punto y mide esto.</summary>
+        private const float GroundRayLift = 1.5f;
+        private const float GroundRayLength = 4f;
+        private const int GroundRayHits = 8;
+
+        /// <summary>Un charco o una gota (con su mancha, o sin ella) de este fotograma: falta saber dónde está el suelo.</summary>
+        private struct Falling
+        {
+            public bool HasDrop;
+            public bool HasStain;
+            public bool FindsGround;
+            public Drop Drop;
+            public Stain Stain;
+        }
+
+        private readonly List<Falling> _falling = new List<Falling>();
+        private static readonly ProfilerMarker MarkerLand = new ProfilerMarker("BloodStains.Land");
+
+        /// <summary>
+        /// Busca el suelo de todo lo que ha caído desde el fotograma anterior y lo deja listo para dibujar. Los rayos van juntos y
+        /// repartidos entre los núcleos: reventando gente son más de sesenta por fotograma, y de uno en uno pesaban.
+        /// </summary>
+        private void Land()
+        {
+            if (_falling.Count == 0)
+            {
+                return;
+            }
+
+            using var marker = MarkerLand.Auto();
+            var rays = new NativeArray<RaycastCommand>(_falling.Count, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            var query = new QueryParameters(GroundLayers, false, QueryTriggerInteraction.Ignore, false);
+            int count = 0;
+            foreach (Falling item in _falling)
+            {
+                if (item.FindsGround)
+                {
+                    rays[count++] = new RaycastCommand(item.Stain.Position + Vector3.up * GroundRayLift, Vector3.down, query, GroundRayLength);
+                }
+            }
+
+            var hits = new NativeArray<RaycastHit>(Mathf.Max(count, 1) * GroundRayHits, Allocator.TempJob);
+            if (count > 0)
+            {
+                RaycastCommand.ScheduleBatch(rays.GetSubArray(0, count), hits, 4, GroundRayHits).Complete();
+            }
+
+            int ray = 0;
+            foreach (Falling fallen in _falling)
+            {
+                Falling item = fallen;
+                if (item.FindsGround)
+                {
+                    System.ReadOnlySpan<RaycastHit> found = hits.AsReadOnlySpan().Slice(ray++ * GroundRayHits, GroundRayHits);
+                    int length = 0;
+                    while (length < GroundRayHits && found[length].colliderEntityId != default)
+                    {
+                        length++; // El primero vacío cierra los de este rayo.
+                    }
+
+                    if (NearestGround(found, length, out RaycastHit ground))
+                    {
+                        Settle(ref item, ground);
+                    }
+                }
+
+                if (item.HasDrop)
+                {
+                    _drops.Add(item.Drop);
+                    _lastLanding = Mathf.Max(_lastLanding, item.Drop.SpawnTime + item.Drop.FlightTime);
+                }
+
+                if (item.HasStain)
+                {
+                    (item.HasDrop ? _drips : _stains).Add(item.Stain);
+                }
+            }
+
+            rays.Dispose();
+            hits.Dispose();
+            _falling.Clear();
+        }
+
+        /// <summary>El charco, en el suelo que tiene debajo; la gota, hasta el suelo que hay donde iba a caer.</summary>
+        private static void Settle(ref Falling item, in RaycastHit ground)
+        {
+            item.Stain.Normal = ground.normal;
+            item.Stain.Position = ground.point;
+            if (item.HasDrop)
+            {
+                Vector3 start = item.Drop.Start;
+                item.Drop.FlightTime = FlightTime(start.y, item.Drop.Velocity.y, ground.point.y);
+                Vector3 landing = start + item.Drop.Velocity * item.Drop.FlightTime;
+                landing.y = ground.point.y;
+                item.Stain.Position = landing;
+                item.Stain.SpawnTime = item.Drop.SpawnTime + item.Drop.FlightTime;
+            }
         }
 
         private float Random(float min, float max)
@@ -480,44 +588,42 @@ namespace GranVia.Gameplay
         /// </summary>
         private void AddDrop(Vector3 start, Vector3 velocity, float size, float groundHeight, bool stain = true)
         {
+            // Hasta que se busque el suelo de verdad (ver Land), cae a la altura que dice quien la suelta.
             float flight = FlightTime(start.y, velocity.y, groundHeight);
             Vector3 landing = start + velocity * flight;
             landing.y = groundHeight;
-            Vector3 normal = Vector3.up;
-            if (stain && _raycastsLeft-- > 0 && TryFindGround(landing, out RaycastHit ground))
+            float now = Time.time;
+            var item = new Falling
             {
-                flight = FlightTime(start.y, velocity.y, ground.point.y);
-                landing = start + velocity * flight;
-                landing.y = ground.point.y;
-                normal = ground.normal;
+                HasDrop = true,
+                HasStain = stain,
+                FindsGround = stain && _raycastsLeft-- > 0,
+                Drop = new Drop
+                {
+                    Start = start,
+                    Size = size,
+                    Velocity = velocity,
+                    SpawnTime = now,
+                    FlightTime = flight,
+                    Seed = Random(0f, 1f),
+                    Gravity = DropGravity,
+                },
+            };
+            if (stain)
+            {
+                item.Stain = new Stain
+                {
+                    Position = landing,
+                    Size = size * Random(1.8f, 3f),
+                    Normal = Vector3.up,
+                    SpawnTime = now + flight,
+                    Seed = Random(0f, 1f),
+                    Drip = 1f,
+                    Direction = new Vector2(velocity.x, velocity.z),
+                };
             }
 
-            _drops.Add(new Drop
-            {
-                Start = start,
-                Size = size,
-                Velocity = velocity,
-                SpawnTime = Time.time,
-                FlightTime = flight,
-                Seed = Random(0f, 1f),
-                Gravity = DropGravity,
-            });
-            _lastLanding = Mathf.Max(_lastLanding, Time.time + flight);
-            if (!stain)
-            {
-                return;
-            }
-
-            _drips.Add(new Stain
-            {
-                Position = landing,
-                Size = size * Random(1.8f, 3f),
-                Normal = normal,
-                SpawnTime = Time.time + flight,
-                Seed = Random(0f, 1f),
-                Drip = 1f,
-                Direction = new Vector2(velocity.x, velocity.z),
-            });
+            _falling.Add(item);
         }
 
         /// <summary>Segundos hasta que algo lanzado desde <paramref name="height"/> baja a <paramref name="ground"/>.</summary>

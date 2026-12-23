@@ -87,7 +87,6 @@ namespace GranVia.Gameplay
 
         private readonly ChargeBird[] _chargeBirds = new ChargeBird[HuntFlocks * BirdsPerFlock];
         private readonly List<(Entity agent, float3 point, float along)> _chargeSwept = new List<(Entity agent, float3 point, float along)>();
-        private readonly Vector3[] _birdVelocity = new Vector3[Flocks * BirdsPerFlock];
         private bool _charging;
         private float _chargeGather;
         private bool _chargeWings; // Ya suenan las alas.
@@ -196,7 +195,7 @@ namespace GranVia.Gameplay
                 float back = Random.value;
                 _chargeBirds[i] = new ChargeBird
                 {
-                    From = _birds[i].Body.position,
+                    From = _birdPosition[i],
                     Velocity = _birdVelocity[i],
                     Left = busy,
                     Hurry = Random.Range(1f, 1.2f),
@@ -211,7 +210,7 @@ namespace GranVia.Gameplay
             float longest = 0f;
             for (int i = 0; i < _chargeBirds.Length; i++)
             {
-                longest = Mathf.Max(longest, _chargeBirds[i].Hurry * GlideTime(_birds[i].Body.position, _birdVelocity[i],
+                longest = Mathf.Max(longest, _chargeBirds[i].Hurry * GlideTime(_birdPosition[i], _birdVelocity[i],
                     ChargeSlot(i, out _), _chargeForward * ChargeSpeedStart, ChargeGatherSpeed));
             }
 
@@ -273,7 +272,7 @@ namespace GranVia.Gameplay
             if (_chargeTime >= _nextChargeCaw && _chargeTime < _chargeGather + 0.6f)
             {
                 _nextChargeCaw = _chargeTime + Random.Range(0.2f, 0.45f);
-                Caw(_birds[Random.Range(0, _chargeBirds.Length)].Body.position);
+                Caw(_birdPosition[Random.Range(0, _chargeBirds.Length)]);
             }
 
             if (!_chargeWings && _chargeTime >= _chargeGather - 1.1f)
@@ -410,7 +409,7 @@ namespace GranVia.Gameplay
                 }
 
                 bird.Left = true;
-                bird.From = _birds[index].Body.position;
+                bird.From = _birdPosition[index];
                 bird.Velocity = _birdVelocity[index];
                 bird.LeftAt = _chargeTime - dt;
             }

@@ -165,7 +165,7 @@ namespace GranVia.Gameplay
                     continue;
                 }
 
-                float distance = Vector3.SqrMagnitude(_birds[i].Body.position - (Vector3)feet);
+                float distance = math.distancesq(_birdPosition[i], feet);
                 if (distance < bestDistance)
                 {
                     best = i;
@@ -186,7 +186,7 @@ namespace GranVia.Gameplay
             hunter.Duration = MarkDuration;
             hunter.Prey = prey;
             hunter.Point = (Vector3)feet + Vector3.up * 1.1f;
-            hunter.From = _birds[best].Body.position;
+            hunter.From = _birdPosition[best];
             _hunters[best] = hunter;
 
             if (Vector3.Distance(feet, eye.position) < FarHunt)

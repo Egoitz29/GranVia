@@ -14,8 +14,12 @@ namespace GranVia.Gameplay
     ///
     /// Eran una segunda cámara en la pila de URP. Se veía igual, pero para saber qué ve otra cámara Unity espera a que nadie
     /// esté dibujando a la multitud, y el hilo principal se quedaba parado hasta que acababa de dibujarse la primera: de 0,6 a
-    /// 1 ms por fotograma, más lo que cuesta preparar otra cámara entera. Aquí se mira antes de empezar la principal
-    /// (<see cref="Enqueue"/>), cuando no hay nada que esperar.
+    /// 1 ms por fotograma, más lo que cuesta preparar otra cámara entera.
+    ///
+    /// Tampoco se busca aparte qué brazos se ven, que era repasar la escena entera otra vez: los dos ojos están en el mismo
+    /// sitio, así que valen los que ha encontrado la principal. Ella no los pinta, porque el renderer (PC_Renderer) tiene
+    /// quitada su capa de lo que dibuja; y como corta mucho más lejos que el ojo de los brazos, sus objetos dicen ocupar
+    /// más de lo que ocupan (<see cref="KeepInSight"/>).
     ///
     /// Las luces son las que la cámara principal ha repartido por la pantalla, así que solo vale con Forward+.
     /// </summary>
@@ -32,27 +36,37 @@ namespace GranVia.Gameplay
         /// <summary>Fuerza 0: ni los edificios ni la gente les dan sombra.</summary>
         private static readonly Vector4 NoShadow = new Vector4(0f, 0f, 1f, 0f);
 
-        private readonly Camera _eye;
-        private CullingResults _seen;
+        /// <summary>Metros que se le añaden por cada lado a lo que ocupa cada brazo o arma (ver <see cref="KeepInSight"/>).</summary>
+        private const float Slack = 2f;
 
-        public ArmsPass(Camera eye)
+        private readonly Camera _eye;
+        private readonly int _layers;
+
+        public ArmsPass(Camera eye, int layers)
         {
             _eye = eye;
+            _layers = layers;
             profilingSampler = new ProfilingSampler("Brazos");
             renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing; // Ni el brillo ni los colores de la calle los tocan.
             requiresIntermediateTexture = true;
         }
 
-        /// <summary>Mira qué brazos y armas se ven y se apunta para dibujarlos en <paramref name="camera"/>. Al empezar esa cámara.</summary>
-        public void Enqueue(ScriptableRenderContext context, Camera camera)
+        /// <summary>
+        /// La cámara principal corta a 0,3 m y el ojo de los brazos a 0,01: sin esto, una pieza pegada a la cara (o la mano, con
+        /// los límites que trae del FBX) se quedaría sin dibujar. Lo que de verdad no se ve lo recorta la gráfica.
+        /// </summary>
+        public static void KeepInSight(Renderer part)
         {
-            if (!_eye.TryGetCullingParameters(out ScriptableCullingParameters parameters))
-            {
-                return;
-            }
+            Bounds bounds = part.localBounds;
+            Transform space = part is SkinnedMeshRenderer skinned && skinned.rootBone != null ? skinned.rootBone : part.transform;
+            Vector3 scale = space.lossyScale;
+            bounds.Expand(2f * Slack / Mathf.Max(1e-4f, Mathf.Min(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z))));
+            part.localBounds = bounds;
+        }
 
-            parameters.cullingOptions &= ~CullingOptions.ShadowCasters;
-            _seen = context.Cull(ref parameters);
+        /// <summary>Se apunta para dibujar los brazos y las armas en <paramref name="camera"/>. Al empezar esa cámara.</summary>
+        public void Enqueue(Camera camera)
+        {
             camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(this);
         }
 
@@ -64,7 +78,8 @@ namespace GranVia.Gameplay
             var lights = frame.Get<UniversalLightData>();
 
             RendererListHandle List(RenderQueueRange queue, SortingCriteria sorting) => graph.CreateRendererList(new RendererListParams(
-                _seen, RenderingUtils.CreateDrawingSettings(ShaderTags, rendering, camera, lights, sorting), new FilteringSettings(queue)));
+                rendering.cullResults, RenderingUtils.CreateDrawingSettings(ShaderTags, rendering, camera, lights, sorting),
+                new FilteringSettings(queue, _layers)));
 
             TextureHandle color = WithSamplesOf(targets.activeDepthTexture, graph, targets);
             using (IRasterRenderGraphBuilder builder = graph.AddRasterRenderPass(passName, out PassData data, profilingSampler))

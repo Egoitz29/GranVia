@@ -1,7 +1,7 @@
 // Palomas y cuervos, y las hojas que caen. El color va en el color de vértice, en sRGB: el de cada pieza de la
 // paloma o el de cada hoja (el color de la partícula). _Flap sube el ala según uv.x y la punta (uv.y = 1) va
 // con _FlapTip, que lleva retraso: el ala se dobla como un látigo y se recoge al subir, sin estirarse.
-// _Dark las vuelve cuervos de tinta.
+// _Dark las vuelve cuervos de tinta. Las aves se dibujan todas de una vez y cada una trae lo suyo en _Wings (CityLife.Birds.cs).
 Shader "GranVia/City/Bird"
 {
     Properties
@@ -25,13 +25,23 @@ Shader "GranVia/City/Bird"
         CBUFFER_END
         #include "CityCore.hlsl"
 
+        #if defined(UNITY_INSTANCING_ENABLED)
+        UNITY_INSTANCING_BUFFER_START(Birds)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Wings)
+        UNITY_INSTANCING_BUFFER_END(Birds)
+        #define BIRD_WINGS UNITY_ACCESS_INSTANCED_PROP(Birds, _Wings)
+        #else
+        #define BIRD_WINGS float4(_Flap, _FlapTip, _Dark, 0)
+        #endif
+
         void BirdVertex(inout CityVaryings o)
         {
+            float4 wings = BIRD_WINGS;
             float reach = o.uv.x;
             if (reach > 0)
             {
                 // Gira alrededor del hombro: sube lo que dice el aleteo y se acerca al cuerpo lo que haga falta.
-                float lift = clamp(reach * lerp(_Flap, _FlapTip, o.uv.y) * 1.1, -reach, reach);
+                float lift = clamp(reach * lerp(wings.x, wings.y, o.uv.y) * 1.1, -reach, reach);
                 float fold = reach - sqrt(max(reach * reach - lift * lift, 0));
                 float side = sign(TransformWorldToObject(o.positionWS).x);
                 o.positionWS += TransformObjectToWorldDir(float3(-side * fold, lift, 0), false);
@@ -42,10 +52,12 @@ Shader "GranVia/City/Bird"
 
         float4 CityForwardFragment(CityVaryings input) : SV_Target
         {
+            UNITY_SETUP_INSTANCE_ID(input);
+            float dark = BIRD_WINGS.z;
             SurfaceData surface = (SurfaceData)0;
             float3 albedo = _BaseColor.rgb * SRGBToLinear(saturate(input.color.rgb));
-            surface.albedo = lerp(albedo, CITY_INK_COLOR * 1.8, _Dark);
-            surface.smoothness = lerp(0.25, 0.45, _Dark);
+            surface.albedo = lerp(albedo, CITY_INK_COLOR * 1.8, dark);
+            surface.smoothness = lerp(0.25, 0.45, dark);
             surface.occlusion = 1;
             surface.alpha = 1;
             surface.normalTS = float3(0, 0, 1);

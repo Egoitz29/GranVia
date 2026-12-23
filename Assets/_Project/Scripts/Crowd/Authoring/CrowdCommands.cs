@@ -58,14 +58,10 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
-                .WithDisabled<AgentDeath>()
-                .WithNone<AgentUntouchable>());
-            using NativeArray<Entity> entities = aliveQuery.ToEntityArray(Allocator.Temp);
-            using NativeArray<AgentActivity> activities = aliveQuery.ToComponentDataArray<AgentActivity>(Allocator.Temp);
-            using NativeArray<LocalTransform> transforms = aliveQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
-            using NativeArray<AgentLocomotion> bodies = aliveQuery.ToComponentDataArray<AgentLocomotion>(Allocator.Temp);
+            using NativeArray<Entity> entities = _bodyQuery.ToEntityArray(Allocator.Temp);
+            using NativeArray<AgentActivity> activities = _bodyQuery.ToComponentDataArray<AgentActivity>(Allocator.Temp);
+            using NativeArray<LocalTransform> transforms = _bodyQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<AgentLocomotion> bodies = _bodyQuery.ToComponentDataArray<AgentLocomotion>(Allocator.Temp);
 
             float3 origin = ray.origin;
             float3 direction = math.normalizesafe((float3)ray.direction);
@@ -215,10 +211,10 @@ namespace GranVia.Crowd
                 }
             }
 
-            using EntityQuery settingsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<CrowdSimulationSettings>());
+            KeepQueries(world);
             bool prepared = death.Elapsed <= 0f
                             && entityManager.HasComponent<AgentFade>(agent)
-                            && settingsQuery.TryGetSingleton(out CrowdSimulationSettings settings)
+                            && _settingsQuery.TryGetSingleton(out CrowdSimulationSettings settings)
                             && Prepare(entityManager, agent, settings.RandomSeed, ref death);
             entityManager.SetComponentData(agent, death);
             entityManager.SetComponentEnabled<AgentDeath>(agent, true);
@@ -397,12 +393,8 @@ namespace GranVia.Crowd
                 return;
             }
 
-            using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
-                .WithDisabled<AgentDeath>()
-                .WithNone<AgentUntouchable>());
             using var found = new NativeQueue<RayHit>(Allocator.TempJob);
-            aliveQuery.CompleteDependency();
+            _bodyQuery.CompleteDependency();
             new PickAlongRayJob
             {
                 Entities = entityManager.GetEntityTypeHandle(),
@@ -413,7 +405,7 @@ namespace GranVia.Crowd
                 Direction = math.normalizesafe((float3)ray.direction),
                 MaxDistance = maxDistance,
                 Found = found.AsParallelWriter(),
-            }.ScheduleParallel(aliveQuery, default).Complete();
+            }.ScheduleParallel(_bodyQuery, default).Complete();
 
             while (found.TryDequeue(out RayHit hit))
             {
@@ -423,6 +415,12 @@ namespace GranVia.Crowd
             // A igual distancia, siempre en el mismo orden: los núcleos los encuentran en cualquiera.
             hits.Sort((a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : a.Agent.Index.CompareTo(b.Agent.Index));
         }
+
+        /// <summary>
+        /// A esta distancia (m, en planta) de la línea de tiro no hay cuerpo que valga: ni el más ancho sentado en un banco llega a
+        /// medio metro. A los de más allá no se les mira nada más que dónde están.
+        /// </summary>
+        private const float RayCorridor = 3f;
 
         [Unity.Burst.BurstCompile]
         private struct PickAlongRayJob : IJobChunk
@@ -443,8 +441,17 @@ namespace GranVia.Crowd
                 NativeArray<LocalTransform> transforms = chunk.GetNativeArray(ref Transforms);
                 NativeArray<AgentLocomotion> bodies = chunk.GetNativeArray(ref Bodies);
                 var alive = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
+                float2 along = Direction.xz;
+                float corridor = RayCorridor * RayCorridor * math.lengthsq(along);
                 while (alive.NextEntityIndex(out int i))
                 {
+                    float2 offset = transforms[i].Position.xz - Origin.xz;
+                    float aside = offset.x * along.y - offset.y * along.x;
+                    if (aside * aside > corridor)
+                    {
+                        continue;
+                    }
+
                     float3 feet = PickBody(transforms[i], activities[i], out float height);
                     if (RayHitsVerticalCylinder(Origin, Direction, feet, bodies[i].Radius * PickRadiusFactor, height, out float distance)
                         && distance < MaxDistance)
@@ -625,12 +632,8 @@ namespace GranVia.Crowd
             }
 
             float minCos = math.cos(math.radians(maxAngleDegrees));
-            using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform>()
-                .WithDisabled<AgentDeath>()
-                .WithNone<AgentUntouchable>());
             using var close = new NativeQueue<Nearby>(Allocator.TempJob);
-            CollectNearby(entityManager, aliveQuery, origin.xz, maxDistance, close);
+            CollectNearby(entityManager, _livingQuery, origin.xz, maxDistance, close);
 
             float maxDistanceSq = maxDistance * maxDistance;
             float bestScore = float.MaxValue;
@@ -669,17 +672,10 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            using EntityQuery query = UnmarkedQuery(entityManager);
             using var close = new NativeQueue<Nearby>(Allocator.TempJob);
-            CollectNearby(entityManager, query, center.xz, radius, close);
+            CollectNearby(entityManager, _unmarkedQuery, center.xz, radius, close);
             return !close.IsEmpty();
         }
-
-        private static EntityQuery UnmarkedQuery(EntityManager entityManager) =>
-            entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform>()
-                .WithDisabled<AgentDeath, AgentMark>()
-                .WithNone<AgentUntouchable>());
 
         /// <summary>
         /// Un peatón vivo y sin marcar al azar a menos de <paramref name="radius"/> (en XZ) de
@@ -698,9 +694,8 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            using EntityQuery query = UnmarkedQuery(entityManager);
             using var close = new NativeQueue<Nearby>(Allocator.TempJob);
-            CollectNearby(entityManager, query, center.xz, radius, close);
+            CollectNearby(entityManager, _unmarkedQuery, center.xz, radius, close);
             if (close.IsEmpty())
             {
                 return false;
@@ -728,14 +723,13 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            using EntityQuery query = UnmarkedQuery(entityManager);
-            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.TempJob);
+            using NativeArray<Entity> entities = _unmarkedQuery.ToEntityArray(Allocator.TempJob);
             if (entities.Length == 0)
             {
                 return false;
             }
 
-            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.TempJob);
+            using NativeArray<LocalTransform> transforms = _unmarkedQuery.ToComponentDataArray<LocalTransform>(Allocator.TempJob);
             using var skipped = new NativeArray<Entity>(skip.Count, Allocator.TempJob);
             for (int i = 0; i < skip.Count; i++)
             {
@@ -879,12 +873,8 @@ namespace GranVia.Crowd
                 return 0;
             }
 
-            using EntityQuery query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform>()
-                .WithDisabled<AgentDeath>()
-                .WithNone<AgentUntouchable>());
-            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
-            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<Entity> entities = _livingQuery.ToEntityArray(Allocator.Temp);
+            using NativeArray<LocalTransform> transforms = _livingQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
             float radiusSq = radius * radius;
             for (int i = 0; i < entities.Length; i++)
             {
@@ -989,14 +979,11 @@ namespace GranVia.Crowd
                 return 0;
             }
 
-            using EntityQuery aliveQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
-                .WithDisabled<AgentDeath>());
             float2 start = from.xz;
             float2 segment = to.xz - start;
             float segmentSq = math.lengthsq(segment);
             using var close = new NativeQueue<Nearby>(Allocator.TempJob);
-            CollectNearby(entityManager, aliveQuery, start + 0.5f * segment, 0.5f * math.sqrt(segmentSq) + radius + SweepSlack, close);
+            CollectNearby(entityManager, _sweepQuery, start + 0.5f * segment, 0.5f * math.sqrt(segmentSq) + radius + SweepSlack, close);
             while (close.TryDequeue(out Nearby candidate))
             {
                 float3 feet = PickBody(candidate.Transform, entityManager.GetComponentData<AgentActivity>(candidate.Agent), out float height);
@@ -1403,19 +1390,56 @@ namespace GranVia.Crowd
             }
 
             entityManager = world.EntityManager;
-
-            // La consulta se guarda por mundo: lo piden el HUD, la lista, el ambiente... varias veces por frame, y antes
-            // se creaba y se tiraba una cada vez. Vale mientras viva su mundo; con otro mundo se hace otra.
-            if (_stateQueryWorld != world)
-            {
-                _stateQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<CrowdPopulation>());
-                _stateQueryWorld = world;
-            }
-
+            KeepQueries(world);
             return _stateQuery.TryGetSingletonEntity<CrowdPopulation>(out stateEntity);
         }
 
-        private static World _stateQueryWorld;
+        /// <summary>
+        /// Las consultas se guardan por mundo: las piden el HUD, la lista, el ambiente, cada bala y cada golpe, y antes se creaba y se
+        /// tiraba una cada vez. Valen mientras viva su mundo; con otro mundo se hacen otras.
+        /// </summary>
+        private static void KeepQueries(World world)
+        {
+            if (_queriesWorld == world)
+            {
+                return;
+            }
+
+            EntityManager entityManager = world.EntityManager;
+            _stateQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<CrowdPopulation>());
+            _settingsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<CrowdSimulationSettings>());
+            _livingQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform>()
+                .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>());
+            _unmarkedQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform>()
+                .WithDisabled<AgentDeath, AgentMark>()
+                .WithNone<AgentUntouchable>());
+            _bodyQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
+                .WithDisabled<AgentDeath>()
+                .WithNone<AgentUntouchable>());
+            _sweepQuery = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentLocomotion, AgentActivity>()
+                .WithDisabled<AgentDeath>());
+            _queriesWorld = world;
+        }
+
+        private static World _queriesWorld;
         private static EntityQuery _stateQuery;
+        private static EntityQuery _settingsQuery;
+
+        /// <summary>Los vivos a los que se puede matar.</summary>
+        private static EntityQuery _livingQuery;
+
+        /// <summary>Los mismos, sin los marcados (ya van a caer).</summary>
+        private static EntityQuery _unmarkedQuery;
+
+        /// <summary>Los mismos que <see cref="_livingQuery"/>, con lo que ocupa su cuerpo.</summary>
+        private static EntityQuery _bodyQuery;
+
+        /// <summary>Todos los vivos, también los intocables, con lo que ocupa su cuerpo.</summary>
+        private static EntityQuery _sweepQuery;
     }
 }

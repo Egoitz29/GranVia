@@ -627,12 +627,11 @@ namespace GranVia.Gameplay
                             Time.timeScale = Number(parts[2]);
                             break;
                         case "pajaro": // efecto pajaro [N] [DISTANCIA]: la cámara libre de lado junto a la paloma N
-                            Transform bird = CityLife.DebugBird(parts.Length > 2 ? (int)Number(parts[2]) : 0);
-                            if (bird != null)
+                            if (CityLife.TryGetBird(parts.Length > 2 ? (int)Number(parts[2]) : 0, out Vector3 bird, out Quaternion heading))
                             {
                                 float distance = parts.Length > 3 ? Number(parts[3]) : 1.2f;
-                                Vector3 eye = bird.position + bird.right * distance + Vector3.up * (distance * 0.35f);
-                                Vector3 look = (bird.position - eye).normalized;
+                                Vector3 eye = bird + heading * Vector3.right * distance + Vector3.up * (distance * 0.35f);
+                                Vector3 look = (bird - eye).normalized;
                                 FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
                             }
 

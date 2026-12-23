@@ -341,6 +341,8 @@ namespace GranVia.Crowd
             {
                 part.sharedMaterial = material;
             }
+
+            System.Array.Clear(_ownWorn, 0, _ownWorn.Length);
         }
 
         /// <summary>Material con el que se generó el muñeco.</summary>
@@ -376,7 +378,10 @@ namespace GranVia.Crowd
             }
         }
 
-        /// <summary>El de la malla <paramref name="index"/> (las gafas se suman a las mallas la primera vez que se llevan).</summary>
+        /// <summary>
+        /// El de la malla <paramref name="index"/> (las gafas se suman a las mallas la primera vez que se llevan), ya con lo
+        /// último que pidió <see cref="SetTint(Color, Vector4, Vector4)"/>.
+        /// </summary>
         private MaterialPropertyBlock Block(int index)
         {
             if (_blocks.Length < renderers.Length)
@@ -384,12 +389,41 @@ namespace GranVia.Crowd
                 System.Array.Resize(ref _blocks, renderers.Length);
             }
 
-            return _blocks[index] ??= new MaterialPropertyBlock();
+            MaterialPropertyBlock block = _blocks[index] ??= new MaterialPropertyBlock();
+            if (index < _pending.Length && _pending[index].Known)
+            {
+                block.SetVector(BaseColorId, _pending[index].Linear);
+                block.SetVector(GreyId, _pending[index].Grey);
+                block.SetVector(CutId, _pending[index].Cut);
+                _pending[index].Known = false;
+            }
+
+            return block;
         }
 
         /// <summary>Material propio de cada malla, y aquel del que se copió.</summary>
         private Material[] _ownMaterials = new Material[0];
         private Material[] _ownSources = new Material[0];
+
+        /// <summary>Lo lleva puesto. Apuntado, y no preguntado a Unity: se mira al teñir, en cada fotograma.</summary>
+        private bool[] _ownWorn = new bool[0];
+
+        /// <summary>El color (lineal) y la tinta de una malla.</summary>
+        private struct PartTint
+        {
+            public Vector4 Linear;
+            public Vector4 Grey;
+            public Vector4 Cut;
+
+            /// <summary>Hay algo apuntado.</summary>
+            public bool Known;
+        }
+
+        // Lo que aún no se ha pasado al bloque de cada malla (solo hace falta al cambiar de material), y lo que ya llevan su
+        // material propio y el de su copia quieta: a Unity solo se le manda lo que cambia.
+        private PartTint[] _pending = new PartTint[0];
+        private PartTint[] _ownTints = new PartTint[0];
+        private PartTint[] _stillTints = new PartTint[0];
 
         /// <summary>
         /// Le pone a la malla <paramref name="index"/> los colores del bloque, en un material suyo y no en un
@@ -418,6 +452,8 @@ namespace GranVia.Crowd
             {
                 System.Array.Resize(ref _ownMaterials, renderers.Length);
                 System.Array.Resize(ref _ownSources, renderers.Length);
+                System.Array.Resize(ref _ownWorn, renderers.Length);
+                System.Array.Resize(ref _ownTints, renderers.Length);
             }
 
             Material current = part.sharedMaterial;
@@ -440,6 +476,8 @@ namespace GranVia.Crowd
                 part.SetPropertyBlock(null);
             }
 
+            _ownWorn[index] = true;
+            _ownTints[index].Known = false;
             CopyBlock(block, _ownMaterials[index]);
         }
 
@@ -453,9 +491,17 @@ namespace GranVia.Crowd
         }
 
         /// <summary>Lleva puesto su material propio.</summary>
-        private bool WearsOwn(int index)
+        private bool WearsOwn(int index) => index < _ownWorn.Length && _ownWorn[index];
+
+        /// <summary>Le cambia el material al cuerpo por uno que no es el suyo propio (al cortarse, y al volver a estar entero).</summary>
+        private void SetBodyMaterial(Material material)
         {
-            return index < _ownMaterials.Length && _ownMaterials[index] != null && renderers[index].sharedMaterial == _ownMaterials[index];
+            _body.sharedMaterial = material;
+            int index = System.Array.IndexOf(renderers, _body);
+            if (index >= 0 && index < _ownWorn.Length)
+            {
+                _ownWorn[index] = false;
+            }
         }
 
         /// <summary>El material común del cuerpo, a punto de cortarse: sus colores pasan al bloque (ver <see cref="Paint"/>).</summary>
@@ -625,6 +671,7 @@ namespace GranVia.Crowd
                 _glasses.interpolation = RigidbodyInterpolation.None;
                 LooseMotion.SetCollisions(_glasses, false); // Dentro de la cabeza la empujarían.
                 WearGlasses();
+                FitGlasses();
             }
         }
 
@@ -807,18 +854,19 @@ namespace GranVia.Crowd
         /// <summary>
         /// Lleva el sombrero y las gafas con la cabeza y los suelta cuando toca. Lo llama <see cref="CrowdLoosePieces"/> en su
         /// LateUpdate, uno para todos: con uno por muñeco, Unity llamaba en cada frame a más de cien y casi ninguno tenía nada que hacer.
+        /// False si ya no le queda nada puesto ni rodando: hasta que se reutilice, no hay que volver a llamarlo.
         /// </summary>
-        public void StepLoosePieces()
+        public bool StepLoosePieces(float deltaTime)
         {
             if (!HasLoosePieces)
             {
-                return;
+                return false;
             }
 
             if (_wearsGlasses)
             {
                 WearGlasses();
-                _glassesTime += Time.deltaTime;
+                _glassesTime += deltaTime;
                 if (head.TransformDirection(_headUp).y < GlassesFallTilt || _glassesTime > GlassesMaxWearTime)
                 {
                     DropGlasses();
@@ -828,19 +876,26 @@ namespace GranVia.Crowd
             if (_wearsHat)
             {
                 WearHat();
-                _hatTime += Time.deltaTime;
+                _hatTime += deltaTime;
                 if (head.TransformDirection(_headUp).y < HatFallTilt || _hatTime > HatMaxWearTime)
                 {
                     DropHat();
                 }
             }
 
-            _hatMotion.Step(Time.deltaTime);
-            _glassesMotion.Step(Time.deltaTime);
-            if (_still && !HasLoosePieces)
+            _hatMotion.Step(deltaTime);
+            _glassesMotion.Step(deltaTime);
+            if (HasLoosePieces)
+            {
+                return true;
+            }
+
+            if (_still)
             {
                 enabled = false; // Congelado y sin nada puesto ni rodando: hasta que se reutilice (Activate).
             }
+
+            return false;
         }
 
         /// <summary>El sombrero o las gafas siguen puestos o por el aire: <see cref="StepLoosePieces"/> aún tiene que ocuparse.</summary>
@@ -853,9 +908,13 @@ namespace GranVia.Crowd
 
         private void WearGlasses()
         {
-            Transform loose = _glasses.transform;
-            loose.SetPositionAndRotation(_glassesBone.TransformPoint(_glassesPiece.Center), _glassesBone.rotation);
-            loose.localScale = Vector3.one * (_glassesBone.lossyScale.y / Mathf.Max(transform.lossyScale.y, 1e-5f));
+            _glasses.transform.SetPositionAndRotation(_glassesBone.TransformPoint(_glassesPiece.Center), _glassesBone.rotation);
+        }
+
+        /// <summary>A la talla de la cabeza, al ponérselas: cayendo ya no cambia.</summary>
+        private void FitGlasses()
+        {
+            _glasses.transform.localScale = Vector3.one * (_glassesBone.lossyScale.y / Mathf.Max(transform.lossyScale.y, 1e-5f));
         }
 
         /// <summary>Las gafas se escurren hacia delante de la cara y caen dando vueltas.</summary>
@@ -1009,6 +1068,7 @@ namespace GranVia.Crowd
         /// muslo o un brazo, un rodillo: en la cuesta de la Gran Vía no se paraban nunca, y al acabarse su tiempo se quedaban clavados
         /// de golpe, aún rodando. Con <paramref name="crowded"/> (muchos cayendo a la vez) también se frenan los cuerpos enteros
         /// casi quietos, para que suelten antes la física; con <paramref name="swarmed"/> (una oleada entera), un poco antes. Lo que vuela o sigue de pie (unas piernas sin tronco) cae como siempre.
+        /// Con las velocidades de la última <see cref="ReadVelocities"/>.
         /// </summary>
         /// <param name="street">Altura de la calle.</param>
         public float BrakeOnGround(ref WalkableHeightField street, bool crowded, bool swarmed = false)
@@ -1017,7 +1077,7 @@ namespace GranVia.Crowd
             bool broken = IsBroken;
             for (int i = 0; i < bodies.Length; i++)
             {
-                Vector3 velocity = bodies[i].linearVelocity;
+                Vector3 velocity = _velocities[i];
                 float speed = velocity.magnitude;
                 fastest = Mathf.Max(fastest, speed);
 
@@ -1088,20 +1148,54 @@ namespace GranVia.Crowd
             return first ? float.PositiveInfinity : Mathf.Sqrt(maxSqr);
         }
 
-        /// <summary>Centro del cuerpo (media de las piezas) y velocidad (m/s) a la que se mueve.</summary>
-        public Vector3 Center(out float speed)
+        /// <summary>Centro del cuerpo (media de las piezas).</summary>
+        public Vector3 Center()
         {
             Vector3 position = Vector3.zero;
-            Vector3 velocity = Vector3.zero;
             foreach (Rigidbody body in bodies)
             {
                 position += body.worldCenterOfMass;
-                velocity += body.linearVelocity;
             }
 
-            float share = 1f / Mathf.Max(bodies.Length, 1);
-            speed = velocity.magnitude * share;
-            return position * share;
+            return position * (1f / Mathf.Max(bodies.Length, 1));
+        }
+
+        /// <summary>Lo mismo, y a qué velocidad (m/s) se mueve (ver <see cref="MeanSpeed"/>).</summary>
+        public Vector3 Center(out float speed)
+        {
+            speed = MeanSpeed();
+            return Center();
+        }
+
+        /// <summary>Velocidad (m/s) a la que se mueve el cuerpo entero.</summary>
+        public float MeanSpeed()
+        {
+            ReadVelocities();
+            return ReadMeanSpeed;
+        }
+
+        private Vector3[] _velocities = System.Array.Empty<Vector3>();
+
+        /// <summary>Como <see cref="MeanSpeed"/>, en la última <see cref="ReadVelocities"/>.</summary>
+        public float ReadMeanSpeed { get; private set; }
+
+        /// <summary>Mira a qué velocidad va cada pieza: preguntárselo a la física es lo que cuesta, así que una vez vale para todos.</summary>
+        public void ReadVelocities()
+        {
+            if (_velocities.Length != bodies.Length)
+            {
+                _velocities = new Vector3[bodies.Length];
+            }
+
+            Vector3 sum = Vector3.zero;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                Vector3 velocity = bodies[i].linearVelocity;
+                _velocities[i] = velocity;
+                sum += velocity;
+            }
+
+            ReadMeanSpeed = sum.magnitude * (1f / Mathf.Max(bodies.Length, 1));
         }
 
         /// <summary>Tumbado: hacia dónde apunta la cabeza desde la cadera y si mira al cielo.</summary>
@@ -1291,6 +1385,13 @@ namespace GranVia.Crowd
             {
                 CopyBlock(block, material);
             }
+
+            if (_stillTints.Length < renderers.Length)
+            {
+                System.Array.Resize(ref _stillTints, renderers.Length);
+            }
+
+            _stillTints[index].Known = false;
         }
 
         private static void CopyBlock(MaterialPropertyBlock block, Material material)
@@ -1462,59 +1563,75 @@ namespace GranVia.Crowd
         {
             _lastGrey = grey;
             _lastCut = cut;
-            var linear = new Vector4(linearTint.r, linearTint.g, linearTint.b, linearTint.a);
-            Color gamma = linearTint.gamma; // Los materiales convierten su color de gamma a lineal; los bloques, no (ver CopyBlock).
+            if (_pending.Length < renderers.Length)
+            {
+                System.Array.Resize(ref _pending, renderers.Length);
+            }
+
+            var tint = new PartTint { Linear = new Vector4(linearTint.r, linearTint.g, linearTint.b, linearTint.a), Known = true };
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer meshRenderer = renderers[i];
-                LooseGrey loose = meshRenderer == _hatGrey.Renderer ? _hatGrey
-                    : meshRenderer == _glassesGrey.Renderer ? _glassesGrey : null;
+                LooseGrey loose = ReferenceEquals(meshRenderer, _hatGrey.Renderer) ? _hatGrey
+                    : ReferenceEquals(meshRenderer, _glassesGrey.Renderer) ? _glassesGrey : null;
                 if (meshRenderer == null || (loose == _hatGrey && !_hasHat) || (loose == _glassesGrey && _glassesPiece == null))
                 {
                     continue; // El sombrero o las gafas que este no lleva.
                 }
 
-                Vector4 partGrey = grey;
-                Vector4 partCut = cut;
+                tint.Grey = grey;
+                tint.Cut = cut;
                 if (loose != null && loose.Active)
                 {
-                    loose.Ink(grey, out partGrey, out partCut);
+                    loose.Ink(grey, out tint.Grey, out tint.Cut);
                 }
 
-                MaterialPropertyBlock block = Block(i);
-                block.SetVector(BaseColorId, linear);
-                block.SetVector(GreyId, partGrey);
-                block.SetVector(CutId, partCut);
+                _pending[i] = tint;
                 if (!WearsOwn(i))
                 {
-                    Paint(i, block);
+                    Paint(i, Block(i));
                 }
                 else if (loose != null || !_still)
                 {
-                    TintMaterial(_ownMaterials[i], gamma, partGrey, partCut);
+                    TintMaterial(_ownMaterials[i], tint, _ownTints[i]);
+                    _ownTints[i] = tint;
                 }
 
                 if (_still && loose == null && _stillMaterials != null && i < _stillMaterials.Length && _stillMaterials[i] != null)
                 {
                     foreach (Material material in _stillMaterials[i])
                     {
-                        TintMaterial(material, gamma, partGrey, partCut);
+                        TintMaterial(material, tint, _stillTints[i]);
                     }
+
+                    _stillTints[i] = tint;
                 }
             }
         }
 
-        /// <summary>Lo que cambia en cada fotograma, directo al material: pasarlo por el bloque eran once llamadas en vez de tres.</summary>
-        private static void TintMaterial(Material material, Color gamma, Vector4 grey, Vector4 cut)
+        /// <summary>Directo al material, y solo lo que ha cambiado desde <paramref name="last"/> (lo que ya lleva).</summary>
+        private static void TintMaterial(Material material, in PartTint tint, in PartTint last)
         {
             if (material == null)
             {
                 return;
             }
 
-            material.SetColor(BaseColorId, gamma);
-            material.SetVector(GreyId, grey);
-            material.SetVector(CutId, cut);
+            if (!last.Known || !last.Linear.Equals(tint.Linear))
+            {
+                // Los materiales convierten su color de gamma a lineal; los bloques, no (ver CopyBlock).
+                material.SetColor(BaseColorId, ((Color)tint.Linear).gamma);
+            }
+
+            if (!last.Known || !last.Grey.Equals(tint.Grey))
+            {
+                material.SetVector(GreyId, tint.Grey);
+            }
+
+            if (!last.Known || !last.Cut.Equals(tint.Cut))
+            {
+                material.SetVector(CutId, tint.Cut);
+            }
         }
 
         // ------------------------------------------------------------ Desmembrado (ver CrowdDismember)
@@ -1661,7 +1778,7 @@ namespace GranVia.Crowd
             _cutSource = _body.sharedMesh;
             _cutWholeMaterial = WholeMaterial();
             _body.sharedMesh = cut.Mesh;
-            _body.sharedMaterial = CutMaterial(_cutWholeMaterial);
+            SetBodyMaterial(CutMaterial(_cutWholeMaterial));
 
             // Los trozos se alejan mucho de la cadera: caja de dibujo grande para que no desaparezcan según se mire.
             Vector3 scale = hips.lossyScale;
@@ -1780,7 +1897,7 @@ namespace GranVia.Crowd
             _cutSource = _body.sharedMesh;
             _cutWholeMaterial = WholeMaterial();
             _body.sharedMesh = half;
-            _body.sharedMaterial = CutMaterial(_cutWholeMaterial);
+            SetBodyMaterial(CutMaterial(_cutWholeMaterial));
 
             // Los miembros de la mitad que no está: sin collider.
             int hidden = _half > 0
@@ -1883,7 +2000,7 @@ namespace GranVia.Crowd
             if (_half != 0)
             {
                 _half = 0;
-                _body.sharedMaterial = _cutWholeMaterial;
+                SetBodyMaterial(_cutWholeMaterial);
                 if (_cutSource != null && _body.sharedMesh == _halfMesh)
                 {
                     _body.sharedMesh = _cutSource; // Si nadie la ha vestido con otra (Dress), la de siempre.
@@ -1900,7 +2017,7 @@ namespace GranVia.Crowd
             }
 
             _plan = default;
-            _body.sharedMaterial = _cutWholeMaterial;
+            SetBodyMaterial(_cutWholeMaterial);
             if (_cutSource != null && _cut != null && _body.sharedMesh == _cut.Mesh)
             {
                 _body.sharedMesh = _cutSource; // Si nadie la ha vestido con otra (Dress), la de siempre.

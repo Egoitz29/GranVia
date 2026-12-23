@@ -16,41 +16,15 @@ namespace GranVia.Gameplay
         private const int BirdsPerFlock = 15;
         private const int JetCount = 12;
 
-        private static readonly int FlapId = Shader.PropertyToID("_Flap");
-        private static readonly int FlapTipId = Shader.PropertyToID("_FlapTip");
-        private static readonly int DarkId = Shader.PropertyToID("_Dark");
         private static readonly Color LeafDark = InkFx.Hex(0x4E7A3C);
         private static readonly Color LeafLight = InkFx.Hex(0x8DB359);
         private static readonly Color LeafRust = InkFx.Hex(0xC9773E);
         private static readonly Color LeafAmber = InkFx.Hex(0xE0A04F);
 
-        private struct Bird
-        {
-            public Transform Body;
-            public MeshRenderer Renderer;
-            public Vector3 Offset;
-            public float Seed;
-        }
-
-        private struct Flock
-        {
-            public Vector3 Center;
-            public float Radius;
-            public float Height;
-            public float Speed;
-            public float Phase;
-            public float Fright;
-            public float Lift; // Lo que suben por el susto (0..1): sin saltos.
-            public Vector3 Home; // El centro del corro ahora mismo, ya a su altura.
-        }
-
-        private readonly Bird[] _birds = new Bird[Flocks * BirdsPerFlock];
-        private readonly Flock[] _flocks = new Flock[Flocks];
         private StreetEnvironment _street;
         private Mesh _birdMesh;
         private Material _waterMaterial;
         private Material _steamMaterial;
-        private MaterialPropertyBlock _block;
         private ParticleSystem _leaves;
         private ParticleSystem _water;
         private ParticleSystem[] _steam;
@@ -77,7 +51,6 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            _block = new MaterialPropertyBlock();
             // Agua y vapor de la misma familia que los efectos de la Muerte (InkFx, Docs/GuiaDeEstilo.md): goterones
             // pintados que se comen desde el borde y bocanadas de humo con sombra lila y filo de tinta parda.
             _waterMaterial = InkFx.Painted("Chorros", InkFx.Drop, 1f, 1f);
@@ -100,7 +73,7 @@ namespace GranVia.Gameplay
 
             Destroy(_wings);
             DestroyWave();
-            Destroy(_birdMesh);
+            DestroyBirds();
             Destroy(_waterMaterial);
             Destroy(_steamMaterial);
         }
@@ -119,266 +92,6 @@ namespace GranVia.Gameplay
             StartHunts(view.transform);
             BlowLeaves(view.transform);
             PourWater(view.transform.position);
-        }
-
-        // ------------------------------------------------------------ Aves
-
-        /// <summary>Para las capturas de prueba (DevCapture): la paloma número index.</summary>
-        internal static Transform DebugBird(int index)
-        {
-            CityLife life = FindAnyObjectByType<CityLife>();
-            return life != null && life._ready ? life._birds[Mathf.Clamp(index, 0, life._birds.Length - 1)].Body : null;
-        }
-
-        private void CreateBirds(Material material)
-        {
-            _birdMesh = BirdMesh();
-            Rect walkable = _street.WalkableBounds;
-            var random = new System.Random(91);
-            float Range(float a, float b) => Mathf.Lerp(a, b, (float)random.NextDouble());
-            for (int f = 0; f < Flocks; f++)
-            {
-                _flocks[f] = new Flock
-                {
-                    Center = new Vector3(Mathf.Lerp(walkable.xMin + 50f, walkable.xMax - 50f, (f + 0.5f) / Flocks), 0f, walkable.center.y + Range(-14f, 14f)),
-                    Radius = Range(20f, 33f),
-                    Height = Range(17f, 34f),
-                    Speed = Range(8f, 11f) * (random.Next(2) == 0 ? 1f : -1f),
-                    Phase = Range(0f, 6f),
-                };
-                for (int i = 0; i < BirdsPerFlock; i++)
-                {
-                    var body = new GameObject("Paloma");
-                    body.transform.SetParent(transform, false);
-                    body.AddComponent<MeshFilter>().sharedMesh = _birdMesh;
-                    var meshRenderer = body.AddComponent<MeshRenderer>();
-                    meshRenderer.sharedMaterial = material;
-                    meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    _birds[f * BirdsPerFlock + i] = new Bird
-                    {
-                        Body = body.transform,
-                        Renderer = meshRenderer,
-                        Offset = new Vector3(Range(-5f, 5f), Range(-2f, 2f), Range(-4f, 4f)),
-                        Seed = Range(0f, 10f),
-                    };
-                }
-            }
-        }
-
-        private void MoveBirds(Vector3 eye)
-        {
-            // Una matanza las espanta.
-            int dead = 0;
-            if (Crowd.CrowdCommands.TryGetPopulation(out Crowd.CrowdPopulation population))
-            {
-                dead = population.Dead;
-            }
-
-            bool slaughter = dead - _lastDead >= 4 && dead - _lastDead < 4000;
-            _lastDead = dead;
-
-            float gone = 1f - CityState.Alive;
-            float dark = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.6f, gone));
-            float time = Time.time;
-            for (int f = 0; f < Flocks; f++)
-            {
-                Flock flock = _flocks[f];
-
-                // Con la ciudad medio muerta (o con la bandada de la Muerte cazando), los cuervos hacen corro sobre la Muerte.
-                float crow = f < HuntFlocks ? Mathf.Max(dark, HuntBlend) : dark;
-                Vector3 home = Vector3.Lerp(flock.Center, new Vector3(eye.x, 0f, eye.z), f < 3 ? crow : 0f);
-                float height = Mathf.Lerp(flock.Height, HuntHeight, f < HuntFlocks ? HuntBlend : 0f);
-                if (slaughter && Vector2.Distance(new Vector2(home.x, home.z), new Vector2(eye.x, eye.z)) < 70f)
-                {
-                    flock.Fright = 1f;
-                }
-
-                flock.Fright = Mathf.MoveTowards(flock.Fright, 0f, Time.deltaTime / 6f);
-                flock.Lift = Mathf.Lerp(flock.Lift, flock.Fright, 1f - Mathf.Exp(-1.2f * Time.deltaTime));
-                flock.Phase += Time.deltaTime * flock.Speed * (1f + 1.1f * flock.Lift) / flock.Radius;
-                flock.Home = new Vector3(home.x, _street.Layout.GroundHeight(home.x, home.z) + height, home.z);
-                _flocks[f] = flock;
-
-                for (int i = 0; i < BirdsPerFlock; i++)
-                {
-                    Bird bird = _birds[f * BirdsPerFlock + i];
-                    Vector3 position = OrbitPoint(f * BirdsPerFlock + i, 0f);
-                    position = HuntPosition(f * BirdsPerFlock + i, position, out float huntFlap);
-                    position = ChargePosition(f * BirdsPerFlock + i, position, ref huntFlap);
-                    Vector3 step = position - bird.Body.position;
-                    bird.Body.position = position;
-                    if (step.sqrMagnitude > 1e-6f && step.sqrMagnitude < 25f)
-                    {
-                        int index = f * BirdsPerFlock + i;
-                        _birdVelocity[index] = Vector3.Lerp(_birdVelocity[index], step / Mathf.Max(Time.deltaTime, 1e-4f), 1f - Mathf.Exp(-12f * Time.deltaTime));
-
-                        // En las curvas se tumba hacia dentro.
-                        Vector3 lean = Vector3.ProjectOnPlane(step.normalized - bird.Body.forward, Vector3.up);
-                        bird.Body.rotation = Quaternion.Slerp(bird.Body.rotation, Quaternion.LookRotation(step, Vector3.up + 2f * lean), 8f * Time.deltaTime);
-                    }
-
-                    // Aletea a rachas y planea entre medias.
-                    float glide = Mathf.Clamp01(0.5f + 1.6f * Mathf.Sin(time * 0.6f + bird.Seed * 2f) + flock.Fright);
-                    bird.Body.localScale = Vector3.one * Mathf.Lerp(1f, 1.7f, crow);
-                    // La punta va detrás del hombro (el ala se dobla); planeando, las alas algo levantadas en uve.
-                    float beat = time * Mathf.Lerp(17f, 11f, crow) + bird.Seed * 6f;
-                    float strength = Mathf.Lerp(0.12f, 1f, glide);
-                    float dihedral = (1f - glide) * 0.12f;
-                    float wing = float.IsNaN(huntFlap) ? Mathf.Sin(beat) * strength + dihedral : huntFlap;
-                    float wingTip = float.IsNaN(huntFlap) ? Mathf.Sin(beat - 0.9f) * strength * 1.15f + dihedral : huntFlap * 1.15f;
-                    _block.SetFloat(FlapId, wing);
-                    _block.SetFloat(FlapTipId, wingTip);
-                    _block.SetFloat(DarkId, crow);
-                    bird.Renderer.SetPropertyBlock(_block);
-                }
-            }
-        }
-
-        /// <summary>El sitio del ave en el corro de su bandada dentro de <paramref name="ahead"/> segundos (si el corro no se mueve).</summary>
-        private Vector3 OrbitPoint(int index, float ahead)
-        {
-            Flock flock = _flocks[index / BirdsPerFlock];
-            Bird bird = _birds[index];
-            float time = Time.time + ahead;
-            float phase = flock.Phase + ahead * flock.Speed * (1f + 1.1f * flock.Lift) / flock.Radius;
-            float angle = phase + index % BirdsPerFlock * 0.055f + 0.1f * Mathf.Sin(time * 0.5f + bird.Seed);
-            float radius = flock.Radius * (1f + 0.2f * Mathf.Sin(angle * 2f + flock.Center.x));
-            Vector3 position = flock.Home + new Vector3(Mathf.Cos(angle) * radius * 1.35f, 0f, Mathf.Sin(angle) * radius * 0.85f) + bird.Offset;
-            position.y += 2.5f * Mathf.Sin(angle * 1.3f + flock.Center.x) + 9f * flock.Lift + 0.4f * Mathf.Sin(time * 2f + bird.Seed * 3f);
-            return position;
-        }
-
-        /// <summary>
-        /// Una paloma de pocos triángulos con las caras planas y el color en los vértices (sRGB, de la paleta):
-        /// cabeza con pico, cuello con un brillo turquesa, cuerpo en dos tramos, cola en abanico con la punta
-        /// oscura y alas de dos piezas (cobertoras claras con la barra oscura, primarias oscuras). uv.x: cuánto
-        /// sube al aletear; uv.y: 1 en la punta del ala, que va con retraso.
-        /// </summary>
-        private static Mesh BirdMesh()
-        {
-            Color head = Color.Lerp(InkFx.Asphalt, InkFx.Granite, 0.35f);
-            Color neck = Color.Lerp(InkFx.Asphalt, InkFx.AuraCyan, 0.2f);
-            Color back = Color.Lerp(InkFx.Granite, InkFx.Asphalt, 0.3f);
-            Color belly = Color.Lerp(InkFx.Granite, InkFx.Cornice, 0.25f);
-            Color beak = Color.Lerp(InkFx.InkBrown, InkFx.Granite, 0.25f);
-            Color covert = Color.Lerp(InkFx.Granite, InkFx.Cornice, 0.3f);
-            Color bar = Color.Lerp(InkFx.Asphalt, InkFx.Ink, 0.25f);
-            Color primary = Color.Lerp(InkFx.Asphalt, InkFx.Granite, 0.2f);
-
-            var vertices = new List<Vector3>();
-            var normals = new List<Vector3>();
-            var colors = new List<Color>();
-            var uv = new List<Vector2>();
-
-            // Caras del cuerpo: normal hacia fuera del eje del ave, para que el sombreado escalone el volumen.
-            void Face(Vector3 a, Vector3 b, Vector3 c, Color color)
-            {
-                Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
-                Vector3 centroid = (a + b + c) / 3f;
-                if (Vector3.Dot(normal, centroid - new Vector3(0f, 0.025f, centroid.z)) < 0f)
-                {
-                    normal = -normal;
-                }
-
-                foreach (Vector3 p in new[] { a, b, c })
-                {
-                    vertices.Add(p);
-                    normals.Add(normal);
-                    colors.Add(color);
-                    uv.Add(Vector2.zero);
-                }
-            }
-
-            // Piezas planas (alas y cola): normal hacia arriba; las alas, con su peso de aleteo.
-            void Flat(Vector3 a, Vector3 b, Vector3 c, Color color, bool wing)
-            {
-                foreach (Vector3 p in new[] { a, b, c })
-                {
-                    vertices.Add(p);
-                    normals.Add(Vector3.up);
-                    colors.Add(color);
-                    float reach = Mathf.Abs(p.x) - 0.035f;
-                    uv.Add(wing && reach > 0f ? new Vector2(reach, Mathf.Clamp01((Mathf.Abs(p.x) - 0.2f) / 0.24f)) : Vector2.zero);
-                }
-            }
-
-            void Ring(Vector3[] front, Vector3[] rear, Color top, Color bottom)
-            {
-                for (int k = 0; k < 4; k++)
-                {
-                    int n = (k + 1) % 4;
-                    Color color = k == 1 || k == 2 ? bottom : top; // las dos caras de abajo son la tripa
-                    Face(front[k], front[n], rear[n], color);
-                    Face(front[k], rear[n], rear[k], color);
-                }
-            }
-
-            // Secciones del cuerpo (arriba, derecha, abajo, izquierda), de delante atrás.
-            Vector3[] skull = { new(0f, 0.07f, 0.14f), new(0.032f, 0.04f, 0.14f), new(0f, 0.012f, 0.14f), new(-0.032f, 0.04f, 0.14f) };
-            Vector3[] chest = { new(0f, 0.075f, 0.07f), new(0.058f, 0.02f, 0.07f), new(0f, -0.045f, 0.07f), new(-0.058f, 0.02f, 0.07f) };
-            Vector3[] hips = { new(0f, 0.06f, -0.06f), new(0.05f, 0.012f, -0.06f), new(0f, -0.04f, -0.06f), new(-0.05f, 0.012f, -0.06f) };
-            var nose = new Vector3(0f, 0.042f, 0.195f);
-            var rump = new Vector3(0f, 0.025f, -0.15f);
-
-            for (int k = 0; k < 4; k++)
-            {
-                Face(skull[k], skull[(k + 1) % 4], nose, head);
-                Face(hips[k], hips[(k + 1) % 4], rump, k == 1 || k == 2 ? belly : back);
-            }
-
-            Ring(skull, chest, neck, neck);
-            Ring(chest, hips, back, belly);
-
-            // Pico: una pirámide fina.
-            var tip = new Vector3(0f, 0.034f, 0.245f);
-            Vector3[] beakBase = { new(0.009f, 0.046f, 0.188f), new(0f, 0.028f, 0.188f), new(-0.009f, 0.046f, 0.188f) };
-            for (int k = 0; k < 3; k++)
-            {
-                Face(beakBase[k], beakBase[(k + 1) % 3], tip, beak);
-            }
-
-            // Cola en abanico, con la punta oscura.
-            Vector3 tailL = new(-0.028f, 0.03f, -0.12f), tailR = new(0.028f, 0.03f, -0.12f);
-            Vector3 midL = new(-0.058f, 0.024f, -0.23f), midR = new(0.058f, 0.024f, -0.23f);
-            Vector3 endL = new(-0.075f, 0.02f, -0.29f), endR = new(0.075f, 0.02f, -0.29f);
-            Flat(tailL, tailR, midR, back, false);
-            Flat(tailL, midR, midL, back, false);
-            Flat(midL, midR, endR, bar, false);
-            Flat(midL, endR, endL, bar, false);
-
-            // Alas: espejo de la derecha.
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Vector3 W(float x, float y, float z) => new(x * s, y, z);
-                Vector3 rootFront = W(0.035f, 0.045f, 0.075f), rootBack = W(0.035f, 0.045f, -0.06f);
-                Vector3 elbowFront = W(0.2f, 0.05f, 0.07f), elbowBack = W(0.2f, 0.05f, -0.085f);
-                Vector3 rootBar = Vector3.Lerp(rootFront, rootBack, 0.62f), elbowBar = Vector3.Lerp(elbowFront, elbowBack, 0.62f);
-                Vector3 lead = W(0.33f, 0.05f, 0.04f), wingTip = W(0.44f, 0.045f, -0.07f), trail = W(0.3f, 0.05f, -0.105f);
-
-                Flat(rootFront, elbowFront, elbowBar, covert, true);
-                Flat(rootFront, elbowBar, rootBar, covert, true);
-                Flat(rootBar, elbowBar, elbowBack, bar, true);
-                Flat(rootBar, elbowBack, rootBack, bar, true);
-                Flat(elbowFront, lead, elbowBack, primary, true);
-                Flat(lead, wingTip, trail, primary, true);
-                Flat(lead, trail, elbowBack, primary, true);
-            }
-
-            var triangles = new int[vertices.Count];
-            for (int i = 0; i < triangles.Length; i++)
-            {
-                triangles[i] = i;
-            }
-
-            var mesh = new Mesh { name = "Paloma" };
-            mesh.SetVertices(vertices);
-            mesh.SetNormals(normals);
-            mesh.SetColors(colors);
-            mesh.SetUVs(0, uv);
-            mesh.triangles = triangles;
-            // El aleteo sube las alas fuera de la malla quieta.
-            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1.2f);
-            return mesh;
         }
 
         // ------------------------------------------------------------ Hojas

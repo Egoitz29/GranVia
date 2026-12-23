@@ -296,6 +296,7 @@ namespace GranVia.Gameplay
             {
                 part.shadowCastingMode = ShadowCastingMode.Off;
                 part.receiveShadows = false;
+                ArmsPass.KeepInSight(part);
                 Material[] materials = part.sharedMaterials;
                 for (int i = 0; i < materials.Length; i++)
                 {

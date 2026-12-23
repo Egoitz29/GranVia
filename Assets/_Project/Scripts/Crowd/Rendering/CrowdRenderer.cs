@@ -117,6 +117,7 @@ namespace GranVia.Crowd
         private bool _paintAll;
         private bool _open;
         private NativeArray<CrowdBounds> _bounds;
+        private NativeReference<CrowdBounds> _whole;
         private JobHandle _written;
         private JobHandle _culling;
 
@@ -160,6 +161,7 @@ namespace GranVia.Crowd
             }
 
             _paintCount = new NativeArray<int>(1, Allocator.Persistent);
+            _whole = new NativeReference<CrowdBounds>(Allocator.Persistent);
             RenderPipelineManager.beginContextRendering += OnBeginRendering;
         }
 
@@ -172,6 +174,7 @@ namespace GranVia.Crowd
             _group.Dispose();
             _pairs.Dispose();
             _paintCount.Dispose();
+            _whole.Dispose();
         }
 
         /// <summary>
@@ -232,16 +235,11 @@ namespace GranVia.Crowd
                 return;
             }
 
-            CrowdBounds bounds = CrowdBounds.Empty;
-            foreach (CrowdBounds part in _bounds)
-            {
-                bounds.Min = math.min(bounds.Min, part.Min);
-                bounds.Max = math.max(bounds.Max, part.Max);
-            }
-
             if (_count > 0)
             {
-                _group.SetGlobalBounds(new Bounds(0.5f * (bounds.Min + bounds.Max), bounds.Max - bounds.Min));
+                new JoinBoundsJob { Parts = _bounds, Whole = _whole }.Run();
+                CrowdBounds whole = _whole.Value;
+                _group.SetGlobalBounds(new Bounds(0.5f * (whole.Min + whole.Max), whole.Max - whole.Min));
                 Dispatch(_move, _moves[_turn], _capacity);
             }
 
@@ -461,6 +459,26 @@ namespace GranVia.Crowd
     {
         public int Key;
         public int Slot;
+    }
+
+    /// <summary>Junta las cajas de todos los trozos de la multitud en una.</summary>
+    [BurstCompile]
+    public struct JoinBoundsJob : IJob
+    {
+        [ReadOnly] public NativeArray<CrowdBounds> Parts;
+        [WriteOnly] public NativeReference<CrowdBounds> Whole;
+
+        public void Execute()
+        {
+            CrowdBounds whole = CrowdBounds.Empty;
+            foreach (CrowdBounds part in Parts)
+            {
+                whole.Min = math.min(whole.Min, part.Min);
+                whole.Max = math.max(whole.Max, part.Max);
+            }
+
+            Whole.Value = whole;
+        }
     }
 
     /// <summary>Aparta a los que se ven desde una cámara o en una sombra. Cada bloque de peatones escribe en su trozo.</summary>

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using GranVia.Crowd;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -160,9 +162,12 @@ namespace GranVia.Gameplay
         [Tooltip("Segundos entre almas para que cuente como racha (el sonido sube).")]
         [SerializeField, Min(0.05f)] private float streakWindow = 0.8f;
 
-        private readonly List<Orb> _orbs = new List<Orb>();
-        private readonly Dictionary<uint, int> _orbIndexById = new Dictionary<uint, int>();
-        private ParticleSystem.Particle[] _particles;
+        private NativeList<Orb> _orbs;
+        private NativeHashMap<uint, int> _orbIndexById;
+        private NativeArray<ParticleSystem.Particle> _particles;
+
+        /// <summary>Lo que sueltan las almas en este fotograma (ver <see cref="FlyJob"/>).</summary>
+        private NativeList<Puff> _puffs;
         private ParticleSystem _orbSystem;
         private ParticleSystem _gasSystem;
         private Material _gasMaterial;
@@ -238,7 +243,10 @@ namespace GranVia.Gameplay
             _threadMaterial = CreateMaterial("Hilo de alma", _threadTexture, Color.white);
             _orbSystem = CreateOrbSystem();
             _gasSystem = CreateGasSystem();
-            _particles = new ParticleSystem.Particle[maxInFlight * 2 + 16];
+            _orbs = new NativeList<Orb>(maxInFlight, Allocator.Persistent);
+            _orbIndexById = new NativeHashMap<uint, int>(maxInFlight, Allocator.Persistent);
+            _particles = new NativeArray<ParticleSystem.Particle>(maxInFlight * 2 + 16, Allocator.Persistent);
+            _puffs = new NativeList<Puff>(64, Allocator.Persistent);
             CreateAudio();
         }
 
@@ -254,6 +262,10 @@ namespace GranVia.Gameplay
                 _bank.SoulsChanged -= OnBankChanged;
             }
 
+            _orbs.Dispose();
+            _orbIndexById.Dispose();
+            _particles.Dispose();
+            _puffs.Dispose();
             Destroy(_gasMaterial);
             Destroy(_gasTexture);
             Destroy(_threadMaterial);
@@ -339,7 +351,7 @@ namespace GranVia.Gameplay
 
                 Vector3 origin = events[i].Position;
                 float distanceSq = (origin - eye).sqrMagnitude;
-                if (!canFly || _orbs.Count >= maxInFlight || spawnedNow >= maxSpawnsPerFrame || distanceSq > maxDistanceSq)
+                if (!canFly || _orbs.Length >= maxInFlight || spawnedNow >= maxSpawnsPerFrame || distanceSq > maxDistanceSq)
                 {
                     direct += perDeath;
                     continue;
@@ -381,7 +393,7 @@ namespace GranVia.Gameplay
                 SplashShare = indexInBatch < 8 ? 1f : 0.35f,
             };
 
-            _orbIndexById[id] = _orbs.Count;
+            _orbIndexById[id] = _orbs.Length;
             _orbs.Add(orb);
             Pending += value;
 
@@ -441,104 +453,256 @@ namespace GranVia.Gameplay
 
         private void UpdateOrbs(float deltaTime)
         {
-            if (_orbs.Count == 0 && _orbSystem.particleCount == 0)
+            if (_orbs.Length == 0 && _orbSystem.particleCount == 0)
             {
                 return;
             }
 
-            Camera camera = Camera.main;
-            Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
-            Vector3 look = camera != null ? camera.transform.forward : Vector3.forward;
-            float time = Time.time;
-
             // Con muchas almas a la vez (o el gas ya lleno) cada estela se hace más rala: el total no se dispara.
-            float crowd = 1f + _orbs.Count / 30f;
+            float crowd = 1f + _orbs.Length / 30f;
             if (_gasSystem.particleCount > maxGasParticles * 0.8f)
             {
                 crowd *= 2.5f;
             }
 
-            int count = _orbSystem.GetParticles(_particles);
-            for (int p = 0; p < count; p++)
+            for (int i = 0; i < _orbs.Length; i++)
             {
-                ref ParticleSystem.Particle particle = ref _particles[p];
-                if (!_orbIndexById.TryGetValue(particle.randomSeed, out int index))
-                {
-                    particle.remainingLifetime = 0f; // Ya llegó: se apaga y su rastro se desvanece solo.
-                    continue;
-                }
+                FollowBody(ref _orbs.ElementAt(i), deltaTime);
+            }
 
-                Orb orb = _orbs[index];
-                if (!orb.Released)
-                {
-                    WaitForBody(ref orb, deltaTime);
-                }
-                else
-                {
-                    orb.Age += deltaTime;
-                }
+            var sight = new Sight(Camera.main, hipDrop);
+            int count = _orbSystem.GetParticles(_particles);
+            _puffs.Clear();
+            new FlyJob
+            {
+                Particles = _particles,
+                Count = count,
+                Orbs = _orbs.AsArray(),
+                IndexById = _orbIndexById,
+                Puffs = _puffs,
+                View = sight,
+                Time = Time.time,
+                DeltaTime = deltaTime,
+                Frame = (uint)Time.frameCount,
+                Crowd = crowd,
+                RiseTime = riseTime,
+                ThreadWidth = threadWidth,
+                RiseWispsPerSecond = riseWispsPerSecond,
+                Arc = arc,
+                HipDrop = hipDrop,
+                DropHeight = dropHeight,
+                DropForward = dropForward,
+                DropSide = dropSide,
+                WispSpacing = wispSpacing,
+                InheritVelocity = inheritVelocity,
+            }.Run();
+            _orbSystem.SetParticles(_particles, count);
+            foreach (Puff puff in _puffs)
+            {
+                Release(puff, sight);
+            }
 
+            // Las que han llegado: efectos y fuera de la lista.
+            for (int i = _orbs.Length - 1; i >= 0; i--)
+            {
+                if (_orbs[i].Arrived)
+                {
+                    Arrive(_orbs[i]);
+                    RemoveOrb(i);
+                }
+            }
+        }
+
+        /// <summary>El alma y su cuerpo: espera a que se pare y, hasta que sale volando, brota de él por si aún se mueve un poco.</summary>
+        private void FollowBody(ref Orb orb, float deltaTime)
+        {
+            if (!orb.Released)
+            {
+                WaitForBody(ref orb, deltaTime);
+            }
+            else
+            {
+                orb.Age += deltaTime;
+            }
+
+            if (orb.Released && orb.Age - orb.Delay < riseTime && _ragdolls != null && _ragdolls.TryGetBodyPosition(orb.Agent, out Vector3 hips))
+            {
+                Vector3 body = hips + Vector3.up * 0.15f;
+                orb.Origin = Vector3.Lerp(orb.Origin, body, 1f - Mathf.Exp(-25f * deltaTime));
+            }
+        }
+
+        /// <summary>Suelta lo que ha pedido un alma.</summary>
+        private void Release(in Puff puff, in Sight sight)
+        {
+            switch (puff.Kind)
+            {
+                case PuffKind.Rise:
+                    Vector3 rise = Vector3.up * UnityEngine.Random.Range(0.35f, 0.8f) + UnityEngine.Random.insideUnitSphere * 0.25f;
+                    EmitWisp(puff.At + UnityEngine.Random.insideUnitSphere * 0.12f, rise, puff.Size, puff.Strength, sight.Eye, sight.Look);
+                    break;
+                case PuffKind.Wisp:
+                    EmitWisp(puff.At, puff.Toward, puff.Size, puff.Strength, sight.Eye, sight.Look);
+                    break;
+                case PuffKind.Gulp:
+                    Gulp(puff.At, puff.Toward, puff.Strength);
+                    break;
+            }
+        }
+
+        /// <summary>Lo que se pregunta a la cámara: una vez por fotograma, no por cada alma.</summary>
+        private readonly struct Sight
+        {
+            public readonly bool Known;
+            public readonly Vector3 Eye;
+            public readonly Vector3 Look;
+
+            /// <summary>El centro de la cadera de la Muerte, fuera de la vista mirando al frente.</summary>
+            public readonly Vector3 Hip;
+            public readonly Vector3 Ahead;
+            public readonly Vector3 Right;
+
+            public Sight(Camera camera, float hipDrop)
+            {
+                Known = camera != null;
+                Transform view = Known ? camera.transform : null;
+                Eye = Known ? view.position : Vector3.zero;
+                Look = Known ? view.forward : Vector3.forward;
+                Ahead = Vector3.ProjectOnPlane(Look, Vector3.up).normalized;
+                Right = Vector3.Cross(Vector3.up, Ahead);
+                Hip = Eye + Ahead * 0.45f + Vector3.down * hipDrop;
+            }
+        }
+
+        private enum PuffKind : byte
+        {
+            /// <summary>El cuerpo exhala una voluta que sube.</summary>
+            Rise,
+
+            /// <summary>Una voluta de la estela.</summary>
+            Wisp,
+
+            /// <summary>El trago, al llegar (<see cref="SoulCollectFx.Gulp"/>).</summary>
+            Gulp,
+        }
+
+        private struct Puff
+        {
+            public PuffKind Kind;
+            public Vector3 At;
+
+            /// <summary>La velocidad de la voluta, o hacia dónde va el trago.</summary>
+            public Vector3 Toward;
+            public float Size;
+            public float Strength;
+        }
+
+        /// <summary>
+        /// Mueve todas las almas (la partícula de cada una es la cabeza de su hilo) y apunta el humo que sueltan. En Burst:
+        /// en plena matanza vuelan 150 a la vez.
+        /// </summary>
+        [BurstCompile]
+        private struct FlyJob : IJob
+        {
+            public NativeArray<ParticleSystem.Particle> Particles;
+            public int Count;
+            public NativeArray<Orb> Orbs;
+            [ReadOnly] public NativeHashMap<uint, int> IndexById;
+            public NativeList<Puff> Puffs;
+            public Sight View;
+            public float Time;
+            public float DeltaTime;
+            public uint Frame;
+
+            /// <summary>Veces que se abre la separación entre volutas.</summary>
+            public float Crowd;
+            public float RiseTime;
+            public float ThreadWidth;
+            public float RiseWispsPerSecond;
+            public float Arc;
+            public float HipDrop;
+            public float DropHeight;
+            public float DropForward;
+            public float DropSide;
+            public float WispSpacing;
+            public float InheritVelocity;
+
+            public void Execute()
+            {
+                for (int p = 0; p < Count; p++)
+                {
+                    ParticleSystem.Particle particle = Particles[p];
+                    if (IndexById.TryGetValue(particle.randomSeed, out int index))
+                    {
+                        Orb orb = Orbs[index];
+                        Fly(ref orb, ref particle);
+                        Orbs[index] = orb;
+                    }
+                    else
+                    {
+                        particle.remainingLifetime = 0f; // Ya llegó: se apaga y su rastro se desvanece solo.
+                    }
+
+                    Particles[p] = particle;
+                }
+            }
+
+            private void Fly(ref Orb orb, ref ParticleSystem.Particle particle)
+            {
+                Vector3 eye = View.Eye;
                 float age = orb.Released ? orb.Age - orb.Delay : -1f;
-
-                // Hasta que sale volando, brota del cadáver por si aún se mueve un poco.
-                if (orb.Released && age < riseTime && _ragdolls != null && _ragdolls.TryGetBodyPosition(orb.Agent, out Vector3 hips))
-                {
-                    Vector3 body = hips + Vector3.up * 0.15f;
-                    orb.Origin = Vector3.Lerp(orb.Origin, body, 1f - Mathf.Exp(-25f * deltaTime));
-                }
-
                 Vector3 position;
                 float size = 0f; // Grosor del hilo (la partícula no se ve: solo su rastro).
                 if (age < 0f)
                 {
                     position = orb.Origin;
                 }
-                else if (age < riseTime)
+                else if (age < RiseTime)
                 {
                     // Se arranca del cuerpo: el vapor brota, se hincha y sube, como si tirara de él.
-                    float k = Mathf.Clamp01(age / riseTime);
+                    float k = Mathf.Clamp01(age / RiseTime);
                     float ease = 1f - (1f - k) * (1f - k);
                     float shake = 0.02f * (1f - k);
                     position = orb.Origin
                         + Vector3.up * (orb.Lift * ease)
-                        + new Vector3(Mathf.Sin(time * 61f + orb.Id), Mathf.Sin(time * 47f + orb.Id * 3f), Mathf.Cos(time * 53f + orb.Id)) * shake;
-                    size = (threadWidth + 0.008f * Vector3.Distance(position, eye)) * k;
+                        + new Vector3(Mathf.Sin(Time * 61f + orb.Id), Mathf.Sin(Time * 47f + orb.Id * 3f), Mathf.Cos(Time * 53f + orb.Id)) * shake;
+                    size = (ThreadWidth + 0.008f * Vector3.Distance(position, eye)) * k;
 
                     // El cuerpo exhala volutas que suben (por tiempo: aún casi no se mueve).
-                    if (Hash01(orb.Id * 31u + (uint)Time.frameCount) < riseWispsPerSecond * orb.SplashShare * deltaTime / crowd)
+                    if (Hash01(orb.Id * 31u + Frame) < RiseWispsPerSecond * orb.SplashShare * DeltaTime / Crowd)
                     {
-                        Vector3 rise = Vector3.up * UnityEngine.Random.Range(0.35f, 0.8f) + UnityEngine.Random.insideUnitSphere * 0.25f;
-                        EmitWisp(position + UnityEngine.Random.insideUnitSphere * 0.12f, rise, 0.6f + 0.5f * k, 1f, eye, look);
+                        Puffs.Add(new Puff { Kind = PuffKind.Rise, At = position, Size = 0.6f + 0.5f * k, Strength = 1f });
                     }
                 }
                 else
                 {
                     // Sube alto en arco y cae casi en vertical, de arriba abajo, hasta la cadera de la Muerte:
                     // entra por un lado de la vista y se hunde por el borde de abajo, cada vez más deprisa.
-                    float k = Mathf.Clamp01((age - riseTime) / orb.FlightTime);
+                    float k = Mathf.Clamp01((age - RiseTime) / orb.FlightTime);
                     float u = k * (0.55f + 0.45f * k);
                     Vector3 start = orb.Origin + Vector3.up * orb.Lift;
-                    Vector3 target = GetTarget(camera, orb.Origin, out Vector3 drop);
-                    float height = arc * orb.Height * (1f + 0.02f * Vector3.Distance(orb.Origin, eye));
+                    Vector3 target = GetTarget(orb.Origin, out Vector3 drop);
+                    float height = Arc * orb.Height * (1f + 0.02f * Vector3.Distance(orb.Origin, eye));
                     Vector3 control1 = start + Vector3.up * height + (drop - start) * 0.2f;
-                    Vector3 control2 = drop + Vector3.up * (hipDrop + dropHeight + 0.35f * height);
+                    Vector3 control2 = drop + Vector3.up * (HipDrop + DropHeight + 0.35f * height);
                     position = Bezier(start, control1, control2, target, u);
-                    size = threadWidth + 0.008f * Vector3.Distance(position, eye);
+                    float distance = Vector3.Distance(position, eye);
+                    size = ThreadWidth + 0.008f * distance;
 
                     // El trago: al entrar en la vista por abajo, un remolino de humo que se mete hacia la Muerte.
                     if (!orb.Gulped && k >= 0.8f)
                     {
                         orb.Gulped = true;
-                        Gulp(position, target, orb.SplashShare);
+                        Puffs.Add(new Puff { Kind = PuffKind.Gulp, At = position, Toward = target, Strength = orb.SplashShare });
                     }
 
                     // El hilo humea: va soltando volutas finas por el camino, repartidas por distancia (a saltos grandes no se abren huecos).
-                    if (orb.HasLast && deltaTime > 0f)
+                    if (orb.HasLast && DeltaTime > 0f)
                     {
                         Vector3 step = position - orb.Last;
                         float length = step.magnitude;
-                        Vector3 velocity = step / deltaTime;
-                        float spacing = wispSpacing * (1f + 0.035f * Vector3.Distance(position, eye)) * crowd;
+                        Vector3 velocity = step / DeltaTime;
+                        float spacing = WispSpacing * (1f + 0.035f * distance) * Crowd;
                         // La cabeza es más densa y la cola, al acercarse a la cadera, se adelgaza.
                         float body = Mathf.Lerp(1.15f, 0.55f, k * k);
                         orb.Travel += length;
@@ -546,7 +710,7 @@ namespace GranVia.Gameplay
                         {
                             orb.Travel -= spacing;
                             Vector3 at = position - step * (orb.Travel / length);
-                            EmitWisp(at, velocity * inheritVelocity, body, 1f - 0.5f * k, eye, look);
+                            Puffs.Add(new Puff { Kind = PuffKind.Wisp, At = at, Toward = velocity * InheritVelocity, Size = body, Strength = 1f - 0.5f * k });
                         }
                     }
 
@@ -557,37 +721,41 @@ namespace GranVia.Gameplay
                 }
 
                 orb.Last = position;
-                orb.HasLast = age >= riseTime;
+                orb.HasLast = age >= RiseTime;
 
                 particle.position = position;
                 particle.startSize = size;
-                particle.startColor = Color.clear;
+                particle.startColor = new Color32(0, 0, 0, 0);
                 particle.velocity = Vector3.zero;
-                particle.rotation = (time * 90f + orb.Id * 37f) % 360f;
-                _orbs[index] = orb;
-
+                particle.rotation = (Time * 90f + orb.Id * 37f) % 360f;
                 if (orb.Arrived)
                 {
                     particle.remainingLifetime = 0f;
                 }
             }
 
-            _orbSystem.SetParticles(_particles, count);
-
-            // Las que han llegado: efectos y fuera de la lista.
-            for (int i = _orbs.Count - 1; i >= 0; i--)
+            /// <summary>
+            /// La cadera de la Muerte y la base de la columna por la que cae la estela desde arriba: un poco por delante y a un lado.
+            /// </summary>
+            private Vector3 GetTarget(Vector3 origin, out Vector3 drop)
             {
-                if (_orbs[i].Arrived)
+                if (!View.Known)
                 {
-                    Arrive(_orbs[i]);
-                    RemoveOrb(i);
+                    drop = Vector3.zero;
+                    return Vector3.zero;
                 }
+
+                // Cae siempre por delante, por el lado del que viene el alma (aunque venga de detrás, pasa por
+                // encima y baja por delante): se ve caer sin cruzar el centro de la vista.
+                float side = Vector3.Dot(origin - View.Eye, View.Right) >= 0f ? 1f : -1f;
+                drop = View.Hip + View.Ahead * DropForward + View.Right * (side * DropSide);
+                return View.Hip;
             }
         }
 
         private void RemoveOrb(int index)
         {
-            int last = _orbs.Count - 1;
+            int last = _orbs.Length - 1;
             _orbIndexById.Remove(_orbs[index].Id);
             if (index != last)
             {
@@ -596,30 +764,6 @@ namespace GranVia.Gameplay
             }
 
             _orbs.RemoveAt(last);
-        }
-
-        /// <summary>
-        /// El centro de la cadera de la Muerte, fuera de la vista mirando al frente, y la base de la columna por la
-        /// que cae la estela desde arriba: un poco por delante y a un lado.
-        /// </summary>
-        private Vector3 GetTarget(Camera camera, Vector3 origin, out Vector3 drop)
-        {
-            if (camera == null)
-            {
-                drop = Vector3.zero;
-                return Vector3.zero;
-            }
-
-            Transform view = camera.transform;
-            Vector3 forward = Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
-            Vector3 right = Vector3.Cross(Vector3.up, forward);
-            Vector3 hip = view.position + forward * 0.45f + Vector3.down * hipDrop;
-
-            // Cae siempre por delante, por el lado del que viene el alma (aunque venga de detrás, pasa por
-            // encima y baja por delante): se ve caer sin cruzar el centro de la vista.
-            float side = Vector3.Dot(origin - view.position, right) >= 0f ? 1f : -1f;
-            drop = hip + forward * dropForward + right * (side * dropSide);
-            return hip;
         }
 
         // ------------------------------------------------------------ Llegada

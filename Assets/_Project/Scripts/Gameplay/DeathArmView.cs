@@ -8,7 +8,7 @@ namespace GranVia.Gameplay
     /// La mano de la Muerte en primera persona (T6b). Modelo, rig y animaciones salen de Blender
     /// (Tools/Blender/create_death_arm.py → Resources/DeathArm/DeathArm.fbx).
     ///
-    ///  - La principal no ve la capa <see cref="ArmsLayerName"/>: la dibuja <see cref="ArmsPass"/> encima de su imagen, vista
+    ///  - La principal no pinta la capa <see cref="ArmsLayerName"/>: lo hace <see cref="ArmsPass"/> encima de su imagen, vista
     ///    desde una cámara apagada que solo pone el ojo. Así la mano nunca atraviesa paredes ni gente.
     ///  - Reposo en bucle, balanceo al andar (por código) y "tocar" con <see cref="TryStartTouch"/>.
     ///    <see cref="Contact"/> se lanza cuando el dedo llega (<see cref="ContactTime"/>), que es
@@ -292,10 +292,15 @@ namespace GranVia.Gameplay
 
         private void Animate(float deltaTime)
         {
+            // Escondida (con un arma en las manos) solo corre el tiempo: se pone en su postura en el mismo fotograma en que vuelve.
+            bool shown = _away < 1f;
             if (_idle != null)
             {
                 _idleTime = (_idleTime + deltaTime) % Mathf.Max(_idle.length, 0.01f);
-                _idle.SampleAnimation(_model, _idleTime);
+                if (shown)
+                {
+                    _idle.SampleAnimation(_model, _idleTime);
+                }
             }
 
             if (!IsTouching)
@@ -318,7 +323,10 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            _touch.SampleAnimation(_model, _touchTime);
+            if (shown)
+            {
+                _touch.SampleAnimation(_model, _touchTime);
+            }
         }
 
         private void UpdateBob()
@@ -397,7 +405,7 @@ namespace GranVia.Gameplay
 
         private void CreateArmsCamera(int layer)
         {
-            _mainCamera.cullingMask &= ~(1 << layer);
+            _mainCamera.cullingMask |= 1 << layer; // Los busca ella y los pinta ArmsPass.
 
             var cameraObject = new GameObject("Cámara de brazos");
             cameraObject.transform.SetParent(transform, false);
@@ -411,7 +419,7 @@ namespace GranVia.Gameplay
             _lens = new GameObject("Lente").transform;
             _lens.SetParent(_armsCamera.transform, false);
 
-            _armsPass = new ArmsPass(_armsCamera);
+            _armsPass = new ArmsPass(_armsCamera, 1 << layer);
             RenderPipelineManager.beginCameraRendering += OnBeginCamera;
         }
 
@@ -419,7 +427,7 @@ namespace GranVia.Gameplay
         {
             if (_visible && camera == _mainCamera)
             {
-                _armsPass.Enqueue(context, camera);
+                _armsPass.Enqueue(camera);
             }
         }
 
@@ -429,10 +437,7 @@ namespace GranVia.Gameplay
             {
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
-                if (renderer is SkinnedMeshRenderer skinned)
-                {
-                    skinned.updateWhenOffscreen = true; // Los límites del FBX no siguen al brazo estirado.
-                }
+                ArmsPass.KeepInSight(renderer);
 
                 Material[] materials = renderer.sharedMaterials;
                 for (int i = 0; i < materials.Length; i++)
