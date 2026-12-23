@@ -468,7 +468,7 @@ namespace GranVia.Gameplay
                     ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? Loc.T("[Clic dcho] sombra   ", "[Right click] shadow   ") : string.Empty,
                     Arsenal.Instance != null && Arsenal.Instance.HasAnyWeapon
                       ? Loc.T("[E] armas   [Tab] mejoras   [Esc] soltar ratón", "[E] weapons   [Tab] upgrades   [Esc] release mouse")
-                      : Loc.T("[E] armas   [Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón   [F] cámara libre", "[E] weapons   [Tab] upgrades   [WASD] walk   [Shift] run   [Esc] release mouse   [F] free camera"))
+                      : Loc.T("[E] armas   [Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] soltar ratón", "[E] weapons   [Tab] upgrades   [WASD] walk   [Shift] run   [Esc] release mouse"))
                 : Loc.T("Clic para mirar con el ratón", "Click to look around with the mouse"));
         }
 
