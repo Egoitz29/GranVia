@@ -294,6 +294,7 @@ namespace GranVia.Gameplay
             BloodStains.Instance?.Clear();
             SoulCollectFx.Instance?.ResetFx();
             DeathList.Instance?.ResetRun();
+            CityLife.RestoreHuntKills(0);
             SaveGame.Instance?.DeleteSave(); // Partida nueva: la vieja ya no vale.
             ResetStats();
 
