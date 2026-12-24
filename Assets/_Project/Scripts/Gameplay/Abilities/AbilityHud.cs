@@ -52,6 +52,7 @@ namespace GranVia.Gameplay
             public Func<float> Next; // 0..1: lo que lleva cargado el siguiente uso, si se guardan varios.
 
             public bool Visible;
+            public bool Bought; // Comprada con el árbol abierto: se estrena al cerrarlo.
             public float Alpha;
             public float Slot = -1f; // En qué fila va (con decimales mientras se mueve).
             public bool Ready = true;
@@ -178,7 +179,18 @@ namespace GranVia.Gameplay
             bool chime = false;
             foreach (Card card in _cards)
             {
-                card.Visible = card.Shown();
+                bool shown = card.Shown();
+                card.Bought |= shown && !card.Visible && GameInput.MenuOpen;
+                card.Visible = shown;
+                if (card.Bought && !GameInput.MenuOpen)
+                {
+                    // Su salida se perdía detrás del árbol: entra ahora, con el mismo salto que al quedar lista.
+                    card.Bought = false;
+                    card.Alpha = 0f;
+                    card.Flash = 1f;
+                    chime |= shown;
+                }
+
                 card.Alpha = Mathf.MoveTowards(card.Alpha, card.Visible ? 1f : 0f, dt / AppearTime);
                 card.Flash = Mathf.MoveTowards(card.Flash, 0f, dt / ReadyFlash);
                 card.Denied = Mathf.MoveTowards(card.Denied, 0f, dt * 3f);

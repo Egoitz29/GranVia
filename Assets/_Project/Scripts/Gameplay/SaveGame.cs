@@ -81,6 +81,9 @@ namespace GranVia.Gameplay
 
         public static SaveGame Instance { get; private set; }
 
+        /// <summary>La partida ya está puesta (cargada, o nueva si no había).</summary>
+        internal bool Loaded => _state == LoadState.Done;
+
         /// <summary>Preferencia del editor: cargar la partida al dar a Play (la escribe el menú GranVia).</summary>
         public const string EditorLoadKey = "GranVia.CargarPartidaEnPlay";
 

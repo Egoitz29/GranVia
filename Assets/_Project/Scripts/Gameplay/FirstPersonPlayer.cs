@@ -80,6 +80,12 @@ namespace GranVia.Gameplay
         private float _killPulse; // 1 al matar, y se apaga: el punto de mira da un salto.
         private SoulBank _bank;
 
+        // Lo que aún no se ha hecho en una partida nueva: manda en la línea de ayuda.
+        private const float NewcomerCheck = 0.25f;
+        private float _nextNewcomerCheck;
+        private bool _noKills;
+        private bool _firstUpgradeReady; // Sin ninguna mejora y con almas para comprar una.
+
         /// <summary>El arma levanta la vista: <paramref name="up"/> y <paramref name="side"/> en grados.</summary>
         public void AddRecoil(float up, float side)
         {
@@ -207,6 +213,7 @@ namespace GranVia.Gameplay
             }
 
             _killPulse = Mathf.MoveTowards(_killPulse, 0f, Time.deltaTime / KillPulseTime);
+            CheckNewcomer();
 
             if (!_placed)
             {
@@ -574,12 +581,78 @@ namespace GranVia.Gameplay
                 return; // Una etiqueta solo pinta en Repaint: en los demás eventos (Layout, ratón...) era trabajo perdido.
             }
 
-            DrawHint(Cursor.lockState == CursorLockMode.Locked
-                ? Hint(PrimaryHint(),
-                    Arsenal.Instance != null && Arsenal.Instance.HasAnyWeapon
-                      ? Loc.T("[E] armas   [Tab] mejoras   [Esc] pausa", "[E] weapons   [Tab] upgrades   [Esc] pause")
-                      : Loc.T("[E] armas   [Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] pausa", "[E] weapons   [Tab] upgrades   [WASD] walk   [Shift] run   [Esc] pause"))
-                : Loc.T("Clic para mirar con el ratón", "Click to look around with the mouse"));
+            if (Cursor.lockState != CursorLockMode.Locked)
+            {
+                DrawHint(null, Loc.T("Clic para mirar con el ratón", "Click to look around with the mouse"));
+                return;
+            }
+
+            DrawHint(_firstUpgradeReady ? Loc.T("[Tab] elige tu primera mejora", "[Tab] pick your first upgrade") : null,
+                Hint(_noKills ? Loc.T("[Clic] segar a alguien de cerca   ", "[Click] reap someone up close   ") : PrimaryHint(), GeneralHint()));
+        }
+
+        /// <summary>Lo que vale con cualquier cosa en la mano. La rueda solo sale cuando ya hay algo que elegir en ella.</summary>
+        private string GeneralHint()
+        {
+            Arsenal arsenal = Arsenal.Instance;
+            if (arsenal != null && arsenal.HasAnyWeapon)
+            {
+                return _firstUpgradeReady ? Loc.T("[E] armas   [Esc] pausa", "[E] weapons   [Esc] pause")
+                    : Loc.T("[E] armas   [Tab] mejoras   [Esc] pausa", "[E] weapons   [Tab] upgrades   [Esc] pause");
+            }
+
+            if (arsenal != null && (arsenal.ScytheOwned || Arsenal.FreeWeapons))
+            {
+                return Loc.T("[E] armas   [Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] pausa", "[E] weapons   [Tab] upgrades   [WASD] walk   [Shift] run   [Esc] pause");
+            }
+
+            return _firstUpgradeReady ? Loc.T("[WASD] andar   [Shift] correr   [Esc] pausa", "[WASD] walk   [Shift] run   [Esc] pause")
+                : Loc.T("[WASD] andar   [Shift] correr   [Tab] mejoras   [Esc] pausa", "[WASD] walk   [Shift] run   [Tab] upgrades   [Esc] pause");
+        }
+
+        /// <summary>
+        /// Unas pocas veces por segundo: si aún no ha matado a nadie y si ya puede comprar su primera mejora. Eso último
+        /// suena una vez. Con una mejora comprada, o mientras se carga la partida, nada de esto sale.
+        /// </summary>
+        private void CheckNewcomer()
+        {
+            if (Time.unscaledTime < _nextNewcomerCheck)
+            {
+                return;
+            }
+
+            _nextNewcomerCheck = Time.unscaledTime + NewcomerCheck;
+            bool loaded = SaveGame.Instance != null && SaveGame.Instance.Loaded;
+            bool ready = loaded && CanBuyFirstUpgrade();
+            _noKills = loaded && !Arsenal.FreeWeapons && _bank != null && _bank.TotalEarned <= 0;
+            if (ready && !_firstUpgradeReady && !GameInput.MenuOpen && Upgrades.UpgradeTreeMenu.Instance != null)
+            {
+                Upgrades.UpgradeTreeMenu.Instance.Audio?.Reveal();
+            }
+
+            _firstUpgradeReady = ready;
+        }
+
+        private static bool CanBuyFirstUpgrade()
+        {
+            Upgrades.UpgradeSystem upgrades = Upgrades.UpgradeSystem.Instance;
+            if (upgrades == null || upgrades.Catalog == null)
+            {
+                return false;
+            }
+
+            bool any = false;
+            foreach (Upgrades.UpgradeDefinition upgrade in upgrades.Catalog.Upgrades)
+            {
+                if (upgrades.GetLevel(upgrade) > 0)
+                {
+                    return false;
+                }
+
+                any |= upgrade != null && upgrades.GetAvailability(upgrade) == Upgrades.UpgradeAvailability.Available;
+            }
+
+            return any;
         }
 
         // La ayuda de abajo, unida solo cuando cambia alguno de sus trozos (son textos fijos): antes se concatenaba en
@@ -701,10 +774,12 @@ namespace GranVia.Gameplay
             return Arsenal.Instance != null && Arsenal.Instance.UsingGun ? Loc.T("[Clic] disparar   [R] recargar   ", "[Click] shoot   [R] reload   ") : Loc.T("[Clic] segar   ", "[Click] reap   ");
         }
 
-        private void DrawHint(string text)
+        /// <param name="lead">Lo que toca hacer ahora, delante y en violeta (null = nada).</param>
+        private static void DrawHint(string lead, string text)
         {
             float u = HudPainter.Unit;
-            float width = HudPainter.Measure(text, 17f).x;
+            float start = lead != null ? HudPainter.Measure(lead, 17f).x + 14f * u : 0f;
+            float width = start + HudPainter.Measure(text, 17f).x;
             if (HudPainter.Begin())
             {
                 // Sombra de tinta a lo largo de la línea, en dos mitades que se pisan: una sola se apagaría en las puntas.
@@ -716,7 +791,12 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
-            HudPainter.Text(new Rect(18f * u, Screen.height - 42f * u, 1400f * u, 28f * u), text, 17f, TextAnchor.LowerLeft,
+            if (lead != null)
+            {
+                HudPainter.Text(new Rect(18f * u, Screen.height - 42f * u, 1400f * u, 28f * u), lead, 17f, TextAnchor.LowerLeft, GameHud.TextViolet, FontStyle.Normal, 2f);
+            }
+
+            HudPainter.Text(new Rect(18f * u + start, Screen.height - 42f * u, 1400f * u, 28f * u), text, 17f, TextAnchor.LowerLeft,
                 HudPainter.WithAlpha(HudPainter.Bone, 0.95f), FontStyle.Normal, 2f);
         }
 
