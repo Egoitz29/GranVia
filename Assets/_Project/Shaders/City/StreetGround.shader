@@ -151,19 +151,32 @@ Shader "GranVia/City/Street Ground"
                 }
                 else if (sidewalk)
                 {
-                    // Acera de Nueva York: losas de hormigón de 1,5 m, trampillas de chapa estriada y rejillas del metro.
-                    float joint = Joints(float2(p.x, across), float2(1.5, 1.5), 0, 0.012, footprint, cell);
-                    albedo = C_HORMIGON * (0.95 + 0.08 * CityHash(cell + 7.0));
-                    albedo *= 1.0 - 0.16 * joint;
+                    // Acera de Nueva York: losas de hormigón de 1,5 m, cada una de su tono, alguna repuesta con otra mezcla, junta
+                    // de dilatación cada 6 m y franja de granito junto al bordillo y a las fachadas. Trampillas y rejillas del metro.
+                    float joint = Joints(float2(p.x, across), float2(1.5, 1.5), 0, 0.018, footprint, cell);
+                    float tone = CityHash(cell + 7.0);
+                    albedo = C_HORMIGON * (0.88 + 0.14 * tone);
+                    albedo = lerp(albedo, C_LOSA_OSCURA, 0.35 * step(0.86, frac(tone * 7.3)));
+                    float edge = max(Band(across - _StreetAxis.w - 0.85, footprint.y, 0.4), Band(across - 47.6, footprint.y, 0.35));
+                    albedo = lerp(albedo, C_BORDILLO, edge * 0.8);
+                    joint = max(joint, 1.5 * Band((frac(p.x / 6.0 + 0.5) - 0.5) * 6.0, footprint.x, 0.035));
+                    albedo *= 1.0 - 0.22 * joint;
                     float2 hatchCell = floor(float2(p.x / 9.0, across / 5.0));
                     float hatchKind = CityHash(hatchCell + side * 0.01 + 31.0);
                     float2 hatchCenter = (hatchCell + 0.5) * float2(9.0, 5.0);
                     float2 hd = abs(float2(p.x, across) - hatchCenter);
+                    float hatchW = (footprint.x + footprint.y) * 0.75 + 1e-4;
+                    float hatchIn = min(1.05 - hd.x, 0.9 - hd.y); // Metros hasta el borde, por dentro.
                     float hatch = step(0.72, hatchKind) * step(hatchCenter.y, 47.0) * step(_StreetAxis.w + 2.0, hatchCenter.y)
-                        * Band(max(hd.x - 0.6, hd.y - 0.45), footprint.x + footprint.y, 0.45) * step(8.0, sideStreet);
-                    float diamonds = step(0.5, frac((p.x + across) / 0.09)) * step(0.5, frac((p.x - across) / 0.09));
-                    float grate = Band(frac(p.x / 0.08) - 0.5, footprint.x / 0.08, 0.22);
-                    float3 steel = hatchKind > 0.86 ? C_TAPA * (0.6 + 0.6 * grate) : lerp(C_TAPA * 1.4, C_TAPA * 2.0, diamonds * saturate(1.5 - footprint.x * 30.0));
+                        * saturate(hatchIn / hatchW + 0.5) * step(8.0, sideStreet);
+                    // Lo menudo se funde con su media al alejarse: de lejos queda gris, no un agujero.
+                    float bars = lerp(Band(frac(p.x / 0.21) - 0.5, footprint.x / 0.21, 0.3), 0.6, saturate(footprint.x * 9.0 - 0.6));
+                    bars = max(bars, Band(hd.y - 0.3, footprint.y, 0.05));
+                    float studs = step(0.6, frac((p.x + across) / 0.2)) * step(0.6, frac((p.x - across) / 0.2));
+                    studs = lerp(studs, 0.16, saturate((footprint.x + footprint.y) * 9.0 - 0.6));
+                    float3 plate = C_PLAZA * (1.1 + 0.5 * studs) * (1.0 - 0.55 * Band(hd.x, footprint.x, 0.025)); // Dos hojas.
+                    float3 steel = hatchKind > 0.86 ? lerp(C_TAPA * 0.9, C_PLAZA * 1.35, bars) : plate;
+                    steel = lerp(C_TAPA * 1.1, steel, saturate((hatchIn - 0.12) / hatchW + 0.5)); // Marco.
                     albedo = lerp(albedo, steel, hatch);
                     smoothness = lerp(smoothness, 0.45, hatch);
                 }

@@ -281,7 +281,7 @@ Shader "GranVia/City/Facade"
             return SampleSigns(float2(0.5 + lx * 0.5, v)).r;
         }
 
-        float3 ScreenProgram(int program, float2 uv, float2 size, float seed, float t)
+        float3 ScreenProgram(int program, float2 uv, float2 size, float seed, float first, float t)
         {
             float aspect = size.x / max(size.y, 0.01);
             float3 a = ScreenPalette(seed * 3.1);
@@ -293,7 +293,9 @@ Shader "GranVia/City/Facade"
                 float slot = floor(uv.x * n);
                 float2 local = float2(frac(uv.x * n), uv.y);
                 local = (local - 0.5) * (0.96 - 0.03 * sin(t * 0.4 + slot)) + 0.5;
-                return Poster(local, floor(ScreenHash(slot + 1.0, seed) * 8.0));
+                // Seguidos desde el que le toca a su torre. El de Lethe Cola (1) no entra: ya tiene su pantalla (programa 4).
+                float index = fmod(first + slot, 7.0);
+                return Poster(local, index + step(0.5, index));
             }
 
             if (program == 1)
@@ -363,7 +365,13 @@ Shader "GranVia/City/Facade"
             float slot = floor(clock / period);
             float local = clock - slot * period;
             float pick = ScreenHash(slot, seed * 17.0);
-            int program = hint > 0.5 ? (int)round(hint) - 1 : (int)floor(pick * 5.0);
+            // Los decimales de hint traen el turno de la torre y su primer cartel (TimesBlocks.Ad): dos pantallas cercanas
+            // no enseñan el mismo anuncio. Turno 1: Lethe Cola y rótulos; 2: franjas; 3: titulares; y todas, sus carteles.
+            int ad = (int)round(frac(hint) * 64.0);
+            float turn = floor(ad / 8.0);
+            int own = turn < 0.5 ? (int)floor(pick * 4.0) : turn < 1.5 ? 4 : turn < 2.5 ? 3 : 2;
+            bool posters = pick < 0.35 && size.x < size.y * 1.2; // Dos carteles como mucho: con más, se repiten entre vecinas.
+            int program = hint > 0.99 ? (int)floor(hint + 0.01) - 1 : posters && turn > 0.5 ? 0 : own;
 
             // Al morir la ciudad, cada vez más pantallas enseñan una calavera.
             float dead = 1.0 - _CityAlive;
@@ -376,7 +384,7 @@ Shader "GranVia/City/Facade"
             }
             else
             {
-                c = ScreenProgram(program, uv, size, seed, local);
+                c = ScreenProgram(program, uv, size, seed, ad - turn * 8.0, local);
             }
 
             // Barrido al cambiar: una cortina de color que cruza la pantalla.
