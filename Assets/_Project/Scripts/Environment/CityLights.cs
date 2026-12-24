@@ -82,10 +82,14 @@ namespace GranVia.Environment
                 _sorted.Sort((a, b) => a.distance.CompareTo(b.distance));
             }
 
+            // Si hay más farolas que luces, la última se apaga al acercarse a la primera que se queda fuera: al andar no saltan.
+            int limit = Mathf.Min(_pool.Length, GraphicsLimits.StreetLights);
+            float reach = _sorted.Count > limit ? _sorted[limit].distance : MaxDistance;
+            float fade = Mathf.Clamp(reach * 0.3f, 0.01f, 30f);
             for (int i = 0; i < _pool.Length; i++)
             {
                 Light light = _pool[i];
-                light.enabled = i < _sorted.Count && i < GraphicsLimits.StreetLights;
+                light.enabled = i < _sorted.Count && i < limit;
                 if (!light.enabled)
                 {
                     continue;
@@ -94,7 +98,7 @@ namespace GranVia.Environment
                 Vector3 lamp = _lamps[_sorted[i].lamp];
                 light.transform.position = lamp + Vector3.up * LampHeight;
                 float on = Mathf.Clamp01((CityState.Night - 0.3f * SeedAt(lamp.x, lamp.z)) * 8f);
-                light.intensity = 52f * on * Mathf.Clamp01((MaxDistance - _sorted[i].distance) / 30f);
+                light.intensity = 52f * on * Mathf.Clamp01((reach - _sorted[i].distance) / fade);
             }
         }
     }

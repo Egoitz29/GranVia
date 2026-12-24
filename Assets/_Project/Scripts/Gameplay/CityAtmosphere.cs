@@ -60,7 +60,7 @@ namespace GranVia.Gameplay
                 SunGlow = C(1f, 0.90f, 0.70f), Stars = 0f,
                 AmbientSky = C(0.64f, 0.72f, 0.84f), AmbientEquator = C(0.62f, 0.61f, 0.60f), AmbientGround = C(0.47f, 0.42f, 0.37f),
                 Fog = C(0.80f, 0.86f, 0.91f), FogStart = 140f, FogEnd = 1500f, Lights = 0f, Wet = 0f,
-                Saturation = 12f, Contrast = 18f, Exposure = -0.4f, Filter = C(1f, 0.97f, 0.93f), Vignette = 0.2f, Bloom = 0.25f,
+                Saturation = 12f, Contrast = 18f, Exposure = -0.4f, Filter = C(1f, 0.97f, 0.93f), Vignette = 0.18f, Bloom = 0.25f,
             },
             new Look // Tarde dorada.
             {
@@ -70,7 +70,7 @@ namespace GranVia.Gameplay
                 SunGlow = C(1f, 0.74f, 0.40f), Stars = 0f,
                 AmbientSky = C(0.60f, 0.62f, 0.72f), AmbientEquator = C(0.62f, 0.54f, 0.48f), AmbientGround = C(0.46f, 0.37f, 0.30f),
                 Fog = C(0.93f, 0.80f, 0.63f), FogStart = 100f, FogEnd = 1150f, Lights = 0f, Wet = 0f,
-                Saturation = 12f, Contrast = 18f, Exposure = -0.25f, Filter = C(1f, 0.95f, 0.87f), Vignette = 0.24f, Bloom = 0.45f,
+                Saturation = 12f, Contrast = 18f, Exposure = -0.25f, Filter = C(1f, 0.95f, 0.87f), Vignette = 0.22f, Bloom = 0.45f,
             },
             new Look // Ocaso.
             {
@@ -80,7 +80,7 @@ namespace GranVia.Gameplay
                 SunGlow = C(1f, 0.48f, 0.16f), Stars = 0.05f,
                 AmbientSky = C(0.46f, 0.40f, 0.56f), AmbientEquator = C(0.52f, 0.37f, 0.36f), AmbientGround = C(0.32f, 0.23f, 0.22f),
                 Fog = C(0.82f, 0.48f, 0.33f), FogStart = 70f, FogEnd = 900f, Lights = 0.35f, Wet = 0f,
-                Saturation = -4f, Contrast = 14f, Exposure = 0.05f, Filter = C(1f, 0.93f, 0.88f), Vignette = 0.27f, Bloom = 0.7f,
+                Saturation = 8f, Contrast = 16f, Exposure = 0.05f, Filter = C(1f, 0.93f, 0.88f), Vignette = 0.27f, Bloom = 0.7f,
             },
             new Look // Hora azul: se encienden las luces.
             {
@@ -114,6 +114,9 @@ namespace GranVia.Gameplay
             },
         };
 
+        /// <summary>Oscuridad a la que la luz principal deja de ser el sol y pasa a ser la luna.</summary>
+        private const float MoonRise = 0.5801f;
+
         // El jugador empieza mirando hacia la torre (+X): el sol baja hasta ponerse a su lado. Con la luz a
         // cero salta y sale como luna por la izquierda (el salto no se ve porque en ese instante no alumbra).
         private static readonly LightKey[] LightKeys =
@@ -122,8 +125,9 @@ namespace GranVia.Gameplay
             new LightKey { At = 0.25f, Pitch = 27f, Yaw = 303f, Color = C(1f, 0.80f, 0.56f), Intensity = 1.6f },
             new LightKey { At = 0.5f, Pitch = 6.5f, Yaw = 279f, Color = C(1f, 0.50f, 0.22f), Intensity = 1.4f },
             new LightKey { At = 0.58f, Pitch = 0.5f, Yaw = 276f, Color = C(0.9f, 0.35f, 0.2f), Intensity = 0f },
-            new LightKey { At = 0.5801f, Pitch = 16f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0f },
+            new LightKey { At = MoonRise, Pitch = 16f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0f },
             new LightKey { At = 0.68f, Pitch = 21f, Yaw = 246f, Color = C(0.55f, 0.65f, 1f), Intensity = 0.3f },
+            new LightKey { At = 0.82f, Pitch = 25.5f, Yaw = 242.5f, Color = C(0.55f, 0.65f, 1f), Intensity = 0.35f },
             new LightKey { At = 1f, Pitch = 31f, Yaw = 238f, Color = C(0.58f, 0.68f, 1f), Intensity = 0.42f },
         };
 
@@ -365,9 +369,11 @@ namespace GranVia.Gameplay
 
             if (_sky != null)
             {
-                // La luna sale cuando el sol ya no está y la luz principal es la suya.
-                _sky.SetFloat("_Moon", Mathf.InverseLerp(0.5801f, 0.66f, darkness));
-                _sky.SetVector("_MoonDirection", -(Quaternion.Euler(key.Pitch, key.Yaw, 0f) * Vector3.forward));
+                // La luna asoma un instante antes de su salto de luz: el cielo borra el sol con el primer 4 % de luna, y así no se
+                // ve el disco del sol donde sale ella. Por eso su sitio sale siempre de sus claves, no de las del sol.
+                _sky.SetFloat("_Moon", Mathf.InverseLerp(MoonRise - 0.0036f, 0.66f, darkness));
+                LightKey moon = SampleLight(Mathf.Max(darkness, MoonRise + 0.0001f));
+                _sky.SetVector("_MoonDirection", -(Quaternion.Euler(moon.Pitch, moon.Yaw, 0f) * Vector3.forward));
             }
         }
 
