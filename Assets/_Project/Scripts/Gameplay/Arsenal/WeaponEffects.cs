@@ -28,6 +28,14 @@ namespace GranVia.Gameplay
         private const float FullHitsPerSecond = 12f;
         private const float FullHitsAtOnce = 4f;
 
+        /// <summary>
+        /// Segundos sin disparar (o sin que estalle una bala maldita) para que la luz salga entera. Antes de eso sale en
+        /// proporción al tiempo que ha pasado: la minigun, a 40 por segundo, no la deja encendida todo el rato quemando la acera.
+        /// Pistola y metralleta van más despacio que el primero: su fogonazo no cambia.
+        /// </summary>
+        private const float MuzzleLightRest = 0.08f;
+        private const float SmallBlastLightRest = 0.15f;
+
         private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
 
         // El humo de las armas es de la Muerte: tinta violácea (la del humo de InkFx y las almas), no gris de ciudad.
@@ -69,6 +77,9 @@ namespace GranVia.Gameplay
         private Light _muzzleLight;
         private Light _blastLight;
         private float _muzzleGlow;
+        private float _muzzleShare = 1f;
+        private float _lastMuzzle = -10f;
+        private float _lastSmallBlast = -10f;
         private Transform _muzzleLightEye;
         private Vector3 _muzzleLightLocal;
         private float _blastGlow;
@@ -203,7 +214,7 @@ namespace GranVia.Gameplay
 
             _muzzleGlow = Mathf.MoveTowards(_muzzleGlow, 0f, Time.deltaTime * 16f);
             _muzzleLight.enabled = _muzzleGlow > 0f;
-            _muzzleLight.intensity = 15f * _muzzleGlow;
+            _muzzleLight.intensity = 15f * _muzzleGlow * _muzzleShare;
             if (_muzzleLight.enabled && _muzzleLightEye != null)
             {
                 _muzzleLight.transform.position = _muzzleLightEye.TransformPoint(_muzzleLightLocal);
@@ -245,6 +256,15 @@ namespace GranVia.Gameplay
             _muzzleLightLocal = eye.InverseTransformPoint(position + forward * 1.1f);
             _muzzleLight.transform.position = position + forward * 1.1f;
             _muzzleGlow = Random.Range(0.85f, 1f) * kick;
+            _muzzleShare = LightShare(ref _lastMuzzle, MuzzleLightRest);
+        }
+
+        /// <summary>Cuánta luz (0-1) le toca a este disparo según lo que ha descansado desde el anterior.</summary>
+        private static float LightShare(ref float last, float rest)
+        {
+            float share = Mathf.Clamp01((Time.time - last) / rest);
+            last = Time.time;
+            return share;
         }
 
         public void Tracer(Vector3 from, Vector3 to)
@@ -397,9 +417,20 @@ namespace GranVia.Gameplay
                     Random.value < 0.5f ? InkFx.Gold : InkFx.Ember);
             }
 
-            _blastLight.transform.position = center + Vector3.up * 0.8f;
-            _blastLight.range = radius * 5f;
-            _blastGlow = Mathf.Max(_blastGlow, Mathf.Clamp01(radius / 4.5f));
+            float glow = Mathf.Clamp01(radius / 4.5f);
+            if (!big)
+            {
+                glow *= Mathf.Sqrt(LightShare(ref _lastSmallBlast, SmallBlastLightRest)); // La luz va con el cuadrado del brillo.
+            }
+
+            // Una bala no se lleva a su sitio la luz, más fuerte, de una granada que aún brilla.
+            if (big || glow >= _blastGlow)
+            {
+                _blastLight.transform.position = center + Vector3.up * 0.8f;
+                _blastLight.range = radius * 5f;
+                _blastGlow = Mathf.Max(_blastGlow, glow);
+            }
+
             if (grounded && big)
             {
                 Scorch(ground, radius * 1.25f);
