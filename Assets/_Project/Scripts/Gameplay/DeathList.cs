@@ -34,6 +34,9 @@ namespace GranVia.Gameplay
 
         private static CultureInfo Culture => Loc.Culture;
 
+        /// <summary>Lo girado que cae el sello de la ficha.</summary>
+        private const float StampDegrees = -8f;
+
         private static readonly string[] Women =
         {
             "Remedios", "Encarna", "Maruja", "Pilar", "Consuelo", "Amparo", "Herminia", "Loli", "Dolores", "Fuensanta",
@@ -630,7 +633,7 @@ namespace GranVia.Gameplay
             bool done = _state == State.Done;
             float fall = Mathf.Clamp01(_stateTime / 0.16f);
             float stampScale = Mathf.Lerp(2.4f, 1f, fall * fall);
-            var stampCenter = new Vector2(card.xMax - 118f * u, card.y + 136f * u);
+            var stampCenter = new Vector2(card.xMax - 110f * u, card.y + 154f * u); // Por debajo de la frase de cierre, sin taparla.
             Color stamp = done ? HudPainter.RedInk : new Color(0.3f, 0.29f, 0.32f);
             stamp.a = 0.9f * fall;
 
@@ -667,9 +670,9 @@ namespace GranVia.Gameplay
                 {
                     // El sello cae de golpe y la tinta se corre un poco.
                     HudPainter.Sprite(TreeSprite.InkBlot, stampCenter, 150f * u * stampScale, HudPainter.WithAlpha(stamp, 0.1f * fall), 20f);
-                    var half = new Vector2(90f, 24f) * u * stampScale;
-                    HudPainter.Frame(stampCenter, half, -11f, 3f * u * stampScale, stamp);
-                    HudPainter.Frame(stampCenter, half - new Vector2(6f, 6f) * u * stampScale, -11f, 1.2f * u * stampScale, stamp);
+                    var half = new Vector2(82f, 21f) * u * stampScale;
+                    HudPainter.Frame(stampCenter, half, StampDegrees, 3f * u * stampScale, stamp);
+                    HudPainter.Frame(stampCenter, half - new Vector2(6f, 6f) * u * stampScale, StampDegrees, 1.2f * u * stampScale, stamp);
                 }
 
                 HudPainter.End();
@@ -695,7 +698,7 @@ namespace GranVia.Gameplay
             }
 
             Matrix4x4 matrix = GUI.matrix;
-            GUI.matrix = matrix * Matrix4x4.TRS(stampCenter, Quaternion.Euler(0f, 0f, -11f), new Vector3(stampScale, stampScale, 1f));
+            GUI.matrix = matrix * Matrix4x4.TRS(stampCenter, Quaternion.Euler(0f, 0f, StampDegrees), new Vector3(stampScale, stampScale, 1f));
             HudPainter.Text(new Rect(-90f * u, -24f * u, 180f * u, 48f * u), done ? _cardDone : _cardMissed, 22f, TextAnchor.MiddleCenter, stamp, FontStyle.Bold, 0f);
             GUI.matrix = matrix;
         }
