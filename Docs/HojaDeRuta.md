@@ -152,7 +152,7 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
     - **Nombre:** alguien con nombre y apellidos, señalado con un haz de luz, al que llegar a tiempo;
     - **Siega:** tantos en 20 s, según las muertes por segundo que se llevan;
     - **Lugar:** tantos junto a la fuente, un quiosco, la boca del metro, una parada…;
-    - **Cadena:** que la marca llegue a tal eslabón (solo cuando ya hay contagio).
+    - **Contagio:** que caigan tantos infectados por la marca (solo si se está infectando a gente).
   - **Premio:** almas en proporción a lo que se gana en ese momento, más por cada encargo seguido. Fallar
     solo corta la racha.
   - Con el árbol abierto, el reloj de arena se para. Los encargos cumplidos se guardan con la partida.
@@ -161,11 +161,19 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
 
 ## Fase 2 — La muerte se propaga (el corazón del juego)
 
-- [x] **T7. Marca de la muerte (contagio).** Quien muere puede marcar a los que tiene cerca
+- [x] **Los tres pactos.** Una mejora por rama que mejora todas sus armas a la vez. Tres niveles cada una, en los dos árboles;
+  basta con tener la segunda arma de la rama (en la partida normal, la Marca pide «Sombra errante»).
+  - **Filo espectral** (cuerpo a cuerpo): cuchillo y motosierra se llevan a 1, 2 o 4 más de detrás; la guadaña suelta una media
+    luna que avanza 2, 4 o 6 m y mata a 4 por metro como mucho. Script: `Arsenal/SpectralEdge.cs`.
+  - **Plomo maldito** (a distancia): cada bala estalla a 0,9, 1,3 o 1,7 m, y cada granada suelta 1, 2 o 3 más pequeñas, que ya
+    no sueltan otras. En las capturas, `balas ATRAVESAR NIVEL`.
+  - **Marca de la muerte** (magia): quien muere por la magia infecta a cada vecino a menos de 2 m con un 12, 21 o 30 %.
+    **Un infectado no infecta a nadie**: no hay cadenas.
+- [x] **T7. Marca de la muerte (contagio).** Quien muere por la magia puede marcar a los que tiene cerca
   (se compara cada vivo con los muertos nuevos del frame, que son pocos). Los marcados se vuelven grises, siguen andando
-  un tiempo y caen, contagiando a su vez.
-- [x] **T8. Mejoras del contagio.** Probabilidad, radio, tiempo hasta caer, contagios en cadena
-  (rama nueva del árbol: Marca de la muerte, Aliento helado, Mal fulminante, Plaga).
+  un tiempo y caen, sin contagiar a nadie más.
+- [x] **T8. Mejoras del contagio.** Probabilidad, radio y tiempo hasta caer. Las cadenas se han quitado, y la rama
+  antigua (Aliento helado, Mal fulminante, Plaga) no está en ningún árbol: solo queda la Marca, como pacto.
 - [ ] **T8b. Mirar la demo de Unharvest (referencia).** Cuando esté instalada, abrirla y fijarse
   en el árbol de mejoras, el HUD, los menús y el ritmo de los primeros minutos. Apuntar aquí lo
   que nos sirva (y lo que no) antes de seguir con T9–T10 y con el balance de T17. Solo como

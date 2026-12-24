@@ -24,9 +24,9 @@ MonoBehaviour:
   displayNameEn: "Black Wave"
   descriptionEn: "With any weapon, X sends the whole flock where you look: it sweeps the street and kills everyone in its path. Each level reaches 10 m further and is 2 m wider."
   flavorEn: "First you hear the wings. Then, nothing."
-  baseCost: 120000
-  costGrowth: 1.8
-  maxLevel: 5
+  baseCost: 20000
+  costGrowth: 1.5
+  maxLevel: 3
   stat: 40
   mode: 0
   firstLevelValue: 1

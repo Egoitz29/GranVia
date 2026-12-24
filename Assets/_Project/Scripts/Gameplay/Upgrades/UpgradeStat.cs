@@ -22,17 +22,16 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>1 o más = se puede mantener pulsado para segar sin hacer clic cada vez.</summary>
         HoldToReap = 4,
 
-        /// <summary>Probabilidad (0..1) de que un muerto marque a cada vivo cercano.</summary>
+        /// <summary>Marca de la muerte, el pacto de la magia: probabilidad (0..1) de que un muerto por la magia marque a cada vivo cercano. Los marcados no infectan.</summary>
         ContagionChance = 5,
 
-        /// <summary>Distancia (m) a la que un muerto puede marcar.</summary>
+        /// <summary>Distancia (m) a la que un muerto por la magia puede marcar.</summary>
         ContagionRadius = 6,
 
         /// <summary>Factor sobre el tiempo que tarda un marcado en caer (1 = el de la configuración).</summary>
         ContagionDelayScale = 7,
 
-        /// <summary>Generaciones que contagian: 1 = solo tus víctimas; cada punto más alarga la cadena.</summary>
-        ContagionChain = 8,
+        // 8 era ContagionChain (cadenas de contagio, quitadas: un infectado no infecta): no reutilizar el número.
 
         /// <summary>Radio (m) del aura al caminar. 0 = sin aura.</summary>
         AuraRadius = 9,
@@ -80,7 +79,7 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Radio (m) de la explosión de las granadas.</summary>
         BlastRadius = 24,
 
-        /// <summary>1 o más = cada bala que acierta estalla.</summary>
+        /// <summary>Plomo maldito, el pacto a distancia: niveles. Con 1 o más, cada bala que acierta estalla y cada granada suelta otras.</summary>
         CursedRounds = 25,
 
         /// <summary>1 o más = se tiene el cuchillo de caza (tecla 6).</summary>
@@ -141,6 +140,9 @@ namespace GranVia.Gameplay.Upgrades
 
         /// <summary>Niveles de la hora final (tecla Z): 0 = sin ella; cada nivel llega más lejos.</summary>
         FinalHour = 43,
+
+        /// <summary>Filo espectral, el pacto de cuerpo a cuerpo: niveles (ver <see cref="GranVia.Gameplay.SpectralEdge"/>).</summary>
+        SpectralEdge = 44,
     }
 
     /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>

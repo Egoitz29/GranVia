@@ -13,6 +13,11 @@ namespace GranVia.Gameplay
     /// </summary>
     internal sealed class GrenadeLauncher
     {
+        /// <summary>Plomo maldito: radio de las granadas hijas respecto a la que las suelta, entre estos metros.</summary>
+        private const float ScatterShare = 0.65f;
+        private const float ScatterMinRadius = 2.6f;
+        private const float ScatterMaxRadius = 3.4f;
+
         private readonly Arsenal _arsenal;
         private readonly FirstPersonPlayer _player;
         private Material _shellMaterial;
@@ -134,7 +139,11 @@ namespace GranVia.Gameplay
             Vector3 velocity = direction * m.shellSpeed + _player.GetComponent<CharacterController>().velocity * 0.3f;
             GameObject shell = MakeShell(start);
             shell.AddComponent<LauncherShell>().Launch(velocity, m.shellGravity, m.shellFuse, _player.transform, _arsenal.Effects,
-                (point, grounded) => _arsenal.Blast(point, _arsenal.BlastRadius * m.blastScale, m.blastImpulse, grounded));
+                (point, grounded) =>
+                {
+                    _arsenal.Blast(point, _arsenal.BlastRadius * m.blastScale, m.blastImpulse, grounded);
+                    Scatter(point);
+                });
 
             // Lo que tienen todas al disparar: fogonazo con su luz, humo, retroceso del arma y de la cámara, y el ruido.
             Vector3 muzzle = rig.Muzzle;
@@ -150,6 +159,25 @@ namespace GranVia.Gameplay
             _arsenal.Sounds.Launch();
             CrowdCommands.Scare(eye.position, m.scareRadius);
             rig.Fired();
+        }
+
+        /// <summary>
+        /// Plomo maldito: de la explosión saltan una granada más pequeña por nivel, repartidas alrededor. También con la
+        /// granada de mano. Esas ya no sueltan más.
+        /// </summary>
+        internal void Scatter(Vector3 point)
+        {
+            int count = _arsenal.CursedLevel;
+            float radius = Mathf.Clamp(_arsenal.BlastRadius * ScatterShare, ScatterMinRadius, ScatterMaxRadius);
+            LauncherMotion m = _arsenal.View.Launcher.Motion;
+            float turn = Random.Range(0f, 360f);
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 outward = Quaternion.AngleAxis(turn + 360f * i / count, Vector3.up) * Vector3.forward;
+                Vector3 velocity = outward * Random.Range(5f, 6.5f) + Vector3.up * Random.Range(4.5f, 5.5f);
+                MakeShell(point + Vector3.up * 0.4f).AddComponent<LauncherShell>().Launch(velocity, 1f, 3f, _player.transform, _arsenal.Effects,
+                    (at, grounded) => _arsenal.Blast(at, radius, m.blastImpulse * 0.8f, grounded), unarmed: 0.35f);
+            }
         }
 
         /// <summary>La granada de 40 mm: un cilindro de latón con la punta redonda, mirando hacia delante.</summary>

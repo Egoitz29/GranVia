@@ -217,7 +217,7 @@ namespace GranVia.Gameplay
                 {
                     CrowdCommands.NearAgent agent = _near[next++];
                     if (CrowdCommands.TryGetLivingAgentPosition(agent.Agent, out float3 feet)
-                        && CrowdCommands.KillWithTouch(agent.Agent, feet + new float3(0f, 1.2f, 0f)))
+                        && CrowdCommands.KillWithTouch(agent.Agent, feet + new float3(0f, 1.2f, 0f), infects: true))
                     {
                         ink.Enso(feet, 0.15f, 0.7f, 0.14f, InkFx.AuraCyan, 0.14f, 0.1f, 0.4f);
                     }
@@ -275,7 +275,7 @@ namespace GranVia.Gameplay
             for (float time = 0f; time < DanceFall;)
             {
                 time += Time.deltaTime;
-                CrowdCommands.KillInRadius(center, radius * Mathf.Clamp01(time / DanceFall), bloodless: true);
+                CrowdCommands.KillInRadius(center, radius * Mathf.Clamp01(time / DanceFall), bloodless: true, infects: true);
                 yield return null;
             }
         }
@@ -339,7 +339,7 @@ namespace GranVia.Gameplay
                 {
                     (Entity agent, float3 point, float _) = _reached[i];
                     Vector3 away = Vector3.ProjectOnPlane((Vector3)point - center, Vector3.up).normalized;
-                    CrowdCommands.KillWithImpact(agent, point, away * Random.Range(3f, 5f) + Vector3.up * Random.Range(0.6f, 1.6f), massive: true);
+                    CrowdCommands.KillWithImpact(agent, point, away * Random.Range(3f, 5f) + Vector3.up * Random.Range(0.6f, 1.6f), massive: true, infects: true);
                 }
 
                 if (front >= radius && found <= HourKillsPerFrame)

@@ -288,6 +288,7 @@ namespace GranVia.Crowd
                 if (killed)
                 {
                     death.Bloodless = command.Bloodless;
+                    death.Infects = command.Infects;
                     death.Shot |= command.Shot;
                     death.Blasted |= command.Shot; // Solo la onda de una bala maldita manda órdenes de muerte «de bala».
                 }

@@ -238,8 +238,7 @@ namespace GranVia.Gameplay.Upgrades
             bool contagionApplied = CrowdCommands.SetContagionUpgrades(
                 GetStat(UpgradeStat.ContagionChance),
                 GetStat(UpgradeStat.ContagionRadius),
-                GetStat(UpgradeStat.ContagionDelayScale),
-                Mathf.RoundToInt(GetStat(UpgradeStat.ContagionChain)));
+                GetStat(UpgradeStat.ContagionDelayScale));
 
             if (DeathAura.Instance != null)
             {
@@ -279,7 +278,8 @@ namespace GranVia.Gameplay.Upgrades
                 Arsenal.Instance.Pierce = Mathf.RoundToInt(GetStat(UpgradeStat.BulletPierce));
                 Arsenal.Instance.ReloadScale = GetStat(UpgradeStat.ReloadScale);
                 Arsenal.Instance.BlastRadius = GetStat(UpgradeStat.BlastRadius);
-                Arsenal.Instance.CursedRounds = GetStat(UpgradeStat.CursedRounds) >= 1f;
+                Arsenal.Instance.CursedLevel = Mathf.RoundToInt(GetStat(UpgradeStat.CursedRounds));
+                Arsenal.Instance.SpectralEdge = Mathf.RoundToInt(GetStat(UpgradeStat.SpectralEdge));
             }
 
             CityLife.ApplyUpgrade(GetStat(UpgradeStat.FlockInterval) * magicWait, magicPower);

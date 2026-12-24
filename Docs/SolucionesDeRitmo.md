@@ -195,6 +195,8 @@ De 160.000 a unas 60.000.
 
 ### C. La Marca de la muerte como mejora grande
 
+**Hecho el 24 de diciembre, de otra forma:** es uno de los [tres pactos](HojaDeRuta.md), con tres niveles, y los infectados no infectan.
+
 Una compra única de unas 45.000, en magia: tus muertos contagian a los de al lado.
 
 - **A favor:** cambia de verdad cómo se juega la mitad de la partida, y recupera la idea original del juego.

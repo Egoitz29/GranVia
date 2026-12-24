@@ -12,7 +12,7 @@ namespace GranVia.Gameplay
     /// <summary>
     /// Final (T14). Cuenta los datos de la partida y, cuando no queda nadie vivo (y han llegado las
     /// últimas almas), funde a negro, escribe unas líneas y enseña el resumen: tiempo, almas,
-    /// muertes por tu mano y por la marca, cadena más larga, mayor masacre en un segundo, racha de
+    /// muertes por tu mano y por la marca, mayor masacre en un segundo, racha de
     /// almas, mejoras y cuándo cayó cada cuarto de la ciudad. Desde ahí se puede volver a empezar
     /// (la calle se llena otra vez y amanece) o seguir paseando por la calle vacía.
     /// </summary>
@@ -33,7 +33,6 @@ namespace GranVia.Gameplay
         private float _runStart;
         private int _byYou;
         private int _byMark;
-        private int _longestChain;
         private int _bestSecond;
         private readonly Queue<(float time, int count)> _recent = new Queue<(float, int)>();
         private int _recentSum;
@@ -83,7 +82,6 @@ namespace GranVia.Gameplay
             public float runSeconds;
             public int byYou;
             public int byMark;
-            public int longestChain;
             public int bestSecond;
             public float[] quarterTimes = new float[4];
         }
@@ -95,7 +93,6 @@ namespace GranVia.Gameplay
                 runSeconds = Time.time - _runStart,
                 byYou = _byYou,
                 byMark = _byMark,
-                longestChain = _longestChain,
                 bestSecond = _bestSecond,
                 quarterTimes = (float[])_quarterTimes.Clone(),
             };
@@ -111,7 +108,6 @@ namespace GranVia.Gameplay
             _runStart = Time.time - stats.runSeconds;
             _byYou = stats.byYou;
             _byMark = stats.byMark;
-            _longestChain = stats.longestChain;
             _bestSecond = stats.bestSecond;
             for (int i = 0; i < _quarterTimes.Length; i++)
             {
@@ -124,7 +120,6 @@ namespace GranVia.Gameplay
             _runStart = Time.time;
             _byYou = 0;
             _byMark = 0;
-            _longestChain = 0;
             _bestSecond = 0;
             _recent.Clear();
             _recentSum = 0;
@@ -173,7 +168,6 @@ namespace GranVia.Gameplay
                 else
                 {
                     _byMark++;
-                    _longestChain = Mathf.Max(_longestChain, generation);
                 }
             }
 
@@ -334,7 +328,6 @@ namespace GranVia.Gameplay
                 $"{Loc.T("Muertos", "Dead")}|{population.Spawned.ToString("N0", Culture)}",
                 $"{Loc.T("Por tu mano", "By your hand")}|{_byYou.ToString("N0", Culture)}",
                 $"{Loc.T("Por la marca", "By the mark")}|{_byMark.ToString("N0", Culture)}",
-                $"{Loc.T("Cadena más larga", "Longest chain")}|{(_longestChain > 0 ? _longestChain + (_longestChain == 1 ? Loc.T(" eslabón", " link") : Loc.T(" eslabones", " links")) : "—")}",
                 $"{Loc.T("Mayor masacre", "Biggest massacre")}|{_bestSecond.ToString("N0", Culture)} {Loc.T("en un segundo", "in one second")}",
                 $"{Loc.T("Racha de almas", "Soul streak")}|{streak.ToString("N0", Culture)} {Loc.T("seguidas", "in a row")}",
                 $"{Loc.T("Niveles de mejora", "Upgrade levels")}|{upgradeLevels.ToString("N0", Culture)}",

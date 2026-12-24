@@ -24,9 +24,9 @@ MonoBehaviour:
   displayNameEn: "Wandering Scythe"
   descriptionEn: "With the scythe in hand, Q throws it spinning like a boomerang: it cuts everyone it crosses, going and coming back. Q or click while it is out: call it back. Each level flies 4 m further and is bigger: it cuts a wider path."
   flavorEn: "It always returns to its mistress's hands."
-  baseCost: 30000
-  costGrowth: 1.8
-  maxLevel: 5
+  baseCost: 20000
+  costGrowth: 1.5
+  maxLevel: 3
   stat: 31
   mode: 0
   firstLevelValue: 1

@@ -21,14 +21,17 @@ namespace GranVia.Gameplay
         private float _gravity;
         private float _fuse;
         private float _nextEmber;
+        private float _armed;
         private Transform _shooter;
         private WeaponEffects _effects;
         private Action<Vector3, bool> _exploded;
 
         /// <param name="shooter">Lo que no la para (el jugador que dispara).</param>
         /// <param name="exploded">Dónde estalla y si es en el suelo (con su onda de polvo).</param>
-        public void Launch(Vector3 velocity, float gravity, float fuse, Transform shooter, WeaponEffects effects, Action<Vector3, bool> exploded)
+        /// <param name="unarmed">Segundos en los que atraviesa a la gente sin estallar (las que saltan de otra explosión).</param>
+        public void Launch(Vector3 velocity, float gravity, float fuse, Transform shooter, WeaponEffects effects, Action<Vector3, bool> exploded, float unarmed = 0f)
         {
+            _armed = unarmed;
             _velocity = velocity;
             _gravity = gravity;
             _fuse = fuse;
@@ -48,6 +51,7 @@ namespace GranVia.Gameplay
             }
 
             _fuse -= deltaTime;
+            _armed -= deltaTime;
             Vector3 from = transform.position;
             _velocity += Physics.gravity * (_gravity * deltaTime);
             Vector3 step = _velocity * deltaTime;
@@ -77,7 +81,7 @@ namespace GranVia.Gameplay
                 }
 
                 CrowdCommands.PickAgentsAlongRay(ray, solid, Agents);
-                if (Agents.Count > 0)
+                if (Agents.Count > 0 && _armed <= 0f)
                 {
                     Explode(Arsenal.IntoCrowd(ray.GetPoint(Agents[0].Distance), ray.direction), true);
                     return;

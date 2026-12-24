@@ -68,14 +68,11 @@ namespace GranVia.Gameplay.Upgrades
                     : Loc.T("Mantener pulsado: no", "Hold to reap: no"),
                 UpgradeStat.ContagionChance => value <= 0f
                     ? Loc.T("Sin marca", "No mark")
-                    : Loc.T($"Marca {F(100f * value, "0")} % por vecino", $"Mark {F(100f * value, "0")}% per neighbour"),
+                    : Loc.T($"Infecta a cada vecino: {F(100f * value, "0")} %", $"Infects each neighbour: {F(100f * value, "0")}%"),
                 UpgradeStat.ContagionRadius => Loc.T($"Alcance {F(value, "0.0")} m", $"Reach {F(value, "0.0")} m"),
                 // 3–6 s es el rango por defecto de CrowdSimulationConfig.
                 UpgradeStat.ContagionDelayScale => Loc.T($"Caen en {F(3f * value, "0.0")}–{F(6f * value, "0.0")} s",
                                                          $"They fall in {F(3f * value, "0.0")}–{F(6f * value, "0.0")} s"),
-                UpgradeStat.ContagionChain => value <= 1f ? Loc.T("Solo contagian tus víctimas", "Only your victims spread it")
-                    : value < 2.5f ? Loc.T("Cadena de 1 eslabón", "Chain of 1 link")
-                    : Loc.T($"Cadena de {F(value - 1f, "0")} eslabones", $"Chain of {F(value - 1f, "0")} links"),
                 UpgradeStat.AuraRadius => value <= 0f
                     ? Loc.T("Sin aura", "No aura")
                     : Loc.T($"Aura de {F(value, "0.0")} m", $"{F(value, "0.0")} m aura"),
@@ -109,8 +106,13 @@ namespace GranVia.Gameplay.Upgrades
                     : Loc.T($"Recarga un {F((1f - value) * 100f, "0")} % más rápida", $"Reloads {F((1f - value) * 100f, "0")}% faster"),
                 UpgradeStat.BlastRadius => Loc.T($"Explosión de {F(value, "0.0")} m", $"{F(value, "0.0")} m blast"),
                 UpgradeStat.CursedRounds => value >= 1f
-                    ? Loc.T("Cada bala estalla", "Every bullet explodes")
+                    ? Loc.T($"Estalla a {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · granadas +{F(value, "0")}",
+                            $"Bursts {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · grenades +{F(value, "0")}")
                     : Loc.T("Balas corrientes", "Ordinary bullets"),
+                UpgradeStat.SpectralEdge => value >= 1f
+                    ? Loc.T($"+{SpectralEdge.VictimsAt((int)value)} por golpe · guadaña +{F(SpectralEdge.MetersAt((int)value), "0")} m",
+                            $"+{SpectralEdge.VictimsAt((int)value)} per strike · scythe +{F(SpectralEdge.MetersAt((int)value), "0")} m")
+                    : Loc.T("El golpe acaba en la hoja", "The strike ends at the blade"),
                 UpgradeStat.Knife => value >= 1f
                     ? Loc.T("Cuchillo: tecla 6", "Knife: key 6")
                     : Loc.T("Sin cuchillo", "No knife"),
@@ -230,8 +232,19 @@ namespace GranVia.Gameplay.Upgrades
             float mark = upgrades.GetStat(UpgradeStat.ContagionChance);
             if (mark > 0f)
             {
-                Line(text, Loc.T("Marca", "Mark"), $"{F(100f * mark, "0")}{Loc.T(" %", "%")} · {F(upgrades.GetStat(UpgradeStat.ContagionRadius), "0.0")} m"
-                                                   + $" · {FormatStat(UpgradeStat.ContagionChain, upgrades.GetStat(UpgradeStat.ContagionChain)).ToLower(Culture)}");
+                Line(text, Loc.T("Marca", "Mark"), $"{F(100f * mark, "0")}{Loc.T(" %", "%")} · {F(upgrades.GetStat(UpgradeStat.ContagionRadius), "0.0")} m");
+            }
+
+            int edge = (int)upgrades.GetStat(UpgradeStat.SpectralEdge);
+            if (edge > 0)
+            {
+                Line(text, Loc.T("Filo", "Edge"), FormatStat(UpgradeStat.SpectralEdge, edge));
+            }
+
+            float cursed = upgrades.GetStat(UpgradeStat.CursedRounds);
+            if (cursed >= 1f)
+            {
+                Line(text, Loc.T("Plomo", "Lead"), FormatStat(UpgradeStat.CursedRounds, cursed).ToLower(Culture));
             }
 
             float aura = upgrades.GetStat(UpgradeStat.AuraRadius);

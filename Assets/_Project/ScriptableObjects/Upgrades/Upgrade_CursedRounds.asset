@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: cursed_rounds
   displayName: "Plomo maldito"
-  description: "Cada bala que acierta estalla y se lleva a los que tiene al lado."
+  description: "Pistola, metralleta y minigun: cada bala que acierta estalla. Las granadas sueltan otras más pequeñas al estallar. Cada nivel, explosiones más anchas y una granada más."
   icon: {fileID: 0}
   branch: 5
   nodePosition: {x: -4.65, y: 0.3}
@@ -22,17 +22,15 @@ MonoBehaviour:
   keystone: 1
   flavor: "Una bala nunca viaja sola."
   displayNameEn: "Cursed Lead"
-  descriptionEn: "Every bullet that hits explodes and takes those beside it."
+  descriptionEn: "Pistol, submachine gun and minigun: every bullet that hits explodes. Grenades scatter smaller ones when they burst. Each level: wider explosions and one more grenade."
   flavorEn: "A bullet never travels alone."
-  baseCost: 5000
-  costGrowth: 1
-  maxLevel: 1
+  baseCost: 1200
+  costGrowth: 3
+  maxLevel: 3
   stat: 25
   mode: 0
   firstLevelValue: 1
-  perLevelValue: 0
+  perLevelValue: 1
   requirements:
-  - upgrade: {fileID: 11400000, guid: 3357291e28465d4b999661c269e74af9, type: 2}
-    minLevel: 2
-  - upgrade: {fileID: 11400000, guid: ec32529c0a5b5d6292f606e345ead923, type: 2}
-    minLevel: 2
+  - upgrade: {fileID: 11400000, guid: bac69b73ece95e8596a8fc8260d12bd4, type: 2}
+    minLevel: 1

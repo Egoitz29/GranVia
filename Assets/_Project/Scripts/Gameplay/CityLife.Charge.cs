@@ -341,7 +341,7 @@ namespace GranVia.Gameplay
 
                 // Los tumba, no los lanza: volando y rodando, cientos de cuerpos tardaban mucho más en soltar la física.
                 Vector3 push = _chargeForward * Random.Range(3f, 5f) + right * Random.Range(-1f, 1f) + Vector3.up * Random.Range(0.4f, 1.2f);
-                if (!CrowdCommands.KillWithImpact(agent, point, push, massive: true))
+                if (!CrowdCommands.KillWithImpact(agent, point, push, massive: true, infects: true))
                 {
                     continue;
                 }

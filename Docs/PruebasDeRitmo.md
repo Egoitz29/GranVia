@@ -2,6 +2,11 @@
 
 23 de diciembre de 2026. Árbol de habilidades nuevo, en el Laboratorio. La partida normal no se ha tocado.
 
+> **24 de diciembre: el árbol del Laboratorio ha cambiado y estas medidas ya no valen para él.** Hay tres pactos (36.780 almas cada uno)
+> y tres conjuros, y han bajado las mejoras que no se podían pagar: Guadaña errante y Oleada negra, 95.000 cada una; Minigun
+> y Bandada, 60.000. El árbol entero cuesta 1.039.798 almas, y la ciudad da como mucho 1.368.576. Hay que repetir
+> las partidas del bot antes de retocar más precios.
+
 ## En un minuto
 
 Un jugador automático (el «bot») ha jugado partidas enteras con el árbol nuevo, haciendo de jugador lento, medio y rápido.

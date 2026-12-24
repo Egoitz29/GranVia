@@ -310,6 +310,7 @@ namespace GranVia.Gameplay
             Vector3 bladeNormal = Quaternion.AngleAxis(_lastTilt, eye.forward) * eye.up;
             CrowdCommands.KillInArc(feet, forward, length, halfAngle, sweep, sweepImpulse, feet.y + 1.1f, cutNormal,
                 eye.position, bladeNormal, maxVictims: MaxVictims(radius));
+            SpectralEdge.Wave(Arsenal.Instance, feet, forward, length, sweep, sweepImpulse, cutNormal, eye.position, bladeNormal);
             if (someone)
             {
                 Arsenal.Instance.Sounds.CutBody();
@@ -455,10 +456,10 @@ namespace GranVia.Gameplay
         /// </summary>
         private bool Strike(Entity agent, Vector3 center, Vector3? touch = null)
         {
-            bool touched = touch.HasValue && agent != Entity.Null && CrowdCommands.KillWithTouch(agent, touch.Value);
+            bool touched = touch.HasValue && agent != Entity.Null && CrowdCommands.KillWithTouch(agent, touch.Value, infects: true);
 
             // Sin la mejora de radio solo cuenta acertar a alguien (y solo cae él).
-            if (KillsSingleTarget && !touched && (agent == Entity.Null || !CrowdCommands.Kill(agent, bloodless: true)))
+            if (KillsSingleTarget && !touched && (agent == Entity.Null || !CrowdCommands.Kill(agent, bloodless: true, infects: true)))
             {
                 return false;
             }
@@ -472,7 +473,7 @@ namespace GranVia.Gameplay
             float killRadius = radius;
             if (killRadius > 0f)
             {
-                CrowdCommands.KillInRadius(center, killRadius, bloodless: true);
+                CrowdCommands.KillInRadius(center, killRadius, bloodless: true, infects: true);
             }
 
             BeginRecovery(cooldown);
@@ -485,7 +486,7 @@ namespace GranVia.Gameplay
             if (HandVictims > 1)
             {
                 float reachAround = HandRadius + HandRadiusPerVictim * HandVictims;
-                CrowdCommands.KillInRadius(center, reachAround, bloodless: true, maxVictims: HandVictims - 1);
+                CrowdCommands.KillInRadius(center, reachAround, bloodless: true, maxVictims: HandVictims - 1, infects: true);
             }
 
             BeginRecovery(HandCooldown);

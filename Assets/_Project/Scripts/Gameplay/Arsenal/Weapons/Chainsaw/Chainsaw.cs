@@ -345,6 +345,8 @@ namespace GranVia.Gameplay
                 Cut(eye, rig, second, secondFeet, rig.SwingKind, rig.CutNormal, rig.CutSweep);
             }
 
+            CutThrough(eye, victim, found, rig.CutNormal);
+
             Vector3 kick = rig.CutSweep;
             _player.AddRecoil(-0.6f * Mathf.Abs(kick.y), kick.x * 0.8f);
             _player.AddShake(0.25f);
@@ -376,6 +378,15 @@ namespace GranVia.Gameplay
             Vector3 to = (Vector3)found - feet;
             rig.SawInto(Vector3.SignedAngle(forward, Flat(to), Vector3.up));
             Cut(eye, rig, victim, found, ChainsawSwingKind.Horizontal, rig.SawNormal, rig.SawSweep);
+            CutThrough(eye, victim, found, rig.SawNormal);
+        }
+
+        /// <summary>Filo espectral: el corte sigue y parte también a los que hay detrás (ver <see cref="SpectralEdge"/>).</summary>
+        private void CutThrough(Transform eye, Entity victim, float3 found, Vector3 planeNormal)
+        {
+            Vector3 feet = found;
+            int kills = SpectralEdge.Through(_arsenal, victim, feet, Flat(feet - _player.transform.position), 1.1f, Impulse, eye.rotation * planeNormal);
+            TotalCuts += kills;
         }
 
         /// <summary>

@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Final Hour"
   descriptionEn: "Z, with any weapon: a wave bursts from your feet and kills everyone it reaches, 16 m all around. Each level reaches 4 m further."
   flavorEn: "Every clock on the street stopped at once."
-  baseCost: 250000
+  baseCost: 15000
   costGrowth: 1.6
   maxLevel: 3
   stat: 43

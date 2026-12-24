@@ -132,8 +132,8 @@ namespace GranVia.Gameplay.Lab
 
         // ------------------------------------------------------------ Caja de herramientas: matar y mover gente
 
-        /// <summary>Muere como con el toque de la mano: sin sangre, la tinta le cubre.</summary>
-        protected static bool KillTouch(Entity agent, Vector3 point) => CrowdCommands.KillWithTouch(agent, point);
+        /// <summary>Muere como con el toque de la mano: sin sangre, la tinta le cubre. Es magia: con la Marca de la muerte infecta.</summary>
+        protected static bool KillTouch(Entity agent, Vector3 point) => CrowdCommands.KillWithTouch(agent, point, infects: true);
 
         /// <summary>Muere de un golpe: cae como muñeco empujado a <paramref name="velocity"/>.</summary>
         protected static bool KillImpact(Entity agent, Vector3 point, Vector3 velocity) => CrowdCommands.KillWithImpact(agent, point, velocity);
@@ -141,8 +141,8 @@ namespace GranVia.Gameplay.Lab
         /// <summary>Explosión de granada (mata, lanza cuerpos, asusta, humo y sonido).</summary>
         protected void Blast(Vector3 center, float radius, float impulse) => Arsenal.Blast(center, radius, impulse, gibBodies: false);
 
-        /// <summary>Mata sin explosión a todos los que hay a menos de <paramref name="radius"/>.</summary>
-        protected static void KillAround(Vector3 center, float radius, bool bloodless = true) => CrowdCommands.KillInRadius(center, radius, bloodless);
+        /// <summary>Mata sin explosión a todos los que hay a menos de <paramref name="radius"/>. También es magia.</summary>
+        protected static void KillAround(Vector3 center, float radius, bool bloodless = true) => CrowdCommands.KillInRadius(center, radius, bloodless, infects: true);
 
         protected static void Scare(Vector3 center, float radius) => CrowdCommands.Scare(center, radius);
 

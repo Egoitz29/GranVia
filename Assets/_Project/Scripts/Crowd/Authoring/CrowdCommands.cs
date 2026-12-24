@@ -23,9 +23,9 @@ namespace GranVia.Crowd
         /// <summary>
         /// Mata a todos los peatones vivos a menos de <paramref name="radius"/> metros de <paramref name="center"/> (plano XZ).
         /// Con <paramref name="bloodless"/> mueren sin salpicar ni dejar mancha. Con <paramref name="maxVictims"/> mayor que 0,
-        /// solo los más cercanos al centro, hasta ese tope.
+        /// solo los más cercanos al centro, hasta ese tope. Con <paramref name="infects"/> (la magia) marcan a los de al lado.
         /// </summary>
-        public static bool KillInRadius(float3 center, float radius, bool bloodless = false, World world = null, int maxVictims = 0)
+        public static bool KillInRadius(float3 center, float radius, bool bloodless = false, World world = null, int maxVictims = 0, bool infects = false)
         {
             return radius > 0f && Enqueue(world, new CrowdKillCommand
             {
@@ -34,6 +34,7 @@ namespace GranVia.Crowd
                 Radius = radius,
                 Count = maxVictims,
                 Bloodless = bloodless,
+                Infects = infects,
             });
         }
 
@@ -109,11 +110,11 @@ namespace GranVia.Crowd
 
         /// <summary>
         /// Mata a un peatón concreto (si sigue vivo). Con <paramref name="bloodless"/> muere sin salpicar
-        /// ni dejar mancha (el toque del dedo de la Muerte).
+        /// ni dejar mancha (el toque del dedo de la Muerte). Con <paramref name="infects"/> (la magia) marca a los de al lado.
         /// </summary>
-        public static bool Kill(Entity agent, bool bloodless, World world = null)
+        public static bool Kill(Entity agent, bool bloodless, World world = null, bool infects = false)
         {
-            return KillNow(world, agent, bloodless, null, default, default);
+            return KillNow(world, agent, bloodless, null, default, default, infects: infects);
         }
 
         /// <summary>
@@ -121,9 +122,9 @@ namespace GranVia.Crowd
         /// dedo) hasta cubrirle entero; con <see cref="AgentCut.TouchFade"/>, todo él pasa a la vez al gris y acaba con
         /// un pulso violeta (ver <see cref="AgentCut.TouchMode"/>).
         /// </summary>
-        public static bool KillWithTouch(Entity agent, float3 point, World world = null)
+        public static bool KillWithTouch(Entity agent, float3 point, World world = null, bool infects = false)
         {
-            return KillNow(world, agent, true, point, default, default);
+            return KillNow(world, agent, true, point, default, default, infects: infects);
         }
 
         /// <summary>
@@ -133,9 +134,9 @@ namespace GranVia.Crowd
         /// <paramref name="massive"/> (la oleada de cuervos: decenas por segundo) cuenta como la onda de una explosión: de cerca
         /// siempre es un muñeco; lejos, solo si no hay ya muchos cayendo (ver <see cref="AgentDeath.Blasted"/>).
         /// </summary>
-        public static bool KillWithImpact(Entity agent, float3 point, float3 velocity, bool gib = false, World world = null, bool ownSplash = false, bool massive = false)
+        public static bool KillWithImpact(Entity agent, float3 point, float3 velocity, bool gib = false, World world = null, bool ownSplash = false, bool massive = false, bool infects = false)
         {
-            return KillNow(world, agent, false, null, point, velocity, true, gib: gib, ownSplash: ownSplash, massive: massive);
+            return KillNow(world, agent, false, null, point, velocity, true, gib: gib, ownSplash: ownSplash, massive: massive, infects: infects);
         }
 
         /// <summary>
@@ -173,7 +174,7 @@ namespace GranVia.Crowd
         /// de la simulación, no lo veía hasta el frame siguiente y entre tanto se quedaba congelado de pie.
         /// </summary>
         private static bool KillNow(World world, Entity agent, bool bloodless, float3? touch, float3 impactPoint, float3 impactVelocity, bool hasImpact = false, bool sever = false,
-            float3 halveNormal = default, float3 slashNormal = default, bool gib = false, bool ownSplash = false, bool massive = false)
+            float3 halveNormal = default, float3 slashNormal = default, bool gib = false, bool ownSplash = false, bool massive = false, bool infects = false)
         {
             world ??= World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
@@ -190,6 +191,7 @@ namespace GranVia.Crowd
 
             AgentDeath death = entityManager.GetComponentData<AgentDeath>(agent);
             death.Bloodless |= bloodless;
+            death.Infects = infects;
             if (hasImpact)
             {
                 death.HasImpact = true;
@@ -1293,10 +1295,10 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
-        /// Fija los valores del contagio que dan las mejoras (probabilidad 0..1, radio en m, factor
-        /// sobre el tiempo hasta caer y generaciones que contagian). Devuelve false si la multitud aún no existe.
+        /// Fija los valores del contagio que dan las mejoras (probabilidad 0..1, radio en m y factor
+        /// sobre el tiempo hasta caer). Devuelve false si la multitud aún no existe.
         /// </summary>
-        public static bool SetContagionUpgrades(float chance, float radius, float delayScale, int maxGeneration, World world = null)
+        public static bool SetContagionUpgrades(float chance, float radius, float delayScale, World world = null)
         {
             if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity))
             {
@@ -1308,7 +1310,6 @@ namespace GranVia.Crowd
                 Chance = math.saturate(chance),
                 Radius = math.max(radius, 0f),
                 DelayScale = math.max(delayScale, 0.05f),
-                MaxGeneration = math.max(maxGeneration, 0),
             };
 
             if (entityManager.HasComponent<CrowdContagionUpgrades>(stateEntity))

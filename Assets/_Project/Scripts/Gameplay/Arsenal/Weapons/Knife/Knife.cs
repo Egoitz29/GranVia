@@ -328,6 +328,7 @@ namespace GranVia.Gameplay
                     StabWounds.Open(wound, (toVictim + Vector3.down * 0.25f).normalized, true, view.Knife.Follow);
                     _arsenal.Sounds.KnifeFlesh(true);
                     CrowdCommands.Scare(feet, ScareRadius);
+                    SpectralEdge.Through(_arsenal, agent, position, toVictim, wound.y - position.y, Impulse);
                     _target = Entity.Null;
                     return KnifeImpact.Flesh;
                 }

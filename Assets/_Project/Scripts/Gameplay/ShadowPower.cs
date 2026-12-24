@@ -204,7 +204,7 @@ namespace GranVia.Gameplay
         internal bool TryReapAround(Vector3 center, uint seed)
         {
             if (!CrowdCommands.TryFindRandomAgentInRadius(center, radius, seed, out Unity.Entities.Entity victim, out float3 feet)
-                || !CountKill(CrowdCommands.Kill(victim, bloodless: true)))
+                || !CountKill(CrowdCommands.Kill(victim, bloodless: true, infects: true)))
             {
                 return false;
             }

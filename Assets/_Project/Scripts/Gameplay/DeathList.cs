@@ -17,13 +17,16 @@ namespace GranVia.Gameplay
     ///  - Nombre: alguien con nombre y apellidos, señalado con un haz de luz, al que hay que llegar a tiempo.
     ///  - Siega: tantos muertos en tantos segundos.
     ///  - Lugar: tantos muertos junto a la fuente, un quiosco, una parada...
-    ///  - Cadena: que la marca llegue a tal eslabón (cuando ya hay contagio).
+    ///  - Contagio: que caigan tantos infectados por la marca (solo si se está infectando a gente).
     /// Cumplirlos da almas (según lo que se gana en ese momento, más cuantos más se lleven seguidos).
     /// </summary>
     [DefaultExecutionOrder(75)]
     public sealed class DeathList : MonoBehaviour
     {
-        private enum Kind { Name, Reap, Place, Chain }
+        private enum Kind { Name, Reap, Place, Infected }
+
+        /// <summary>Infectados por segundo (suavizados) a partir de los que se puede pedir un encargo de contagio.</summary>
+        private const float InfectedRateToAsk = 0.15f;
 
         private enum State { Idle, Active, Done, Failed }
 
@@ -148,7 +151,8 @@ namespace GranVia.Gameplay
         private bool _started;
         private float _killRate;
         private int _deathsThisFrame;
-        private int _longestChainSeen;
+        private float _infectedRate;
+        private int _infectedThisFrame;
 
         private CrowdBloodEventSystem _events;
         private FirstPersonPlayer _player;
@@ -206,7 +210,7 @@ namespace GranVia.Gameplay
             Completed = 0;
             _streak = 0;
             _started = false;
-            _longestChainSeen = 0;
+            _infectedRate = 0f;
             _killRate = 0f;
             SetState(State.Idle);
         }
@@ -266,6 +270,7 @@ namespace GranVia.Gameplay
         private void CountDeaths()
         {
             _deathsThisFrame = 0;
+            _infectedThisFrame = 0;
             if (_events == null)
             {
                 World world = World.DefaultGameObjectInjectionWorld;
@@ -286,8 +291,12 @@ namespace GranVia.Gameplay
                 }
 
                 _deathsThisFrame++;
-                int generation = events[i].Generation;
-                _longestChainSeen = Mathf.Max(_longestChainSeen, generation);
+                bool infected = events[i].Generation > 0;
+                if (infected)
+                {
+                    _infectedThisFrame++;
+                }
+
                 if (!counting)
                 {
                     continue;
@@ -297,9 +306,9 @@ namespace GranVia.Gameplay
                 {
                     _progress++;
                 }
-                else if (_kind == Kind.Chain)
+                else if (_kind == Kind.Infected)
                 {
-                    _progress = Mathf.Max(_progress, generation);
+                    _progress += infected ? 1 : 0;
                 }
                 else if (_kind == Kind.Place)
                 {
@@ -317,6 +326,7 @@ namespace GranVia.Gameplay
             {
                 float blend = 1f - Mathf.Exp(-Time.deltaTime / 12f);
                 _killRate = Mathf.Lerp(_killRate, _deathsThisFrame / Time.deltaTime, blend);
+                _infectedRate = Mathf.Lerp(_infectedRate, _infectedThisFrame / Time.deltaTime, blend);
             }
         }
 
@@ -328,7 +338,7 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Encargos
 
-        /// <summary>Para las capturas: saca ya un encargo de la clase pedida (0 nombre, 1 siega, 2 lugar, 3 cadena).</summary>
+        /// <summary>Para las capturas: saca ya un encargo de la clase pedida (0 nombre, 1 siega, 2 lugar, 3 contagio).</summary>
         public void DebugPropose(int kind)
         {
             _started = true;
@@ -393,7 +403,7 @@ namespace GranVia.Gameplay
 
                 default:
                     _limit = 45f;
-                    _goal = Mathf.Clamp(_longestChainSeen, 2, 8);
+                    _goal = Nice(Mathf.Min(Mathf.Max(5f, _infectedRate * _limit * 0.8f), Mathf.Max(5f, population.Alive / 10f)));
                     _reward = worth * 1.2;
                     break;
             }
@@ -415,8 +425,8 @@ namespace GranVia.Gameplay
             for (int i = 0; i < 8; i++)
             {
                 float roll = Random.value;
-                Kind kind = roll < 0.42f ? Kind.Name : roll < 0.66f ? Kind.Place : roll < 0.86f ? Kind.Reap : Kind.Chain;
-                if (kind != _lastKind && (kind != Kind.Chain || _longestChainSeen > 0))
+                Kind kind = roll < 0.42f ? Kind.Name : roll < 0.66f ? Kind.Place : roll < 0.86f ? Kind.Reap : Kind.Infected;
+                if (kind != _lastKind && (kind != Kind.Infected || _infectedRate >= InfectedRateToAsk))
                 {
                     return kind;
                 }
@@ -783,8 +793,8 @@ namespace GranVia.Gameplay
 
                 default:
                     title = Loc.T("Que corra la voz", "Spread the word");
-                    detail = Loc.T("unos se lo pegan a otros", "they pass it on to each other");
-                    order = Loc.T($"Una cadena de {goal} eslabones con la marca", $"A chain of {goal} links with the mark");
+                    detail = Loc.T("la magia se pega a los de al lado", "magic rubs off on those nearby");
+                    order = Loc.T($"Que caigan {goal} infectados por la marca", $"Have {goal} infected fall to the mark");
                     break;
             }
         }

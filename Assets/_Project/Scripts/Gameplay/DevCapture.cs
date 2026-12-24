@@ -681,9 +681,9 @@ namespace GranVia.Gameplay
                     ReportBodies();
                     break;
 
-                case "balas": // balas ATRAVESAR MALDITAS(0|1) : las mejoras de bala sin pasar por el árbol
+                case "balas": // balas ATRAVESAR MALDITAS(0..3) : las mejoras de bala sin pasar por el árbol
                     Arsenal.Instance.Pierce = int.Parse(parts[1], CultureInfo.InvariantCulture);
-                    Arsenal.Instance.CursedRounds = parts.Length > 2 && parts[2] == "1";
+                    Arsenal.Instance.CursedLevel = parts.Length > 2 ? int.Parse(parts[2], CultureInfo.InvariantCulture) : 0;
                     break;
 
                 case "flotan": // flotan ETIQUETA : cuerpos que se han quedado en el aire desde la última vez (la primera solo empieza a medir)

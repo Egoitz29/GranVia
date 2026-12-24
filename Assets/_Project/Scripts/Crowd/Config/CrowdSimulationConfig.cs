@@ -132,7 +132,7 @@ namespace GranVia.Crowd
         [SerializeField, Range(0f, 6f)] private float corpseAvoidance = 1.5f;
 
         [Header("Contagio (marca de la muerte)")]
-        [Tooltip("Probabilidad de que un muerto marque a cada vivo que tiene cerca. Con poca probabilidad las cadenas se apagan solas; las mejoras la subirán.")]
+        [Tooltip("Probabilidad de que un muerto por la magia marque a cada vivo que tiene cerca. En la partida mandan las mejoras.")]
         [SerializeField, Range(0f, 1f)] private float contagionChance = 0.15f;
 
         [Tooltip("Distancia (m) a la que un muerto puede marcar.")]
@@ -141,8 +141,6 @@ namespace GranVia.Crowd
         [Tooltip("Segundos (mínimo y máximo) que tarda un marcado en caer.")]
         [SerializeField] private Vector2 contagionDelay = new Vector2(3f, 6f);
 
-        [Tooltip("Hasta qué generación contagian: 1 = solo los que matas tú; 2 = también los que caen por la marca (cadena de un eslabón)...")]
-        [SerializeField, Range(0, 20)] private int contagionMaxGeneration = 2;
 
         [Tooltip("Color (en gamma) de los marcados.")]
         [SerializeField] private Color markedTint = new Color(0.55f, 0.56f, 0.6f);
@@ -252,7 +250,6 @@ namespace GranVia.Crowd
                 Radius = contagionRadius,
                 Delay = new float2(minDelay, Mathf.Max(minDelay, contagionDelay.y)),
                 DelayScale = 1f,
-                MaxGeneration = contagionMaxGeneration,
                 MarkedTint = new float4(markedTint.linear.r, markedTint.linear.g, markedTint.linear.b, 1f),
             };
         }

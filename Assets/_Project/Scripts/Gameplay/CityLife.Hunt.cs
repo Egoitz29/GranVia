@@ -317,7 +317,7 @@ namespace GranVia.Gameplay
         {
             Vector3 dive = hunter.Point - hunter.From;
             Vector3 push = Vector3.ProjectOnPlane(dive, Vector3.up).normalized * 6f + Vector3.up * 2.5f;
-            if (!CrowdCommands.TryGetLivingAgentPosition(hunter.Prey, out _) || !CrowdCommands.KillWithImpact(hunter.Prey, point, push))
+            if (!CrowdCommands.TryGetLivingAgentPosition(hunter.Prey, out _) || !CrowdCommands.KillWithImpact(hunter.Prey, point, push, infects: true))
             {
                 return; // Ya estaba muerta: el cuervo pasa de largo.
             }
@@ -326,7 +326,7 @@ namespace GranVia.Gameplay
             if (_extraPrey > 0)
             {
                 HuntKills += Mathf.Min(_extraPrey, CrowdCommands.CollectLivingInRadius(point, ExtraPreyRadius, _nearPrey));
-                CrowdCommands.KillInRadius(point, ExtraPreyRadius, bloodless: true, maxVictims: _extraPrey);
+                CrowdCommands.KillInRadius(point, ExtraPreyRadius, bloodless: true, maxVictims: _extraPrey, infects: true);
             }
 
             Camera view = Camera.main;

@@ -9,10 +9,10 @@ using Unity.Transforms;
 namespace GranVia.Crowd
 {
     /// <summary>
-    /// Marca de la muerte (T7). Cada muerto, una sola vez, puede marcar a los vivos que tiene a
-    /// menos de <see cref="CrowdContagionSettings.Radius"/> (con <see cref="CrowdContagionSettings.Chance"/>
-    /// de probabilidad cada uno). Un marcado se vuelve gris, sigue andando unos segundos y cae; si su
-    /// generación lo permite, al morir marca a su vez: así la muerte se propaga por la multitud.
+    /// Marca de la muerte (T7), el pacto de la magia. Cada muerto por la magia (<see cref="AgentDeath.Infects"/>), una sola
+    /// vez, puede marcar a los vivos que tiene a menos de <see cref="CrowdContagionSettings.Radius"/> (con
+    /// <see cref="CrowdContagionSettings.Chance"/> de probabilidad cada uno). Un marcado se vuelve gris, sigue andando unos
+    /// segundos y cae. Los que caen así no marcan a nadie: un solo salto, para que no se vacíe la calle sola.
     ///
     /// Tres jobs con Burst y sin cambios estructurales (todo son componentes activables):
     ///  1. <see cref="CollectSourcesJob"/>: recoge los muertos nuevos que aún no han contagiado.
@@ -102,7 +102,6 @@ namespace GranVia.Crowd
                 contagion.Chance = upgrades.Chance;
                 contagion.Radius = upgrades.Radius;
                 contagion.DelayScale = upgrades.DelayScale;
-                contagion.MaxGeneration = upgrades.MaxGeneration;
             }
 
             CrowdSimulationSettings settings = _settingsQuery.GetSingleton<CrowdSimulationSettings>();
@@ -115,7 +114,6 @@ namespace GranVia.Crowd
                 Sources = _sources,
                 DeathHandle = SystemAPI.GetComponentTypeHandle<AgentDeath>(),
                 TransformHandle = SystemAPI.GetComponentTypeHandle<LocalTransform>(true),
-                MaxGeneration = contagion.MaxGeneration,
                 CanSpread = contagion.Chance > 0f && contagion.Radius > 0f,
                 MaxSources = MaxSourcesPerFrame,
             }.Schedule(_dyingQuery, state.Dependency);
@@ -153,7 +151,6 @@ namespace GranVia.Crowd
     public struct ContagionSource
     {
         public float2 Position;
-        public byte Generation;
     }
 
     /// <summary>Recoge los muertos que aún no han contagiado (y los da por contagiados).</summary>
@@ -163,11 +160,8 @@ namespace GranVia.Crowd
         public NativeList<ContagionSource> Sources;
         public ComponentTypeHandle<AgentDeath> DeathHandle;
         [ReadOnly] public ComponentTypeHandle<LocalTransform> TransformHandle;
-        public int MaxGeneration;
         public bool CanSpread;
         public int MaxSources;
-
-
 
         public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
         {
@@ -182,18 +176,14 @@ namespace GranVia.Crowd
                     continue;
                 }
 
-                if (CanSpread && death.ContagionGeneration < MaxGeneration)
+                if (CanSpread && death.Infects)
                 {
                     if (Sources.Length >= MaxSources)
                     {
                         continue; // Lo intentará el frame siguiente.
                     }
 
-                    Sources.Add(new ContagionSource
-                    {
-                        Position = transforms[i].Position.xz,
-                        Generation = death.ContagionGeneration,
-                    });
+                    Sources.Add(new ContagionSource { Position = transforms[i].Position.xz });
                 }
 
                 death.ContagionSpread = true;
@@ -203,7 +193,7 @@ namespace GranVia.Crowd
     }
 
     /// <summary>
-    /// Descuenta el tiempo de los marcados y, al acabar, los hace caer (y contagiarán según su generación). Su consulta
+    /// Descuenta el tiempo de los marcados y, al acabar, los hace caer (sin contagiar a nadie). Su consulta
     /// pide la marca activada, así que solo visita los chunks con alguien marcado: casi nunca hay ninguno.
     /// </summary>
     [BurstCompile]
@@ -231,8 +221,8 @@ namespace GranVia.Crowd
                 if (mark.TimeLeft <= 0f)
                 {
                     AgentDeath death = deaths[i];
-                    death.ContagionGeneration = mark.Generation;
-                    death.ContagionSpread = false;
+                    death.ContagionGeneration = 1;
+                    death.Infects = false; // Un solo salto: el infectado no infecta.
                     death.Bloodless = true; // La marca mata por dentro: ni salpicadura ni mancha.
                     deaths[i] = death;
                     chunk.SetComponentEnabled(ref DeathHandle, i, true);
@@ -292,7 +282,6 @@ namespace GranVia.Crowd
                     marks[i] = new AgentMark
                     {
                         TimeLeft = random.NextFloat(Settings.Delay.x, math.max(Settings.Delay.x, Settings.Delay.y)) * math.max(Settings.DelayScale, 0f),
-                        Generation = (byte)math.min(source.Generation + 1, 255),
                     };
                     chunk.SetComponentEnabled(ref MarkHandle, i, true);
                     if (!tints.IsCreated)

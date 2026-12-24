@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Danse Macabre"
   descriptionEn: "V, with any weapon: where you aim, everyone stops to dance and, on the last toll, they all drop at once. Each level, 1 m more radius."
   flavorEn: "Nobody remembers who started dancing."
-  baseCost: 12000
+  baseCost: 3000
   costGrowth: 2
   maxLevel: 4
   stat: 42

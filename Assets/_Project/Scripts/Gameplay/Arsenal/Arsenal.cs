@@ -115,9 +115,11 @@ namespace GranVia.Gameplay
         private const float GrenadeFuse = 1.7f;
         private const float GrenadeImpulse = 10f;
 
-        /// <summary>Plomo maldito: radio y fuerza de la explosión de cada bala.</summary>
-        private const float CursedRadius = 1.7f;
+        /// <summary>Plomo maldito: fuerza de la explosión de cada bala.</summary>
         private const float CursedImpulse = 6f;
+
+        /// <summary>Plomo maldito: radio (m) de la explosión de cada bala con ese nivel: 0,9, 1,3 y 1,7.</summary>
+        internal static float CursedRadiusAt(int level) => 0.5f + 0.4f * Mathf.Clamp(level, 1, 3);
 
         /// <summary>
         /// Tope de la sacudida de cámara de las balas malditas: a 40 por segundo (la minigun) se sumaban más deprisa de
@@ -266,8 +268,13 @@ namespace GranVia.Gameplay
         /// <summary>Metros desde el centro de una explosión en los que los cuerpos salen en trozos, como mucho (0 = ninguno).</summary>
         public float GibRadius { get; set; } = 2.5f;
 
-        /// <summary>Plomo maldito: cada bala que acierta estalla.</summary>
-        public bool CursedRounds { get; set; }
+        /// <summary>Plomo maldito, el pacto a distancia: cada bala que acierta estalla y cada granada suelta otras más pequeñas. 0 = sin él.</summary>
+        public int CursedLevel { get; set; }
+
+        /// <summary>Filo espectral, el pacto de cuerpo a cuerpo: el golpe alcanza a los de detrás. 0 = sin él.</summary>
+        public int SpectralEdge { get; set; }
+
+        private bool CursedRounds => CursedLevel > 0;
 
         /// <summary>Balas y granadas sin fin (el laboratorio).</summary>
         public bool InfiniteAmmo { get; set; }
@@ -760,7 +767,7 @@ namespace GranVia.Gameplay
                 // sale donde pega la bala (separado un poco de la pared para que no se meta dentro).
                 bool grounded = victims == 0 && hit.normal.y > 0.7f;
                 Vector3 center = victims > 0 ? ray.GetPoint(_hits[0].Distance) : grounded ? hit.point : hit.point + hit.normal * 0.25f;
-                Blast(center, CursedRadius, CursedImpulse, grounded, shot: true);
+                Blast(center, CursedRadiusAt(CursedLevel), CursedImpulse, grounded, shot: true);
             }
 
             return end;
@@ -833,7 +840,11 @@ namespace GranVia.Gameplay
             GameObject grenade = _view.CloneGrenade(start);
             grenade.transform.rotation = eye.rotation;
             Vector3 velocity = eye.forward * GrenadeSpeed + Vector3.up * 3f + _player.GetComponent<CharacterController>().velocity * 0.6f;
-            grenade.AddComponent<GrenadeProjectile>().Launch(velocity, GrenadeFuse, _effects, center => Blast(center, BlastRadius, GrenadeImpulse), _sounds.Bounce);
+            grenade.AddComponent<GrenadeProjectile>().Launch(velocity, GrenadeFuse, _effects, center =>
+            {
+                Blast(center, BlastRadius, GrenadeImpulse);
+                _launcher.Scatter(center);
+            }, _sounds.Bounce);
         }
 
         /// <summary>

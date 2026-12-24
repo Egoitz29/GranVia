@@ -62,10 +62,15 @@ namespace GranVia.Crowd
         public float3 LandedUpperCenter;
 
         /// <summary>
-        /// Eslabón de la cadena de contagio: 0 = lo mató el jugador (o la depuración), 1 = lo marcó
-        /// un muerto de generación 0, etc. Limita lo larga que puede ser una cadena.
+        /// 0 = lo mató el jugador (o la depuración), 1 = cayó por la marca de otro muerto.
         /// </summary>
         public byte ContagionGeneration;
+
+        /// <summary>
+        /// Al morir marca a los de al lado: solo lo que mata la magia. Quien cae por la marca nunca infecta, así que el
+        /// contagio da un solo salto y no hay cadenas sin fin.
+        /// </summary>
+        public bool Infects;
 
         /// <summary>Ya ha intentado marcar a los que tenía cerca (cada muerto contagia una sola vez).</summary>
         public bool ContagionSpread;
@@ -234,16 +239,12 @@ namespace GranVia.Crowd
 
     /// <summary>
     /// Marca de la muerte (contagio, T7). Activable: desactivada = sano. Un marcado se vuelve gris,
-    /// sigue andando y, cuando se le acaba <see cref="TimeLeft"/>, cae muerto (y contagia a su vez,
-    /// según <see cref="CrowdContagionSettings.MaxGeneration"/>).
+    /// sigue andando y, cuando se le acaba <see cref="TimeLeft"/>, cae muerto, sin contagiar a nadie más.
     /// </summary>
     public struct AgentMark : IComponentData, IEnableableComponent
     {
         /// <summary>Segundos que le quedan antes de caer.</summary>
         public float TimeLeft;
-
-        /// <summary>Generación de contagio que tendrá su muerte.</summary>
-        public byte Generation;
     }
 
     /// <summary>
@@ -264,12 +265,6 @@ namespace GranVia.Crowd
         /// <summary>Factor sobre <see cref="Delay"/> (lo bajan las mejoras para que caigan antes).</summary>
         public float DelayScale;
 
-        /// <summary>
-        /// Hasta qué generación contagian los muertos: 1 = solo los que mata el jugador; 2 = también los
-        /// que caen por su marca (una cadena de un eslabón); etc.
-        /// </summary>
-        public int MaxGeneration;
-
         /// <summary>Color (lineal) de los marcados.</summary>
         public float4 MarkedTint;
     }
@@ -284,7 +279,6 @@ namespace GranVia.Crowd
         public float Chance;
         public float Radius;
         public float DelayScale;
-        public int MaxGeneration;
     }
 
     /// <summary>
@@ -477,6 +471,9 @@ namespace GranVia.Crowd
 
         /// <summary>Los que mata esta orden mueren sin sangre (ver <see cref="AgentDeath.Bloodless"/>).</summary>
         public bool Bloodless;
+
+        /// <summary>Los que mata esta orden marcan a los de al lado (ver <see cref="AgentDeath.Infects"/>).</summary>
+        public bool Infects;
 
         /// <summary>
         /// Los que mata esta orden cuentan como muertos de bala (<see cref="AgentDeath.Shot"/>): la onda de una bala
