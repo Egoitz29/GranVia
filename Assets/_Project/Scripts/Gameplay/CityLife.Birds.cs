@@ -24,6 +24,8 @@ namespace GranVia.Gameplay
         {
             public float3 Offset;
             public float Seed;
+            public float Size; // Unas más grandes que otras.
+            public float Pace; // Lo deprisa que aletea: las pequeñas, más.
         }
 
         private struct Flock
@@ -49,6 +51,10 @@ namespace GranVia.Gameplay
         private NativeArray<float3> _birdPosition;
         private NativeArray<quaternion> _birdTurn;
         private NativeArray<float3> _birdVelocity;
+
+        /// <summary>De cada una, lo que va cambiando poco a poco: por dónde va su aleteo, la fuerza, lo recogidas que lleva las alas y lo tumbada que va.</summary>
+        private NativeArray<float4> _birdStroke;
+
         private NativeArray<Matrix4x4> _birdMatrix;
         private NativeArray<Vector4> _birdWings;
         private NativeReference<Bounds> _birdBounds;
@@ -76,6 +82,7 @@ namespace GranVia.Gameplay
             _birdPosition = new NativeArray<float3>(BirdCount, Allocator.Persistent);
             _birdTurn = new NativeArray<quaternion>(BirdCount, Allocator.Persistent);
             _birdVelocity = new NativeArray<float3>(BirdCount, Allocator.Persistent);
+            _birdStroke = new NativeArray<float4>(BirdCount, Allocator.Persistent);
             _birdMatrix = new NativeArray<Matrix4x4>(BirdCount, Allocator.Persistent);
             _birdWings = new NativeArray<Vector4>(BirdCount, Allocator.Persistent);
             _birdBounds = new NativeReference<Bounds>(Allocator.Persistent);
@@ -102,11 +109,18 @@ namespace GranVia.Gameplay
                 for (int i = 0; i < BirdsPerFlock; i++)
                 {
                     int index = f * BirdsPerFlock + i;
-                    _birds[index] = new Bird
+                    var bird = new Bird
                     {
                         Offset = new float3(Range(-5f, 5f), Range(-2f, 2f), Range(-4f, 4f)),
                         Seed = Range(0f, 10f),
                     };
+
+                    // De su semilla y no de otro número al azar: los corros siguen siendo los mismos de siempre.
+                    float size = Mathf.Repeat(bird.Seed * 7.31f, 1f);
+                    bird.Size = Mathf.Lerp(0.86f, 1.16f, size);
+                    bird.Pace = Mathf.Lerp(1.15f, 0.85f, size) * Mathf.Lerp(0.93f, 1.07f, Mathf.Repeat(bird.Seed * 3.77f, 1f));
+                    _birds[index] = bird;
+                    _birdStroke[index] = new float4(bird.Seed * 6f, 1f, 0f, 0f);
                     _birdTurn[index] = quaternion.identity;
                 }
             }
@@ -127,6 +141,7 @@ namespace GranVia.Gameplay
             _birdPosition.Dispose();
             _birdTurn.Dispose();
             _birdVelocity.Dispose();
+            _birdStroke.Dispose();
             _birdMatrix.Dispose();
             _birdWings.Dispose();
             _birdBounds.Dispose();
@@ -190,6 +205,7 @@ namespace GranVia.Gameplay
                 Position = _birdPosition,
                 Turn = _birdTurn,
                 Velocity = _birdVelocity,
+                Stroke = _birdStroke,
                 Matrix = _birdMatrix,
                 Wings = _birdWings,
                 Bounds = _birdBounds,
@@ -235,10 +251,21 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Las lleva a su sitio, las gira hacia donde van y mueve las alas.</summary>
+        /// <summary>
+        /// Las lleva a su sitio, las gira hacia donde van y mueve las alas. Cada una a su ritmo: aletea más al subir y al arrancar,
+        /// planea al bajar, recoge las alas en los picados y se tumba en las curvas.
+        /// </summary>
         [BurstCompile]
         private struct FlyJob : IJob
         {
+            /// <summary>Lo que se tumba en las curvas y hasta dónde (tangente del ángulo: 1,5 son unos 56°).</summary>
+            private const float BankGain = 7f;
+            private const float MaxBank = 1.5f;
+
+            /// <summary>Velocidad de caída (m/s) con la que empieza a recoger las alas y con la que las lleva recogidas del todo.</summary>
+            private const float TuckStart = 5f;
+            private const float TuckEnd = 14f;
+
             public float Time;
             public float DeltaTime;
             [ReadOnly] public NativeArray<Bird> Birds;
@@ -248,6 +275,7 @@ namespace GranVia.Gameplay
             public NativeArray<float3> Position;
             public NativeArray<quaternion> Turn;
             public NativeArray<float3> Velocity;
+            public NativeArray<float4> Stroke;
             [WriteOnly] public NativeArray<Matrix4x4> Matrix;
             [WriteOnly] public NativeArray<Vector4> Wings;
             public NativeReference<Bounds> Bounds;
@@ -256,11 +284,14 @@ namespace GranVia.Gameplay
             {
                 float follow = 1f - math.exp(-12f * DeltaTime);
                 float turn = math.saturate(8f * DeltaTime);
+                float ease = 1f - math.exp(-5f * DeltaTime);
                 float3 low = float.MaxValue, high = float.MinValue;
                 for (int i = 0; i < Next.Length; i++)
                 {
                     Flock flock = Flocks[i / BirdsPerFlock];
-                    float seed = Birds[i].Seed;
+                    Bird bird = Birds[i];
+                    float seed = bird.Seed;
+                    float4 stroke = Stroke[i];
                     float3 position = Next[i];
                     float3 step = position - Position[i];
                     Position[i] = position;
@@ -269,27 +300,44 @@ namespace GranVia.Gameplay
                     {
                         Velocity[i] = math.lerp(Velocity[i], step / math.max(DeltaTime, 1e-4f), follow);
 
-                        // En las curvas se tumba hacia dentro.
-                        float3 lean = math.normalize(step) - math.mul(Turn[i], math.forward());
+                        // En las curvas se tumba hacia dentro, más cuanto más cerradas.
+                        float3 heading = math.normalize(step);
+                        float3 lean = heading - math.mul(Turn[i], math.forward());
                         lean.y = 0f;
-                        Turn[i] = math.slerp(Turn[i], quaternion.LookRotationSafe(step, math.up() + 2f * lean), turn);
+                        float bank = math.length(lean) * BankGain;
+                        lean *= BankGain * math.min(1f, MaxBank / math.max(bank, 1e-4f));
+
+                        // Cayendo casi a plomo no hay curva que valga ni un «arriba» claro: sigue como iba, sin girar sobre sí misma.
+                        float level = math.smoothstep(0.1f, 0.6f, math.lengthsq(heading.xz));
+                        float3 up = math.lerp(math.mul(Turn[i], math.up()), math.up() + lean, level);
+                        Turn[i] = math.slerp(Turn[i], quaternion.LookRotationSafe(heading, up), turn);
+                        stroke.w = math.lerp(stroke.w, level * math.min(bank, MaxBank) / MaxBank, ease);
                     }
 
-                    // Aletea a rachas y planea entre medias.
-                    float glide = math.saturate(0.5f + 1.6f * math.sin(Time * 0.6f + seed * 2f) + flock.Fright);
+                    // Aletea a rachas y planea entre medias: las rachas no se repiten igual, subiendo aletea y bajando o en una curva
+                    // cerrada planea. En un picado recoge las alas.
+                    float climb = Velocity[i].y;
+                    float rhythm = math.sin(Time * 0.6f + seed * 2f) + 0.6f * math.sin(Time * 1.07f * bird.Pace + seed * 5f);
+                    float glide = math.saturate(0.5f + 1.4f * rhythm + 0.35f * math.clamp(climb, -5f, 5f) - 0.8f * stroke.w + flock.Fright);
+                    stroke.y = math.lerp(stroke.y, glide, ease);
+                    glide = stroke.y;
+                    stroke.z = math.lerp(stroke.z, math.saturate((-climb - TuckStart) / (TuckEnd - TuckStart)), ease);
                     // La punta va detrás del hombro (el ala se dobla); planeando, las alas algo levantadas en uve.
-                    float beat = Time * math.lerp(17f, 11f, flock.Crow) + seed * 6f;
+                    // Por dónde va el aleteo se va sumando: cambiar de ritmo no da saltos.
+                    stroke.x = math.fmod(stroke.x + DeltaTime * math.lerp(17f, 11f, flock.Crow) * bird.Pace * math.lerp(0.75f, 1.15f, glide), 2f * math.PI);
+                    float beat = stroke.x;
+                    Stroke[i] = stroke;
                     float strength = math.lerp(0.12f, 1f, glide);
                     float dihedral = (1f - glide) * 0.12f;
                     float wing = math.isnan(Flap[i]) ? math.sin(beat) * strength + dihedral : Flap[i];
                     float tip = math.isnan(Flap[i]) ? math.sin(beat - 0.9f) * strength * 1.15f + dihedral : Flap[i] * 1.15f;
-                    Wings[i] = new Vector4(wing, tip, flock.Crow, 0f);
-                    Matrix[i] = float4x4.TRS(position, Turn[i], math.lerp(1f, 1.7f, flock.Crow));
+                    Wings[i] = new Vector4(wing, tip, flock.Crow, stroke.z);
+                    Matrix[i] = float4x4.TRS(position, Turn[i], math.lerp(1f, 1.7f, flock.Crow) * bird.Size);
                     low = math.min(low, position);
                     high = math.max(high, position);
                 }
 
-                Bounds.Value = new Bounds(0.5f * (low + high), high - low + 2.1f); // Lo que miden con las alas abiertas.
+                Bounds.Value = new Bounds(0.5f * (low + high), high - low + 2.4f); // Lo que miden con las alas abiertas.
             }
         }
 

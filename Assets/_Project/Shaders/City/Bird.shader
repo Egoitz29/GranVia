@@ -1,6 +1,7 @@
 // Palomas y cuervos, y las hojas que caen. El color va en el color de vértice, en sRGB: el de cada pieza de la
 // paloma o el de cada hoja (el color de la partícula). _Flap sube el ala según uv.x y la punta (uv.y = 1) va
 // con _FlapTip, que lleva retraso: el ala se dobla como un látigo y se recoge al subir, sin estirarse.
+// En un picado (_Wings.w) las alas se recogen hacia atrás.
 // _Dark las vuelve cuervos de tinta. Las aves se dibujan todas de una vez y cada una trae lo suyo en _Wings (CityLife.Birds.cs).
 Shader "GranVia/City/Bird"
 {
@@ -45,7 +46,10 @@ Shader "GranVia/City/Bird"
                 float lift = clamp(reach * lerp(wings.x, wings.y, o.uv.y) * 1.1, -reach, reach);
                 float fold = reach - sqrt(max(reach * reach - lift * lift, 0));
                 float side = sign(TransformWorldToObject(o.positionWS).x);
-                o.positionWS += TransformObjectToWorldDir(float3(-side * fold, lift, 0), false);
+                float tuck = wings.w; // La punta se va atrás y se pega al cuerpo.
+                float inward = tuck * (reach - fold) * lerp(0.15, 0.45, o.uv.y);
+                float back = tuck * reach * lerp(0.2, 0.6, o.uv.y);
+                o.positionWS += TransformObjectToWorldDir(float3(-side * (fold + inward), lift, -back), false);
             }
         }
         #define CITY_VERTEX(o) BirdVertex(o)
