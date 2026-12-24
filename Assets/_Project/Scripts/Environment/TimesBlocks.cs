@@ -37,6 +37,9 @@ namespace GranVia.Environment
         /// <summary>Pantalla grande en lo alto del fuste.</summary>
         public bool HighScreen;
 
+        /// <summary>De las que mandan: una sola pantalla enorme a plena luz. Las demás van más bajas, partidas y con menos brillo.</summary>
+        public bool Hero;
+
         /// <summary>Rótulo vertical de teatro (pantalla en bandera).</summary>
         public bool Blade;
 
@@ -140,6 +143,7 @@ namespace GranVia.Environment
 
             float scale = length / total;
             float x = from;
+            int sinceHero = normal.z < 0f ? 1 : 3; // Las grandes de una acera, a medio camino de las de la otra.
             for (int i = 0; i < widths.Count; i++)
             {
                 float width = widths[i] * scale;
@@ -157,9 +161,31 @@ namespace GranVia.Environment
                     spec.Screens = Mathf.Max(spec.Screens, 0.8f); // Las esquinas, siempre forradas: las pantallas doblan.
                 }
 
+                Rank(ref spec, sinceHero >= HeroEvery - 1);
+                sinceHero = spec.Hero ? 0 : sinceHero + 1;
                 Place(spec);
                 x += width;
             }
+        }
+
+        /// <summary>Una torre de cada tantas lleva una pantalla de las que mandan.</summary>
+        private const int HeroEvery = 4;
+
+        /// <summary>Reparte los papeles: pocas pantallas enormes y el resto detrás, para que la vista sepa adónde ir.</summary>
+        private static void Rank(ref TowerSpec spec, bool hero)
+        {
+            spec.Hero = hero;
+            if (hero)
+            {
+                spec.Podium = Mathf.Max(spec.Podium, GroundFloor + 4.2f * 5f);
+                spec.Screens = 1f;
+                spec.Marquee = false; // Nada delante de la pantalla.
+                spec.Blade = false;
+                return;
+            }
+
+            spec.HighScreen = false;
+            spec.Screens = Mathf.Min(spec.Screens, 0.6f);
         }
 
         private TowerSpec RandomTower(float width, float depth, bool onTheSquare)
@@ -231,7 +257,7 @@ namespace GranVia.Environment
                 spec.Normal = normal;
                 spec.Height = Mathf.Max(spec.Height, 140f);
                 spec.Screens = 1f;
-                spec.HighScreen = true;
+                Rank(ref spec, false); // En las puntas manda la del medio.
                 Centered(ref spec, new Vector3(x, y, axis + side * (0.5f * gap + 0.5f * width)));
                 Place(spec);
             }
@@ -248,7 +274,7 @@ namespace GranVia.Environment
             middle.Normal = normal;
             middle.Height = 175f;
             middle.Glass = true;
-            middle.Screens = 1f;
+            Rank(ref middle, true);
             middle.HighScreen = true;
             middle.Crown = 1;
             Centered(ref middle, new Vector3(x - normal.x * 2f, y, axis));
@@ -276,7 +302,7 @@ namespace GranVia.Environment
                     spec.Height = Mathf.Lerp(150f, 290f, (float)_random.NextDouble());
                     spec.Setbacks = 1 + _random.Next(3);
                     spec.Crown = _random.Next(4);
-                    spec.HighScreen = _random.NextDouble() < 0.25;
+                    spec.HighScreen = _random.NextDouble() < 0.12;
                     Centered(ref spec, new Vector3(x, Baseline(x - 5f, x + 5f, z, z) - 0.5f, z));
                     Place(spec);
                 }
@@ -389,7 +415,7 @@ namespace GranVia.Environment
                     // Pantalla grande en lo alto, con su marco (se ve desde toda la plaza).
                     float sh = Mathf.Min(26f, (y1 - y) * 0.55f);
                     float v0 = Mathf.Max(y + 3f, Mathf.Min(y1 - sh - 4f, y + 10f));
-                    ScreenPanel(mesh, tf, 1.2f, w - 1.2f, v0, v0 + sh, 0.55f, seed + 0.77f, 0f, detailed);
+                    ScreenPanel(mesh, tf, 1.2f, w - 1.2f, v0, v0 + sh, 0.55f, seed + 0.77f, 0f, spec.Hero ? HeroLevel : BackLevel, detailed);
                 }
 
                 topLeft = fl;
@@ -440,13 +466,13 @@ namespace GranVia.Environment
             float a = width * 0.25f, b = width * 0.75f;
             mesh.Box(face, a, b, 4.2f, 5.1f, 0f, 2.6f, FacadeMaterial.Iron, CityPalette.Fundicion);
             float seed = (spec.Seed % 613) / 613f;
-            ScreenPanel(mesh, new CityFace(face.At(0f, 0f, 2.6f), face.Normal), a + 0.15f, b - 0.15f, 4.28f, 5.02f, 0.02f, seed, 3f, false);
+            ScreenPanel(mesh, new CityFace(face.At(0f, 0f, 2.6f), face.Normal), a + 0.15f, b - 0.15f, 4.28f, 5.02f, 0.02f, seed, 3f, BackLevel, false);
             if (detailed)
             {
                 var rightFace = new CityFace(face.At(b, 0f, 2.6f), face.Right);
-                ScreenPanel(mesh, rightFace, 0.1f, 2.5f, 4.28f, 5.02f, 0.02f, seed + 0.3f, 3f, false);
+                ScreenPanel(mesh, rightFace, 0.1f, 2.5f, 4.28f, 5.02f, 0.02f, seed + 0.3f, 3f, BackLevel, false);
                 var leftFace = new CityFace(face.At(a, 0f, 0f), -face.Right);
-                ScreenPanel(mesh, leftFace, 0.1f, 2.5f, 4.28f, 5.02f, 0.02f, seed + 0.6f, 3f, false);
+                ScreenPanel(mesh, leftFace, 0.1f, 2.5f, 4.28f, 5.02f, 0.02f, seed + 0.6f, 3f, BackLevel, false);
             }
         }
 
@@ -476,6 +502,11 @@ namespace GranVia.Environment
             return length / Mathf.Max(1, Mathf.RoundToInt(length / size));
         }
 
+        private const float HeroLevel = 1f, BackLevel = 0.8f; // Se guarda en lineal: 0,8 da un 60 % de luz.
+
+        /// <summary>Lo que enseñan las grandes: formas que se leen de lejos (sol, franjas con nombre, carteles), no cintas de letra pequeña.</summary>
+        private static readonly float[] HeroPrograms = { 2f, 4f, 1f, 2f };
+
         /// <summary>Podio: muro oscuro forrado de pantallas (una grande, dos, o grande con cinta de noticias).</summary>
         private static void PodiumFace(CityMesh mesh, in CityFace face, float width, in TowerSpec spec, System.Random random, float seed, bool detailed)
         {
@@ -489,30 +520,42 @@ namespace GranVia.Environment
             float u0 = 0.5f, u1 = width - 0.5f;
             float v0 = GroundFloor + 0.8f;
             float v1 = Mathf.Lerp(v0 + 6f, spec.Podium - 0.9f, spec.Screens);
-            switch (random.Next(4))
+            int layout = random.Next(4);
+            if (spec.Hero)
+            {
+                ScreenPanel(mesh, face, u0, u1, v0, v1, 0.4f, seed, HeroPrograms[layout], HeroLevel, detailed);
+                NeonFrame(mesh, face, u0, u1, v0, v1, 0.4f, seed);
+                return;
+            }
+
+            // Las de detrás dejan pared a los lados: se leen como carteles sueltos y no como un muro de luz.
+            float margin = 0.09f * width;
+            u0 += margin;
+            u1 -= margin;
+            switch (layout)
             {
                 case 0:
-                    ScreenPanel(mesh, face, u0, u1, v0, v1, 0.4f, seed, 0f, detailed);
+                    ScreenPanel(mesh, face, u0, u1, v0, v1, 0.4f, seed, 0f, BackLevel, detailed);
                     break;
                 case 1:
                 {
                     float mid = Mathf.Lerp(v0, v1, 0.45f);
-                    ScreenPanel(mesh, face, u0, u1, v0, mid - 0.4f, 0.4f, seed, 0f, detailed);
-                    ScreenPanel(mesh, face, u0, u1, mid + 0.4f, v1, 0.4f, seed + 0.41f, 0f, detailed);
+                    ScreenPanel(mesh, face, u0, u1, v0, mid - 0.4f, 0.4f, seed, 0f, BackLevel, detailed);
+                    ScreenPanel(mesh, face, u0, u1, mid + 0.4f, v1, 0.4f, seed + 0.41f, 0f, BackLevel, detailed);
                     break;
                 }
 
                 case 2:
                 {
                     float mid = Mathf.Lerp(u0, u1, 0.5f + 0.15f * ((float)random.NextDouble() - 0.5f));
-                    ScreenPanel(mesh, face, u0, mid - 0.4f, v0, v1, 0.4f, seed, 0f, detailed);
-                    ScreenPanel(mesh, face, mid + 0.4f, u1, v0 + 2f, v1, 0.4f, seed + 0.23f, 0f, detailed);
+                    ScreenPanel(mesh, face, u0, mid - 0.4f, v0, v1, 0.4f, seed, 0f, BackLevel, detailed);
+                    ScreenPanel(mesh, face, mid + 0.4f, u1, v0 + 2f, v1, 0.4f, seed + 0.23f, 0f, BackLevel, detailed);
                     break;
                 }
 
                 default:
-                    ScreenPanel(mesh, face, u0, u1, v0, v0 + 1.8f, 0.4f, seed + 0.11f, 3f, detailed); // Cinta de noticias.
-                    ScreenPanel(mesh, face, u0, u1, v0 + 2.6f, v1, 0.4f, seed, 0f, detailed);
+                    ScreenPanel(mesh, face, u0, u1, v0, v0 + 1.8f, 0.4f, seed + 0.11f, 3f, BackLevel, detailed); // Cinta de noticias.
+                    ScreenPanel(mesh, face, u0, u1, v0 + 2.6f, v1, 0.4f, seed, 0f, BackLevel, detailed);
                     break;
             }
 
@@ -522,15 +565,39 @@ namespace GranVia.Environment
                 float u = 2.2f;
                 float bv0 = v0 + 1f, bv1 = Mathf.Min(v1 + 6f, spec.Podium + 8f);
                 Vector3 a = face.At(u, bv0, 0.5f), b = face.At(u, bv0, 3.8f), c = face.At(u, bv1, 3.8f), d = face.At(u, bv1, 0.5f);
-                mesh.DoubleQuad(a, b, c, d, FacadeMaterial.Screen, Color.white, Vector2.zero, Vector2.one,
+                mesh.DoubleQuad(a, b, c, d, FacadeMaterial.Screen, new Color(BackLevel, BackLevel, BackLevel), Vector2.zero, Vector2.one,
                     new Vector4(seed + 0.57f, 3.3f, bv1 - bv0, 0f), readableBack: true);
+                // Un tubo de neón por el canto de fuera, que se apaga con su rótulo.
+                mesh.DoubleQuad(b, face.At(u, bv0, 4.05f), face.At(u, bv1, 4.05f), c, FacadeMaterial.Screen, NeonColor(seed),
+                    Vector2.zero, Vector2.one, new Vector4(seed + 0.57f, 0.25f, bv1 - bv0, NeonTube));
                 mesh.Box(face, u - 0.12f, u + 0.12f, bv0 - 0.3f, bv0, 0.4f, 3.9f, FacadeMaterial.Iron, CityPalette.Fundicion);
                 mesh.Box(face, u - 0.12f, u + 0.12f, bv1, bv1 + 0.3f, 0.4f, 3.9f, FacadeMaterial.Iron, CityPalette.Fundicion);
             }
         }
 
-        /// <summary>Pantalla con su marco, a <paramref name="o"/> de la cara. hint: 0 cambia de programa; si no, programa + 1.</summary>
-        private static void ScreenPanel(CityMesh mesh, in CityFace face, float u0, float u1, float v0, float v1, float o, float seed, float hint, bool detailed)
+        /// <summary>El «hint» de Facade.shader para un tubo de neón liso.</summary>
+        private const float NeonTube = 9f;
+
+        private static Color NeonColor(float seed)
+        {
+            return Mathf.Repeat(seed * 5.3f, 1f) < 0.5f ? CityPalette.NeonRosa : CityPalette.NeonCian;
+        }
+
+        /// <summary>Tubo de neón alrededor de una pantalla de las grandes, sobre su marco. Lleva su semilla: se apagan juntos.</summary>
+        private static void NeonFrame(CityMesh mesh, in CityFace face, float u0, float u1, float v0, float v1, float o, float seed)
+        {
+            const float outer = 0.29f, inner = 0.05f;
+            float front = o + 0.35f;
+            Color color = NeonColor(seed);
+            var extra = new Vector4(Mathf.Repeat(seed, 1f), 1f, 1f, NeonTube);
+            mesh.Panel(face, u0 - outer, u0 - inner, v0 - outer, v1 + outer, front, FacadeMaterial.Screen, color, Vector2.zero, Vector2.one, extra);
+            mesh.Panel(face, u1 + inner, u1 + outer, v0 - outer, v1 + outer, front, FacadeMaterial.Screen, color, Vector2.zero, Vector2.one, extra);
+            mesh.Panel(face, u0 - inner, u1 + inner, v1 + inner, v1 + outer, front, FacadeMaterial.Screen, color, Vector2.zero, Vector2.one, extra);
+            mesh.Panel(face, u0 - inner, u1 + inner, v0 - outer, v0 - inner, front, FacadeMaterial.Screen, color, Vector2.zero, Vector2.one, extra);
+        }
+
+        /// <summary>Pantalla con su marco, a <paramref name="o"/> de la cara. hint: 0 cambia de programa; si no, programa + 1. level: su brillo.</summary>
+        private static void ScreenPanel(CityMesh mesh, in CityFace face, float u0, float u1, float v0, float v1, float o, float seed, float hint, float level, bool detailed)
         {
             if (u1 - u0 < 0.5f || v1 - v0 < 0.4f)
             {
@@ -552,7 +619,7 @@ namespace GranVia.Environment
                 }
             }
 
-            mesh.Panel(face, u0, u1, v0, v1, o + 0.05f, FacadeMaterial.Screen, Color.white,
+            mesh.Panel(face, u0, u1, v0, v1, o + 0.05f, FacadeMaterial.Screen, new Color(level, level, level),
                 Vector2.zero, Vector2.one, new Vector4(Mathf.Repeat(seed, 1f), u1 - u0, v1 - v0, hint));
         }
 
@@ -604,7 +671,7 @@ namespace GranVia.Environment
                     float[] widths = { w, d, w, d };
                     for (int k = 0; k < 4; k++)
                     {
-                        ScreenPanel(mesh, faces[k], 0.6f, widths[k] - 0.6f, y + 0.8f, y + 4.8f, 0.3f, seed + 0.9f + k * 0.01f, 4f, detailed);
+                        ScreenPanel(mesh, faces[k], 0.6f, widths[k] - 0.6f, y + 0.8f, y + 4.8f, 0.3f, seed + 0.9f + k * 0.01f, 4f, BackLevel, detailed);
                         mesh.Box(faces[k], -0.2f, widths[k] + 0.2f, y, y + 6f, -0.1f, 0.1f, FacadeMaterial.Iron, spec.Tint * 0.7f, false, false);
                     }
 
@@ -674,13 +741,15 @@ namespace GranVia.Environment
             int index = 0;
             while (v < height - 12f)
             {
-                float h = index == 1 ? 2.2f : Mathf.Lerp(8f, 17f, (float)random.NextDouble());
+                bool hero = index == 2; // Una manda; las demás, más bajas.
+                float h = index == 1 ? 2.2f : hero ? 24f : Mathf.Lerp(7f, 11f, (float)random.NextDouble());
                 h = Mathf.Min(h, height - 10f - v);
                 float seed = (float)random.NextDouble();
-                float hint = index == 1 ? 3f : 0f;
-                ScreenPanel(mesh, front, 0.6f, width - 0.6f, v, v + h, 0.55f, seed, hint, detailed);
-                ScreenPanel(mesh, right, 0.6f, depth * 0.6f, v, v + h, 0.55f, seed + 0.31f, hint, detailed);
-                ScreenPanel(mesh, left, depth * 0.4f, depth - 0.6f, v, v + h, 0.55f, seed + 0.53f, hint, detailed);
+                float hint = index == 1 ? 3f : hero ? 2f : 0f;
+                float level = hero ? HeroLevel : BackLevel;
+                ScreenPanel(mesh, front, 0.6f, width - 0.6f, v, v + h, 0.55f, seed, hint, level, detailed);
+                ScreenPanel(mesh, right, 0.6f, depth * 0.6f, v, v + h, 0.55f, seed + 0.31f, hint, level, detailed);
+                ScreenPanel(mesh, left, depth * 0.4f, depth - 0.6f, v, v + h, 0.55f, seed + 0.53f, hint, level, detailed);
                 v += h + 1.1f;
                 index++;
             }

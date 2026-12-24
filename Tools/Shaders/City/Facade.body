@@ -232,8 +232,8 @@ Shader "GranVia/City/Facade"
 
         // ---------------------------------------------------------------- Pantallas de Times Square
         // Anuncios hechos con lo que ya hay: los carteles y neones del atlas de rótulos y formas planas de la
-        // paleta (soles con rayos, franjas, cintas de letras). Cada pantalla cambia de anuncio cada 9 s con un
-        // barrido; al morir la ciudad se van apagando, fallan y acaban enseñando calaveras.
+        // paleta (soles con rayos, franjas, cintas de letras). Cada pantalla cambia de anuncio cada 9 a 14 s,
+        // a su paso, con un barrido; al morir la ciudad se van apagando, fallan y acaban enseñando calaveras.
 
         float ScreenHash(float a, float b) { return CityHash(float2(a * 0.731 + b * 0.117, b * 0.293 + a * 0.071)); }
 
@@ -343,7 +343,7 @@ Shader "GranVia/City/Facade"
         // Color de la pantalla en este punto (sin luz): x 0..1 a lo ancho, y 0..1 a lo alto.
         float3 ScreenColor(float2 uv, float2 size, float seed, float hint, float t)
         {
-            float period = 9.0;
+            float period = 9.0 + 5.0 * frac(seed * 23.7); // Cada una con su compás: nunca cambian todas a la vez.
             float clock = t + seed * 41.0;
             float slot = floor(clock / period);
             float local = clock - slot * period;
@@ -608,11 +608,14 @@ Shader "GranVia/City/Facade"
                 float2 uv = input.uv;
                 _ScreenLod = clamp(log2(max(fwidth(uv.x), fwidth(uv.y)) * 400.0 + 1e-5), 0.0, 7.0);
                 float alive = _CityAlive;
-                float on = step(frac(seed * 7.13), alive * 1.08);
+                float on = step(frac(seed * 7.13), alive * 1.35); // Como las ventanas: se van con la gente, sueltas.
+                bool tube = input.uv1.w > 8.5; // Tubo de neón del marco: color liso, el del vértice.
+                // Respira despacio, cada una a su paso.
+                float pulse = 1.0 + (tube ? 0.22 : 0.1) * sin(_Time.y * (0.5 + 0.4 * frac(seed * 3.7)) + seed * 41.0);
                 // Cuando queda poca gente, la imagen se rompe en franjas que se desplazan.
                 float glitch = (1 - smoothstep(0.08, 0.35, alive)) * step(0.7, CityHash(float2(floor(uv.y * 14.0), floor(_Time.y * 6.0) + seed * 9.0)));
                 uv.x = frac(uv.x + glitch * 0.13);
-                float3 c = ScreenColor(uv, size, seed, input.uv1.w, _Time.y);
+                float3 c = tube ? C_TINTA : ScreenColor(uv, size, seed, input.uv1.w, _Time.y);
                 // Puntos del LED, que solo se ven de cerca.
                 float2 dots = frac(input.uv * size / 0.06) - 0.5;
                 float nearDots = saturate(1.5 - max(fwidth(input.uv.x) * size.x, fwidth(input.uv.y) * size.y) * 25.0);
@@ -622,7 +625,9 @@ Shader "GranVia/City/Facade"
                 float fresnelScreen = 0.04 + 0.6 * pow(1 - saturate(dot(V2, N)), 5);
                 surface.albedo = C_TINTA;
                 surface.smoothness = 0.85;
-                surface.emission = c * c * (0.95 + 2.4 * _CityNight) * on * flicker
+                // El color de vértice manda: blanco, a plena luz; gris, las que van detrás.
+                float3 light = tube ? tint * (0.55 + 1.9 * _CityNight) : c * c * tint * (0.95 + 2.4 * _CityNight);
+                surface.emission = light * pulse * on * flicker
                     + CitySkyReflection(reflect(-V2, N)) * fresnelScreen * 0.4;
             }
             else if (material == M_LATTICE)
