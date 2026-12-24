@@ -127,7 +127,7 @@ namespace GranVia.Gameplay
 
             // Sale de delante del arma hacia donde apunta la mira (lo primero que hay en el centro de la pantalla).
             Vector3 start = eye.TransformPoint(new Vector3(0.14f, -0.08f, 0.75f));
-            Vector3 aim = Physics.Raycast(eye.position, eye.forward, out RaycastHit target, 150f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            Vector3 aim = CrowdRagdollSystem.RaycastSolid(new Ray(eye.position, eye.forward), out RaycastHit target, 150f)
                 ? target.point
                 : eye.position + eye.forward * 150f;
             if (Physics.Linecast(eye.position, start, out RaycastHit wall, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))

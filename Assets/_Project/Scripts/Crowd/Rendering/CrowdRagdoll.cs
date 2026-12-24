@@ -714,6 +714,45 @@ namespace GranVia.Crowd
             _dolls.CastShadows(_doll, CrowdDolls.Part.Glasses, !_farShadowless);
         }
 
+        private bool _canInterpolate = true;
+
+        /// <summary>
+        /// Falso mientras su física da los pasos en un momento distinto que Unity (ver <see cref="CrowdPhysicsTurns"/>): interpolado se vería
+        /// ir hacia atrás.
+        /// </summary>
+        public bool CanInterpolate
+        {
+            get => _canInterpolate;
+            set
+            {
+                if (value == _canInterpolate)
+                {
+                    return;
+                }
+
+                _canInterpolate = value;
+                if (value)
+                {
+                    return; // Ya le pondrá SetFarPhysics la que le toque.
+                }
+
+                foreach (Rigidbody body in bodies)
+                {
+                    body.interpolation = RigidbodyInterpolation.None;
+                }
+
+                if (hat != null)
+                {
+                    hat.interpolation = RigidbodyInterpolation.None;
+                }
+
+                if (_glasses != null)
+                {
+                    _glasses.interpolation = RigidbodyInterpolation.None;
+                }
+            }
+        }
+
         /// <summary>Iteraciones del solver de cada hueso cerca de la cámara (las del prefab, ver CrowdRagdollBuilder) y lejos.</summary>
         private const int NearSolverIterations = 12;
         private const int NearSolverVelocityIterations = 4;
@@ -731,7 +770,7 @@ namespace GranVia.Crowd
         public void SetFarPhysics(bool far, bool crowded = false)
         {
             // Hold quita la interpolación por su cuenta: se mira el hueso, no lo último que se pidió aquí.
-            RigidbodyInterpolation mode = far ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
+            RigidbodyInterpolation mode = far || !_canInterpolate ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
             bool cheap = far || crowded;
             int iterations = cheap ? FarSolverIterations : NearSolverIterations;
             if (bodies.Length == 0 || (bodies[0].interpolation == mode && bodies[0].solverIterations == iterations))
@@ -860,7 +899,7 @@ namespace GranVia.Crowd
             _wearsGlasses = false;
             _glasses.position = _glasses.transform.position;
             _glasses.rotation = _glasses.transform.rotation;
-            _glasses.interpolation = RigidbodyInterpolation.Interpolate;
+            _glasses.interpolation = _canInterpolate ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
             _glasses.isKinematic = false;
             LooseMotion.SetCollisions(_glasses, true);
             var box = _glasses.GetComponent<Collider>();
@@ -885,7 +924,7 @@ namespace GranVia.Crowd
             _wearsHat = false;
             hat.position = hat.transform.position;
             hat.rotation = hat.transform.rotation;
-            hat.interpolation = RigidbodyInterpolation.Interpolate;
+            hat.interpolation = _canInterpolate ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
             hat.isKinematic = false;
             Vector3 carried = chest != null ? chest.linearVelocity : Vector3.zero;
             hat.linearVelocity = carried * 1.3f + Vector3.up * Random.Range(1.2f, 2.4f) + Random.insideUnitSphere * 0.6f;

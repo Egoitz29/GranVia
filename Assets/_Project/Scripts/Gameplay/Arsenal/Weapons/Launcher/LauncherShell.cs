@@ -80,6 +80,14 @@ namespace GranVia.Gameplay
                     }
                 }
 
+                RaycastHit falling = default;
+                if (CrowdRagdollSystem.RaycastApart(ray, ref falling, solid))
+                {
+                    solid = falling.distance;
+                    normal = falling.normal;
+                    hitSolid = true;
+                }
+
                 CrowdCommands.PickAgentsAlongRay(ray, solid, Agents);
                 if (Agents.Count > 0 && _armed <= 0f)
                 {

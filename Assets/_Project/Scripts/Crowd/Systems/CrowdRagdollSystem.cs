@@ -258,6 +258,9 @@ namespace GranVia.Crowd
             /// es el gemelo (<see cref="IsTwin"/>), que solo cae, se tiñe y se queda como cadáver.
             /// </summary>
             public Slot Twin;
+
+            /// <summary>Escena de física en la que está su muñeco (ver <see cref="CrowdPhysicsTurns"/>).</summary>
+            public int Turn;
             public bool IsTwin;
         }
 
@@ -312,6 +315,7 @@ namespace GranVia.Crowd
         private Material _lookMaterial;
         private CrowdDroppedProps _dropped;
         private Transform _poolRoot;
+        private CrowdPhysicsTurns _turns;
         private CrowdLoosePieces _loosePieces;
         private CrowdDolls _dolls;
 
@@ -346,6 +350,7 @@ namespace GranVia.Crowd
             _looks = looks;
             _lookMaterial = looks?.Colorize(config.RagdollPrefab.BaseMaterial);
             _poolRoot = new GameObject("CrowdRagdollPool").transform;
+            _turns = new CrowdPhysicsTurns(_poolRoot.gameObject);
             _dolls = new CrowdDolls(config.RagdollPrefab, config.MaxRagdolls * ShotPoolGrowth);
             _loosePieces = _poolRoot.gameObject.AddComponent<CrowdLoosePieces>();
             _loosePieces.Dolls = _dolls;
@@ -400,6 +405,17 @@ namespace GranVia.Crowd
                 _loosePieces.Dolls = null; // Unity no lo destruye hasta el final del fotograma.
                 Object.Destroy(_poolRoot.gameObject);
             }
+
+            foreach (Slot slot in _slots)
+            {
+                if (slot.Ragdoll != null)
+                {
+                    Object.Destroy(slot.Ragdoll.gameObject);
+                }
+            }
+
+            _turns?.Dispose();
+            _turns = null;
 
             _dolls?.Dispose(); // Los dos, antes que las mallas cortadas, que son las que dibujan.
             _dolls = null;
@@ -476,6 +492,7 @@ namespace GranVia.Crowd
             Shader.SetGlobalVector(DeathTintId, (Vector4)settings.DeathTint);
             Shader.SetGlobalVector(DeadTintId, (Vector4)settings.DeadTint);
             _jolts.Update(UnityEngine.Time.time);
+            using (MarkerTurns.Auto()) _turns.Step();
             float deltaTime = SystemAPI.Time.DeltaTime;
             Camera camera = Camera.main;
             Vector3 cameraPosition = camera != null ? camera.transform.position : Vector3.zero;
@@ -498,6 +515,11 @@ namespace GranVia.Crowd
         /// <summary>Lo apunta en los grupos que le tocan. Con el muñeco ya como va a estar (si se ha roto, roto).</summary>
         private void SetState(Slot slot, SlotState state)
         {
+            if ((slot.State == SlotState.Falling) != (state == SlotState.Falling))
+            {
+                _turns.CountFalling(slot.Turn, state == SlotState.Falling ? 1 : -1);
+            }
+
             slot.State = state;
             _used.Set(slot.Index, state != SlotState.Free);
             _fallingSlots.Set(slot.Index, state == SlotState.Falling);
@@ -735,6 +757,7 @@ namespace GranVia.Crowd
             Corpses.Sweep(GetEntityStorageInfoLookup(), cameraPosition, ShadowlessDistance, DistanceHysteresis);
             int falling = _fallingSlots.Count;
             SetCrowded(Crowded(_crowded ? falling * 2 : falling)); // Para volver a lo normal tienen que quedar la mitad.
+            _turns.SetCrowded(_crowded);
             float nearPhysics = NearPhysicsDistance(falling);
             for (int index = _used.Next(-1); index >= 0; index = _used.Next(index))
             {
@@ -746,6 +769,12 @@ namespace GranVia.Crowd
 
                 float distance = Vector3.Distance(slot.State == SlotState.Resting ? _restPlaces[index] : slot.Ragdoll.Hips.position, cameraPosition);
                 slot.NearCamera = distance < SmoothTintDistance;
+                if (slot.State == SlotState.Falling && distance < nearPhysics - DistanceHysteresis)
+                {
+                    _turns.KeepInStep(slot.Turn); // El jugador se ha acercado antes de que se pare.
+                }
+
+                slot.Ragdoll.CanInterpolate = _turns.InStep(slot.Turn);
                 if (slot.State == SlotState.Falling)
                 {
                     if (distance > nearPhysics + DistanceHysteresis)
@@ -759,6 +788,11 @@ namespace GranVia.Crowd
                     else if (_crowded)
                     {
                         slot.Ragdoll.SetFarPhysics(slot.Ragdoll.HasFarPhysics, true); // Entre medias: interpolado o no, como estuviera, pero barato.
+                    }
+
+                    if (!slot.Ragdoll.HasFarPhysics)
+                    {
+                        _turns.KeepInStep(slot.Turn);
                     }
 
                     continue;
@@ -962,7 +996,7 @@ namespace GranVia.Crowd
 
         private Slot CreateSlot()
         {
-            CrowdRagdoll ragdoll = Object.Instantiate(_config.RagdollPrefab, _poolRoot);
+            CrowdRagdoll ragdoll = Object.Instantiate(_config.RagdollPrefab); // Sin padre: así puede cambiar de escena (ver Place).
             ragdoll.name = $"Ragdoll {_slots.Count:000}";
             ragdoll.gameObject.SetActive(false);
             if (_lookMaterial != null)
@@ -979,6 +1013,32 @@ namespace GranVia.Crowd
             _restPlaces.Add(Vector3.zero);
             return slot;
         }
+
+        /// <summary>Lo lleva a esa escena de física. Antes de activarlo: con la física en marcha habría que rehacerle las articulaciones.</summary>
+        private void Place(Slot slot, int turn)
+        {
+            if (slot.Turn != turn)
+            {
+                slot.Ragdoll.gameObject.SetActive(false);
+                _turns.Move(slot.Ragdoll.gameObject, turn);
+                slot.Turn = turn;
+            }
+
+            slot.Ragdoll.CanInterpolate = _turns.InStep(turn);
+        }
+
+        /// <summary>
+        /// Como <c>Physics.Raycast</c> contra todo lo sólido, contando también a los que caen en las otras escenas de física
+        /// (ver <see cref="CrowdPhysicsTurns"/>), que paran una bala igual que los demás.
+        /// </summary>
+        public static bool RaycastSolid(Ray ray, out RaycastHit hit, float range)
+        {
+            bool solid = Physics.Raycast(ray, out hit, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            return RaycastApart(ray, ref hit, solid ? hit.distance : range) || solid;
+        }
+
+        /// <summary>Solo los de las otras escenas, si dan antes de esos metros.</summary>
+        public static bool RaycastApart(Ray ray, ref RaycastHit hit, float range) => Current?._turns != null && Current._turns.Raycast(ray, range, ref hit);
 
         /// <summary>Dónde está ahora la cadera del ragdoll de ese peatón, si cae como ragdoll.</summary>
         public bool TryGetBodyPosition(Entity agent, out Vector3 hips)
@@ -1071,6 +1131,9 @@ namespace GranVia.Crowd
                     break; // Todos cayendo, o con cuerpos más cercanos: los demás caerán rígidos.
                 }
 
+                // Con muchísimos cayendo, los de lejos se reparten: la física de cada grupo va en un fotograma distinto.
+                bool apart = candidate.DistanceSq > CrowdedInterpolatedDistance * CrowdedInterpolatedDistance;
+                Place(slot, apart ? _turns.Choose(slot.Turn, falling) : 0);
                 StartRagdoll(slot, candidate.Agent, cameraPosition);
                 activations++;
                 _activations++;
@@ -1079,6 +1142,11 @@ namespace GranVia.Crowd
                 // Desde el primer paso: si caen muchos a la vez, solo los más cercanos con la física buena.
                 float nearPhysics = NearPhysicsDistance(falling);
                 slot.Ragdoll.SetFarPhysics(candidate.DistanceSq > nearPhysics * nearPhysics, Crowded(falling));
+            }
+
+            if (!_crowded && Crowded(falling))
+            {
+                _nextSweep = 0f; // Que el paso largo y el reparto empiecen ya, y no a mitad de la matanza.
             }
         }
 
@@ -1305,6 +1373,7 @@ namespace GranVia.Crowd
             return slot.Ragdoll.Petrify(slot.Agent, Corpses, whole: true);
         }
 
+        private static readonly ProfilerMarker MarkerTurns = new ProfilerMarker("Ragdoll.PhysicsTurns");
         private static readonly ProfilerMarker MarkerUpdateSlots = new ProfilerMarker("Ragdoll.UpdateSlots");
         private static readonly ProfilerMarker MarkerFirstUses = new ProfilerMarker("Ragdoll.FirstUses");
         private static readonly ProfilerMarker MarkerTint = new ProfilerMarker("Ragdoll.Tint");
@@ -1373,6 +1442,7 @@ namespace GranVia.Crowd
                 Slot twin = AcquireSlot(cameraPosition, distanceSq, true, true, true);
                 if (twin != null && twin != slot)
                 {
+                    Place(twin, slot.Turn);
                     ActivateBody(twin, agent, death, 1);
                     twin.IsTwin = true;
                     twin.Twin = slot;
@@ -1681,6 +1751,12 @@ namespace GranVia.Crowd
                         continue; // Acaba de ceder su ragdoll a otro.
                     }
 
+                    if (math.distancesq(body.Center, (float3)cameraPosition) < InterpolatedDistance * InterpolatedDistance)
+                    {
+                        _turns.KeepInStep(slot.Turn); // Sus trozos se ven de cerca: van interpolados.
+                    }
+
+                    slot.Ragdoll.CanInterpolate = _turns.InStep(slot.Turn);
                     slot.Ragdoll.Loosen();
                 }
                 else
@@ -1702,6 +1778,7 @@ namespace GranVia.Crowd
                         Corpses.TakeWhole(body.Corpse); // Si acaba de pasar a la malla tumbada, ya no está.
                     }
 
+                    Place(slot, 0);
                     LayRagdoll(slot, body.Agent);
                     lyingLeft--;
                 }

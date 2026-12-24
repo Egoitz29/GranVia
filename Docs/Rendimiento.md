@@ -259,6 +259,22 @@ uno con lo que hace y a qué parte del PC alivia. «Completa» no toca nada del 
 - Ninguno cambia cómo se juega: la misma gente, los mismos muertos y la misma física.
 - **Falta medirlos en un equipo flojo.** Los niveles y lo que dice que ayuda cada uno son estimados.
 
+### La física de los muertos, repartida en cuatro fotogramas (24 de diciembre)
+
+Con mil muertes casi a la vez, Unity calculaba la caída de todos en el mismo fotograma: unos 20 de los 25-31 ms de cada fotograma lento.
+Ahora, con 150 o más cayendo, los que mueren a más de 7 m caen en la menos llena de cuatro escenas de física (la del juego y tres aparte,
+con una copia de los choques de la ciudad), y cada una da su paso en un fotograma distinto (`CrowdPhysicsTurns`). Son los mismos pasos.
+Con menos de 150 caen todos en la del juego, como antes.
+
+- A velocidad real, con 1.120 muertes: de 33 a 19 fotogramas de más de 25 ms por matanza. El peor queda casi igual, 36 y 34,5 ms.
+- **Un arma nueva busca cuerpos con `CrowdRagdollSystem.RaycastSolid`**, no con `Physics.Raycast`, que solo ve la escena del juego. Si no,
+  en una matanza grande sus balas atraviesan a los que caen lejos.
+- La ciudad se copia al empezar: un choque que deba sujetar a los muertos tiene que estar encendido antes de
+  `CrowdRagdollSystem.Configure`.
+- Si el jugador se acerca a uno que aún cae, su escena va un segundo a la vez que Unity para poder interpolarlo. Esos pasos se dan en
+  `FixedUpdate`, porque `PhysicsScene.InterpolateBodies` cuenta desde la hora a la que se llamó a `Simulate`.
+- Para medirlo, la hora se toma al final del fotograma. De `Update` a `Update` se mezclan los pasos de dos fotogramas.
+
 ## 6. El juego compilado, medido
 
 Medido el 22 de diciembre, antes de la fase 3. Lo de ahora está en el apartado 1.

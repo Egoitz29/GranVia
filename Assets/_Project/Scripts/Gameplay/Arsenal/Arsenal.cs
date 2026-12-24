@@ -734,7 +734,7 @@ namespace GranVia.Gameplay
         {
             int pierce = Pierce + extraPierce;
             Vector3 direction = ray.direction;
-            bool solid = Physics.Raycast(ray, out RaycastHit hit, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool solid = CrowdRagdollSystem.RaycastSolid(ray, out RaycastHit hit, range);
             float reach = solid ? hit.distance : range;
             CrowdCommands.PickAgentsAlongRay(ray, reach, _hits);
 

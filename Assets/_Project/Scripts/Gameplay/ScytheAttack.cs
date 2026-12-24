@@ -499,7 +499,7 @@ namespace GranVia.Gameplay
         /// </summary>
         private static bool TryFindTarget(Ray ray, float maxDistance, out Vector3 center, out Entity agent)
         {
-            bool hitSolid = Physics.Raycast(ray, out RaycastHit hit, maxDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool hitSolid = CrowdRagdollSystem.RaycastSolid(ray, out RaycastHit hit, maxDistance);
             float solidDistance = hitSolid ? hit.distance : maxDistance;
 
             if (CrowdCommands.TryPickAgent(ray, solidDistance, out agent, out Unity.Mathematics.float3 agentPoint))

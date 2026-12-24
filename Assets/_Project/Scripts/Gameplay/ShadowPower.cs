@@ -177,7 +177,7 @@ namespace GranVia.Gameplay
         private void LaunchFromView(Camera camera)
         {
             Ray ray = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-            Vector3 target = Physics.Raycast(ray, out RaycastHit hit, maxRange, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            Vector3 target = CrowdRagdollSystem.RaycastSolid(ray, out RaycastHit hit, maxRange)
                 ? hit.point
                 : ray.GetPoint(maxRange);
             ProjectToGround(ref target);

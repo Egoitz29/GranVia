@@ -302,7 +302,7 @@ namespace GranVia.Gameplay
         private bool TryDance(Transform eye)
         {
             var ray = new Ray(eye.position, eye.forward);
-            Vector3 center = Physics.Raycast(ray, out RaycastHit hit, DanceRange, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            Vector3 center = CrowdRagdollSystem.RaycastSolid(ray, out RaycastHit hit, DanceRange)
                 ? hit.point
                 : ray.GetPoint(DanceRange);
             ShadowPower.ProjectToGround(ref center);

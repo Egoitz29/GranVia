@@ -84,7 +84,7 @@ namespace GranVia.Gameplay.Lab
         /// <summary>Lo primero sólido en el punto de mira (suelo, pared, cuerpo caído).</summary>
         protected bool AimPoint(float range, out RaycastHit hit)
         {
-            return Physics.Raycast(AimRay, out hit, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            return CrowdRagdollSystem.RaycastSolid(AimRay, out hit, range);
         }
 
         /// <summary>El peatón vivo en el punto de mira o, si no, el más cercano dentro de un cono de <paramref name="assistDegrees"/>.</summary>
