@@ -124,7 +124,7 @@ namespace GranVia.Environment
             _profile = new StreetTerrainProfile(config, street, transform.position.y);
 
             Layout = new StreetLayout(config, _profile, street, WalkableBounds);
-            _kit = Resources.Load<StreetKit>(StreetKit.ResourcePath);
+            _kit = StreetKit.Load(config.Theme);
             bool dressed = _kit != null && _kit.ground != null;
             Material facade = FacadeFor(config);
 

@@ -21,6 +21,7 @@ namespace GranVia.EditorTools
         private const string Materials = Root + "/Materials";
         private const string Prefabs = Root + "/Prefabs";
         private const string KitPath = "Assets/_Project/Resources/StreetKit.asset";
+        private const string ParisKitPath = "Assets/_Project/Resources/StreetKitParis.asset";
         private const string RequestFile = "Temp/PrepararArte.txt";
 
         private static double _nextPoll;
@@ -97,9 +98,59 @@ namespace GranVia.EditorTools
             kit.parasol = StylePrefab("Sombrilla", lampGlass);
 
             EditorUtility.SetDirty(kit);
-            AssetDatabase.SaveAssets();
+            PrepareParis();
             File.WriteAllText("Temp/PrepararArte.hecho.txt", System.DateTime.Now.ToString("HH:mm:ss"));
             Debug.Log("Arte de la calle preparado.");
+        }
+
+        /// <summary>
+        /// Monta solo los muebles de los Campos Elíseos (Tools/Blender/City/paris.py) y su <see cref="StreetKit"/>: una
+        /// copia del de la Gran Vía (materiales, árboles, fuente y estatua) con el mobiliario cambiado. No toca los
+        /// prefabs de la Gran Vía.
+        /// </summary>
+        [MenuItem("Gran Vía/Preparar los muebles de París")]
+        public static void PrepareParis()
+        {
+            var common = AssetDatabase.LoadAssetAtPath<StreetKit>(KitPath);
+            if (common == null)
+            {
+                Debug.LogError("Muebles de París: falta el StreetKit de la Gran Vía (Gran Vía > Preparar el arte de la calle).");
+                return;
+            }
+
+            var kit = AssetDatabase.LoadAssetAtPath<StreetKit>(ParisKitPath);
+            if (kit == null)
+            {
+                kit = ScriptableObject.CreateInstance<StreetKit>();
+                AssetDatabase.CreateAsset(kit, ParisKitPath);
+            }
+
+            EditorUtility.CopySerialized(common, kit);
+            kit.name = Path.GetFileNameWithoutExtension(ParisKitPath);
+            // Los materiales ya están hechos: aquí solo se usan, para no tocar los de la Gran Vía.
+            Material lampGlass = AssetDatabase.LoadAssetAtPath<Material>($"{Materials}/FarolaLuz.mat") ?? LampGlass();
+            _glass = AssetDatabase.LoadAssetAtPath<Material>($"{Materials}/Glass.mat") ?? Glass();
+            GameObject Own(string name, GameObject fallback)
+            {
+                GameObject prefab = StylePrefab(name, lampGlass);
+                return prefab != null ? prefab : fallback;
+            }
+
+            kit.streetLamp = Own("FarolaParis", common.streetLamp);
+            kit.bench = Own("BancoParis", common.bench);
+            kit.litterBin = Own("PapeleraParis", common.litterBin);
+            kit.planter = Own("JardineraParis", common.planter);
+            kit.bollard = Own("BolardoParis", common.bollard);
+            kit.busStop = Own("MarquesinaParis", common.busStop);
+            kit.kiosk = Own("QuioscoParis", common.kiosk);
+            kit.metroEntrance = Own("BocaMetroParis", common.metroEntrance);
+            kit.terraceSet = Own("TerrazaParis", common.terraceSet);
+            kit.parasol = Own("SombrillaParis", common.parasol);
+            kit.coffeeCart = Own("CarritoCrepes", common.coffeeCart);
+
+            EditorUtility.SetDirty(kit);
+            AssetDatabase.SaveAssets();
+            Debug.Log("Muebles de París preparados.");
         }
 
         // ---------------------------------------------------------------- Texturas
@@ -346,7 +397,7 @@ namespace GranVia.EditorTools
         /// </summary>
         private static void ShotColliders(string name, GameObject model)
         {
-            if (name == "Banco" || name == "Terraza" || name == "Marquesina")
+            if (name.StartsWith("Banco") || name.StartsWith("Terraza") || name.StartsWith("Marquesina"))
             {
                 return;
             }
