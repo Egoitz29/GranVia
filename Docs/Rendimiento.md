@@ -319,7 +319,6 @@ La meta que ponía aquí de ejemplo, 60 FPS en la matanza, se cumple con holgura
 ganar margen, o para equipos más flojos.
 
 1. **El fallo que queda del juego compilado**, el de los hilos de las almas (apartado 6). Es un material, pero cambia lo que se ve.
-2. **El miedo y el recuento de vecinos, en una sola pasada**, como el andar. Son otros dos recorridos de toda la multitud por fotograma.
 
 No queda un gasto grande. En la matanza, con el perfilador puesto y antes de dibujar aparte los muñecos, el hilo principal se repartía
 entre dibujar (3,7 ms), los muñecos (1,8), la física (1,5) y los scripts (2).
@@ -354,6 +353,9 @@ Milisegundos por fotograma de todos los `OnGUI` en el hilo principal. Juego comp
 
 - Echar a andar a la multitud al principio del fotograma, dejar que se acumulen 1 o 3 fotogramas en cola, o quitar los objetos del trazado
   de rayos: sin ganancia, y con 1 en cola va mucho peor.
+- Juntar en una sola pasada el miedo y el recuento de vecinos (24 de diciembre): no compensa. Con el miedo apagado del todo, que ahorra más que
+  juntarlos, se ganan 0,07 ms por fotograma en calma (de 261 a 266 FPS) y en la matanza nada que se pueda medir. Los dos se calculan mientras
+  se dibuja y el hilo principal ya no los espera.
 - Gráficos: MSAA, sombras y resolución no cambian los FPS en este PC. En uno con peor gráfica habría que volver a medir.
 - Apagar la cámara aparte que pintaba los brazos: con el dibujado de antes, la matanza no iba más rápida sin ella. Con el de la fase 3
   sí, y por eso ya no existe (apartado 5).
