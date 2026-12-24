@@ -404,7 +404,10 @@ namespace GranVia.Gameplay
             _properties.SetFloat(BloodTimeId, Time.time);
             _properties.SetInt(HeadId, ring.Head);
             _properties.SetInt(CapacityId, ring.Capacity);
-            _properties.SetInt(FullId, ring.Count >= ring.Capacity ? 1 : 0);
+
+            // Siempre: las viejas empiezan a irse al pasar del 90 % del anillo. Esperando a que estuviera lleno, ese
+            // último 10 % (dos mil charcos) desaparecía de golpe en un fotograma.
+            _properties.SetInt(FullId, 1);
             Graphics.RenderPrimitives(Params(_material), MeshTopology.Triangles, 6, ring.Count);
         }
 
