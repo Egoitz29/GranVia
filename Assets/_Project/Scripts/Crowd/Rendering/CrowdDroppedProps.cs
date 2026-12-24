@@ -7,7 +7,7 @@ namespace GranVia.Crowd
     /// <summary>
     /// Lo que se le cae a la gente al morir: el móvil, el café, la guitarra... Salen de donde los llevaban, con física, y se
     /// quedan en el suelo. Como el sombrero y las gafas, se llevan pegada la tinta de la Muerte y pasan al gris de los
-    /// muertos. En cuanto se paran sueltan la física. Hay un tope: al pasarlo se reutiliza el más antiguo.
+    /// muertos. En cuanto se paran sueltan la física. Hay un tope: al pasarlo se reutiliza uno que no se esté viendo.
     /// </summary>
     public sealed class CrowdDroppedProps
     {
@@ -18,6 +18,17 @@ namespace GranVia.Crowd
 
         /// <summary>Segundos como mucho con física: aunque siga rodando, se queda fijo donde esté.</summary>
         private const float SettleTime = 6f;
+
+        /// <summary>Desde estos segundos, lo que siga rodando se va frenando: llega casi parado a <see cref="SettleTime"/>.</summary>
+        private const float BrakeTime = 2.5f;
+        private const float Damping = 0.6f;
+
+        /// <summary>Lo que bota cada uno: le toca uno de estos al azar.</summary>
+        private static readonly float[] Bounces = { 0.12f, 0.28f, 0.42f };
+
+        /// <summary>Lo rápido (m/s) que se posa del todo al pararse, y que se hunde cuando retiran a su dueño.</summary>
+        private const float LowerSpeed = 0.15f;
+        private const float SinkSpeed = 0.35f;
 
         /// <summary>Más despacio que esto (m/s y rad/s) durante <see cref="RestTime"/> segundos seguidos, está parado.</summary>
         private const float RestSpeed = 0.12f;
@@ -49,6 +60,12 @@ namespace GranVia.Crowd
             public float Height;
             public float Rest;
 
+            /// <summary>Lo que le falta (m) por bajar, ya sin física, para tocar el suelo (ver <see cref="Gap"/>).</summary>
+            public float Lower;
+
+            /// <summary>Su dueño ya no está: se hunde lo que mide y desaparece.</summary>
+            public bool Leaving;
+
             /// <summary>Aún no es gris del todo: hay que teñirlo cada fotograma.</summary>
             public bool Greying;
             public Color StartTint;
@@ -70,7 +87,7 @@ namespace GranVia.Crowd
         private readonly Material _deadMaterial;
         private readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
         private readonly List<Item> _items = new List<Item>();
-        private int _next;
+        private readonly PhysicsMaterial[] _bounces = new PhysicsMaterial[Bounces.Length];
 
         /// <param name="style">El material de los muñecos: mismo acabado, sin animación horneada.</param>
         public CrowdDroppedProps(CrowdPropSet props, Material style, Transform root)
@@ -80,6 +97,13 @@ namespace GranVia.Crowd
             _material = new Material(style) { name = "Objetos caídos", hideFlags = HideFlags.DontSave };
             _material.SetTexture("_BaseMap", props.Colors);
             _deadMaterial = new Material(_material) { name = "Objetos caídos (gris)", hideFlags = HideFlags.DontSave };
+            for (int i = 0; i < Bounces.Length; i++)
+            {
+                _bounces[i] = new PhysicsMaterial("Objeto caído")
+                {
+                    bounciness = Bounces[i], bounceCombine = PhysicsMaterialCombine.Maximum, hideFlags = HideFlags.DontSave,
+                };
+            }
         }
 
         /// <param name="phase">Fase de animación con la que ha muerto (ver <see cref="AgentAnimationPhase"/>).</param>
@@ -122,6 +146,8 @@ namespace GranVia.Crowd
             item.Released = Time.time;
             item.Height = pose.m13;
             item.Rest = 0f;
+            item.Lower = 0f;
+            item.Leaving = false;
             item.Holder.SetActive(false);
             item.Filter.sharedMesh = mesh;
             item.Holder.transform.SetPositionAndRotation(pose.GetColumn(3), pose.rotation);
@@ -137,11 +163,15 @@ namespace GranVia.Crowd
             item.Box.enabled = !grounded;
             item.Body.detectCollisions = !grounded;
             item.Body.isKinematic = grounded;
+            item.Body.interpolation = grounded ? RigidbodyInterpolation.None : RigidbodyInterpolation.Interpolate;
             item.Holder.SetActive(true);
             if (!grounded)
             {
-                item.Body.linearVelocity = velocity * 0.6f + Random.insideUnitSphere * 0.7f + Vector3.up * 0.6f;
-                item.Body.angularVelocity = Random.insideUnitSphere * 6f;
+                item.Box.sharedMaterial = _bounces[Random.Range(0, _bounces.Length)];
+                item.Body.linearDamping = 0f;
+                item.Body.angularDamping = Damping;
+                item.Body.linearVelocity = velocity * 0.6f + Random.insideUnitSphere * 0.7f + Vector3.up * Random.Range(0.3f, 1.1f);
+                item.Body.angularVelocity = Random.onUnitSphere * Random.Range(2f, 6.5f); // Siempre algo de giro.
             }
 
             return item;
@@ -220,9 +250,53 @@ namespace GranVia.Crowd
         /// <summary>Fuera de la física, donde esté: ni se mueve ni choca nada con él.</summary>
         private static void Settle(Item item)
         {
+            item.Lower = Gap(item);
+            item.Body.interpolation = RigidbodyInterpolation.None;
             item.Body.isKinematic = true;
             item.Body.detectCollisions = false;
             item.Box.enabled = false;
+        }
+
+        /// <summary>
+        /// Lo que queda en el aire (m): la caja de los más finos es más gorda que ellos (<see cref="MinThickness"/>) y es ella
+        /// la que se apoya. Cuenta solo lo que la caja sobresale hacia abajo, según cómo haya caído.
+        /// </summary>
+        private static float Gap(Item item)
+        {
+            Transform piece = item.Holder.transform;
+            Vector3 extra = Vector3.Scale(item.Box.size - item.Filter.sharedMesh.bounds.size, piece.localScale) * 0.5f;
+            return Mathf.Abs(piece.right.y) * extra.x + Mathf.Abs(piece.up.y) * extra.y + Mathf.Abs(piece.forward.y) * extra.z;
+        }
+
+        private static void MoveDown(Item item, float distance) => item.Holder.transform.position += Vector3.down * distance;
+
+        /// <summary>Se hunde como los cuerpos y se apaga cuando ya no asoma, o enseguida si nadie lo mira.</summary>
+        private static void Leave(Item item, float deltaTime)
+        {
+            if (!item.Leaving)
+            {
+                Settle(item);
+                item.Leaving = true;
+                item.Lower += item.Renderer.bounds.size.y + 0.02f;
+            }
+
+            float step = SinkSpeed * deltaTime;
+            item.Lower -= step;
+            MoveDown(item, step);
+            if (item.Lower <= 0f || !item.Renderer.isVisible)
+            {
+                item.Holder.SetActive(false);
+            }
+        }
+
+        private static void Brake(Item item)
+        {
+            float late = Time.time - item.Released - BrakeTime;
+            if (late > 0f)
+            {
+                item.Body.linearDamping = late;
+                item.Body.angularDamping = Damping + late * 2f;
+            }
         }
 
         private static bool IsStill(Item item, float deltaTime)
@@ -237,8 +311,7 @@ namespace GranVia.Crowd
         {
             if (_items.Count >= Max)
             {
-                _next = (_next + 1) % Max;
-                return _items[_next];
+                return Reusable();
             }
 
             var holder = new GameObject("ObjetoCaido") { layer = CrowdRagdoll.BodyLayer };
@@ -247,10 +320,45 @@ namespace GranVia.Crowd
             item.Renderer = holder.AddComponent<MeshRenderer>();
             item.Body = holder.AddComponent<Rigidbody>();
             item.Body.mass = 0.4f;
-            item.Body.angularDamping = 0.6f;
+            item.Body.maxDepenetrationVelocity = 2f; // Si nace pegado a una pared, que no salga disparado.
             item.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; // El suelo es una malla sin grosor.
             _items.Add(item);
             return item;
+        }
+
+        /// <summary>
+        /// Al llegar al tope, el que menos se note: uno ya apagado; si no, el más antiguo de los que no se ven; y si se ven
+        /// todos, el más lejano.
+        /// </summary>
+        private Item Reusable()
+        {
+            Camera camera = Camera.main;
+            Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
+            Item hidden = null;
+            Item farthest = null;
+            float farthestDistance = -1f;
+            foreach (Item item in _items)
+            {
+                if (!item.Holder.activeSelf)
+                {
+                    return item;
+                }
+
+                // Los de este mismo fotograma aún no han pasado por la cámara: no cuentan como escondidos.
+                if (!item.Renderer.isVisible && item.Released < Time.time && (hidden == null || item.Released < hidden.Released))
+                {
+                    hidden = item;
+                }
+
+                float distance = (item.Holder.transform.position - eye).sqrMagnitude;
+                if (distance > farthestDistance)
+                {
+                    farthestDistance = distance;
+                    farthest = item;
+                }
+            }
+
+            return hidden ?? farthest;
         }
 
         /// <summary>En cada fotograma: se vuelven grises, se quedan fijos al pararse y se van con su dueño, para que al vaciarse la calle no quede nada.</summary>
@@ -265,15 +373,34 @@ namespace GranVia.Crowd
                     continue;
                 }
 
-                if (!entities.Exists(item.Owner) || item.Holder.transform.position.y < item.Height - MaxFall)
+                if (item.Holder.transform.position.y < item.Height - MaxFall)
                 {
                     item.Holder.SetActive(false);
                     continue;
                 }
 
-                if (!item.Body.isKinematic && (IsStill(item, deltaTime) || Time.time - item.Released > SettleTime))
+                if (item.Leaving || !entities.Exists(item.Owner))
                 {
-                    Settle(item);
+                    Leave(item, deltaTime);
+                    continue;
+                }
+
+                if (!item.Body.isKinematic)
+                {
+                    if (IsStill(item, deltaTime) || Time.time - item.Released > SettleTime)
+                    {
+                        Settle(item);
+                    }
+                    else
+                    {
+                        Brake(item);
+                    }
+                }
+                else if (item.Lower > 0f)
+                {
+                    float step = Mathf.Min(item.Lower, LowerSpeed * deltaTime);
+                    item.Lower -= step;
+                    MoveDown(item, step);
                 }
 
                 if (item.Greying)
@@ -287,6 +414,10 @@ namespace GranVia.Crowd
         {
             Object.Destroy(_material);
             Object.Destroy(_deadMaterial);
+            foreach (PhysicsMaterial bounce in _bounces)
+            {
+                Object.Destroy(bounce);
+            }
         }
     }
 }
