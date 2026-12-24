@@ -17,7 +17,7 @@ MonoBehaviour:
   description: "Z, con cualquier arma: una onda sale de tus pies y mata a todos los que alcanza, en 16 m a la redonda. Cada nivel llega 4 m más lejos."
   icon: {fileID: 0}
   branch: 1
-  nodePosition: {x: -2.45, y: 4.6}
+  nodePosition: {x: -0.15, y: 4.55}
   glyph: 15
   keystone: 1
   flavor: "Todos los relojes de la calle se pararon a la vez."

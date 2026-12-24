@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: magic_power
   displayName: "Mancha que crece"
-  description: "Por nivel: la mano y cada cuervo matan a uno más, el charco crece 1 m y el báculo salta a dos más."
+  description: "Por nivel: la mano, el hálito y cada cuervo matan a uno más, el charco crece 1 m, el báculo salta a dos más, y la danza y la oleada se ensanchan."
   icon: {fileID: 0}
   branch: 8
   nodePosition: {x: 3.1, y: -2.4}
@@ -22,7 +22,7 @@ MonoBehaviour:
   keystone: 0
   flavor: "Se extiende como la tinta."
   displayNameEn: "Spreading Stain"
-  descriptionEn: "Per level: the hand and each crow kill one more, the pool grows 1 m and the staff leaps to two more."
+  descriptionEn: "Per level: the hand, the breath and each crow kill one more, the pool grows 1 m, the staff leaps to two more, and the dance and the wave grow wider."
   flavorEn: "It spreads like ink."
   baseCost: 800
   costGrowth: 3.6

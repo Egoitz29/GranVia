@@ -18,7 +18,7 @@ MonoBehaviour:
   icon: {fileID: 0}
   branch: 3
   nodePosition: {x: 0.1, y: -2.55}
-  glyph: 18
+  glyph: 21
   keystone: 0
   flavor: "Las almas vienen solas, si sabes llamarlas."
   displayNameEn: "Soul Magnet"

@@ -18,7 +18,7 @@ MonoBehaviour:
   icon: {fileID: 0}
   branch: 2
   nodePosition: {x: 3.84, y: 0.38}
-  glyph: 7
+  glyph: 16
   keystone: 1
   flavor: "El filo no termina donde lo ves."
   displayNameEn: "Spectral Edge"

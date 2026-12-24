@@ -17,7 +17,7 @@ MonoBehaviour:
   description: "Cada bala atraviesa a un peatón más por nivel."
   icon: {fileID: 0}
   branch: 5
-  nodePosition: {x: -3.6, y: 0.85}
+  nodePosition: {x: -3.7, y: 1.05}
   glyph: 31
   keystone: 0
   flavor: "No estaba perdida. Sabía a quién buscaba."

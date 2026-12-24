@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: magic_wait
   displayName: "Sin aliento"
-  description: "Toda la magia espera un 8 % menos por nivel: la mano, el charco, el báculo y los cuervos."
+  description: "Toda la magia espera un 8 % menos por nivel: la mano, el charco, el báculo, los cuervos y los conjuros."
   icon: {fileID: 0}
   branch: 8
   nodePosition: {x: 1.9, y: -2.1}
@@ -22,7 +22,7 @@ MonoBehaviour:
   keystone: 0
   flavor: "Apenas se ha ido y ya vuelve."
   displayNameEn: "Breathless"
-  descriptionEn: "All magic waits 8% less per level: the hand, the pool, the staff and the crows."
+  descriptionEn: "All magic waits 8% less per level: the hand, the pool, the staff, the crows and the spells."
   flavorEn: "It has barely left and it's already back."
   baseCost: 150
   costGrowth: 3.4

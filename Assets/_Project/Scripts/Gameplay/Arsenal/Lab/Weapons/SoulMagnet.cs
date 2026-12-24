@@ -20,7 +20,7 @@ namespace GranVia.Gameplay.Lab
 
         public override string Name => "Imán de almas";
         public override string Description => "Clic: lanza el imán. Atrae a la gente en espiral, se traga a los del centro y revienta.";
-        public override UpgradeGlyph Glyph => UpgradeGlyph.Soul;
+        public override UpgradeGlyph Glyph => UpgradeGlyph.Aura;
         public override float Interval => 1.2f;
         public override bool Hand => true;
         public override bool Owned => Arsenal != null && Arsenal.SoulMagnetOwned;
