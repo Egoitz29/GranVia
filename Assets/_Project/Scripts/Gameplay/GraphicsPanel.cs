@@ -18,10 +18,12 @@ namespace GranVia.Gameplay
         private const float RowStep = 50f;
         private const float RowHeight = 46f;
         private const float RowWidth = 860f;
-        private const float RowSize = 27f;
-        private const float TitleSize = 60f;
         private const float InfoSize = 21f;
         private const float InfoLine = 30f;
+
+        /// <summary>El pergamino de lo que explica cada ajuste: tres renglones y lo que alivia, o cuatro renglones.</summary>
+        private const float InfoHeight = 5f * InfoLine + 8f;
+        private const float InfoPadding = 14f;
 
         /// <summary>Donde van las flechas, medido desde la derecha de la fila.</summary>
         private const float ControlWidth = 340f;
@@ -32,14 +34,15 @@ namespace GranVia.Gameplay
         private static readonly int Back = First + GraphicsOptions.Entries.Length;
         private static readonly int RowCount = Back + 1;
 
-        private static readonly Color Resting = Color.Lerp(HudPainter.BoneDim, HudPainter.Bone, 0.6f);
-
         private readonly float[] _highlight = new float[RowCount];
         private readonly List<string> _lines = new List<string>();
         private string _info;
         private int _infoHeight;
         private int _selected;
         private int _pressed = -1;
+        private bool _held; // El ratón sigue apretado sobre la fila que pulsó.
+        private int _deniedRow;
+        private float _denied; // 1 al pedir más de lo que hay, y se apaga: la fila tiembla en rojo.
         private Vector2 _lastPointer;
 
         public bool IsOpen { get; private set; }
@@ -51,6 +54,8 @@ namespace GranVia.Gameplay
             IsOpen = true;
             _selected = Quality;
             _pressed = -1;
+            _held = false;
+            _denied = 0f;
             _lastPointer = Pointer(Mouse.current);
         }
 
@@ -58,7 +63,7 @@ namespace GranVia.Gameplay
         {
             IsOpen = false;
             GameSettings.Flush();
-            Audio?.Hover();
+            Audio?.Close();
         }
 
         // ------------------------------------------------------------ Teclado y ratón
@@ -69,8 +74,11 @@ namespace GranVia.Gameplay
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             for (int i = 0; i < RowCount; i++)
             {
-                _highlight[i] = Mathf.MoveTowards(_highlight[i], i == _selected ? 1f : 0f, dt * 10f);
+                _highlight[i] = Mathf.MoveTowards(_highlight[i], i == _selected ? 1f : 0f, dt * MenuStyle.HoverRate);
             }
+
+            _denied = Mathf.MoveTowards(_denied, 0f, dt * MenuStyle.DeniedRate);
+            _held = false;
 
             if (keyboard != null)
             {
@@ -134,6 +142,7 @@ namespace GranVia.Gameplay
                 _pressed = hover;
             }
 
+            _held = _pressed >= 0 && hover == _pressed && mouse.leftButton.isPressed;
             if (mouse.leftButton.wasReleasedThisFrame)
             {
                 bool chosen = hover >= 0 && hover == _pressed;
@@ -184,9 +193,19 @@ namespace GranVia.Gameplay
         /// <summary>Un paso a la izquierda (menos trabajo para el PC) o a la derecha.</summary>
         private void Change(int row, int side)
         {
-            if (row != Back && Next(row, side) >= 0)
+            if (row == Back)
+            {
+                return;
+            }
+
+            if (Next(row, side) >= 0)
             {
                 Set(row, Next(row, side));
+            }
+            else
+            {
+                _deniedRow = row;
+                _denied = 1f;
             }
         }
 
@@ -289,7 +308,7 @@ namespace GranVia.Gameplay
         {
             float u = HudPainter.Unit;
             float width = Mathf.Min(RowWidth * u, Screen.width - 80f * u);
-            float y = row == Back ? InfoTop + 5f * InfoLine * u : Top + (118f + row * RowStep) * u;
+            float y = row == Back ? InfoTop + InfoHeight * u + 12f * u : Top + (118f + row * RowStep) * u;
             return new Rect(0.5f * (Screen.width - width), y, width, RowHeight * u);
         }
 
@@ -310,17 +329,26 @@ namespace GranVia.Gameplay
 
             float u = HudPainter.Unit;
             float middle = 0.5f * Screen.width;
-            Rect info = RowRect(Quality);
+            Rect rows = RowRect(Quality);
+            var sheet = new Rect(rows.x, InfoTop, rows.width, InfoHeight * u);
+            Rect info = MenuStyle.Inside(sheet);
             List<string> lines = InfoLines(_selected, info.width);
             GraphicsOptions.Entry entry = _selected >= First && _selected < Back ? GraphicsOptions.Entries[_selected - First] : null;
             bool helps = entry != null && entry.Gpu + entry.Cpu > 0;
-            var help = new Rect(info.x, InfoTop + 3.6f * InfoLine * u, 0.5f * info.width, InfoLine * u);
+            var help = new Rect(info.x, sheet.yMax - (InfoPadding + InfoLine) * u, 0.5f * info.width, InfoLine * u);
             if (HudPainter.Begin())
             {
-                HudPainter.Ornament(new Vector2(middle, Top + 92f * u), 190f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.4f * alpha));
+                HudPainter.Ornament(new Vector2(middle, Top + (35f + MenuStyle.OrnamentDrop) * u), 190f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.4f * alpha));
                 for (int i = 0; i < RowCount; i++)
                 {
-                    DrawShapes(i, alpha, u);
+                    DrawShapes(i, alpha);
+                }
+
+                if (_selected != Back)
+                {
+                    // El mismo pergamino con el que el árbol explica cada mejora.
+                    HudPainter.Glow(sheet.center + new Vector2(0f, 8f * u), new Vector2(sheet.width * 1.12f, sheet.height * 1.35f), HudPainter.WithAlpha(HudPainter.Ink, 0.6f * alpha));
+                    HudPainter.NineSlice(TreeSprite.Parchment, sheet, 26f, 20f * u, HudPainter.WithAlpha(HudPainter.Parchment, alpha));
                 }
 
                 if (helps)
@@ -332,28 +360,28 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
-            HudPainter.Text(new Rect(0f, Top - 10f * u, Screen.width, 90f * u), Loc.T("Gráficos", "Graphics"), TitleSize, TextAnchor.MiddleCenter,
+            HudPainter.Text(new Rect(0f, Top - 10f * u, Screen.width, 90f * u), Loc.T("Gráficos", "Graphics"), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
                 HudPainter.WithAlpha(HudPainter.Bone, alpha), FontStyle.Bold);
             for (int i = 0; i < RowCount; i++)
             {
-                Color color = HudPainter.WithAlpha(Color.Lerp(Resting, HudPainter.BoneWarm, _highlight[i]), alpha);
-                HudPainter.Text(RowRect(i), Label(i), RowSize, i == Back ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft, color);
+                float lit = _highlight[i];
+                MenuStyle.Text(MenuStyle.Inside(RowRect(i)), Label(i), i == Back ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft, lit, alpha, FontStyle.Bold);
                 if (i != Back)
                 {
-                    HudPainter.Text(Control(i), Value(i), RowSize, TextAnchor.MiddleCenter, color);
+                    MenuStyle.Text(Control(i), Value(i), TextAnchor.MiddleCenter, lit, alpha);
                 }
             }
 
-            Color faint = HudPainter.WithAlpha(HudPainter.Bone, 0.85f * alpha);
+            Color faint = HudPainter.WithAlpha(HudPainter.PenInk, 0.95f * alpha);
             for (int i = 0; i < lines.Count; i++)
             {
-                HudPainter.Text(new Rect(info.x, InfoTop + i * InfoLine * u, info.width, InfoLine * u), lines[i], InfoSize, TextAnchor.MiddleLeft, faint);
+                HudPainter.Text(new Rect(info.x, sheet.y + (InfoPadding + i * InfoLine) * u, info.width, InfoLine * u), lines[i], InfoSize, TextAnchor.MiddleLeft, faint, shadow: 0f);
             }
 
             if (helps)
             {
-                HudPainter.Text(help, Loc.T("Alivia la tarjeta gráfica", "Eases the graphics card"), InfoSize, TextAnchor.MiddleLeft, faint);
-                HudPainter.Text(new Rect(help.xMax, help.y, help.width, help.height), Loc.T("Alivia el procesador", "Eases the processor"), InfoSize, TextAnchor.MiddleLeft, faint);
+                HudPainter.Text(help, Loc.T("Alivia la tarjeta gráfica", "Eases the graphics card"), InfoSize, TextAnchor.MiddleLeft, faint, shadow: 0f);
+                HudPainter.Text(new Rect(help.xMax, help.y, help.width, help.height), Loc.T("Alivia el procesador", "Eases the processor"), InfoSize, TextAnchor.MiddleLeft, faint, shadow: 0f);
             }
         }
 
@@ -362,39 +390,23 @@ namespace GranVia.Gameplay
         {
             for (int i = 0; i < 3; i++)
             {
-                Color color = HudPainter.WithAlpha(i < amount ? HudPainter.Violet : HudPainter.BoneDim, (i < amount ? 1f : 0.35f) * alpha);
+                Color color = HudPainter.WithAlpha(i < amount ? HudPainter.VioletDeep : HudPainter.PenInk, (i < amount ? 1f : 0.2f) * alpha);
                 HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(rect.x + (270f + i * 20f) * u, rect.center.y), 14f * u, color);
             }
         }
 
-        private void DrawShapes(int row, float alpha, float u)
+        private void DrawShapes(int row, float alpha)
         {
-            // La elegida, entre dos rombos violeta, como en los ajustes.
-            Rect rect = RowRect(row);
             float lit = _highlight[row];
-            float reach = (22f + 8f * lit) * u;
-            float half = row == Back ? 0.5f * HudPainter.Measure(Label(row), RowSize).x : 0.5f * rect.width;
-            Color mark = HudPainter.WithAlpha(HudPainter.Violet, 0.95f * lit * alpha);
-            HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(rect.center.x - half - reach, rect.center.y), 12f * u, mark);
-            HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(rect.center.x + half + reach, rect.center.y), 12f * u, mark);
-            if (row == Back)
+            MenuStyle.Plate(RowRect(row), lit, _held && row == _pressed, row == _deniedRow ? _denied : 0f, alpha);
+            if (row != Back)
             {
-                return;
+                MenuStyle.Arrow(Control(row), -1, lit, ArrowAlpha(row, -1, lit) * alpha);
+                MenuStyle.Arrow(Control(row), 1, lit, ArrowAlpha(row, 1, lit) * alpha);
             }
-
-            Rect control = Control(row);
-            Arrow(new Vector2(control.xMin + 14f * u, control.center.y), -1, row, lit, alpha, u);
-            Arrow(new Vector2(control.xMax - 14f * u, control.center.y), 1, row, lit, alpha, u);
         }
 
-        /// <summary>Una flecha de la fila, apagada si por ese lado no hay más.</summary>
-        private static void Arrow(Vector2 center, int side, int row, float lit, float alpha, float u)
-        {
-            float strength = Next(row, side) >= 0 ? Mathf.Lerp(0.55f, 1f, lit) : 0.15f;
-            Color color = HudPainter.WithAlpha(Color.Lerp(Resting, HudPainter.BoneWarm, lit), strength * alpha);
-            Vector2 tip = center + new Vector2(4f * side, 0f) * u;
-            HudPainter.Line(center + new Vector2(-4f * side, -8f) * u, tip, 2f * u, color);
-            HudPainter.Line(center + new Vector2(-4f * side, 8f) * u, tip, 2f * u, color);
-        }
+        /// <summary>Apagada si por ese lado no hay más.</summary>
+        private static float ArrowAlpha(int row, int side, float lit) => Next(row, side) >= 0 ? Mathf.Lerp(0.55f, 1f, lit) : 0.15f;
     }
 }

@@ -14,12 +14,9 @@ namespace GranVia.Gameplay
     [DefaultExecutionOrder(5)] // Antes que el árbol: el Esc que lo cierra a él no abre la pausa en el mismo frame.
     public sealed class PauseMenu : MonoBehaviour
     {
-        private const float FadeSeconds = 0.18f;
         private const float RowStep = 64f;
         private const float RowHeight = 56f;
         private const float RowWidth = 420f;
-        private const float TitleSize = 76f;
-        private const float RowSize = 36f;
         private static readonly Color Backdrop = new Color(0.022f, 0.018f, 0.022f); // El fondo del árbol.
 
         private enum Row
@@ -41,6 +38,7 @@ namespace GranVia.Gameplay
         private float _timeScale = 1f;
         private int _selected;
         private int _pressed = -1;
+        private bool _held; // El ratón sigue apretado sobre la fila que pulsó.
         private Vector2 _lastPointer;
 
         public static PauseMenu Instance { get; private set; }
@@ -96,12 +94,12 @@ namespace GranVia.Gameplay
             }
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-            _amount = Mathf.MoveTowards(_amount, _open ? 1f : 0f, dt / FadeSeconds);
-            _settingsAmount = Mathf.MoveTowards(_settingsAmount, _settings.IsOpen ? 1f : 0f, dt / FadeSeconds);
+            _amount = Mathf.MoveTowards(_amount, _open ? 1f : 0f, dt / MenuStyle.FadeSeconds(_open));
+            _settingsAmount = Mathf.MoveTowards(_settingsAmount, _settings.IsOpen ? 1f : 0f, dt / MenuStyle.FadeSeconds(_settings.IsOpen));
             _backdrop.SetAmount(Mathf.SmoothStep(0f, 1f, _amount));
             for (int i = 0; i < _highlight.Length; i++)
             {
-                _highlight[i] = Mathf.MoveTowards(_highlight[i], i == _selected ? 1f : 0f, dt * 10f);
+                _highlight[i] = Mathf.MoveTowards(_highlight[i], i == _selected ? 1f : 0f, dt * MenuStyle.HoverRate);
             }
         }
 
@@ -130,6 +128,7 @@ namespace GranVia.Gameplay
                 Time.timeScale = 0f;
                 _selected = 0;
                 _pressed = -1;
+                _held = false;
                 _lastPointer = Pointer(Mouse.current);
                 UpgradeTreeMenu.Instance?.Audio?.Open();
             }
@@ -153,8 +152,9 @@ namespace GranVia.Gameplay
 
                 case Row.Settings:
                     _pressed = -1;
+                    _held = false;
                     _settings.Open();
-                    UpgradeTreeMenu.Instance?.Audio?.Hover();
+                    UpgradeTreeMenu.Instance?.Audio?.Open();
                     break;
 
                 case Row.Quit:
@@ -217,6 +217,8 @@ namespace GranVia.Gameplay
             {
                 _pressed = hover;
             }
+
+            _held = _pressed >= 0 && hover == _pressed && mouse.leftButton.isPressed;
 
             // Al soltar y no al pulsar: si no, el mismo clic dispararía al volver al juego.
             if (mouse.leftButton.wasReleasedThisFrame)
@@ -299,26 +301,20 @@ namespace GranVia.Gameplay
             float middle = 0.5f * Screen.width;
             if (HudPainter.Begin())
             {
-                HudPainter.Ornament(new Vector2(middle, TitleY + 66f * u), 190f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.4f * alpha));
+                HudPainter.Ornament(new Vector2(middle, TitleY + MenuStyle.OrnamentDrop * u), 190f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.4f * alpha));
                 for (int i = 0; i < Rows.Length; i++)
                 {
-                    // La elegida, entre dos rombos violeta.
-                    Rect row = RowRect(i);
-                    float half = 0.5f * HudPainter.Measure(Label(Rows[i]), RowSize).x + (22f + 8f * _highlight[i]) * u;
-                    Color mark = HudPainter.WithAlpha(HudPainter.Violet, 0.95f * _highlight[i] * alpha);
-                    HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(middle - half, row.center.y), 13f * u, mark);
-                    HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(middle + half, row.center.y), 13f * u, mark);
+                    MenuStyle.Plate(RowRect(i), _highlight[i], _held && i == _pressed, 0f, alpha);
                 }
 
                 HudPainter.End();
             }
 
-            HudPainter.Text(new Rect(0f, TitleY - 50f * u, Screen.width, 100f * u), Loc.T("Pausa", "Paused"), TitleSize, TextAnchor.MiddleCenter,
+            HudPainter.Text(new Rect(0f, TitleY - 50f * u, Screen.width, 100f * u), Loc.T("Pausa", "Paused"), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
                 HudPainter.WithAlpha(HudPainter.Bone, alpha), FontStyle.Bold);
             for (int i = 0; i < Rows.Length; i++)
             {
-                HudPainter.Text(RowRect(i), Label(Rows[i]), RowSize, TextAnchor.MiddleCenter,
-                    HudPainter.WithAlpha(Color.Lerp(HudPainter.BoneDim, HudPainter.BoneWarm, _highlight[i]), alpha));
+                MenuStyle.Text(RowRect(i), Label(Rows[i]), TextAnchor.MiddleCenter, _highlight[i], alpha, FontStyle.Bold);
             }
 
             if (!Laboratorio.Active)
@@ -327,6 +323,81 @@ namespace GranVia.Gameplay
                 HudPainter.Text(new Rect(0f, last.yMax + 22f * u, Screen.width, 28f * u), Loc.T("La partida se guarda al salir", "Your game is saved when you quit"),
                     19f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.BoneDim, 0.8f * alpha), FontStyle.Italic);
             }
+        }
+    }
+
+    /// <summary>
+    /// El estilo de los menús (pausa, <see cref="SettingsPanel"/> y <see cref="GraphicsPanel"/>), en un solo sitio: el del árbol
+    /// de mejoras y la columna de habilidades (<see cref="AbilityHud"/>). La fila es su ficha, apagada en reposo y de hueso
+    /// con filo violeta la elegida; crece al pasar el ratón, se hunde al pulsar y tiembla en rojo si no se puede.
+    /// </summary>
+    internal static class MenuStyle
+    {
+        public const float TitleSize = 64f;
+        public const float RowSize = 28f;
+
+        /// <summary>Del centro del título al filete de debajo.</summary>
+        public const float OrnamentDrop = 62f;
+
+        /// <summary>Margen del texto dentro de la fila.</summary>
+        public const float Padding = 22f;
+
+        /// <summary>Lo que se enciende por segundo la fila elegida (como los nodos del árbol).</summary>
+        public const float HoverRate = 9f;
+
+        /// <summary>Lo que se apaga por segundo el rojo de «no se puede» (como en las habilidades).</summary>
+        public const float DeniedRate = 3f;
+
+        // La ficha no llena su celda del atlas: lo que sobra alrededor, en proporción a la esquina.
+        private const float Corner = 22f;
+        private const float SourceCorner = 40f;
+        private const float CellMargin = 0.09f * TreeAtlasPainter.Cell / SourceCorner * Corner;
+
+        /// <summary>Segundos de abrir y de cerrar, los del árbol.</summary>
+        public static float FadeSeconds(bool opening) => opening ? 0.22f : 0.16f;
+
+        /// <summary>Entre Begin y End. <paramref name="lit"/>, lo elegida que está (0..1); <paramref name="denied"/>, lo rojo que queda (0..1).</summary>
+        public static void Plate(Rect row, float lit, bool pressed, float denied, float alpha)
+        {
+            float u = HudPainter.Unit;
+            float grow = 3f * lit - (pressed ? 4f : 0f);
+            float shake = 4f * denied * Mathf.Sin(Time.unscaledTime * 55f) * u;
+            float x = (CellMargin + grow) * u, y = (CellMargin + 0.4f * grow) * u;
+            var plate = new Rect(row.x - x + shake, row.y - y, row.width + 2f * x, row.height + 2f * y);
+            if (lit > 0f)
+            {
+                HudPainter.Glow(plate.center, new Vector2(plate.width * 1.12f, plate.height * 2f), HudPainter.WithAlpha(HudPainter.Violet, 0.2f * lit * alpha), 1f);
+            }
+
+            Color face = Color.Lerp(HudPainter.DarkFace, HudPainter.Bone, lit);
+            Color edge = Color.Lerp(Color.Lerp(HudPainter.Bone, HudPainter.Violet, lit), HudPainter.Crimson, denied);
+            HudPainter.NineSlice(TreeSprite.TileFace, plate, SourceCorner, Corner * u, HudPainter.WithAlpha(face, Mathf.Lerp(0.8f, 1f, lit) * alpha));
+            HudPainter.NineSlice(TreeSprite.TileBorder, plate, SourceCorner, Corner * u, HudPainter.WithAlpha(edge, Mathf.Max(Mathf.Lerp(0.3f, 0.95f, lit), denied) * alpha));
+        }
+
+        /// <summary>Lo que va sobre la ficha: hueso en la apagada y tinta de pluma en la elegida.</summary>
+        public static Color Mark(float lit) => Color.Lerp(HudPainter.Bone, HudPainter.PenInk, lit);
+
+        /// <summary>El texto de una fila, después de End. Sobre el hueso, sin sombra.</summary>
+        public static void Text(Rect rect, string text, TextAnchor anchor, float lit, float alpha, FontStyle font = FontStyle.Normal) =>
+            HudPainter.Text(rect, text, RowSize, anchor, HudPainter.WithAlpha(Mark(lit), Mathf.Lerp(0.9f, 1f, lit) * alpha), font, lit < 0.5f ? 1f : 0f);
+
+        /// <summary>El hueco de los textos dentro de la fila.</summary>
+        public static Rect Inside(Rect row)
+        {
+            float padding = Padding * HudPainter.Unit;
+            return new Rect(row.x + padding, row.y, row.width - 2f * padding, row.height);
+        }
+
+        /// <summary>La flecha de un lado (-1 izquierda, 1 derecha) de la zona donde se cambia el valor.</summary>
+        public static void Arrow(Rect control, int side, float lit, float strength)
+        {
+            float u = HudPainter.Unit;
+            var center = new Vector2(side < 0 ? control.xMin + Padding * u : control.xMax - Padding * u, control.center.y);
+            Color color = HudPainter.WithAlpha(Mark(lit), strength);
+            Vector2 tip = center + new Vector2(4f * side, 0f) * u;
+            HudPainter.Line(center + new Vector2(-4f * side, -8f) * u, tip, 2.4f * u, color);
+            HudPainter.Line(center + new Vector2(-4f * side, 8f) * u, tip, 2.4f * u, color);
         }
     }
 }

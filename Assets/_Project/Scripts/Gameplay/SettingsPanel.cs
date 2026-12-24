@@ -18,19 +18,14 @@ namespace GranVia.Gameplay
         private const float RowStep = 58f;
         private const float RowHeight = 52f;
         private const float RowWidth = 860f;
-        private const float RowSize = 30f;
-        private const float TitleSize = 68f;
 
         /// <summary>Donde van la barra o las flechas, medido desde la derecha de la fila.</summary>
         private const float ControlWidth = 380f;
-        private const float BarLength = 270f;
+        private const float BarLength = 256f;
 
         /// <summary>Al mantener una flecha: lo que espera y cada cuánto repite.</summary>
         private const float RepeatDelay = 0.35f;
         private const float RepeatInterval = 0.045f;
-
-        /// <summary>Las filas sin elegir: algo más claras que en la pausa, que aquí hay valores que leer.</summary>
-        private static readonly Color Resting = Color.Lerp(HudPainter.BoneDim, HudPainter.Bone, 0.6f);
 
         private enum Row
         {
@@ -57,6 +52,9 @@ namespace GranVia.Gameplay
         private int _selected;
         private int _pressed = -1;
         private int _dragged = -1;
+        private bool _held; // El ratón sigue apretado sobre la fila que pulsó.
+        private int _deniedRow;
+        private float _denied; // 1 al pedir más de lo que hay, y se apaga: la fila tiembla en rojo.
         private Vector2 _lastPointer;
         private Vector2Int _lastScreen;
         private float _ignoreHoverUntil;
@@ -72,6 +70,8 @@ namespace GranVia.Gameplay
             IsOpen = true;
             _selected = 0;
             _pressed = _dragged = -1;
+            _held = false;
+            _denied = 0f;
             _lastPointer = Pointer(Mouse.current);
             _lastScreen = new Vector2Int(Screen.width, Screen.height);
             RefreshSizes();
@@ -81,7 +81,7 @@ namespace GranVia.Gameplay
         {
             IsOpen = false;
             GameSettings.Flush();
-            Audio?.Hover();
+            Audio?.Close();
         }
 
         /// <summary>Ratón y teclado. Al volver con Esc o «Volver», <see cref="IsOpen"/> pasa a false.</summary>
@@ -97,8 +97,11 @@ namespace GranVia.Gameplay
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             for (int i = 0; i < RowCount; i++)
             {
-                _highlight[i] = Mathf.MoveTowards(_highlight[i], i == _selected ? 1f : 0f, dt * 10f);
+                _highlight[i] = Mathf.MoveTowards(_highlight[i], i == _selected ? 1f : 0f, dt * MenuStyle.HoverRate);
             }
+
+            _denied = Mathf.MoveTowards(_denied, 0f, dt * MenuStyle.DeniedRate);
+            _held = false;
 
             if (_sizesFullscreen != GameSettings.Fullscreen)
             {
@@ -168,6 +171,7 @@ namespace GranVia.Gameplay
                 // Mientras se arrastra la barra, el puntero puede salirse de la fila.
                 if (mouse.leftButton.isPressed)
                 {
+                    _held = true;
                     Slide((Row)_dragged, pointer);
                 }
                 else
@@ -214,6 +218,7 @@ namespace GranVia.Gameplay
                 }
             }
 
+            _held = _pressed >= 0 && hover == _pressed && mouse.leftButton.isPressed;
             if (mouse.leftButton.wasReleasedThisFrame)
             {
                 bool chosen = hover >= 0 && hover == _pressed;
@@ -302,14 +307,18 @@ namespace GranVia.Gameplay
                 case Row.Resolution:
                     if (!ChangeSize(step, around))
                     {
+                        _deniedRow = (int)row;
+                        _denied = 1f;
                         return;
                     }
 
                     break;
 
                 case Row.Graphics:
+                    _held = false;
                     _graphics.Open();
-                    break;
+                    Audio?.Open();
+                    return;
 
                 case Row.Language:
                     Loc.Toggle();
@@ -534,7 +543,7 @@ namespace GranVia.Gameplay
             float middle = 0.5f * Screen.width;
             if (HudPainter.Begin())
             {
-                HudPainter.Ornament(new Vector2(middle, Top + 100f * u), 190f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.4f * alpha));
+                HudPainter.Ornament(new Vector2(middle, Top + (35f + MenuStyle.OrnamentDrop) * u), 190f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.4f * alpha));
                 for (int i = 0; i < RowCount; i++)
                 {
                     DrawShapes(i, alpha, u);
@@ -543,20 +552,20 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
-            HudPainter.Text(new Rect(0f, Top - 10f * u, Screen.width, 90f * u), Loc.T("Ajustes", "Settings"), TitleSize, TextAnchor.MiddleCenter,
+            HudPainter.Text(new Rect(0f, Top - 10f * u, Screen.width, 90f * u), Loc.T("Ajustes", "Settings"), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
                 HudPainter.WithAlpha(HudPainter.Bone, alpha), FontStyle.Bold);
             for (int i = 0; i < RowCount; i++)
             {
                 var row = (Row)i;
-                Color color = HudPainter.WithAlpha(Color.Lerp(Resting, HudPainter.BoneWarm, _highlight[i]), alpha);
-                HudPainter.Text(RowRect(i), Label(row), RowSize, row == Row.Back ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft, color);
+                float lit = _highlight[i];
+                MenuStyle.Text(MenuStyle.Inside(RowRect(i)), Label(row), row == Row.Back ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft, lit, alpha, FontStyle.Bold);
                 if (IsSlider(row))
                 {
-                    HudPainter.Text(Control(i), Value(row), RowSize, TextAnchor.MiddleRight, color);
+                    MenuStyle.Text(MenuStyle.Inside(Control(i)), Value(row), TextAnchor.MiddleRight, lit, alpha);
                 }
                 else if (row != Row.Back)
                 {
-                    HudPainter.Text(Control(i), Value(row), RowSize, TextAnchor.MiddleCenter, color);
+                    MenuStyle.Text(Control(i), Value(row), TextAnchor.MiddleCenter, lit, alpha);
                 }
             }
         }
@@ -564,15 +573,8 @@ namespace GranVia.Gameplay
         private void DrawShapes(int i, float alpha, float u)
         {
             var row = (Row)i;
-            Rect rect = RowRect(i);
             float lit = _highlight[i];
-
-            // La elegida, entre dos rombos violeta, como en el menú de pausa.
-            float reach = (22f + 8f * lit) * u;
-            float half = row == Row.Back ? 0.5f * HudPainter.Measure(Label(row), RowSize).x : 0.5f * rect.width;
-            Color mark = HudPainter.WithAlpha(HudPainter.Violet, 0.95f * lit * alpha);
-            HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(rect.center.x - half - reach, rect.center.y), 12f * u, mark);
-            HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(rect.center.x + half + reach, rect.center.y), 12f * u, mark);
+            MenuStyle.Plate(RowRect(i), lit, _held && i == (_dragged >= 0 ? _dragged : _pressed), i == _deniedRow ? _denied : 0f, alpha);
             if (row == Row.Back)
             {
                 return;
@@ -581,26 +583,18 @@ namespace GranVia.Gameplay
             if (IsSlider(row))
             {
                 Rect bar = Bar(i);
-                HudPainter.Bar(bar.position, bar.width, Fraction(row), 3.2f * u, Color.Lerp(HudPainter.VioletDeep, HudPainter.Violet, lit), Mathf.Lerp(0.75f, 1f, lit) * alpha);
+                HudPainter.Bar(bar.position, bar.width, Fraction(row), 3.2f * u, Color.Lerp(HudPainter.Violet, Color.Lerp(HudPainter.VioletDeep, HudPainter.PenInk, 0.35f), lit), Mathf.Lerp(0.85f, 1f, lit) * alpha);
                 return;
             }
 
             Rect control = Control(i);
-            Color arrow = Color.Lerp(Resting, HudPainter.BoneWarm, lit);
-            Arrow(new Vector2(control.xMin + 14f * u, control.center.y), -1f, u, HudPainter.WithAlpha(arrow, ArrowAlpha(row, -1, lit) * alpha));
-            Arrow(new Vector2(control.xMax - 14f * u, control.center.y), 1f, u, HudPainter.WithAlpha(arrow, ArrowAlpha(row, 1, lit) * alpha));
+            MenuStyle.Arrow(control, -1, lit, ArrowAlpha(row, -1, lit) * alpha);
+            MenuStyle.Arrow(control, 1, lit, ArrowAlpha(row, 1, lit) * alpha);
         }
 
         /// <summary>Apagada si por ese lado no hay más. Los gráficos solo tienen la de entrar en su página.</summary>
         private float ArrowAlpha(Row row, int side, float lit) =>
             row == Row.Graphics && side < 0 ? 0f :
             row == Row.Resolution && NextSize(side) < 0 ? 0.15f : Mathf.Lerp(0.55f, 1f, lit);
-
-        private static void Arrow(Vector2 center, float side, float u, Color color)
-        {
-            Vector2 tip = center + new Vector2(4f * side, 0f) * u;
-            HudPainter.Line(center + new Vector2(-4f * side, -8f) * u, tip, 2f * u, color);
-            HudPainter.Line(center + new Vector2(-4f * side, 8f) * u, tip, 2f * u, color);
-        }
     }
 }

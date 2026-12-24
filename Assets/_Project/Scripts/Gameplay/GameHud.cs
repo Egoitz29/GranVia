@@ -212,7 +212,7 @@ namespace GranVia.Gameplay
             var medal = new Vector2(70f, 70f) * u;
             float medalSize = 86f * u * (1f + 0.07f * bump * bump);
             float textX = 126f * u;
-            var crowdIcon = new Vector2(48f, 151f) * u;
+            var crowdIcon = new Vector2(54f, 151f) * u; // Su borde y el de la barra, a la altura del de las fichas de las habilidades.
 
             if (!HudPainter.Begin())
             {
@@ -234,7 +234,7 @@ namespace GranVia.Gameplay
 
             // Fila: muertos, con la barra de progreso debajo (muertos / población).
             HudPainter.Glyph(UpgradeGlyph.Skull, crowdIcon, 26f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.8f));
-            HudPainter.Bar(new Vector2(36f * u, 184f * u), 272f * u, faded, 3.2f * u, HudPainter.Violet, 1f);
+            HudPainter.Bar(new Vector2(41f * u, 184f * u), 267f * u, faded, 3.2f * u, HudPainter.Violet, 1f);
             HudPainter.End();
 
             // Número de almas (con su salto).
@@ -250,8 +250,8 @@ namespace GranVia.Gameplay
 
             HudPainter.Text(numberRect, souls, numberSize, TextAnchor.MiddleLeft, Color.Lerp(HudPainter.Bone, HudPainter.Violet, 0.8f * bump), FontStyle.Bold);
             GUI.matrix = straight;
-            HudPainter.Text(new Rect(textX + 2f * u, 82f * u, 300f * u, 24f * u), Loc.T("almas", "souls"), 18f, TextAnchor.MiddleLeft,
-                HudPainter.WithAlpha(HudPainter.Bone, 0.7f), FontStyle.Italic);
+            HudPainter.Text(new Rect(textX + 2f * u, 82f * u, 300f * u, 24f * u), Loc.T("Almas", "Souls"), 20f, TextAnchor.MiddleLeft,
+                HudPainter.WithAlpha(HudPainter.Violet, 0.95f), FontStyle.Bold); // Como el nombre de una habilidad.
 
             float sinceGain = Time.time - _lastGainTime;
             if (_recentGain > 0 && sinceGain < GainFadeTime)
@@ -264,7 +264,7 @@ namespace GranVia.Gameplay
 
             HudPainter.Text(new Rect(crowdIcon.x + 24f * u, crowdIcon.y - 13f * u, 300f * u, 26f * u),
                 DeadLine(population.Dead, population.Spawned),
-                19f, TextAnchor.MiddleLeft, HudPainter.Bone);
+                20f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Bone, 0.95f), FontStyle.Bold);
         }
     }
 }
