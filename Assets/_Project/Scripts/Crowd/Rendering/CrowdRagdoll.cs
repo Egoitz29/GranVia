@@ -88,9 +88,21 @@ namespace GranVia.Crowd
             private const float RestSpeed = 0.12f;
             private const float RestSpin = 0.6f;
 
+
+            /// <summary>Desde estos segundos, lo que siga rodando se va frenando: llega casi parado a <see cref="MaxTime"/>.</summary>
+            private const float BrakeTime = 2.5f;
+
+            /// <summary>Lo que bota cada vez: le toca uno de estos al azar.</summary>
+            private static readonly float[] Bounces = { 0.05f, 0.18f, 0.32f };
+            private static readonly PhysicsMaterial[] BounceMaterials = new PhysicsMaterial[Bounces.Length];
+
             private Rigidbody _piece;
             private float _elapsed;
             private float _rest;
+
+            /// <summary>Lo que se frena de siempre. Negativo: aún no se ha mirado.</summary>
+            private float _linearDamping = -1f;
+            private float _angularDamping;
 
             /// <summary>Sigue con física.</summary>
             public bool Moving { get; private set; }
@@ -101,6 +113,31 @@ namespace GranVia.Crowd
                 _elapsed = 0f;
                 _rest = 0f;
                 Moving = true;
+                if (_linearDamping < 0f)
+                {
+                    _linearDamping = piece.linearDamping;
+                    _angularDamping = piece.angularDamping;
+                }
+
+                piece.linearDamping = _linearDamping;
+                piece.angularDamping = _angularDamping;
+                if (piece.TryGetComponent(out Collider shape))
+                {
+                    shape.sharedMaterial = Bounce(Random.Range(0, Bounces.Length));
+                }
+            }
+
+            private static PhysicsMaterial Bounce(int index)
+            {
+                if (BounceMaterials[index] == null)
+                {
+                    BounceMaterials[index] = new PhysicsMaterial("Sombrero caído")
+                    {
+                        bounciness = Bounces[index], bounceCombine = PhysicsMaterialCombine.Maximum, hideFlags = HideFlags.DontSave,
+                    };
+                }
+
+                return BounceMaterials[index];
             }
 
             public void Cancel() => Moving = false;
@@ -118,6 +155,13 @@ namespace GranVia.Crowd
                 _rest = slow ? _rest + deltaTime : 0f;
                 if (_rest < RestTime && _elapsed < MaxTime && !_piece.IsSleeping())
                 {
+                    float late = _elapsed - BrakeTime;
+                    if (late > 0f)
+                    {
+                        _piece.linearDamping = _linearDamping + late;
+                        _piece.angularDamping = _angularDamping + late * 2f;
+                    }
+
                     return;
                 }
 
@@ -203,6 +247,7 @@ namespace GranVia.Crowd
         /// <summary>De quién es la ropa que lleva (ver <see cref="CrowdLookBook"/>).</summary>
         private float _look;
         private MeshFilter _hatFilter;
+        private MeshCollider _hatShape;
         private MeshRenderer _hatRenderer;
 
         private Transform[] _bones;
@@ -309,6 +354,9 @@ namespace GranVia.Crowd
             {
                 hat.TryGetComponent(out _hatFilter);
                 hat.TryGetComponent(out _hatRenderer);
+                hat.TryGetComponent(out _hatShape);
+                hat.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // El suelo es una malla sin grosor.
+                hat.maxDepenetrationVelocity = 2f; // Si se suelta pegado a una pared, que no salga disparado.
             }
         }
 
@@ -361,8 +409,82 @@ namespace GranVia.Crowd
                 if (_hasHat)
                 {
                     _hatFilter.sharedMesh = hatMesh;
+                    Mesh hull = HatHull(hatMesh);
+                    if (_hatShape != null && hull != null && _hatShape.sharedMesh != hull)
+                    {
+                        _hatShape.sharedMesh = hull;
+                    }
                 }
             }
+        }
+
+        /// <summary>La forma con la que choca cada sombrero: con la del bombín para todos, la chistera y la pamela se hundían en el suelo.</summary>
+        private static readonly Dictionary<Mesh, Mesh> HatHulls = new Dictionary<Mesh, Mesh>();
+
+        /// <summary>Puntos de esa forma como mucho: con 128 salen 252 caras, y Unity no admite más de 255.</summary>
+        private const int HatHullPoints = 128;
+
+        /// <summary>
+        /// Los puntos que más sobresalen del sombrero en cada dirección, repartidas por igual. Se calcula una vez por modelo.
+        /// Null si la malla no se puede leer: se queda con la que tenía.
+        /// </summary>
+        private static Mesh HatHull(Mesh hatMesh)
+        {
+            if (HatHulls.TryGetValue(hatMesh, out Mesh hull) && hull != null)
+            {
+                return hull;
+            }
+
+            if (!hatMesh.isReadable)
+            {
+                return null;
+            }
+
+            Vector3[] vertices = hatMesh.vertices;
+            var points = new List<Vector3>(HatHullPoints);
+            for (int i = 0; i < HatHullPoints; i++)
+            {
+                float y = 1f - (i + 0.5f) * 2f / HatHullPoints;
+                float around = i * 2.3999632f; // El ángulo áureo: direcciones repartidas por toda la esfera.
+                float flat = Mathf.Sqrt(1f - y * y);
+                var direction = new Vector3(Mathf.Cos(around) * flat, y, Mathf.Sin(around) * flat);
+                int best = 0;
+                float farthest = float.MinValue;
+                for (int v = 0; v < vertices.Length; v++)
+                {
+                    float distance = Vector3.Dot(vertices[v], direction);
+                    if (distance > farthest)
+                    {
+                        farthest = distance;
+                        best = v;
+                    }
+                }
+
+                if (!points.Contains(vertices[best]))
+                {
+                    points.Add(vertices[best]);
+                }
+            }
+
+            if (points.Count < 4)
+            {
+                return null;
+            }
+
+            // La envolvente sale de los puntos; los triángulos solo hacen falta para que la malla sea válida.
+            var triangles = new int[(points.Count - 2) * 3];
+            for (int i = 0; i + 2 < points.Count; i++)
+            {
+                triangles[i * 3] = i;
+                triangles[i * 3 + 1] = i + 1;
+                triangles[i * 3 + 2] = i + 2;
+            }
+
+            hull = new Mesh { name = hatMesh.name + " (física)", hideFlags = HideFlags.DontSave };
+            hull.SetVertices(points);
+            hull.SetTriangles(triangles, 0);
+            HatHulls[hatMesh] = hull;
+            return hull;
         }
 
         /// <summary>Le dice a quien lo dibuja todo lo que lleva, y que se mueve.</summary>
@@ -752,7 +874,7 @@ namespace GranVia.Crowd
             Vector3 carried = chest != null ? chest.linearVelocity : Vector3.zero;
             _glasses.linearVelocity = carried * 1.15f + ahead * Random.Range(0.9f, 1.6f) + Vector3.up * Random.Range(0.6f, 1.4f)
                 + Random.insideUnitSphere * 0.4f;
-            _glasses.angularVelocity = Random.insideUnitSphere * 8f;
+            _glasses.angularVelocity = Random.onUnitSphere * Random.Range(3f, 7f); // Siempre algo de giro.
             _glassesGrey.Begin(_glasses.transform, _glassesPiece.Mesh, _lastGrey, _lastCut);
             _glassesMotion.Begin(_glasses);
         }
@@ -767,7 +889,7 @@ namespace GranVia.Crowd
             hat.isKinematic = false;
             Vector3 carried = chest != null ? chest.linearVelocity : Vector3.zero;
             hat.linearVelocity = carried * 1.3f + Vector3.up * Random.Range(1.2f, 2.4f) + Random.insideUnitSphere * 0.6f;
-            hat.angularVelocity = Random.insideUnitSphere * 7f;
+            hat.angularVelocity = Random.onUnitSphere * Random.Range(2f, 6.5f);
             _hatGrey.Begin(hat.transform, _hatFilter.sharedMesh, _lastGrey, _lastCut);
             _hatMotion.Begin(hat);
         }
