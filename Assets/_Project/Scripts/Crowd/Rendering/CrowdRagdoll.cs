@@ -1485,6 +1485,29 @@ namespace GranVia.Crowd
             }
         }
 
+        /// <summary>
+        /// Deja hecho lo demás que se calculaba la primera vez que pasaba: las dos mitades de cada cuerpo (la motosierra), la
+        /// forma con la que choca cada sombrero, ya preparada para la física, y el material de los cortes.
+        /// </summary>
+        public void PrebuildFirstUses(List<Mesh> fallenBodies, List<Mesh> hats)
+        {
+            Initialize();
+            if (_body != null && _skeleton != null)
+            {
+                CrowdHalfMesh.Prebuild(fallenBodies, _meshBones, _skeleton, _forwardInMesh);
+                CutMaterial(_body.sharedMaterial);
+            }
+
+            foreach (Mesh hatMesh in hats)
+            {
+                Mesh hull = _hatShape != null ? HatHull(hatMesh) : null;
+                if (hull != null)
+                {
+                    Physics.BakeMesh(hull.GetEntityId(), true, _hatShape.cookingOptions);
+                }
+            }
+        }
+
         /// <summary>Lo rompe con un plan ya decidido.</summary>
         public bool Dismember(DismemberPlan plan, DismemberCause cause, Vector3 velocity, uint seed)
         {

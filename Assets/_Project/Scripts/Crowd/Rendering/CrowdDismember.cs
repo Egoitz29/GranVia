@@ -729,7 +729,7 @@ namespace GranVia.Crowd
         }
 
         /// <summary>Lo que se lee una vez de cada malla de origen (en el hilo principal) y luego se usa en cualquier hilo.</summary>
-        private sealed class SourceData
+        internal sealed class SourceData
         {
             public string Name;
             public Bounds Bounds;
@@ -761,7 +761,7 @@ namespace GranVia.Crowd
 
         private static readonly Dictionary<Mesh, SourceData> Sources = new Dictionary<Mesh, SourceData>();
 
-        private static SourceData Source(Mesh source)
+        internal static SourceData Source(Mesh source)
         {
             if (Sources.TryGetValue(source, out SourceData data))
             {

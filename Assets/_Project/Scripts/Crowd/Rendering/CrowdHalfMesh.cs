@@ -14,7 +14,7 @@ namespace GranVia.Crowd
     /// alrededor, con la franja de la ropa por fuera. Cada prenda lleva la suya, escalonadas un milímetro para
     /// que no se peleen entre ellas (ver <see cref="AddCap"/>).</para>
     /// La tinta de la Muerte se abre desde el corte (UV3.x: lo lejos que está cada vértice del plano).
-    /// Las mallas se guardan por cuerpo y lado: la segunda vez es inmediata. Las dibujan también los cadáveres (ver
+    /// Las mallas se guardan por cuerpo y lado: salen hechas de la carga (ver <see cref="Prebuild"/>). Las dibujan también los cadáveres (ver
     /// <see cref="CrowdCutMesh"/>).
     /// </summary>
     internal static class CrowdHalfMesh
@@ -74,20 +74,151 @@ namespace GranVia.Crowd
                 return cached;
             }
 
-            Mesh built = Build(source, bones, skeleton, forwardInMesh, side);
-            if (built != null)
-            {
-                Cache[(source, side)] = built;
-            }
-
-            return built;
+            CrowdCutMesh.SourceData data = CrowdCutMesh.Source(source);
+            Built built = data != null ? Compute(data, new Spine(bones, skeleton), forwardInMesh, side) : null;
+            return built != null ? Finish(source, data, built, side) : null;
         }
 
-        private static Mesh Build(Mesh source, Transform[] bones, CrowdSkeleton skeleton, Vector3 forwardInMesh, int side)
+        /// <summary>Medias mallas que <see cref="Prebuild"/> hace a la vez: lo calculado ocupa mucho hasta que se crea la suya.</summary>
+        private const int PrebuildBatch = 64;
+
+        /// <summary>
+        /// Hace ya las dos mitades de esos cuerpos, entre todos los núcleos. Para la carga de la partida: si no, cada silueta
+        /// esperaba a que la partieran por primera vez, en mitad de la matanza.
+        /// </summary>
+        public static void Prebuild(List<Mesh> bodies, Transform[] bones, CrowdSkeleton skeleton, Vector3 forwardInMesh)
         {
-            BoneWeight[] weights = source.isReadable ? source.boneWeights : null;
-            Matrix4x4[] bindposes = source.bindposes;
-            if (weights == null || weights.Length != source.vertexCount || bindposes.Length != bones.Length || skeleton.Hips == null)
+            var spine = new Spine(bones, skeleton);
+            var missing = new List<(Mesh Source, CrowdCutMesh.SourceData Data, int Side)>();
+            foreach (Mesh body in bodies)
+            {
+                CrowdCutMesh.SourceData data = body != null ? CrowdCutMesh.Source(body) : null;
+                for (int side = -1; side <= 1 && data != null; side += 2)
+                {
+                    if (!Cache.TryGetValue((body, side), out Mesh cached) || cached == null)
+                    {
+                        missing.Add((body, data, side));
+                    }
+                }
+            }
+
+            for (int start = 0; start < missing.Count; start += PrebuildBatch)
+            {
+                int first = start;
+                var built = new Built[Mathf.Min(PrebuildBatch, missing.Count - first)];
+                System.Threading.Tasks.Parallel.For(0, built.Length, i =>
+                {
+                    built[i] = Compute(missing[first + i].Data, spine, forwardInMesh, missing[first + i].Side);
+                });
+
+                for (int i = 0; i < built.Length; i++)
+                {
+                    if (built[i] != null)
+                    {
+                        Finish(missing[first + i].Source, missing[first + i].Data, built[i], missing[first + i].Side);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Los huesos de la columna, por su índice en la malla. Los mismos en todos los cuerpos; se miran en el hilo principal.</summary>
+        private sealed class Spine
+        {
+            /// <summary>De la cadera a la cabeza.</summary>
+            public readonly List<int> Chain = new List<int>();
+            public readonly int BoneCount;
+            public readonly int Head;
+            public readonly int HeadTop;
+
+            public Spine(Transform[] bones, CrowdSkeleton skeleton)
+            {
+                int IndexOf(Transform bone) => bone != null ? System.Array.IndexOf(bones, bone) : -1;
+                void AddBone(Transform bone)
+                {
+                    int index = IndexOf(bone);
+                    if (index >= 0 && !Chain.Contains(index))
+                    {
+                        Chain.Add(index);
+                    }
+                }
+
+                BoneCount = bones.Length;
+                Head = IndexOf(skeleton.Head);
+                HeadTop = IndexOf(skeleton.HeadTop);
+                if (skeleton.Hips == null)
+                {
+                    return; // Sin columna no hay mitades.
+                }
+
+                Transform chest = skeleton.Child[(int)CutJoint.Waist];
+                AddBone(skeleton.Hips);
+                AddBone(chest != null ? chest.parent : null);
+                AddBone(chest);
+                AddBone(skeleton.Neck);
+                AddBone(skeleton.Head);
+            }
+        }
+
+        /// <summary>La media malla aún sin crear: sale de <see cref="Compute"/>, en cualquier hilo.</summary>
+        private sealed class Built
+        {
+            public List<Vector3> Vertices;
+            public List<Vector3> Normals;
+            public List<Vector4> Tangents;
+            public List<Color32> Colors;
+            public List<Vector4>[] Uvs;
+            public BoneWeight[] Weights;
+            public List<int>[] SubMeshes;
+            public (Vector3 Point, Vector3 Keep, Vector3 Chest, int ChestBone) Plane;
+            public (Vector3 Center, float Radius, float Height)? Head;
+        }
+
+        /// <summary>Crea la malla y la guarda (hilo principal).</summary>
+        private static Mesh Finish(Mesh source, CrowdCutMesh.SourceData data, Built built, int side)
+        {
+            var mesh = new Mesh { name = data.Name + (side > 0 ? " (mitad derecha)" : " (mitad izquierda)"), hideFlags = HideFlags.DontSave };
+            if (built.Vertices.Count > 65000)
+            {
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            }
+
+            mesh.SetVertices(built.Vertices);
+            if (built.Normals != null) mesh.SetNormals(built.Normals);
+            if (built.Tangents != null) mesh.SetTangents(built.Tangents);
+            if (built.Colors != null) mesh.SetColors(built.Colors);
+            for (int c = 0; c < built.Uvs.Length; c++)
+            {
+                if (built.Uvs[c] != null)
+                {
+                    mesh.SetUVs(c, built.Uvs[c]);
+                }
+            }
+
+            mesh.bindposes = data.Bindposes;
+            mesh.boneWeights = built.Weights;
+            mesh.subMeshCount = built.SubMeshes.Length;
+            for (int s = 0; s < built.SubMeshes.Length; s++)
+            {
+                mesh.SetTriangles(built.SubMeshes[s], s, false);
+            }
+
+            mesh.bounds = data.Bounds;
+            Planes[mesh] = built.Plane;
+            if (built.Head.HasValue)
+            {
+                Heads[mesh] = built.Head.Value;
+            }
+
+            Cache[(source, side)] = mesh;
+            return mesh;
+        }
+
+        /// <summary>El corte en sí: solo cuentas sobre datos ya leídos, sin tocar objetos de Unity (vale en cualquier hilo).</summary>
+        private static Built Compute(CrowdCutMesh.SourceData source, Spine rig, Vector3 forwardInMesh, int side)
+        {
+            BoneWeight[] weights = source.Weights;
+            Matrix4x4[] bindposes = source.Bindposes;
+            if (bindposes.Length != rig.BoneCount)
             {
                 return null;
             }
@@ -95,22 +226,7 @@ namespace GranVia.Crowd
             Vector3 BonePoint(int bone) => bindposes[bone].inverse.MultiplyPoint3x4(Vector3.zero);
 
             // ---- La columna, en el espacio de la malla: de la cadera a la coronilla.
-            var chainBones = new List<int>();
-            void AddBone(Transform bone)
-            {
-                int index = bone != null ? System.Array.IndexOf(bones, bone) : -1;
-                if (index >= 0 && !chainBones.Contains(index))
-                {
-                    chainBones.Add(index);
-                }
-            }
-
-            Transform chest = skeleton.Child[(int)CutJoint.Waist];
-            AddBone(skeleton.Hips);
-            AddBone(chest != null ? chest.parent : null);
-            AddBone(chest);
-            AddBone(skeleton.Neck);
-            AddBone(skeleton.Head);
+            List<int> chainBones = rig.Chain;
             if (chainBones.Count < 3)
             {
                 return null;
@@ -124,7 +240,7 @@ namespace GranVia.Crowd
                 spineBone.Add(bone);
             }
 
-            int headTop = skeleton.HeadTop != null ? System.Array.IndexOf(bones, skeleton.HeadTop) : -1;
+            int headTop = rig.HeadTop;
             Vector3 last = spine[spine.Count - 1];
             Vector3 beforeLast = spine[spine.Count - 2];
             spine.Add(headTop >= 0 ? BonePoint(headTop) : last + (last - beforeLast) * 1.6f);
@@ -151,40 +267,21 @@ namespace GranVia.Crowd
             }
 
             // ---- La malla de origen.
-            Vector3[] vertices = source.vertices;
-            Vector3[] normals = source.normals;
-            Vector4[] tangents = source.tangents;
-            Color32[] colors = source.colors32;
+            Vector3[] vertices = source.Vertices;
+            Vector3[] normals = source.Normals;
+            Vector4[] tangents = source.Tangents;
+            Color32[] colors = source.Colors;
             bool hasNormals = normals.Length == vertices.Length;
             bool hasTangents = tangents.Length == vertices.Length;
             bool hasColors = colors.Length == vertices.Length;
-            var uvs = new List<Vector4>[8];
-            for (int c = 0; c < uvs.Length; c++)
-            {
-                if (source.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0 + c))
-                {
-                    uvs[c] = new List<Vector4>(vertices.Length);
-                    source.GetUVs(c, uvs[c]);
-                }
-            }
+            List<Vector4>[] uvs = source.Uvs;
 
-            RangeInt skinRange = CrowdLookBook.SkinVertices(source);
+            RangeInt skinRange = source.Skin;
             bool IsSkin(int v) => skinRange.length == 0 || (v >= skinRange.start && v < skinRange.end);
             float Distance(int v) => Vector3.Dot(vertices[v] - point, keep);
 
             // Los vértices repetidos por las costuras cuentan como uno (misma posición): el corte cae igual en los dos.
-            var welded = new int[vertices.Length];
-            var byPosition = new Dictionary<Vector3, int>(vertices.Length);
-            for (int v = 0; v < vertices.Length; v++)
-            {
-                if (!byPosition.TryGetValue(vertices[v], out int first))
-                {
-                    first = v;
-                    byPosition[vertices[v]] = v;
-                }
-
-                welded[v] = first;
-            }
+            int[] welded = source.Welded;
 
             // ---- La malla de salida.
             var outVertices = new List<Vector3>(vertices.Length);
@@ -203,7 +300,7 @@ namespace GranVia.Crowd
             var copies = new Dictionary<int, int>();
             var edgeVertices = new Dictionary<long, int>();
             var rim = new List<(int From, int To, int SubMesh)>();
-            var subMeshes = new List<int>[source.subMeshCount];
+            var subMeshes = new List<int>[source.Triangles.Length];
 
             Vector4 Uv(int channel, int v) => uvs[channel] != null ? uvs[channel][v] : Vector4.zero;
 
@@ -273,9 +370,9 @@ namespace GranVia.Crowd
             System.Span<int> corners = stackalloc int[3];
             System.Span<int> polygon = stackalloc int[4];
             System.Span<bool> onCut = stackalloc bool[4];
-            for (int s = 0; s < source.subMeshCount; s++)
+            for (int s = 0; s < source.Triangles.Length; s++)
             {
-                int[] triangles = source.GetTriangles(s);
+                int[] triangles = source.Triangles[s];
                 var outTriangles = new List<int>(triangles.Length / 2 + 64);
                 subMeshes[s] = outTriangles;
                 for (int t = 0; t + 2 < triangles.Length; t += 3)
@@ -344,41 +441,20 @@ namespace GranVia.Crowd
             AddCap(rim, spine, spineBone, keep, up, front, height, outVertices, outNormals, outTangents, outColors, outUvs,
                 outWeights, outSkin, subMeshes, hasNormals, hasTangents, hasColors);
 
-            var mesh = new Mesh { name = source.name + (side > 0 ? " (mitad derecha)" : " (mitad izquierda)"), hideFlags = HideFlags.DontSave };
-            if (outVertices.Count > 65000)
+            return new Built
             {
-                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            }
-
-            mesh.SetVertices(outVertices);
-            if (hasNormals) mesh.SetNormals(outNormals);
-            if (hasTangents) mesh.SetTangents(outTangents);
-            if (hasColors) mesh.SetColors(outColors);
-            for (int c = 0; c < outUvs.Length; c++)
-            {
-                if (outUvs[c] != null)
-                {
-                    mesh.SetUVs(c, outUvs[c]);
-                }
-            }
-
-            mesh.bindposes = bindposes;
-            mesh.boneWeights = outWeights.ToArray();
-            mesh.subMeshCount = subMeshes.Length;
-            for (int s = 0; s < subMeshes.Length; s++)
-            {
-                mesh.SetTriangles(subMeshes[s], s, false);
-            }
-
-            mesh.bounds = source.bounds;
-            Planes[mesh] = (point, keep, spine[2], spineBone[2]);
-            int headBone = skeleton.Head != null ? System.Array.IndexOf(bones, skeleton.Head) : -1;
-            if (headBone >= 0)
-            {
-                Heads[mesh] = HeadShape(outVertices, outWeights, outSkin, bindposes[headBone], headBone, point, keep);
-            }
-
-            return mesh;
+                Vertices = outVertices,
+                Normals = hasNormals ? outNormals : null,
+                Tangents = hasTangents ? outTangents : null,
+                Colors = hasColors ? outColors : null,
+                Uvs = outUvs,
+                Weights = outWeights.ToArray(),
+                SubMeshes = subMeshes,
+                Plane = (point, keep, spine[2], spineBone[2]),
+                Head = rig.Head >= 0
+                    ? HeadShape(outVertices, outWeights, outSkin, bindposes[rig.Head], rig.Head, point, keep)
+                    : ((Vector3, float, float)?)null,
+            };
         }
 
         /// <summary>La media cabeza de cada media malla, en el espacio de su hueso: una cápsula a lo largo del hueso (su eje Y).</summary>

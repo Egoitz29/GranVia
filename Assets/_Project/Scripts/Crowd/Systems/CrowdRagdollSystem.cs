@@ -358,7 +358,7 @@ namespace GranVia.Crowd
 
         /// <summary>
         /// Deja hecho en la carga (uno o dos segundos) lo que piden las muertes: todos los ragdolls, el cuerpo caído de cada
-        /// silueta y las mallas de todas las maneras de reventar. Hacerlo durante la partida costaba 7-20 ms cada vez, en
+        /// silueta, sus dos mitades, las formas de los sombreros y las mallas de todas las maneras de reventar. Hacerlo durante la partida costaba 7-20 ms cada vez, en
         /// mitad de la matanza, y esperar a un rato tranquilo no servía: con el aura siempre hay alguien cayendo.
         /// </summary>
         private void Prepare()
@@ -374,12 +374,20 @@ namespace GranVia.Crowd
             }
 
             var bodies = new List<Mesh>(_looks.SilhouetteCount);
+            var hats = new List<Mesh>();
             for (int i = 0; i < _looks.SilhouetteCount; i++)
             {
                 bodies.Add(_looks.FallenBody(i));
+                _looks.LooseGlasses(i); // Las separa de la cara la primera vez que se piden.
+                Mesh hat = _looks.LooseHat(i);
+                if (hat != null && !hats.Contains(hat))
+                {
+                    hats.Add(hat);
+                }
             }
 
             _slots[0].Ragdoll.PrebuildBlasts(bodies);
+            using (MarkerFirstUses.Auto()) _slots[0].Ragdoll.PrebuildFirstUses(bodies, hats);
             System.GC.Collect(); // Lo que ha sobrado de hacerlas, ahora y no a media partida.
         }
 
@@ -1295,6 +1303,7 @@ namespace GranVia.Crowd
         }
 
         private static readonly ProfilerMarker MarkerUpdateSlots = new ProfilerMarker("Ragdoll.UpdateSlots");
+        private static readonly ProfilerMarker MarkerFirstUses = new ProfilerMarker("Ragdoll.FirstUses");
         private static readonly ProfilerMarker MarkerTint = new ProfilerMarker("Ragdoll.Tint");
         private static readonly ProfilerMarker MarkerLanding = new ProfilerMarker("Ragdoll.Landing");
         private static readonly ProfilerMarker MarkerBrake = new ProfilerMarker("Ragdoll.Brake");
