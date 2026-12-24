@@ -11,6 +11,7 @@ Shader "GranVia/City/Bird"
         _FlapTip("Aleteo de la punta", Float) = 0
         _Dark("Cuervo", Range(0, 1)) = 0
         _InkRim("Borde de tinta", Range(0, 1)) = 0.35
+        _Warm("Color propio de noche (hojas)", Range(0, 1)) = 0
     }
 
     SubShader
@@ -21,7 +22,7 @@ Shader "GranVia/City/Bird"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseColor;
-            float _Flap, _FlapTip, _Dark, _InkRim;
+            float _Flap, _FlapTip, _Dark, _InkRim, _Warm;
         CBUFFER_END
         #include "CityCore.hlsl"
 
@@ -61,6 +62,8 @@ Shader "GranVia/City/Bird"
             surface.occlusion = 1;
             surface.alpha = 1;
             surface.normalTS = float3(0, 0, 1);
+            // Las hojas guardan algo de su color de noche: contra el cielo no se quedan negras como los cuervos.
+            surface.emission = albedo * (_Warm * _CityNight);
             return CityShadeStyled(input, normalize(input.normalWS), surface, _InkRim);
         }
         ENDHLSL

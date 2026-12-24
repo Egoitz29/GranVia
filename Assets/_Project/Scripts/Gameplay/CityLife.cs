@@ -25,6 +25,7 @@ namespace GranVia.Gameplay
         private Mesh _birdMesh;
         private Material _waterMaterial;
         private Material _steamMaterial;
+        private Material _leafMaterial;
         private ParticleSystem _leaves;
         private ParticleSystem _water;
         private ParticleSystem[] _steam;
@@ -76,6 +77,7 @@ namespace GranVia.Gameplay
             DestroyBirds();
             Destroy(_waterMaterial);
             Destroy(_steamMaterial);
+            Destroy(_leafMaterial);
         }
 
         private void Update()
@@ -98,11 +100,15 @@ namespace GranVia.Gameplay
 
         private void CreateLeaves(Material material)
         {
-            _leaves = NewSystem("Hojas", material, 420);
+            // Copia propia: sin apenas borde de tinta y con algo de su color de noche, para que no parezcan cuervos.
+            _leafMaterial = new Material(material) { name = "Hojas" };
+            _leafMaterial.SetFloat("_InkRim", 0.08f);
+            _leafMaterial.SetFloat("_Warm", 0.3f);
+            _leaves = NewSystem("Hojas", _leafMaterial, 420);
             ParticleSystem.MainModule main = _leaves.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(6f, 10f);
             main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.17f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.2f);
             main.startRotation3D = true;
             main.startRotationX = new ParticleSystem.MinMaxCurve(0f, 6.28f);
             main.startRotationY = new ParticleSystem.MinMaxCurve(0f, 6.28f);
@@ -129,9 +135,10 @@ namespace GranVia.Gameplay
             ParticleSystem.RotationOverLifetimeModule rotation = _leaves.rotationOverLifetime;
             rotation.enabled = true;
             rotation.separateAxes = true;
-            rotation.x = new ParticleSystem.MinMaxCurve(-2.5f, 2.5f);
+            // Siempre dando vueltas, nunca planeando quietas como un ave.
+            rotation.x = new ParticleSystem.MinMaxCurve(2.5f, 5f);
             rotation.y = new ParticleSystem.MinMaxCurve(-1.5f, 1.5f);
-            rotation.z = new ParticleSystem.MinMaxCurve(-2f, 2f);
+            rotation.z = new ParticleSystem.MinMaxCurve(-3f, 3f);
 
             // Brotan y se van encogiendo: opacas, no pueden desvanecerse.
             ParticleSystem.SizeOverLifetimeModule size = _leaves.sizeOverLifetime;
@@ -151,9 +158,10 @@ namespace GranVia.Gameplay
             position.y = view.position.y + 7f;
             _leaves.transform.position = position;
 
-            // Unas pocas siempre; muchas cuando los árboles se secan; ninguna cuando ya no quedan.
+            // Unas pocas siempre; muchas cuando los árboles se secan; casi ninguna con las copas ya peladas.
             float gone = 1f - CityState.Alive;
-            float fall = 2f + 46f * Mathf.Clamp01(gone * 2.2f) * Mathf.Clamp01((1.02f - gone) * 4f);
+            float left = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.6f, 0.95f, gone)); // Lo que les queda a las copas.
+            float fall = (2f + 46f * Mathf.Clamp01(gone * 2.2f)) * left;
             ParticleSystem.EmissionModule emission = _leaves.emission;
             emission.rateOverTime = fall;
             ParticleSystem.MainModule main = _leaves.main;
@@ -165,7 +173,7 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>
-        /// Una hoja doblada por el nervio: cada mitad es una cara plana (una más oscura que la otra, el color de
+        /// Una hoja ancha, algo doblada por el nervio (con más pliegue parecería un ave): cada mitad es una cara plana (una más oscura que la otra, el color de
         /// vértice multiplica el de la partícula) y lleva un rabillo.
         /// </summary>
         private static Mesh LeafMesh()
@@ -191,7 +199,7 @@ namespace GranVia.Gameplay
             for (int s = -1; s <= 1; s += 2)
             {
                 float shade = s < 0 ? 1f : 0.8f;
-                Vector3 near = Side(s, 0.22f, 0.1f, -0.24f), far = Side(s, 0.3f, 0.13f, 0.18f);
+                Vector3 near = Side(s, 0.34f, 0.07f, -0.24f), far = Side(s, 0.42f, 0.09f, 0.16f);
                 Face(stalk, near, middle, shade);
                 Face(near, far, middle, shade);
                 Face(far, tip, middle, shade);
