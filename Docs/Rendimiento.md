@@ -9,7 +9,7 @@ Prueba: 20 s de minigun con balas malditas andando entre la multitud, con todas 
 ## 1. En corto
 
 **La fase 4**, del 24 de diciembre y encima de la 3: en el juego compilado, de 179 a 205 FPS en calma y de 106 a 119 en la matanza, con
-otra partida de prueba. Está al final del apartado 5.
+otra partida de prueba. Después, con los muñecos dibujados aparte, de 121 a 134 en la matanza. Está al final del apartado 5.
 
 **La fase 3**, con la misma partida y alternando la versión de antes y la de ahora:
 
@@ -139,9 +139,9 @@ La Oleada negra al nivel 5 mata a unas 520 personas en 2 s. Dos partidas con cad
 
 - Sus víctimas contaban como muertas de bala: muñeco a cualquier distancia. Ahora cuentan como las de una explosión
   (`KillWithImpact(massive: true)`): a más de 45 m, con muchos cayendo, usan la animación. De cerca, siempre muñeco.
-- Los colores de cada muñeco, su sombrero y sus gafas van en materiales propios (`CrowdRagdoll.Paint`), no en un
-  MaterialPropertyBlock, que los sacaba del SRP Batcher. Vale para todas las armas. Los cuerpos cortados que aún caen siguen con el bloque.
-- Con más de 80 cayendo, los que ya van por el suelo sueltan antes la física. Los cuerpos quietos se congelan de 24 en 24.
+- Con más de 80 cayendo, los que ya van por el suelo sueltan antes la física.
+- Los colores de cada muñeco y la copia de la malla de los quietos también cambiaron aquí, pero desde el 24 de diciembre los muñecos se
+  dibujan de otra manera (final del apartado 5).
 
 ## 5. Fase 3, aplicada el 23 de diciembre: cómo está montado
 
@@ -203,6 +203,34 @@ Por partes, en la matanza: todo menos la pasada única y el tope de hilos, de 9,
 un procesador flojo (4 núcleos y 8 hilos, con esta misma gráfica) van unos 147 FPS en calma y 102 en la matanza, con la pasada única o sin
 ella.
 
+### Los muñecos, con el dibujado propio (24 de diciembre)
+
+Cada muñeco era un objeto de Unity con su malla animada, su sombrero y sus gafas. Al pararse se copiaba su malla, y para eso había que
+esperar a la gráfica. Ahora los dibuja `CrowdDolls` (nuevo), como `CrowdRenderer` a la multitud: en cada fotograma se mandan juntas las
+matrices de los huesos de los que se mueven, y los que ya están quietos no se vuelven a mandar.
+
+| Juego compilado, `-fijo`, dos partidas de cada uno, alternadas | Antes | Ahora |
+|---|---|---|
+| Matanza | 8,2 ms (**121 FPS**) | 7,5 ms (**134 FPS**) |
+| Calma | 4,7 ms | Igual: 4,4 en una y 5,3 en la otra, con el PC más ocupado |
+
+- El `SkinnedMeshRenderer` del prefab sigue ahí, apagado: de él salen la malla, los huesos y el material, y con él se busca dónde entra
+  el cuchillo.
+- Un muñeco quieto se dibuja desde un sitio fijo de la memoria de la gráfica. Se copia ahí un paso de física después de pararse, cuando
+  sus huesos ya no van interpolados.
+
+### Los cuerpos que se quedaban flotando (24 de diciembre)
+
+Con más de 512 muertos en el suelo, cada muerte nueva le quita el muñeco al quieto más lejano, y ese pasaba a la postura final de una de
+las tres animaciones de muerte. Desde el 23 de diciembre esa postura se apoyaba en su punto más bajo, que es la cabeza: el tronco y las
+piernas se quedaban entre 14 y 20 cm en el aire. Matando a muchos a la vez se veían decenas.
+
+- **El que cede su muñeco se queda tal y como cayó**, en `CrowdCorpses`, igual que los desmembrados. Se guardan así 1.024
+  (`MaxKeptWhole`), los más cercanos a la cámara, además de los 512 que aún tienen muñeco. Ocupan 3,3 MB en total.
+- Pasado ese tope, el más lejano sí usa la postura de la animación, apoyada en el suelo de la propia animación.
+- Cede antes uno que ya esté quieto y gris del todo, aunque no sea el más lejano: así no cambia nada a la vista.
+- Una granada revienta también a los guardados.
+
 ### Los gráficos se pueden elegir (24 de diciembre)
 
 Para equipos modestos: Esc → Ajustes → Gráficos. Una calidad de un toque (Completa, Media, Baja y Mínima) y nueve ajustes sueltos, cada
@@ -261,10 +289,9 @@ ganar margen, o para equipos más flojos.
 2. **Lo que queda del marcador.** Ya cuesta entre un 30 y un 40 % menos (justo debajo de esta lista). El número de almas, mientras da el
    salto, aún se compone cinco veces por fotograma: quitarlo daría como mucho 0,1 ms, calculado sin probarlo.
 3. **El miedo y el recuento de vecinos, en una sola pasada**, como el andar. Son otros dos recorridos de toda la multitud por fotograma.
-4. **Los muñecos que caen, con el dibujado propio.** Entre 0,6 y 1 ms en la matanza, calculado sin probarlo.
 
-No queda un gasto grande. En la matanza, con el perfilador puesto, el hilo principal se reparte entre dibujar (3,7 ms), los muñecos
-(1,8), la física (1,5) y los scripts (2).
+No queda un gasto grande. En la matanza, con el perfilador puesto y antes de dibujar aparte los muñecos, el hilo principal se repartía
+entre dibujar (3,7 ms), los muñecos (1,8), la física (1,5) y los scripts (2).
 
 ### Los textos del marcador se componen una sola vez (23 de diciembre)
 
