@@ -26,6 +26,11 @@ namespace GranVia.Gameplay
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
         {
+            if (FindAnyObjectByType<DeathDebugControls>() != null)
+            {
+                return; // Sigue vivo al cambiar de mapa.
+            }
+
             var debugObject = new GameObject(nameof(DeathDebugControls));
             debugObject.AddComponent<DeathDebugControls>();
             DontDestroyOnLoad(debugObject);
