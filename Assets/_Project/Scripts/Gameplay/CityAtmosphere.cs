@@ -161,6 +161,15 @@ namespace GranVia.Gameplay
         private float _darkness = -1f;
         private float _applied = -1f;
 
+        /// <summary>Lo que espera la campana desde que se entra en una fase: si al cargar una partida la luz salta, no llega a sonar.</summary>
+        private const float BellDelay = 0.8f;
+
+        private StreetSounds _tower;
+        private Coroutine _strike;
+        private int _bellStage = -1; // Última fase que ya ha dado la hora (-1 = aún no se sabe).
+        private int _nextBell = -1;
+        private float _bellTime;
+
         /// <summary>Oscuridad actual (0 = día, 1 = noche cerrada).</summary>
         public float Darkness => Mathf.Max(_darkness, 0f);
 
@@ -215,6 +224,8 @@ namespace GranVia.Gameplay
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             CreateVolume();
+            _tower = new StreetSounds(gameObject);
+            StartCoroutine(_tower.BuildBell());
         }
 
         private void OnDestroy()
@@ -291,6 +302,7 @@ namespace GranVia.Gameplay
                 ? target // Primer frame: sin transición desde el día.
                 : Mathf.MoveTowards(_darkness, target, Mathf.Max(Mathf.Abs(target - _darkness) * followRate, 0.01f) * Time.deltaTime);
 
+            FollowBell();
             if (Mathf.Abs(_darkness - _applied) < 0.0002f)
             {
                 return;
@@ -301,12 +313,65 @@ namespace GranVia.Gameplay
             Apply(_darkness);
         }
 
+        /// <summary>La campana de la torre al entrar en cada fase: una más cada vez y, a medianoche, doce.</summary>
+        private void FollowBell()
+        {
+            int stage = 0;
+            while (stage + 1 < Stages.Length && _darkness >= Stages[stage + 1].At - 0.004f)
+            {
+                stage++;
+            }
+
+            // Al empezar, al cargar o en las capturas se da por dada; y si amanece (otra partida), vuelve a empezar.
+            bool dawn = _bellStage > 0 && _darkness < Stages[_bellStage].At - 0.1f;
+            if (_bellStage < 0 || dawn || previewDarkness >= 0f)
+            {
+                _bellStage = stage;
+                _nextBell = -1;
+                if (_strike != null)
+                {
+                    StopCoroutine(_strike);
+                    _strike = null;
+                }
+
+                return;
+            }
+
+            if (stage > _bellStage)
+            {
+                // Si en la espera se pasan dos fases de golpe, solo suena la última.
+                _bellStage = stage;
+                _nextBell = stage;
+                _bellTime = Time.time + BellDelay;
+            }
+
+            if (_nextBell < 0 || Time.time < _bellTime)
+            {
+                return;
+            }
+
+            int hour = _nextBell == Stages.Length - 1 ? 12 : _nextBell;
+            _nextBell = -1;
+            if (DevCapture.Active)
+            {
+                return;
+            }
+
+            if (_strike != null)
+            {
+                StopCoroutine(_strike);
+            }
+
+            _strike = StartCoroutine(_tower.Strike(hour));
+        }
+
         /// <summary>
         /// Al cargar una partida: la calle pasa de golpe a la oscuridad que le toca, sin transición.
         /// </summary>
         public void SnapToCurrent()
         {
             _darkness = -1f;
+            _bellStage = -1;
         }
 
         private void Apply(float darkness)

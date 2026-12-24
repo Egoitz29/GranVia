@@ -33,8 +33,20 @@ namespace GranVia.Gameplay
             _stamp = Make("Sello", StampSound());
             yield return null;
             _fail = Make("Perdido", FailSound());
-            yield return null;
-            _bell = Make("Campana", BellSound());
+        }
+
+        /// <summary>Prepara la campana, un parcial por fotograma para no dar un tirón. Aparte de <see cref="Build"/>: solo la usa la torre.</summary>
+        public IEnumerator BuildBell()
+        {
+            var samples = new float[(int)(Rate * 4.5f)];
+            for (int partial = 0; partial < BellRatios.Length; partial++)
+            {
+                AddBellPartial(samples, partial);
+                yield return null;
+            }
+
+            AddClapper(samples);
+            _bell = Make("Campana", samples);
         }
 
         public void Paper() => Play(_paper, 0.22f);
@@ -84,33 +96,32 @@ namespace GranVia.Gameplay
             return clip;
         }
 
-        /// <summary>Campana grande: parciales de bronce (zumbido, prima, tercera menor, quinta, nominal) que se apagan a su ritmo.</summary>
-        private static float[] BellSound()
-        {
-            float[] ratios = { 0.5f, 1f, 1.183f, 1.506f, 2f, 2.514f, 3.011f, 4.166f, 5.43f };
-            float[] gains = { 0.75f, 0.6f, 0.55f, 0.3f, 0.6f, 0.22f, 0.18f, 0.12f, 0.07f };
-            float[] decays = { 0.5f, 0.8f, 0.95f, 1.4f, 1.5f, 2.4f, 3.2f, 4.6f, 7f };
-            const float fundamental = 174f;
-            var samples = new float[(int)(Rate * 4.5f)];
-            for (int p = 0; p < ratios.Length; p++)
-            {
-                // Dos modos casi iguales: el batido de las campanas de verdad.
-                float w0 = 2f * Mathf.PI * fundamental * ratios[p] / Rate;
-                float w1 = w0 * 1.0021f;
-                for (int i = 0; i < samples.Length; i++)
-                {
-                    float t = (float)i / Rate;
-                    samples[i] += gains[p] * Mathf.Exp(-decays[p] * t) * (0.6f * Mathf.Sin(w0 * i) + 0.4f * Mathf.Sin(w1 * i));
-                }
-            }
+        // Campana grande: parciales de bronce (zumbido, prima, tercera menor, quinta, nominal) que se apagan a su ritmo.
+        private static readonly float[] BellRatios = { 0.5f, 1f, 1.183f, 1.506f, 2f, 2.514f, 3.011f, 4.166f, 5.43f };
+        private static readonly float[] BellGains = { 0.75f, 0.6f, 0.55f, 0.3f, 0.6f, 0.22f, 0.18f, 0.12f, 0.07f };
+        private static readonly float[] BellDecays = { 0.5f, 0.8f, 0.95f, 1.4f, 1.5f, 2.4f, 3.2f, 4.6f, 7f };
 
+        private static void AddBellPartial(float[] samples, int p)
+        {
+            // Dos modos casi iguales: el batido de las campanas de verdad.
+            const float fundamental = 174f;
+            float w0 = 2f * Mathf.PI * fundamental * BellRatios[p] / Rate;
+            float w1 = w0 * 1.0021f;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float t = (float)i / Rate;
+                samples[i] += BellGains[p] * Mathf.Exp(-BellDecays[p] * t) * (0.6f * Mathf.Sin(w0 * i) + 0.4f * Mathf.Sin(w1 * i));
+            }
+        }
+
+        /// <summary>El golpe del badajo.</summary>
+        private static void AddClapper(float[] samples)
+        {
             var random = new System.Random(3);
             for (int i = 0; i < 2200; i++)
             {
-                samples[i] += (float)(random.NextDouble() * 2 - 1) * 0.5f * Mathf.Exp(-i / 380f); // El badajo.
+                samples[i] += (float)(random.NextDouble() * 2 - 1) * 0.5f * Mathf.Exp(-i / 380f);
             }
-
-            return samples;
         }
 
         private static float[] StampSound()
