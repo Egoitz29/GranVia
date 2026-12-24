@@ -54,6 +54,7 @@ namespace GranVia.Gameplay
         private FirstPersonPlayer _player;
         private float _readyTime;
         private ShadowCloud _active;
+        private AbilityPress _press;
         private static StreetEnvironment _street;
 
         public static ShadowPower Instance { get; private set; }
@@ -120,9 +121,9 @@ namespace GranVia.Gameplay
         {
             Mouse mouse = Mouse.current;
             Camera camera = Camera.main;
-            if (!IsUnlocked || mouse == null || camera == null || GameInput.MenuOpen || GameInput.WheelOpen
-                || !mouse.rightButton.wasPressedThisFrame)
+            if (mouse == null || camera == null || GameInput.MenuOpen || GameInput.Cinematic || GameInput.WheelOpen)
             {
+                _press = default;
                 return;
             }
 
@@ -132,6 +133,19 @@ namespace GranVia.Gameplay
             }
 
             if (_player == null || !_player.isActiveAndEnabled || !_player.IsFirstPerson || Cursor.lockState != CursorLockMode.Locked)
+            {
+                _press = default;
+                return;
+            }
+
+            Arsenal arsenal = Arsenal.Instance;
+            bool pressed = mouse.rightButton.wasPressedThisFrame;
+            if (!IsUnlocked && arsenal != null && arsenal.Current == WeaponId.Lab)
+            {
+                pressed = false; // Ahí el clic derecho es también del arma.
+            }
+
+            if (!_press.Read(AbilityId.Shadow, pressed, IsUnlocked, SecondsLeft))
             {
                 return;
             }
@@ -144,8 +158,20 @@ namespace GranVia.Gameplay
 
             LaunchFromView(camera);
 
-            // El gesto de la mano (sin objetivo: no toca a nadie).
-            DeathArmView.Instance?.TryStartTouch(null);
+            // El soplo y el gesto de lo que se lleve en la mano, como las demás habilidades.
+            if (Upgrades.UpgradeTreeMenu.Instance != null)
+            {
+                Upgrades.UpgradeTreeMenu.Instance.Audio?.Close();
+            }
+
+            if (arsenal != null)
+            {
+                arsenal.CastGesture();
+            }
+            else
+            {
+                DeathArmView.Instance?.TryStartTouch(null);
+            }
         }
 
         private void LaunchFromView(Camera camera)

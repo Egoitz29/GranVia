@@ -32,6 +32,10 @@ namespace GranVia.Gameplay
         private const float ReadyFlash = 0.55f;
         private const float AppearTime = 0.18f;
 
+        // Más bajos que en el árbol: suenan en plena matanza y muchas veces.
+        private const float DenyVolume = 0.3f;
+        private const float ReadyVolume = 0.16f;
+
         // Lo que ocupan la ficha y el icono dentro de su celda del atlas (de abajo arriba): entre esos topes sube la tinta.
         private const float TileBottom = 0.09f, TileTop = 0.91f;
 
@@ -129,9 +133,20 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Se ha pulsado sin poder lanzarla: su ficha tiembla en rojo.</summary>
+        private static TreeAudio Audio => Upgrades.UpgradeTreeMenu.Instance != null ? Upgrades.UpgradeTreeMenu.Instance.Audio : null;
+
+        /// <summary>
+        /// Se ha pulsado sin poder lanzarla: su ficha tiembla en rojo y suena el golpe sordo de «no llega». Si no se
+        /// tiene, no hay ficha que mover y solo suena.
+        /// </summary>
         internal static void Deny(AbilityId ability)
         {
+            if (ability == AbilityId.Grenade && DeathAbilities.Instance != null && DeathAbilities.Instance.HoldGrenade())
+            {
+                return; // Pulsada un pelo antes de tiempo: sale en cuanto cargue.
+            }
+
+            Audio?.Error(DenyVolume);
             if (_instance != null)
             {
                 _instance._cards[(int)ability].Denied = 1f;
@@ -160,6 +175,7 @@ namespace GranVia.Gameplay
         {
             float dt = Time.deltaTime;
             int row = 0;
+            bool chime = false;
             foreach (Card card in _cards)
             {
                 card.Visible = card.Shown();
@@ -178,9 +194,15 @@ namespace GranVia.Gameplay
                 if (ready && !card.Ready)
                 {
                     card.Flash = 1f;
+                    chime |= card != _cards[(int)AbilityId.Scythe]; // La guadaña ya suena al cogerla.
                 }
 
                 card.Ready = ready;
+            }
+
+            if (chime && !GameInput.MenuOpen && !GameInput.Cinematic)
+            {
+                Audio?.Reveal(ReadyVolume); // Uno solo aunque vuelvan varias a la vez.
             }
         }
 

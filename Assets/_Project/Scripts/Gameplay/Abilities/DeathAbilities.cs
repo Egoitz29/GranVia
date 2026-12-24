@@ -9,6 +9,40 @@ using Random = UnityEngine.Random;
 
 namespace GranVia.Gameplay
 {
+    /// <summary>La tecla de una habilidad: pulsada un poco antes de que esté lista, se guarda y sale en cuanto lo esté.</summary>
+    internal struct AbilityPress
+    {
+        /// <summary>Cuánto antes (s) puede pulsarse.</summary>
+        public const float Early = 0.2f;
+
+        private bool _held;
+
+        /// <summary>Toca intentar lanzarla ahora. Sin tenerla avisa y devuelve false; en espera devuelve true, y quien llama avisa.</summary>
+        public bool Read(AbilityId ability, bool pressed, bool owned, float left)
+        {
+            if (!owned)
+            {
+                _held = false;
+                if (pressed)
+                {
+                    AbilityHud.Deny(ability);
+                }
+
+                return false;
+            }
+
+            if (left > 0f && (_held || (pressed && left <= Early)))
+            {
+                _held = true;
+                return false;
+            }
+
+            pressed |= _held;
+            _held = false;
+            return pressed;
+        }
+    }
+
     /// <summary>
     /// Las habilidades de tecla de la Muerte, que se lanzan con cualquier arma en la mano:
     ///  - C, hálito helado (inicio): un soplo hacia delante que se lleva a los más cercanos que pilla;
@@ -63,6 +97,12 @@ namespace GranVia.Gameplay
         private float _breathReady;
         private float _danceReady;
         private float _hourReady;
+        private AbilityPress _breathPress;
+        private AbilityPress _dancePress;
+        private AbilityPress _wavePress;
+        private AbilityPress _hourPress;
+        private bool _grenadeHeld; // Pulsada justo antes de cargar.
+        private int _grenadesBefore; // Las que quedaban en el fotograma anterior.
 
         public static DeathAbilities Instance { get; private set; }
 
@@ -125,31 +165,60 @@ namespace GranVia.Gameplay
         {
             Keyboard keyboard = Keyboard.current;
             Arsenal arsenal = Arsenal.Instance;
+            int grenadesBefore = _grenadesBefore;
+            _grenadesBefore = arsenal != null ? arsenal.Grenades : 0;
             if (keyboard == null || arsenal == null || !arsenal.CanCast)
             {
+                _breathPress = _dancePress = _wavePress = _hourPress = default;
+                _grenadeHeld = false;
                 return;
             }
 
             Transform eye = arsenal.View.Eye;
-            if (keyboard.cKey.wasPressedThisFrame && BreathLevel > 0)
+            if (_breathPress.Read(AbilityId.Breath, keyboard.cKey.wasPressedThisFrame, BreathLevel > 0, BreathLeft))
             {
                 Cast(AbilityId.Breath, BreathLeft <= 0f && TryBreath(eye));
             }
 
-            if (keyboard.vKey.wasPressedThisFrame && DanceLevel > 0)
+            if (_dancePress.Read(AbilityId.Dance, keyboard.vKey.wasPressedThisFrame, DanceLevel > 0, DanceLeft))
             {
                 Cast(AbilityId.Dance, DanceLeft <= 0f && TryDance(eye));
             }
 
-            if (keyboard.xKey.wasPressedThisFrame && CityLife.ChargeShown)
+            if (_wavePress.Read(AbilityId.Wave, keyboard.xKey.wasPressedThisFrame, CityLife.ChargeShown, CityLife.ChargeLeft))
             {
                 Cast(AbilityId.Wave, CityLife.TryCharge(eye));
             }
 
-            if (keyboard.zKey.wasPressedThisFrame && HourLevel > 0)
+            if (_hourPress.Read(AbilityId.Hour, keyboard.zKey.wasPressedThisFrame, HourLevel > 0, HourLeft))
             {
                 Cast(AbilityId.Hour, HourLeft <= 0f && TryHour());
             }
+
+            // La granada y la guadaña las lanza Arsenal, que va antes en el fotograma: aquí solo se avisa de lo que él calla.
+            if (_grenadeHeld && arsenal.Grenades > 0)
+            {
+                _grenadeHeld = false;
+                arsenal.ThrowGrenade();
+            }
+            else if (keyboard.gKey.wasPressedThisFrame && arsenal.Grenades > 0 && arsenal.Grenades >= grenadesBefore)
+            {
+                AbilityHud.Deny(AbilityId.Grenade); // Aún está lanzando la anterior.
+            }
+
+            if (keyboard.qKey.wasPressedThisFrame && !(arsenal.WieldsScythe && arsenal.ScytheBoomerangOwned && Lab.ScytheBoomerang.Busy))
+            {
+                AbilityHud.Deny(AbilityId.Scythe); // Sin ella, con otra cosa en la mano o a mitad de un tajo: no ha salido.
+            }
+        }
+
+        /// <summary>Granada pulsada sin ninguna: si la siguiente está a punto de cargar, se guarda y sale sola.</summary>
+        internal bool HoldGrenade()
+        {
+            Arsenal arsenal = Arsenal.Instance;
+            bool hold = arsenal != null && arsenal.GrenadeCapacity > 0 && arsenal.Grenades <= 0 && arsenal.GrenadeSecondsLeft <= AbilityPress.Early;
+            _grenadeHeld |= hold;
+            return hold;
         }
 
         /// <summary>Ha salido: el gesto de lo que se lleve en la mano. No ha salido: la ficha lo dice.</summary>

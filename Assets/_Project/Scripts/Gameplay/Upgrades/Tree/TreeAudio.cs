@@ -67,9 +67,9 @@ namespace GranVia.Gameplay.Upgrades.Tree
 
         public void Keystone() => Play(_keystone, 0.85f);
 
-        public void Error() => Play(_error, 0.45f);
+        public void Error(float volume = 0.45f) => Play(_error, volume);
 
-        public void Reveal() => Play(_reveal, 0.28f);
+        public void Reveal(float volume = 0.28f) => Play(_reveal, volume);
 
         public void Open() => Play(_open, 0.32f);
 
