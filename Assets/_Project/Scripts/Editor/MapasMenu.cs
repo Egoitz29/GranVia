@@ -10,7 +10,7 @@ namespace GranVia.EditorTools
     /// <summary>
     /// Menú GranVia > Mapas: los otros mapas (Campos Elíseos y Times Square). Cada uno es una copia de la escena del
     /// juego con su propia <see cref="StreetEnvironmentConfig"/> (la de la Gran Vía copiada, con su ciudad, sin los
-    /// desniveles y con sus calles laterales). La ciudad la levantan CityBlocks/TimesBlocks y StreetDresser según
+    /// desniveles y también sin calles laterales). La ciudad la levantan CityBlocks/TimesBlocks y StreetDresser según
     /// <see cref="StreetTheme"/>.
     /// </summary>
     public static class MapasMenu
@@ -23,7 +23,7 @@ namespace GranVia.EditorTools
             public string Name;
             public StreetTheme Theme;
             public float Rise;
-            public float[] SideStreets;
+            public float[] SideStreets; // Vacío: la avenida es una recta cerrada, como la Gran Vía.
             public float SideStreetWidth;
             public int Seed;
             public string Signs; // Atlas de rótulos en el idioma de la ciudad (Tools/Blender/City/rotulos.ps1 -Lang).
@@ -37,12 +37,12 @@ namespace GranVia.EditorTools
             new Map
             {
                 Name = "CamposEliseos", Theme = StreetTheme.CamposEliseos, Rise = 4f,
-                SideStreets = new[] { 0.42f, 0.71f }, SideStreetWidth = 16f, Seed = 1789, Signs = "Signs_Color_FR",
+                SideStreets = new float[0], SideStreetWidth = 16f, Seed = 1789, Signs = "Signs_Color_FR",
             },
             new Map
             {
                 Name = "TimesSquare", Theme = StreetTheme.TimesSquare, Rise = 0.5f,
-                SideStreets = new[] { 0.2f, 0.4f, 0.6f, 0.8f }, SideStreetWidth = 18f, Seed = 1904, Signs = "Signs_Color_EN",
+                SideStreets = new float[0], SideStreetWidth = 18f, Seed = 1904, Signs = "Signs_Color_EN",
             },
         };
 

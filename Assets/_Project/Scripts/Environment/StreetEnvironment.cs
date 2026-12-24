@@ -214,13 +214,13 @@ namespace GranVia.Environment
                 // El césped hasta la Torre Eiffel (-X) y la plaza del Arco (+X).
                 groundArea.xMin -= ParisPlan.WestGround;
                 groundArea.xMax += ParisPlan.EastGround;
+                groundArea.yMin -= ParisPlan.SideGround;
+                groundArea.yMax += ParisPlan.SideGround;
             }
             else if (config.Theme == StreetTheme.TimesSquare)
             {
                 groundArea.xMin -= TimesPlan.ExtraGround;
                 groundArea.xMax += TimesPlan.ExtraGround;
-                groundArea.yMin -= TimesPlan.ExtraGround * 0.5f; // Las calles transversales llegan más lejos.
-                groundArea.yMax += TimesPlan.ExtraGround * 0.5f;
             }
 
             _groundMesh = dressed

@@ -102,6 +102,7 @@ namespace GranVia.Environment
             if (paris)
             {
                 Etoile();
+                ParkFronts(start);
                 return _meshes;
             }
 
@@ -311,35 +312,89 @@ namespace GranVia.Environment
         }
 
         /// <summary>
-        /// La plaza de la Estrella: casas iguales en corro alrededor del Arco, mirándolo, con huecos para las avenidas
-        /// que salen de ella. Detrás del Arco queda abierta (por ahí se pone el sol).
+        /// La plaza de la Estrella: casas iguales en corro alrededor del Arco, mirándolo, una pegada a otra. Cierran la
+        /// avenida por completo; el sol se pone por encima de sus tejados.
         /// </summary>
         private void Etoile()
         {
             Vector3 center = new Vector3(ParisPlan.ArcX(_layout.Street), 0f, _layout.AxisZ);
-            const float step = 20f;
-            const float span = 17.5f;
+            const int houses = 13; // Impar: una queda justo detrás del Arco, en el eje.
+            const float span = (360f - 2f * EtoileFirst) / houses;
+            float width = 2f * EtoileRadius * Mathf.Sin(0.5f * span * Mathf.Deg2Rad);
+            float apothem = EtoileRadius * Mathf.Cos(0.5f * span * Mathf.Deg2Rad); // Las esquinas, sobre el círculo: se tocan.
+            for (int i = 0; i < houses; i++)
+            {
+                // Ángulo medido desde -X: 0 mira a la avenida y 180 queda detrás del Arco.
+                float radians = (EtoileFirst + (i + 0.5f) * span) * Mathf.Deg2Rad;
+                var outward = new Vector3(-Mathf.Cos(radians), 0f, Mathf.Sin(radians));
+                Vector3 front = center + outward * apothem;
+                BuildingSpec spec = RandomSpec(width, 18f);
+                spec.Normal = -outward;
+                spec.Floors = 5;
+                Dress(ref spec, ParisSchemes[0]);
+                spec.Shutters = false;
+                spec.Crest = false;
+                spec.Pilasters = true; // Los «hôtels des Maréchaux»: todos iguales, con pilastras.
+                front.y = Baseline(front.x - 3f, front.x + 3f, front.z - 3f, front.z + 3f);
+                Centered(ref spec, front);
+                Place(spec);
+            }
+        }
+
+        /// <summary>
+        /// Las casas que rodean los jardines: a los lados de la avenida la ciudad sigue hasta las manzanas que cierran
+        /// el parque por el norte y por el sur, y por encima asoman las de la calle de detrás. Desde la torre se ve una
+        /// ciudad entera, no los cantos de las dos hileras de la avenida.
+        /// </summary>
+        private void ParkFronts(float gardenEnd)
+        {
+            const float behind = 34f; // De una línea de fachadas a la de la calle de detrás.
+            float west = ParisPlan.WestEnd(_layout.Street);
+            float avenue = 0.5f * _layout.Walkable.height + _config.BuildingSetback + _config.BuildingDepth;
             for (int side = -1; side <= 1; side += 2)
             {
-                for (float angle = EtoileFirst + 0.5f * span; angle < 152f; angle += step)
-                {
-                    float radians = angle * Mathf.Deg2Rad;
-                    // Ángulo medido desde -X: 0 mira a la avenida; el lado decide si va al norte o al sur.
-                    var outward = new Vector3(-Mathf.Cos(radians), 0f, side * Mathf.Sin(radians));
-                    Vector3 front = center + outward * EtoileRadius;
-                    float width = 2f * EtoileRadius * Mathf.Sin(0.5f * span * Mathf.Deg2Rad);
-                    BuildingSpec spec = RandomSpec(width, 18f);
-                    spec.Normal = -outward;
-                    spec.Floors = 5;
-                    Dress(ref spec, ParisSchemes[0]);
-                    spec.Shutters = false;
-                    spec.Crest = false;
-                    spec.Pilasters = true; // Los «hôtels des Maréchaux»: todos iguales, con pilastras.
-                    front.y = Baseline(front.x - 3f, front.x + 3f, front.z - 3f, front.z + 3f);
-                    Centered(ref spec, front);
-                    Place(spec);
-                }
+                float inner = _layout.AxisZ + side * avenue;
+                float outer = _layout.AxisZ + side * ParisPlan.ParkHalfWidth;
+                var toPark = new Vector3(0f, 0f, -side);
+
+                BackgroundRow(new Vector2(gardenEnd, inner), new Vector2(gardenEnd, outer), Vector3.left, false);
+                BackgroundRow(new Vector2(west, outer), new Vector2(gardenEnd, outer), toPark, false);
+
+                BackgroundRow(new Vector2(gardenEnd + behind, inner), new Vector2(gardenEnd + behind, outer + side * behind), Vector3.left, true);
+                BackgroundRow(new Vector2(west, outer + side * behind), new Vector2(gardenEnd + behind, outer + side * behind), toPark, true);
             }
+        }
+
+        /// <summary>
+        /// Hilera de fondo entre dos puntos (x, z), a donde no llega nadie: solo la malla de lejos. Las de detrás son más
+        /// altas y desiguales, para que asomen los tejados, y no dan sombra.
+        /// </summary>
+        private void BackgroundRow(Vector2 from, Vector2 to, Vector3 normal, bool behind)
+        {
+            float length = Vector2.Distance(from, to);
+            int count = Mathf.Max(1, Mathf.RoundToInt(length / 25f));
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 middle = Vector2.Lerp(from, to, (i + 0.5f) / count);
+                BuildingSpec spec = RandomSpec(length / count, _config.BuildingDepth);
+                spec.Normal = normal;
+                if (behind)
+                {
+                    spec.Floors = 7 + _random.Next(3);
+                }
+
+                Centered(ref spec, new Vector3(middle.x, Baseline(middle.x - 3f, middle.x + 3f, middle.y, middle.y), middle.y));
+                PlaceFar(spec, behind ? ShadowCastingMode.Off : ShadowCastingMode.On);
+            }
+        }
+
+        private void PlaceFar(BuildingSpec spec, ShadowCastingMode shadows)
+        {
+            var building = new GameObject($"Edificio de fondo {_count++}");
+            building.transform.SetParent(_root, false);
+            building.transform.position = Vector3.zero;
+            AddLevel(building.transform, "Lejos", (mesh, detailed) => BuildingGenerator.Build(mesh, spec, detailed), false).shadowCastingMode = shadows;
+            building.isStatic = true;
         }
 
         private static void Centered(ref BuildingSpec spec, Vector3 frontCenter)

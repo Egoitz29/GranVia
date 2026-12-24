@@ -39,14 +39,23 @@ namespace GranVia.Environment
 
         /// <summary>Metros de suelo de más tras cada punta: el césped hasta la torre y la plaza del arco.</summary>
         public const float WestGround = 230f;
-        public const float EastGround = 120f;
+        public const float EastGround = 70f;
+
+        /// <summary>Metros de suelo de más a cada lado: el césped hasta las casas que rodean los jardines.</summary>
+        public const float SideGround = 20f;
+
+        /// <summary>Del eje a las fachadas que cierran los jardines por los lados, detrás de los bosquetes.</summary>
+        public const float ParkHalfWidth = 122f;
+
+        /// <summary>Dónde se acaba el suelo por el oeste, detrás de la torre.</summary>
+        public static float WestEnd(Rect street) => street.xMin - 60f - WestGround;
 
         public static bool InGarden(Rect street, float x) => x < GardenEnd(street);
     }
 
     /// <summary>
-    /// Medidas fijas de Times Square: plaza peatonal en el centro, una calzada a cada lado, aceras anchas y calles
-    /// transversales cada 160 m. Al fondo (+X) la torre estrecha de las pantallas con la bola; al principio (-X), la
+    /// Medidas fijas de Times Square: plaza peatonal en el centro, una calzada a cada lado y aceras anchas, sin
+    /// calles transversales. Al fondo (+X) la torre estrecha de las pantallas con la bola; al principio (-X), la
     /// escalinata roja.
     /// </summary>
     public static class TimesPlan
@@ -57,7 +66,7 @@ namespace GranVia.Environment
         /// <summary>Del eje al bordillo de las aceras.</summary>
         public const float RoadHalfWidth = 30f;
 
-        /// <summary>Pasos de cebra: uno antes de cada calle transversal.</summary>
+        /// <summary>Pasos de cebra.</summary>
         public static readonly float[] Crossings = { -252f, -92f, 68f, 228f };
 
         /// <summary>Metros de suelo de más tras cada punta (la escalinata roja y la torre de la bola).</summary>

@@ -52,7 +52,7 @@ namespace GranVia.Environment
 
     /// <summary>
     /// Times Square (<see cref="StreetTheme.TimesSquare"/>): dos hileras de rascacielos con los podios forrados de
-    /// pantallas de LED (Facade.shader, M_SCREEN) que doblan las esquinas de las calles transversales, fustes de cristal
+    /// pantallas de LED (Facade.shader, M_SCREEN), de punta a punta y sin calles transversales, fustes de cristal
     /// o de obra con retranqueos, coronas de luz, agujas y depósitos de agua. Al fondo (+X), la torre estrecha de las
     /// pantallas con la bola; al principio (-X), otra pared de pantallas. Detrás, más torres que llenan el cielo.
     /// Mismo material y paleta que la Gran Vía (Docs/GuiaDeEstilo.md).
@@ -267,6 +267,16 @@ namespace GranVia.Environment
                 var front = new Vector3(x - 7f, y, axis);
                 int ballSeed = _random.Next();
                 Place("Torre de la bola", (mesh, detailed) => BallTower(mesh, front, normal, 26f, 24f, ballSeed, detailed));
+
+                // Detrás, un edificio que tapa las dos rendijas entre la torre y sus vecinas. Más bajo que ella: la bola se
+                // sigue recortando contra el cielo.
+                TowerSpec back = RandomTower(gap, 26f, false);
+                back.Normal = normal;
+                back.Height = 78f;
+                back.Setbacks = 0;
+                back.Crown = 3;
+                Centered(ref back, new Vector3(x - normal.x * 2f, y, axis));
+                Place(back);
                 return;
             }
 

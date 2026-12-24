@@ -311,8 +311,7 @@ namespace GranVia.Environment
         private void ParisGardens(Rect street, Rect walkable, float gardenEnd)
         {
             float eiffelX = ParisPlan.EiffelX(street);
-            float groundWest = street.xMin - Mathf.Max(60f, StreetLayout.EndLength + 1f) - ParisPlan.WestGround;
-            float groundEast = street.xMax + Mathf.Max(60f, StreetLayout.EndLength + 1f) + ParisPlan.EastGround;
+            float groundWest = ParisPlan.WestEnd(street);
             const float allee = 18.6f;   // Borde de la alameda de arena que lleva a la torre.
             const float square = 58f;    // Medio lado de la explanada de la torre.
 
@@ -349,7 +348,7 @@ namespace GranVia.Environment
             }
 
             // Bosquetes de los jardines: castaños más altos que los de la avenida, tras los setos.
-            for (float x = groundWest + 8f; x < gardenEnd - 4f; x += 10.5f)
+            for (float x = groundWest + 8f; x < gardenEnd - 11f; x += 10.5f)
             {
                 for (float z = 62f; z < 106f; z += 10.5f)
                 {
@@ -389,17 +388,11 @@ namespace GranVia.Environment
                 Lamp(x, -allee + 1.4f);
             }
 
-            // Un telón de árboles detrás de la torre y otro detrás del Arco: donde se acaba el suelo no se ve el vacío.
-            for (float z = -104f; z <= 104f; z += 9f)
+            // Un telón de árboles detrás de la torre, de lado a lado del parque: donde se acaba el suelo no se ve el vacío.
+            for (float z = -117f; z <= 117f; z += 9f)
             {
                 Tree(groundWest + 10f + Range(-2f, 2f), z, Range(1.3f, 1.6f));
                 Tree(groundWest + 20f + Range(-2f, 2f), z + 4.5f, Range(1.3f, 1.6f));
-            }
-
-            for (float z = -46f; z <= 46f; z += 8f)
-            {
-                Tree(groundEast - 12f + Range(-1.5f, 1.5f), z, Range(1.2f, 1.45f));
-                Tree(groundEast - 24f + Range(-1.5f, 1.5f), z + 4f, Range(1.2f, 1.45f));
             }
         }
 
