@@ -79,6 +79,12 @@ namespace GranVia.Crowd
             "Sombrero_Panama", "Sombrero_Pamela",
         };
 
+        /// <summary>Lo que abulta en el cuello o la espalda: con ello, la melena es la corta.</summary>
+        private static readonly HashSet<string> BulkyNeck = new HashSet<string>
+        {
+            "Extra_Bufanda", "Extra_Mochila", "Torso_Sudadera", "Torso_Jersey",
+        };
+
         /// <summary>De manga larga y sin nada en el cuello que la bufanda tape (capucha, cuello vuelto, corbata).</summary>
         private static readonly string[] ScarfOutfits = { "Abrigo", "Falda", "Cuadros", "Marinera" };
 
@@ -234,7 +240,9 @@ namespace GranVia.Crowd
             // «Corona» es el corto sin coronilla; «Calvo», nada; afro y cresta van solos.
             if (hair != "Calvo")
             {
-                names.Add("Pelo_" + (hair == "Corona" ? "Corto" : hair));
+                // Con algo en el cuello o la espalda, la melena acaba encima: larga, se atravesaban.
+                bool shortened = hair == "Melena" && names.Any(BulkyNeck.Contains) && wardrobe.FindPiece("Pelo_MelenaCorta") >= 0;
+                names.Add("Pelo_" + (hair == "Corona" ? "Corto" : shortened ? "MelenaCorta" : hair));
             }
 
             if (hair != "Calvo" && hair != "Corona" && hair != "Afro" && hair != "Cresta")

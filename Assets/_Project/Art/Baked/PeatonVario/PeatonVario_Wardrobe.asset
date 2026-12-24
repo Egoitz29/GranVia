@@ -48,6 +48,7 @@ MonoBehaviour:
   - Pelo_Cresta
   - Pelo_Flequillo
   - Pelo_Melena
+  - Pelo_MelenaCorta
   - Pelo_Mono
   - Pelo_Rapado
   - Pelo_Raya
@@ -219,6 +220,7 @@ MonoBehaviour:
   - Sombrero_Tricornio
   skinnedMesh: {fileID: 4300000, guid: 8d65fb6f27a479047aeb2cd5057d35da, type: 2}
   looseHats:
+  - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}

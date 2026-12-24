@@ -73,29 +73,46 @@ def rot(angle, axis):
     return Matrix.Rotation(angle, 3, axis)
 
 
-def shell(b, q, rows, start, end, color, lift=0.0, depth=0.86, n=7):
+def shell(b, q, rows, start, end, color, lift=0.0, depth=0.86, n=7, edge=None, weights=None):
     """Lámina curva alrededor de la cabeza (pelo, barba). rows: (z, rx, ry, cy). Ángulos en grados: 90 = nuca, 270 = cara.
-    lift: cuánto suben las puntas de abajo."""
+    lift: cuánto suben las puntas de abajo. edge(i, ángulo): (cuánto sube, cuánto se abre) cada punta del borde de abajo.
+    weights: los huesos de cada fila (si no, la cabeza)."""
     n = n if q else max(3, n // 2 + 1)
     angles = [math.radians(start + (end - start) * i / (n - 1)) for i in range(n)]
 
     def sheet(k):
-        return [(math.cos(a) * rx * k, cy + math.sin(a) * ry * k, z + (lift if r == 0 and i in (0, n - 1) else 0.0))
-                for r, (z, rx, ry, cy) in enumerate(rows) for i, a in enumerate(angles)]
+        points = []
+        for r, (z, rx, ry, cy) in enumerate(rows):
+            for i, a in enumerate(angles):
+                up, out = edge(i, a) if edge and r == 0 else (0.0, 1.0)
+                up += lift if r == 0 and i in (0, n - 1) else 0.0
+                points.append((math.cos(a) * rx * k * out, cy + math.sin(a) * ry * k * out, z + up))
+        return points
+    bones = [w for w in weights or [HEAD_W] * len(rows) for _ in range(n)]
     outer = sheet(1.0)
     count, faces = len(outer), []
     for r in range(len(rows) - 1):
         faces += [(r * n + i, r * n + i + 1, (r + 1) * n + i + 1, (r + 1) * n + i) for i in range(n - 1)]
     if not q:
         middle = math.radians((start + end) / 2)
-        b.piece(outer, [HEAD_W] * count, faces, [color] * len(faces), (math.cos(middle), math.sin(middle), 0.01))
+        b.piece(outer, bones, faces, [color] * len(faces), (math.cos(middle), math.sin(middle), 0.01))
         return
     faces += [tuple(count + k for k in reversed(f)) for f in faces]
     for r in range(len(rows) - 1):
         faces += [(r * n + i, (r + 1) * n + i, count + (r + 1) * n + i, count + r * n + i) for i in (0, n - 1)]
     for r in (0, len(rows) - 1):
         faces += [(r * n + i, r * n + i + 1, count + r * n + i + 1, count + r * n + i) for i in range(n - 1)]
-    b.piece(outer + sheet(depth), [HEAD_W] * (2 * count), faces, [color] * len(faces))
+    b.piece(outer + sheet(depth), bones * 2, faces, [color] * len(faces))
+
+
+def locks(q, up=0.016, out=1.03, base=None):
+    """Borde de abajo del pelo: de cerca, en mechones (una punta sí y otra no). base(ángulo): cuánto sube además."""
+    def edge(i, a):
+        rise = base(a) if base else 0.0
+        if q != 2:
+            return rise, 1.0
+        return (rise + up, 1.0) if i % 2 else (rise, out)
+    return edge
 
 
 def cap(b, q, rows, color='pelo', tilt=0.03):
@@ -239,10 +256,17 @@ def cuerpo(b, q):
     for s, side in BOTH:
         hand, finger = side + 'Hand', side + 'HandMiddle1'
         mitten = [(0.700, 0.034, 0.030, {hand: 1.0}), (0.770, 0.060, 0.040, {hand: 1.0}), (0.850, 0.062, 0.040, mix(hand, finger, 0.5)), (0.915, 0.036, 0.026, {finger: 1.0})]
-        if q == 0:
-            mitten = [mitten[0], mitten[1], mitten[3]]
+        if q != 1:      # De cerca la palma acaba en tres dedos; de lejos sobra un anillo.
+            mitten = mitten[:3] if q else [mitten[0], mitten[1], mitten[3]]
         b.tube([((s * x, -0.018, 1.445), Y * w, Z * t, bones) for x, w, t, bones in mitten], 'piel', (4, 6, 6)[q])
-        if q:
+        if q == 2:
+            for y, reach in ((-0.036, 0.072), (0.0, 0.082), (0.036, 0.070)):
+                b.box((s * (0.838 + reach / 2), -0.018 + y, 1.443), (reach, 0.033, 0.050), 'piel', {finger: 1.0}, rot(0 if s > 0 else math.pi, 'Z'), 0.72)
+            thumb = [Vector((s * x, y, z)) for x, y, z in ((0.758, -0.058, 1.443), (0.798, -0.106, 1.441), (0.828, -0.130, 1.436))]
+            along = (thumb[2] - thumb[0]).normalized()
+            b.tube([(p, along.cross(Z) * r, Z * r, {hand: 1.0}) for p, r in zip(thumb, (0.022, 0.024, 0.013))], 'piel', 5)
+            b.ball((s * 0.158, -0.028, 1.765), 0.036, 'nariz', HEAD_W, 6, 4, (0.42, 0.80, 1.08), rot(s * 0.35, 'Z'))
+        elif q:
             b.box((s * 0.160, -0.030, 1.765), (0.030, 0.046, 0.072), 'nariz', HEAD_W)
             turn = rot(-0.9, 'Z') if s > 0 else rot(math.pi + 0.9, 'Z')
             b.box((s * 0.795, -0.094, 1.440), (0.084, 0.036, 0.040), 'piel', {hand: 1.0}, turn, 0.7)
@@ -299,6 +323,12 @@ def ojos_muertos(b, q):
 def brows(turn, z=1.872, thick=0.021):
     def build(b, q):
         for s in (1, -1) if q else ():
+            if q == 2:      # De cerca, arqueada: gruesa por dentro y afilada hacia la sien.
+                m = rot(s * turn, 'Y')
+                center = Vector((s * 0.066, face_y(q, 1.870) - 0.034, z))
+                arc = ((-0.041, -0.003, 0.46), (0.008, 0.004, 0.56), (0.043, -0.004, 0.22))
+                b.tube([(center + m @ Vector((s * x, 0.10 * max(x, 0), up)), Y * 0.016, m @ Z * thick * k * 1.25, HEAD_W) for x, up, k in arc], 'pelo', 4)
+                continue
             b.box((s * 0.066, face_y(q, 1.870) - 0.034, z), (0.082, 0.024, thick), 'pelo', HEAD_W, rot(s * turn, 'Y'))
     return build
 
@@ -369,12 +399,12 @@ def barba_manillar(b, q):
 
 def barba_perilla(b, q):
     y = face_y(q, 1.590)
-    b.tube([((0, y + dy, z), X * rx, Y * ry, HEAD_W) for dy, z, rx, ry in ((-0.004, 1.600, 0.036, 0.028), (-0.012, 1.560, 0.034, 0.030), (-0.020, 1.505, 0.010, 0.010))],
+    b.tube([((0, y + dy, z), X * rx, Y * ry, HEAD_W) for dy, z, rx, ry in ((-0.004, 1.606, 0.036, 0.028), (-0.014, 1.576, 0.034, 0.028), (-0.024, 1.540, 0.010, 0.009))],
            'pelo', 6 if q else 4)
 
 
 def barba_poblada(b, q):
-    rows = [(1.500, 0.070, 0.072, -0.062), (1.560, 0.132, 0.126, -0.052), (1.612, 0.150, 0.142, -0.046), (1.690, 0.166, 0.150, -0.042)]
+    rows = [(1.528, 0.086, 0.082, -0.066), (1.565, 0.132, 0.126, -0.052), (1.612, 0.150, 0.142, -0.046), (1.690, 0.166, 0.150, -0.042)]
     # Por debajo de la boca, toda la mandíbula; hasta las orejas solo por los lados.
     shell(b, q, rows[:3], 172, 368, 'pelo', 0.0, 0.80, 9)
     for start, end in ((172, 222), (318, 368)):
@@ -390,12 +420,19 @@ TOP = [(1.872, 0.141, 0.143, -0.024), (1.945, 0.117, 0.122, -0.022), (2.002, 0.0
 
 def coronilla_pelo(b, q):
     """Lo alto del pelo, aparte: bajo el sombrero no se dibuja, y quien se queda sin ella es calvo."""
-    cap(b, q, TOP)
+    if q != 2:
+        cap(b, q, TOP)
+        return
+    # De cerca monta sobre los lados (sin escalón), nace en mechones y acaba redonda.
+    first = len(b.verts)
+    cap(b, q, [(1.868, 0.147, 0.149, -0.024), TOP[1], (2.000, 0.066, 0.070, -0.020), (2.019, 0.026, 0.028, -0.018)])
+    for i in range(SIDES[q]):
+        b.verts[first + i].z += 0.011 if i % 2 else -0.009
 
 
 def pelo_corto(b, q):
     """La nuca y los lados."""
-    shell(b, q, CROWN, -18, 198, 'pelo', 0.045)
+    shell(b, q, CROWN, -18, 198, 'pelo', 0.045, n=9 if q == 2 else 7, edge=locks(q, 0.020))
 
 
 def pelo_tupe(b, q):
@@ -414,20 +451,36 @@ def pelo_barrido(b, q):
 
 
 def pelo_melena(b, q):
-    rows = [(1.470, 0.176, 0.150, -0.004), (1.600, 0.186, 0.168, -0.018), (1.760, 0.172, 0.164, -0.030), (1.885, 0.140, 0.144, -0.024)]
-    shell(b, q, rows if q else [rows[0], rows[2], rows[3]], -28, 208, 'pelo', 0.03, 0.84, 9)
+    """Hasta los hombros: por los lados acaba encima de ellos y por detrás cae por fuera de la ropa. Las puntas siguen a
+    medias al cuello, así que al girar la cabeza no se clavan en la espalda."""
+    rows = [(1.472, 0.180, 0.156, 0.000), (1.600, 0.190, 0.172, -0.018), (1.760, 0.186, 0.168, -0.030), (1.885, 0.142, 0.146, -0.024)]
+    weights = [{'Head': 0.5, 'Neck': 0.2, 'Spine2': 0.3}, {'Head': 0.85, 'Neck': 0.15}, HEAD_W, HEAD_W]
+    keep = (0, 1, 2, 3) if q else (0, 2, 3)
+    shell(b, q, [rows[i] for i in keep], -28, 208, 'pelo', 0.012, 0.84, 13 if q == 2 else 9,
+          locks(q, 0.022, base=lambda a: 0.066 * (1 - max(0.0, math.sin(a)))), [weights[i] for i in keep])
+
+
+BOB = [(1.612, 0.192, 0.174, -0.024), (1.760, 0.191, 0.168, -0.030), (1.885, 0.142, 0.146, -0.024)]
+BOB_W = [{'Head': 0.8, 'Neck': 0.2}, HEAD_W, HEAD_W]
+
+
+def pelo_melena_corta(b, q):
+    """La melena de quien lleva algo en el cuello o la espalda (bufanda, capucha, cuello vuelto, mochila): acaba encima."""
+    shell(b, q, BOB, -28, 208, 'pelo', 0.012, 0.84, 11 if q == 2 else 9, locks(q, 0.022, 1.04), BOB_W)
 
 
 def pelo_flequillo(b, q):
     """Media melena recta con flequillo."""
-    rows = [(1.600, 0.186, 0.172, -0.024), (1.760, 0.174, 0.166, -0.030), (1.885, 0.142, 0.146, -0.024)]
-    shell(b, q, rows, -38, 218, 'pelo', 0.0, 0.84, 9)
+    shell(b, q, BOB, -38, 218, 'pelo', 0.0, 0.84, 11 if q == 2 else 9, locks(q, 0.010, 1.01), BOB_W)
+    if q == 2:      # De cerca, el flequillo va en mechones que siguen la frente.
+        shell(b, q, [(1.878, 0.152, 0.158, -0.026), (1.935, 0.124, 0.131, -0.023)], 220, 320, 'pelo', 0.0, 0.88, 8, locks(q, 0.014, 1.03))
+        return
     b.box((0, face_y(q, 1.885) - 0.012, 1.892), (0.200, 0.040, 0.050), 'pelo', HEAD_W)
 
 
 def pelo_coleta(b, q):
     pelo_corto(b, q)
-    tail = (((0, 0.118, 1.830), 0.026, 0.6), ((0, 0.172, 1.815), 0.050, 0.6), ((0, 0.196, 1.700), 0.052, 0.0), ((0, 0.180, 1.560), 0.018, 0.0))
+    tail = (((0, 0.118, 1.830), 0.026, 0.6), ((0, 0.172, 1.815), 0.050, 0.6), ((0, 0.202, 1.712), 0.052, 0.0), ((0, 0.202, 1.592), 0.016, 0.0))
     b.tube([(c, X * r, Y * r * 0.9 + Z * r * slope, HEAD_W) for c, r, slope in tail], 'pelo', 6 if q else 4)
     if q:
         b.box((0, 0.142, 1.826), (0.052, 0.022, 0.056), 'acento', HEAD_W)
@@ -572,7 +625,7 @@ def sombrero_pamela(b, q):
     ring, at = ring_maker((0, -0.010, 1.895), 0.10, 0.06)
     n = (8, 12, 14)[q]
     if q:
-        b.tube([ring(0.004, 0.130), ring(-0.026, 0.316), ring(-0.012, 0.322), ring(0.022, 0.134)], 'sombrero', n)
+        b.tube([ring(-0.032, 0.140), ring(-0.026, 0.316), ring(-0.012, 0.322), ring(0.022, 0.134)], 'sombrero', n)
         b.tube([ring(0.010, 0.150), ring(0.050, 0.146)], 'cinta', n)
         b.tube([ring(0.048, 0.138), ring(0.092, 0.118), ring(0.118, 0.062)], 'sombrero', n)
         b.ball(at(0.135, -0.060, 0.040), 0.036, 'cinta', HEAD_W, 6, 4)
@@ -597,12 +650,13 @@ def sombrero_gorra(b, q):
 
 def sombrero_boina(b, q):
     """Txapela: ancha, caída a un lado y con su rabito."""
-    ring, _ = ring_maker((0, -0.020, 1.900), 0.20, 0.04)
+    ring, _ = ring_maker((0, -0.022, 1.896), 0.13, 0.03)
     n = HAT_SIDES[q]
-    disc = (ring(-0.012, 0.136), ring(0.022, 0.206), ring(0.052, 0.200), ring(0.078, 0.110)) if q else (ring(-0.012, 0.140), ring(0.034, 0.206), ring(0.076, 0.110))
+    # Lo de arriba tiene que quedar por encima de la coronilla (1,985 m), también por el lado caído.
+    disc = (ring(-0.034, 0.142), ring(0.018, 0.206), ring(0.054, 0.200), ring(0.106, 0.092)) if q else (ring(-0.034, 0.142), ring(0.034, 0.206), ring(0.106, 0.092))
     b.tube(disc, 'sombrero', n)
     if q:
-        b.tube([ring(0.076, 0.010), ring(0.112, 0.008)], 'sombrero', 5)
+        b.tube([ring(0.104, 0.010), ring(0.136, 0.008)], 'sombrero', 5)
 
 
 def sombrero_gorro(b, q):
@@ -846,7 +900,7 @@ def torso_sudadera(b, q):
     trunk(b, q, rows, 'torso')
     strip(b, q, rows, lambda z: -0.010, lambda z: 0.010, 'camisa', 0.010, (1.48, 1.41, 1.26, 1.11, 0.92) if q else (1.46, 1.20, 0.92))
     hood = {'Spine2': 0.8, 'Neck': 0.2}
-    band(b, q, [(1.470, 0.130, 0.118, 0.030), (1.535, 0.152, 0.136, 0.044), (1.590, 0.118, 0.108, 0.030)], 'torso2', hood, True)
+    band(b, q, [(1.450, 0.134, 0.122, 0.030), (1.512, 0.156, 0.136, 0.042), (1.568, 0.120, 0.106, 0.026)], 'torso2', hood, True)
     for s in (-1, 1) if q else ():
         points = [chest(rows, q, s * x, z, 0.012) for x, z in ((0.024, 0.97), (0.125, 0.97), (0.100, 1.08), (0.024, 1.08))]
         b.plate(points, [(0, 1, 2, 3)], 'torso2', [{'Hips': 0.7, 'Spine': 0.3}] * 4)
@@ -922,7 +976,7 @@ def torso_falda(b, q):
     belt(b, q, 1.058, 0.182, 0.160, -0.022)
     long_sleeves(b, q, 'camisa', 'torso2')
     for s in (-1, 1) if q else ():
-        b.box(chest(rows, q, s * 0.036, 1.490, 0.022), (0.064, 0.022, 0.040), 'acento', {'Spine2': 1.0}, rot(0.25 if s > 0 else math.pi - 0.25, 'Y'), 1.4)
+        b.box(chest(rows, q, s * 0.036, 1.506, 0.018), (0.064, 0.022, 0.036), 'acento', {'Spine2': 1.0}, rot(0.25 if s > 0 else math.pi - 0.25, 'Y'), 1.4)
     buttons(b, q, rows, (1.40, 1.28, 1.16), 'boton', 0.016)
 
 
@@ -976,6 +1030,9 @@ def feet(b, q, sole, height, rise=1.0, toe='zapato'):
         shoe = [(0.070, 0.050, 0.070, {foot: 1.0}), (-0.040, 0.062, 0.098, {foot: 1.0}), (-0.170, 0.074, 0.076, mix(foot, tip, 0.5)), (-0.262, 0.050, 0.046, {tip: 1.0})]
         if q == 0:
             shoe = [shoe[0], shoe[2], shoe[3]]
+        elif q == 2:    # Punta redonda, sin alargar el zapato: más largo, pisa más abajo al andar y la gente flota.
+            shoe[-1:] = [(-0.244, 0.054, 0.050, {tip: 1.0}), (-0.262, 0.034, 0.030, {tip: 1.0})]
+        toe_from = len(shoe) - (3 if q == 2 else 2)
         verts, weights, faces, colors = [], [], [], []
         for y, w, h, bones in shoe:
             c = s * (0.110 + 0.10 * max(0, -y) * 0.5)
@@ -985,7 +1042,7 @@ def feet(b, q, sole, height, rise=1.0, toe='zapato'):
         for r in range(len(shoe) - 1):
             for i in range(6):
                 faces.append((r * 6 + i, r * 6 + (i + 1) % 6, (r + 1) * 6 + (i + 1) % 6, (r + 1) * 6 + i))
-                colors.append(sole if i in (0, 1, 5) else toe if r == len(shoe) - 2 else 'zapato')
+                colors.append(sole if i in (0, 1, 5) else toe if r >= toe_from else 'zapato')
         n = (len(shoe) - 1) * 6
         faces += [tuple(range(6)), tuple(range(n, n + 6))]
         colors += ['zapato', toe]
@@ -1208,7 +1265,7 @@ PIEZAS = {
     'Nariz_Patata': nariz_patata, 'Nariz_Larga': nariz_larga, 'Nariz_Chata': nariz_chata,
     'Boca_Susto': boca_susto, 'Boca_Sonrisa': boca_sonrisa, 'Boca_Seria': boca_seria, 'Boca_Morro': boca_morro,
     'Barba_Bigote': barba_bigote, 'Barba_Manillar': barba_manillar, 'Barba_Perilla': barba_perilla, 'Barba_Poblada': barba_poblada,
-    'Coronilla_Pelo': coronilla_pelo, 'Pelo_Corto': pelo_corto, 'Pelo_Tupe': pelo_tupe, 'Pelo_Melena': pelo_melena, 'Pelo_Flequillo': pelo_flequillo,
+    'Coronilla_Pelo': coronilla_pelo, 'Pelo_Corto': pelo_corto, 'Pelo_Tupe': pelo_tupe, 'Pelo_Melena': pelo_melena, 'Pelo_Flequillo': pelo_flequillo, 'Pelo_MelenaCorta': pelo_melena_corta,
     'Pelo_Coleta': pelo_coleta, 'Pelo_Mono': pelo_mono, 'Pelo_Afro': pelo_afro, 'Pelo_Cresta': pelo_cresta, 'Pelo_Barrido': pelo_barrido,
     'Sombrero_Bombin': sombrero_bombin, 'Sombrero_Chistera': sombrero_chistera, 'Sombrero_Panama': sombrero_panama,
     'Sombrero_Pamela': sombrero_pamela, 'Sombrero_Gorra': sombrero_gorra, 'Sombrero_Boina': sombrero_boina, 'Sombrero_Gorro': sombrero_gorro,

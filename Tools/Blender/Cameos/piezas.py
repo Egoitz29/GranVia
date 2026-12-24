@@ -59,7 +59,7 @@ def guantes_boxeo(b, q):
 def guantes(b, q):
     for s, side in BOTH:
         h, f = side + 'Hand', side + 'HandMiddle1'
-        b.tube([((s * x, -.018, 1.445), Y * w, Z * t, bo) for x, w, t, bo in ((.665, .062, .060, {h: 1.0}), (.770, .068, .048, {h: 1.0}), (.850, .070, .048, mix(h, f, .5)), (.928, .042, .032, {f: 1.0}))], 'guante', 6)
+        b.tube([((s * x, -.018, 1.445), Y * w, Z * t, bo) for x, w, t, bo in ((.665, .062, .060, {h: 1.0}), (.770, .068, .048, {h: 1.0}), (.850, .074, .048, mix(h, f, .5)), (.932, .064, .034, {f: 1.0}))], 'guante', 6)
         b.box((s * .795, -.096, 1.440), (.094, .046, .050), 'guante', {h: 1.0}, rot(-.9, 'Z') if s > 0 else rot(math.pi + .9, 'Z'), .7)
 
 def mono(franja='centro', cinturon=False):
