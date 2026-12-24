@@ -21,6 +21,13 @@ namespace GranVia.Gameplay
         private const float TracerTime = 0.07f;
         private const float ScorchCoolTime = 5f;
 
+        /// <summary>
+        /// Impactos en piedra con todo (chispas largas, destello, cascotes): cuántos por segundo y cuántos de golpe. Los que
+        /// pasan de ahí (minigun, balas que atraviesan) salen con cuatro partículas: se ven y no gastan.
+        /// </summary>
+        private const float FullHitsPerSecond = 12f;
+        private const float FullHitsAtOnce = 4f;
+
         private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
 
         // El humo de las armas es de la Muerte: tinta violácea (la del humo de InkFx y las almas), no gris de ciudad.
@@ -57,6 +64,8 @@ namespace GranVia.Gameplay
         private int _nextTracer;
         private int _nextScorch;
         private int _emberCount;
+        private float _fullHits = FullHitsAtOnce;
+        private float _fullHitsTime;
         private Light _muzzleLight;
         private Light _blastLight;
         private float _muzzleGlow;
@@ -219,10 +228,14 @@ namespace GranVia.Gameplay
             flashMain.customSimulationSpace = eye;
             Vector3 local = eye.InverseTransformPoint(position);
             Vector3 localForward = eye.InverseTransformDirection(forward);
-            Emit(_flash, local, Vector3.zero, size * Random.Range(0.9f, 1.3f), 0.05f, Color.white);
+            float kick = Random.value < 0.25f ? 1.25f : 1f; // Uno de cada cuatro, más grande: ningún disparo es igual que el anterior.
+            Emit(_flash, local, Vector3.zero, size * kick * Random.Range(0.9f, 1.3f), 0.05f, Color.white);
             Emit(_flash, local + localForward * 0.03f, Vector3.zero, size * 0.45f, 0.06f, InkFx.BoneWarm);
             for (int i = 0; i < 2; i++)
             {
+                // Chispas de pólvora: cortas y hacia delante, para que no crucen la vista.
+                Emit(_sparks, position + forward * 0.12f, (forward + Random.insideUnitSphere * 0.3f) * Random.Range(4f, 8f), Random.Range(0.006f, 0.012f),
+                    Random.Range(0.05f, 0.11f), i == 0 ? InkFx.Gold : InkFx.Ember);
                 Emit(_smoke, position + forward * 0.1f, forward * Random.Range(0.6f, 1.5f) + Random.insideUnitSphere * 0.2f + Vector3.up * 0.15f,
                     Random.Range(0.1f, 0.17f), Random.Range(0.45f, 0.75f), Color.Lerp(SmokeViolet, SmokeLight, Random.value), true);
             }
@@ -231,7 +244,7 @@ namespace GranVia.Gameplay
             _muzzleLightEye = eye;
             _muzzleLightLocal = eye.InverseTransformPoint(position + forward * 1.1f);
             _muzzleLight.transform.position = position + forward * 1.1f;
-            _muzzleGlow = 1f;
+            _muzzleGlow = Random.Range(0.85f, 1f) * kick;
         }
 
         public void Tracer(Vector3 from, Vector3 to)
@@ -250,17 +263,46 @@ namespace GranVia.Gameplay
 
         public void Casing(Vector3 position, Vector3 right, Vector3 up)
         {
-            Vector3 velocity = right * Random.Range(1.3f, 2.1f) + up * Random.Range(1.2f, 2f) + Random.insideUnitSphere * 0.25f;
-            EmitMesh(_casings, position, velocity, new Vector3(0.009f, 0.009f, 0.022f), 0.75f, 1400f);
+            Vector3 velocity = right * Random.Range(1.2f, 2.4f) + up * Random.Range(1.2f, 2.3f) + Random.insideUnitSphere * 0.35f;
+            EmitMesh(_casings, position, velocity, new Vector3(0.009f, 0.009f, 0.022f), 0.75f, Random.Range(900f, 1900f));
         }
 
         /// <summary>El casquillo gordo de una granada del lanzagranadas.</summary>
         public void HeavyCasing(Vector3 position, Vector3 velocity) =>
             EmitMesh(_casings, position, velocity, new Vector3(0.033f, 0.033f, 0.046f), 1.2f, 500f);
 
-        /// <summary>Bala en piedra o asfalto: unas chispas, una bocanada de polvo y algún cascote.</summary>
+        /// <summary>
+        /// Bala en piedra o asfalto: destello, chispas (unas pocas, largas), una bocanada de polvo, algún cascote y su chasquido.
+        /// Con muchas a la vez, la versión corta (ver <see cref="FullHitsPerSecond"/>).
+        /// </summary>
         public void StoneHit(Vector3 point, Vector3 normal)
         {
+            WeaponSounds.Current?.StoneImpact(_muzzleLightEye != null ? Vector3.Distance(_muzzleLightEye.position, point) : 10f);
+
+            _fullHits = Mathf.Min(FullHitsAtOnce, _fullHits + (Time.time - _fullHitsTime) * FullHitsPerSecond);
+            _fullHitsTime = Time.time;
+            if (_fullHits < 1f)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    Emit(_sparks, point, (normal * 1.2f + Random.insideUnitSphere) * Random.Range(2f, 5f), Random.Range(0.018f, 0.032f),
+                        Random.Range(0.12f, 0.24f), i == 0 ? InkFx.Ember : InkFx.Gold);
+                }
+
+                Emit(_smoke, point + normal * 0.06f, normal * Random.Range(0.4f, 1f), Random.Range(0.16f, 0.26f), Random.Range(0.35f, 0.55f), InkFx.Slab, true);
+                return;
+            }
+
+            _fullHits -= 1f;
+
+            // El destello del golpe: un punto claro que dura un par de fotogramas.
+            Emit(_sparks, point + normal * 0.03f, normal * 0.1f, Random.Range(0.1f, 0.16f), 0.05f, InkFx.BoneWarm);
+            for (int i = 0; i < 3; i++)
+            {
+                Emit(_sparks, point, (normal + Random.insideUnitSphere * 0.8f).normalized * Random.Range(6f, 10f), Random.Range(0.014f, 0.022f),
+                    Random.Range(0.18f, 0.34f), InkFx.Gold);
+            }
+
             for (int i = 0; i < 5; i++)
             {
                 Emit(_sparks, point, (normal * 1.2f + Random.insideUnitSphere) * Random.Range(1.8f, 4.5f), Random.Range(0.016f, 0.03f),

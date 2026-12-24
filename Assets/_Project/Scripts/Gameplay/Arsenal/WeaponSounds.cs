@@ -9,6 +9,24 @@ namespace GranVia.Gameplay
     {
         internal const int Rate = 44100;
 
+        /// <summary>Voces solo para impactos y casquillos: como mucho estos suenan a la vez, y su tono no tuerce el de los disparos.</summary>
+        private const int HitVoices = 5;
+
+        /// <summary>Segundos entre dos impactos (o dos casquillos): con la minigun no hace falta oírlos todos.</summary>
+        private const float HitGap = 0.05f;
+        private const float CasingGap = 0.11f;
+
+        private readonly AudioSource[] _hitVoices = new AudioSource[HitVoices];
+        private readonly AudioClip[] _stoneHits;
+        private readonly AudioClip _ricochet;
+        private readonly AudioClip _casingDrop;
+        private int _nextVoice;
+        private float _nextHit;
+        private float _nextCasing;
+
+        /// <summary>Los de la partida, para quien sabe dónde pega la bala (<see cref="WeaponEffects.StoneHit"/>).</summary>
+        internal static WeaponSounds Current { get; private set; }
+
         private readonly AudioSource _source;
         private readonly AudioClip _pistol;
         private readonly AudioClip _smg;
@@ -42,6 +60,18 @@ namespace GranVia.Gameplay
             _source.playOnAwake = false;
             _source.spatialBlend = 0f;
             _source.priority = 16;
+            for (int i = 0; i < HitVoices; i++)
+            {
+                _hitVoices[i] = host.AddComponent<AudioSource>();
+                _hitVoices[i].playOnAwake = false;
+                _hitVoices[i].spatialBlend = 0f;
+                _hitVoices[i].priority = 96; // Si faltan voces, caen antes que los disparos.
+            }
+
+            Current = this;
+            _stoneHits = new[] { StoneHitClip(1, 150f, 1900f), StoneHitClip(2, 185f, 2500f), StoneHitClip(3, 125f, 1500f) };
+            _ricochet = RicochetClip();
+            _casingDrop = Clicks("Casquillo en el suelo", 0.4f, (0f, 5200f, 0.6f), (0.075f, 5900f, 0.35f), (0.125f, 5500f, 0.2f));
 
             _pistol = Shot("Pistola", 0.55f, 46f, 190f, 1f, 1);
             _smg = Shot("Metralleta", 0.32f, 70f, 230f, 0.7f, 2);
@@ -71,7 +101,30 @@ namespace GranVia.Gameplay
             _plagueDraw = PlagueDrawClip();
         }
 
-        public void Shoot(bool automatic) => Play(automatic ? _smg : _pistol, automatic ? 0.34f : 0.5f, 0.06f);
+        public void Shoot(bool automatic)
+        {
+            Play(automatic ? _smg : _pistol, (automatic ? 0.34f : 0.5f) * UnityEngine.Random.Range(0.92f, 1.06f), 0.06f);
+            if (Time.time >= _nextCasing)
+            {
+                _nextCasing = Time.time + CasingGap;
+                PlayHit(_casingDrop, UnityEngine.Random.Range(0.05f, 0.09f), 0.12f, UnityEngine.Random.Range(0.42f, 0.55f)); // Lo que tarda en caer.
+            }
+        }
+
+        /// <summary>Una bala en piedra o asfalto: un chasquido seco, distinto cada vez; de vez en cuando rebota y silba.</summary>
+        public void StoneImpact(float distance)
+        {
+            if (Time.time < _nextHit)
+            {
+                return;
+            }
+
+            _nextHit = Time.time + HitGap;
+            float near = Mathf.Clamp(1.1f - distance / 45f, 0.12f, 1f);
+            bool whine = UnityEngine.Random.value < 0.1f;
+            AudioClip clip = whine ? _ricochet : _stoneHits[UnityEngine.Random.Range(0, _stoneHits.Length)];
+            PlayHit(clip, (whine ? 0.16f : 0.26f) * near * UnityEngine.Random.Range(0.8f, 1.1f), 0.14f, distance / 340f); // El sonido tarda en llegar.
+        }
 
         public void Launch() => Play(_launcher, 0.62f, 0.05f);
 
@@ -136,6 +189,21 @@ namespace GranVia.Gameplay
         /// <summary>El cristal del báculo se despierta al sacarlo.</summary>
         public void PlagueDraw() => Play(_plagueDraw, 0.26f, 0.03f);
 
+        private void PlayHit(AudioClip clip, float volume, float pitchJitter, float delay)
+        {
+            AudioSource voice = _hitVoices[_nextVoice];
+            if (voice == null)
+            {
+                return; // La partida se está cerrando.
+            }
+
+            _nextVoice = (_nextVoice + 1) % HitVoices;
+            voice.clip = clip;
+            voice.volume = volume;
+            voice.pitch = 1f + UnityEngine.Random.Range(-pitchJitter, pitchJitter);
+            voice.PlayDelayed(delay);
+        }
+
         private void Play(AudioClip clip, float volume, float pitchJitter)
         {
             _source.pitch = 1f + UnityEngine.Random.Range(-pitchJitter, pitchJitter);
@@ -185,6 +253,34 @@ namespace GranVia.Gameplay
                 float echo = Low(ref room, noise, 900f) * tail
                              * (Mathf.Exp(-t * 9f) * Mathf.Clamp01(t * 40f) + 0.5f * Mathf.Exp(-Mathf.Abs(t - 0.13f) * 30f));
                 return (float)Math.Tanh(1.6f * (crack + blast + low) + echo * 1.4f);
+            });
+        }
+
+        /// <summary>Bala en piedra: chasquido, golpe corto y unas arenillas que caen.</summary>
+        private static AudioClip StoneHitClip(int seed, float thump, float hz)
+        {
+            var random = new Random(50 + seed);
+            float a = 0f, b = 0f;
+            return Make($"Bala en piedra {seed}", 0.24f, t =>
+            {
+                float noise = Noise(random);
+                float crack = Low(ref a, noise, hz * 2.4f) * Mathf.Exp(-t * 130f) * 2.4f;
+                float body = Mathf.Sin(2f * Mathf.PI * thump * t) * Mathf.Exp(-t * 55f) * 0.9f;
+                float grit = (noise - Low(ref b, noise, hz)) * Mathf.Exp(-t * 24f) * (0.15f + 0.15f * Mathf.Sin(2f * Mathf.PI * (31f + 6f * seed) * t));
+                return (float)Math.Tanh(crack + body + grit);
+            });
+        }
+
+        /// <summary>Bala rebotada: el chasquido y un silbido que baja de tono.</summary>
+        private static AudioClip RicochetClip()
+        {
+            var random = new Random(61);
+            float a = 0f;
+            return Make("Bala rebotada", 0.5f, t =>
+            {
+                float crack = Low(ref a, Noise(random), 4200f) * Mathf.Exp(-t * 120f) * 1.6f;
+                float whine = Mathf.Sin(2f * Mathf.PI * (2700f * t - 1500f * t * t)) * Mathf.Clamp01(t * 60f) * Mathf.Exp(-t * 8f) * 0.4f;
+                return crack + whine;
             });
         }
 
