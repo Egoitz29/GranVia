@@ -138,11 +138,10 @@ namespace GranVia.Crowd
         [Tooltip("Distancia (m) a la que un muerto puede marcar.")]
         [SerializeField, Range(0f, 10f)] private float contagionRadius = 1.6f;
 
-        [Tooltip("Segundos (mínimo y máximo) que tarda un marcado en caer.")]
-        [SerializeField] private Vector2 contagionDelay = new Vector2(3f, 6f);
+        [Tooltip("Segundos (mínimo y máximo) que tarda en caer un infectado. 0 = en el mismo instante, con sus colores; si no, anda gris hasta que cae.")]
+        [SerializeField] private Vector2 contagionDelay = Vector2.zero;
 
-
-        [Tooltip("Color (en gamma) de los marcados.")]
+        [Tooltip("Color (en gamma) de los infectados que aún andan, si tardan en caer.")]
         [SerializeField] private Color markedTint = new Color(0.55f, 0.56f, 0.6f);
 
         [Header("Miedo (huir de los que caen)")]

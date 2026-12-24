@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: death_mark
   displayName: "Marca de la muerte"
-  description: "Los que mata la magia infectan a los de al lado, que caen a los pocos segundos. Los infectados no infectan a nadie más."
+  description: "Los que mata la magia infectan a los de al lado, que caen al instante. Los infectados no infectan a nadie más."
   icon: {fileID: 0}
   branch: 8
   nodePosition: {x: 2.4, y: -3.3}
@@ -22,7 +22,7 @@ MonoBehaviour:
   keystone: 1
   flavor: "Bastó con que estuviera cerca."
   displayNameEn: "Mark of Death"
-  descriptionEn: "Those killed by magic infect the people beside them, who fall within seconds. The infected infect no one else."
+  descriptionEn: "Those killed by magic infect the people beside them, who drop dead at once. The infected infect no one else."
   flavorEn: "Being near was enough."
   baseCost: 2000
   costGrowth: 3.7

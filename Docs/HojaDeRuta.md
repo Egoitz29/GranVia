@@ -170,8 +170,8 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   - **Marca de la muerte** (magia): quien muere por la magia infecta a cada vecino a menos de 2 m con un 12, 21 o 30 %.
     **Un infectado no infecta a nadie**: no hay cadenas.
 - [x] **T7. Marca de la muerte (contagio).** Quien muere por la magia puede marcar a los que tiene cerca
-  (se compara cada vivo con los muertos nuevos del frame, que son pocos). Los marcados se vuelven grises, siguen andando
-  un tiempo y caen, sin contagiar a nadie más.
+  (se compara cada vivo con los muertos nuevos del frame, que son pocos). Los marcados caen en ese mismo instante, sin
+  contagiar a nadie más. Si `contagionDelay` no es 0 (`CrowdSimulationConfig`), antes andan grises ese tiempo.
 - [x] **T8. Mejoras del contagio.** Probabilidad, radio y tiempo hasta caer. Las cadenas se han quitado, y la rama
   antigua (Aliento helado, Mal fulminante, Plaga) no está en ningún árbol: solo queda la Marca, como pacto.
 - [ ] **T8b. Mirar la demo de Unharvest (referencia).** Cuando esté instalada, abrirla y fijarse

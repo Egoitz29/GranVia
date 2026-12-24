@@ -238,8 +238,9 @@ namespace GranVia.Crowd
     }
 
     /// <summary>
-    /// Marca de la muerte (contagio, T7). Activable: desactivada = sano. Un marcado se vuelve gris,
-    /// sigue andando y, cuando se le acaba <see cref="TimeLeft"/>, cae muerto, sin contagiar a nadie más.
+    /// Marca de la muerte (contagio, T7). Activable: desactivada = sano. Solo se usa si el contagio tarda
+    /// (<see cref="CrowdContagionSettings.Delay"/>): el marcado se vuelve gris, sigue andando y, cuando se le acaba
+    /// <see cref="TimeLeft"/>, cae muerto, sin contagiar a nadie más.
     /// </summary>
     public struct AgentMark : IComponentData, IEnableableComponent
     {
@@ -259,7 +260,7 @@ namespace GranVia.Crowd
         /// <summary>Distancia (m) a la que un muerto puede marcar.</summary>
         public float Radius;
 
-        /// <summary>Segundos (mínimo, máximo) que tarda un marcado en caer.</summary>
+        /// <summary>Segundos (mínimo, máximo) que tarda en caer un infectado. Cero: en el mismo instante.</summary>
         public float2 Delay;
 
         /// <summary>Factor sobre <see cref="Delay"/> (lo bajan las mejoras para que caigan antes).</summary>

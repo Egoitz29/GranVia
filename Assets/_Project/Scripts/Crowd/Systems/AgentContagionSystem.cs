@@ -10,16 +10,17 @@ namespace GranVia.Crowd
 {
     /// <summary>
     /// Marca de la muerte (T7), el pacto de la magia. Cada muerto por la magia (<see cref="AgentDeath.Infects"/>), una sola
-    /// vez, puede marcar a los vivos que tiene a menos de <see cref="CrowdContagionSettings.Radius"/> (con
-    /// <see cref="CrowdContagionSettings.Chance"/> de probabilidad cada uno). Un marcado se vuelve gris, sigue andando unos
-    /// segundos y cae. Los que caen así no marcan a nadie: un solo salto, para que no se vacíe la calle sola.
+    /// vez, puede infectar a los vivos que tiene a menos de <see cref="CrowdContagionSettings.Radius"/> (con
+    /// <see cref="CrowdContagionSettings.Chance"/> de probabilidad cada uno). El infectado cae en ese mismo instante, con sus
+    /// colores; solo si <see cref="CrowdContagionSettings.Delay"/> no es cero queda marcado, gris y andando, hasta que se le
+    /// acaba. Los que caen así no infectan a nadie: un solo salto, para que no se vacíe la calle sola.
     ///
     /// Tres jobs con Burst y sin cambios estructurales (todo son componentes activables):
     ///  1. <see cref="CollectSourcesJob"/>: recoge los muertos nuevos que aún no han contagiado.
     ///  2. <see cref="CountdownMarksJob"/> (paralelo, solo chunks con marcados): cada marcado descuenta su
-    ///     tiempo y, al acabar, muere.
+    ///     tiempo y, al acabar, muere. Sin espera no hay marcados y no hace nada.
     ///  3. <see cref="SpreadJob"/> (paralelo): si hay muertos nuevos, cada vivo sin marcar mira si alguno está
-    ///     cerca y tira el dado. Si no los hay (casi siempre), no hace nada.
+    ///     cerca, tira el dado y, si le toca, cae. Si no los hay (casi siempre), no hace nada.
     /// Los muertos nuevos por frame son pocos (decenas), así que comparar cada vivo con ellos sale
     /// más barato que mantener otra rejilla espacial.
     /// </summary>
@@ -128,13 +129,22 @@ namespace GranVia.Crowd
             state.Dependency = new SpreadJob
             {
                 Sources = _sources.AsDeferredJobArray(),
-                DeathHandle = SystemAPI.GetComponentTypeHandle<AgentDeath>(true),
+                DeathHandle = SystemAPI.GetComponentTypeHandle<AgentDeath>(),
                 MarkHandle = SystemAPI.GetComponentTypeHandle<AgentMark>(),
                 TintHandle = SystemAPI.GetComponentTypeHandle<AgentTint>(),
                 TransformHandle = SystemAPI.GetComponentTypeHandle<LocalTransform>(true),
                 Settings = contagion,
                 Seed = math.hash(new uint2(settings.RandomSeed, _frame)),
             }.ScheduleParallel(_agentQuery, state.Dependency);
+        }
+
+        /// <summary>Cómo muere un infectado.</summary>
+        internal static AgentDeath Infected(AgentDeath death)
+        {
+            death.ContagionGeneration = 1;
+            death.Infects = false; // Un solo salto: el infectado no infecta.
+            death.Bloodless = true; // La marca mata por dentro: ni salpicadura ni mancha.
+            return death;
         }
     }
 
@@ -220,11 +230,7 @@ namespace GranVia.Crowd
                 marks[i] = mark;
                 if (mark.TimeLeft <= 0f)
                 {
-                    AgentDeath death = deaths[i];
-                    death.ContagionGeneration = 1;
-                    death.Infects = false; // Un solo salto: el infectado no infecta.
-                    death.Bloodless = true; // La marca mata por dentro: ni salpicadura ni mancha.
-                    deaths[i] = death;
+                    deaths[i] = AgentContagionSystem.Infected(deaths[i]);
                     chunk.SetComponentEnabled(ref DeathHandle, i, true);
                     chunk.SetComponentEnabled(ref MarkHandle, i, false);
                 }
@@ -232,12 +238,12 @@ namespace GranVia.Crowd
         }
     }
 
-    /// <summary>Marca a los vivos sin marcar que están cerca de los muertos nuevos.</summary>
+    /// <summary>Infecta a los vivos sin marcar que están cerca de los muertos nuevos: caen ya o, si hay espera, quedan marcados.</summary>
     [BurstCompile]
     public struct SpreadJob : IJobChunk
     {
         [ReadOnly] public NativeArray<ContagionSource> Sources;
-        [ReadOnly] public ComponentTypeHandle<AgentDeath> DeathHandle;
+        public ComponentTypeHandle<AgentDeath> DeathHandle;
         public ComponentTypeHandle<AgentMark> MarkHandle;
         public ComponentTypeHandle<AgentTint> TintHandle;
         [ReadOnly] public ComponentTypeHandle<LocalTransform> TransformHandle;
@@ -253,7 +259,8 @@ namespace GranVia.Crowd
             }
 
             NativeArray<AgentMark> marks = chunk.GetNativeArray(ref MarkHandle);
-            NativeArray<AgentTint> tints = default; // Solo se pide si se marca a alguien: pedirlo vuelve a mandar su color a la gráfica.
+            NativeArray<AgentDeath> deaths = default; // Estos dos, solo si le toca a alguien: pedir el color vuelve a mandarlo a la gráfica.
+            NativeArray<AgentTint> tints = default;
             NativeArray<LocalTransform> transforms = chunk.GetNativeArray(ref TransformHandle);
             float radiusSq = Settings.Radius * Settings.Radius;
 
@@ -279,10 +286,20 @@ namespace GranVia.Crowd
                         continue;
                     }
 
-                    marks[i] = new AgentMark
+                    float delay = random.NextFloat(Settings.Delay.x, math.max(Settings.Delay.x, Settings.Delay.y)) * math.max(Settings.DelayScale, 0f);
+                    if (delay <= 0f)
                     {
-                        TimeLeft = random.NextFloat(Settings.Delay.x, math.max(Settings.Delay.x, Settings.Delay.y)) * math.max(Settings.DelayScale, 0f),
-                    };
+                        if (!deaths.IsCreated)
+                        {
+                            deaths = chunk.GetNativeArray(ref DeathHandle);
+                        }
+
+                        deaths[i] = AgentContagionSystem.Infected(deaths[i]);
+                        chunk.SetComponentEnabled(ref DeathHandle, i, true);
+                        break;
+                    }
+
+                    marks[i] = new AgentMark { TimeLeft = delay };
                     chunk.SetComponentEnabled(ref MarkHandle, i, true);
                     if (!tints.IsCreated)
                     {
