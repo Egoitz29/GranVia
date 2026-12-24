@@ -457,7 +457,7 @@ namespace GranVia.Environment
                 bool awning = random.NextDouble() < 0.45;
                 Color cloth = Awnings[random.Next(Awnings.Length)];
                 mesh.Panel(face, left, right, 0f, GroundFloor - 0.8f, -inset, FacadeMaterial.Shop, frame,
-                    new Vector4(Mathf.Repeat((spec.Seed % 977) / 977f + i * 0.13f, 1f), right - left, GroundFloor - 0.8f, 0f));
+                    new Vector4(ShopSeed(spec.Seed, i), right - left, GroundFloor - 0.8f, 0f));
                 if (awning && !(main && spec.Marquee && u0 + bay > width * 0.22f && u0 < width * 0.78f))
                 {
                     BuildingGenerator.Awning(mesh, face, left - 0.1f, right + 0.1f, awningTop - 0.95f, awningTop, 1.7f, cloth, 0.42f);
@@ -495,6 +495,12 @@ namespace GranVia.Environment
         {
             CityPalette.ToldoRojo, CityPalette.CartelAzul, CityPalette.ToldoVerde, CityPalette.Mostaza, CityPalette.Pizarra,
         };
+
+        /// <summary>Semilla suelta de cada tienda: con pasos iguales, los escaparates de una fachada se apagarían en orden.</summary>
+        private static float ShopSeed(int seed, int bay)
+        {
+            return Mathf.Repeat(Mathf.Sin((seed % 977) * 12.9898f + bay * 78.233f) * 4375.85f, 1f);
+        }
 
         /// <summary>Pilar de los bajos, con basa y capitel de un bloque.</summary>
         private static void Pier(CityMesh mesh, in CityFace face, float u0, float u1, Color stone, Color band, float inset, bool detailed)

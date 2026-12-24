@@ -196,6 +196,20 @@ Shader "GranVia/City/Facade"
                  : i == 4 ? C_CARTEL_AZUL : i == 5 ? C_CARTEL_AMARILLO : C_CREMA;
         }
 
+        // Parte de los vecinos con la luz dada: algo más que los vivos, para que la noche no se quede a oscuras de golpe;
+        // con la calle vacía, ninguna. La misma cuenta en ventanas, escaparates y rascacielos de las tres ciudades.
+        float LightsAlive() { return min(_CityAlive * 1.35, 0.98); }
+
+        // ¿Encendida? order (0..1): cuándo se enciende al caer la tarde, cada una a su hora entre el ocaso y la noche;
+        // resident (0..1): su vecino, que al faltar la apaga para siempre.
+        float WindowOn(float order, float resident)
+        {
+            return saturate((_CityNight - 0.08 - 0.55 * order) * 6.0) * step(resident, LightsAlive());
+        }
+
+        // Luz de una habitación (h 0..1): del amarillo de ventana al de farola y, unas pocas, el azul de una tele.
+        float3 LampColor(float h) { return h > 0.94 ? C_CRISTAL : lerp(C_VENTANA, C_FAROLA, frac(h * 6.7)); }
+
         // Habitación fingida detrás del cristal, en colores planos. uv 0..1 en la ventana, size en metros,
         // viewTS hacia dentro (-z). Devuelve el color de lo que se ve y, en w, cuánto le llega de la lámpara.
         float4 Room(float2 uv, float2 size, float3 viewTS, float seed, float depth)
@@ -429,9 +443,10 @@ Shader "GranVia/City/Facade"
                 glass += (sky * 0.22 + 0.04 * dayLight) * gleam;
             }
 
-            float turnOn = saturate((_CityNight - 0.5 * frac(h * 5.3)) * 5.0);
-            float lit = step(h, 0.62) * step(frac(h * 91.7 + seed), _CityAlive * 0.98) * turnOn * step(0.12, hFloor);
-            float3 office = lerp(C_VENTANA, C_CORNISA, step(0.5, frac(h * 13.0))) * (masonry ? 1.0 : 0.85);
+            // De lejos, cuando la rejilla se funde, la media de todas en vez de un azar por píxel que parpadearía.
+            float lit = step(h, 0.62) * step(0.12, hFloor) * WindowOn(frac(h * 157.3), frac(h * 91.7 + seed));
+            lit = lerp(lit, 0.55 * saturate((_CityNight - 0.08) * 1.6) * LightsAlive(), far);
+            float3 office = lerp(LampColor(frac(h * 43.1)), lerp(C_VENTANA, C_FAROLA, 0.5), far) * (masonry ? 1.0 : 0.85);
             glass += office * lit * _WindowGlow * 0.9;
 
             float mask = lerp(glassMask, masonry ? 0.32 : 0.7, far);
@@ -683,12 +698,17 @@ Shader "GranVia/City/Facade"
                 float isFrame = saturate(((shop ? 0.12 : 0.14) - bar) / pixel + 0.5);
 
                 // Encendida: solo si sigue vivo quien vive ahí; unas pocas no se encienden nunca.
-                float turnOn = saturate((_CityNight - 0.55 * frac(seed * 5.3)) * 6.0);
-                float lit = step(seed, _CityAlive * 0.98) * turnOn * (shop ? 1 : step(0.22, frac(seed * 91.7)));
-                float3 lampColor = lerp(C_VENTANA, PAL(0xFFB86B), frac(seed * 43.1));
-                if (!shop && frac(seed * 23.9) > 0.94)
+                // Los escaparates abren la noche: se encienden en la primera mitad.
+                float lit = WindowOn(frac(seed * 157.3) * (shop ? 0.5 : 1.0), seed) * (shop ? 1 : step(0.22, frac(seed * 91.7)));
+                float lampPick = frac(seed * 43.1);
+                float3 lampColor = LampColor(shop ? lampPick * 0.94 : lampPick);
+                if (shop && frac(seed * 23.9) > 0.8)
                 {
-                    lampColor = C_CRISTAL * (0.8 + 0.2 * step(0.5, frac(_Time.y * 1.3 + seed * 9.0))); // Una tele.
+                    lampColor = lerp(lampColor, lampPick < 0.5 ? C_NEON_ROSA : C_NEON_CIAN, 0.7); // Una de cada cinco tiendas, con luz de neón.
+                }
+                else if (!shop && lampPick > 0.94)
+                {
+                    lampColor *= 0.8 + 0.2 * step(0.5, frac(_Time.y * 1.3 + seed * 9.0)); // Una tele.
                 }
 
                 float dayLight = saturate(dot(_CitySkyHorizon.rgb, 0.333) * 1.5);
