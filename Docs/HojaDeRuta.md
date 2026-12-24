@@ -106,10 +106,17 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   - **Efectos de las mejoras nuevas:**
     - Tajo devastador: el radio de los críticos pasa de ×2 a ×5.
     - ★Guadaña errante: con la guadaña en la mano, Q la lanza como un búmeran; corta a la ida y a la vuelta. Cinco niveles: cada uno, 4 m más de alcance y un 15 % más grande.
-    - ★Oleada negra (rama de magia del árbol nuevo, solo en el Laboratorio; pide la Bandada de la Muerte): con la mano o el
-      báculo, Q lanza la bandada entera hacia donde miras y mata a quien cruza. Cinco niveles: de 25 m × 6 m de
+    - ★Oleada negra (rama de magia del árbol nuevo, solo en el Laboratorio; pide la Bandada de la Muerte): con cualquier
+      arma, X lanza la bandada entera hacia donde miras y mata a quien cruza. Cinco niveles: de 25 m × 6 m de
       ancho a 65 m × 14 m. Los cuervos tardan 1,5–2,7 s en llegar desde el corro. Recarga: 12 s.
       «Mancha que crece» la ensancha y «Sin aliento» acorta la recarga. Script: `CityLife.Charge.cs`; en las capturas, `oleada`.
+    - **Conjuros** (los dos árboles): con cualquier arma, cada uno con su tecla. Script: `Abilities/DeathAbilities.cs`.
+      «Sin aliento» les acorta la recarga y «Mancha que crece» amplía los dos primeros.
+      - Hálito helado (inicio), C: un soplo de 9 m hacia delante que se lleva a 6 personas, +3 por nivel. Cinco niveles. Recarga: 9 s.
+      - Danza macabra (media partida), V: quienes estén donde apuntas (5 m, +1 por nivel) bailan 3 s y caen con la última campanada. Cuatro niveles. Recarga: 24 s.
+      - ★Hora final (final de la partida), Z: una onda sale de tus pies y mata a todos los que alcanza (16 m, +4 por nivel). Tres niveles. Recarga: 75 s.
+    - **Teclas de las habilidades:** clic derecho, sombra; G, granada; C, hálito; V, danza; X, oleada; Z, hora final; Q, guadaña errante
+      (la única que pide arma: su ficha solo sale con la guadaña en la mano). Todas en la columna de abajo a la izquierda (`Abilities/AbilityHud.cs`).
     - Sombra hambrienta: la sombra siega un 15 % más rápido por nivel.
     - ★Noche cerrada: la sombra dura el doble.
     - ★Peste negra: la marca llega ×1,5 más lejos.

@@ -286,38 +286,36 @@ La meta que ponía aquí de ejemplo, 60 FPS en la matanza, se cumple con holgura
 ganar margen, o para equipos más flojos.
 
 1. **El fallo que queda del juego compilado**, el de los hilos de las almas (apartado 6). Es un material, pero cambia lo que se ve.
-2. **Lo que queda del marcador.** Ya cuesta entre un 30 y un 40 % menos (justo debajo de esta lista). El número de almas, mientras da el
-   salto, aún se compone cinco veces por fotograma: quitarlo daría como mucho 0,1 ms, calculado sin probarlo.
-3. **El miedo y el recuento de vecinos, en una sola pasada**, como el andar. Son otros dos recorridos de toda la multitud por fotograma.
+2. **El miedo y el recuento de vecinos, en una sola pasada**, como el andar. Son otros dos recorridos de toda la multitud por fotograma.
 
 No queda un gasto grande. En la matanza, con el perfilador puesto y antes de dibujar aparte los muñecos, el hilo principal se repartía
 entre dibujar (3,7 ms), los muñecos (1,8), la física (1,5) y los scripts (2).
 
-### Los textos del marcador se componen una sola vez (23 de diciembre)
+### El marcador se guarda ya compuesto (24 de diciembre)
 
-Casi todo lo que costaba la interfaz eran los textos: Unity compone cada uno cada vez que se pinta, y con la sombra son cinco veces por
-fotograma. Ahora `HudTextCache` (nuevo) guarda el dibujo de cada texto en una textura, y `HudPainter.Text` pinta la sombra, el halo y la
-letra con esa misma imagen. Solo se vuelve a componer lo que cambia (una cifra), y una vez en lugar de cinco.
+Casi todo lo que costaba la interfaz eran los textos: Unity compone cada uno cada vez que se pinta, y con la sombra y el halo son cinco
+veces por fotograma. Ahora cada texto es una malla con sus cinco capas (`HudText`, nuevo) que solo se rehace cuando cambia. Las barras, los
+marcos y la mira también se guardan (`TreeBatch` con `keep`): el cargador de la minigun son 300 rayas y a cada disparo cambia una.
 
-Milisegundos por fotograma de toda la interfaz en el hilo principal. Juego compilado a 1920×1080 en un portátil con RTX 5060, tres
-partidas en `Laboratorio`, cambiando de una manera a la otra cada medio segundo dentro de la misma partida:
+Milisegundos por fotograma de todos los `OnGUI` en el hilo principal. Juego compilado a 1920×1080, en el PC de los otros apartados y en
+`GranViaCrowd`, cambiando de una manera a otra cada 15 fotogramas dentro de la misma partida:
 
-| | Antes | Ahora |
-|---|---|---|
-| En calma | 0,88 | 0,51 |
-| Matanza con la minigun | 1,10 | 0,78 |
-| Después, con los cuerpos en el suelo | 0,97 | 0,59 |
-| Fotograma entero, en calma | 10,1 | 10,1 |
-| Fotograma entero, matanza | 12,0 | 12,0 |
+| | IMGUI | Textos en una textura | Ahora |
+|---|---|---|---|
+| En calma | 0,49 | 0,20 | 0,16 |
+| Matanza con la minigun | 0,90 | 0,59 | 0,29 |
 
-- **En ese portátil no sube los FPS**: el ahorro es del hilo principal y el fotograma entero dura lo mismo. En el PC de los otros
-  apartados está sin medir.
-- **Se ve igual.** Con el tiempo parado, tres escenas a 720p, 1080p y 1440p: lo que cambia más de 8 tonos de 255 es lo mismo
-  que cambia entre dos fotos de la misma versión, sobre todo el anillo del medallón, que gira. Aparte, 500 textos al azar a 1080p: las letras
-  caen en los mismos píxeles, con 3 tonos de diferencia como mucho. A 720p y 1440p, uno de cada 500 sale movido un píxel.
-- El sello de la Lista y el salto del número de almas van girados o ampliados: se pintan como antes, porque así salen más finos.
-- Las letras ya son del mismo color en el editor y en el juego compilado: antes, compiladas, salían más oscuras.
-- De lo demás que se sospechaba: la pasada de *Layout*, 0,006 ms; medir textos, 0,03; las formas, entre 0,1 y 0,2.
+- La columna del medio es `HudTextCache`, la primera versión, del 23 de diciembre: guardaba el dibujo de los textos, pero no las formas.
+- **Los FPS apenas lo notan**: el fotograma de la matanza dura unos 9,5 ms y entre dos partidas iguales hay más diferencia que lo que se
+  ahorra.
+- **Se ve igual en el juego compilado.** Con el tiempo parado, 15 momentos de la partida y la rueda de armas: 3 o 4 tonos de 255 como
+  mucho, menos que entre dos fotos de la misma versión. El menú de pausa y los ajustes no se han comparado.
+- **En el editor** Unity coloca las letras con otro generador, que redondea: el borde cambia un poco, sobre todo en los textos largos.
+  Mirado en una página de prueba, no en una partida.
+- Las letras son del mismo color en el editor y en el juego compilado.
+- `HudText` no hace caso de `GUI.color` ni de los recortes de `GUI.BeginGroup`: hoy no los usa nadie que pinte con `HudPainter`. Si a un texto
+  le falta alguna letra o lleva saltos de línea, lo pinta IMGUI como antes.
+- Siguen con GL las formas del árbol de mejoras, y en IMGUI el panel del laboratorio.
 
 ## 8. Probado y descartado
 
@@ -326,8 +324,8 @@ partidas en `Laboratorio`, cambiando de una manera a la otra cada medio segundo 
 - Gráficos: MSAA, sombras y resolución no cambian los FPS en este PC. En uno con peor gráfica habría que volver a medir.
 - Apagar la cámara aparte que pintaba los brazos: con el dibujado de antes, la matanza no iba más rápida sin ella. Con el de la fase 3
   sí, y por eso ya no existe (apartado 5).
-- Pintar las formas del marcador en una sola malla y los textos con un estilo común: ni 0,1 ms. Lo que costaba era componer cada texto
-  cada vez que se pinta, unas 60 veces por fotograma: arreglado guardándolos (apartado 7).
+- Rehacer en cada fotograma una sola malla con las formas del marcador, y los textos con un estilo común: ni 0,1 ms. Lo que sirve es
+  guardarlos y rehacer solo lo que cambia (apartado 7).
 - Quitar la pasada de *Layout* del marcador: sin diferencia.
 - Sacar de la física los sombreros, las gafas y los huesos de los cuerpos ya quietos: sin diferencia clara.
 - Separar los muñecos en jerarquías propias: sin diferencia.
