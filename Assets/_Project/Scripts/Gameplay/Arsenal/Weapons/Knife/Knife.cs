@@ -100,6 +100,8 @@ namespace GranVia.Gameplay
         private Vector2 _woundOffset = new Vector2(0f, 1.3f); // A un lado y altura (m), en alguien de estatura normal.
         private float _lungeLeft;
         private bool _wasInHand;
+        private bool _held;
+        private float _asked; // Hasta cuándo vale el último clic (ver Arsenal.ClickMemory).
 
         public Knife(Arsenal arsenal, FirstPersonPlayer player)
         {
@@ -122,14 +124,22 @@ namespace GranVia.Gameplay
             }
 
             _wasInHand = inHand;
+            if (trigger && !_held)
+            {
+                _asked = Time.time + Arsenal.ClickMemory;
+            }
+
+            _held = trigger;
             if (!inHand)
             {
+                _asked = 0f;
                 _lungeLeft = 0f;
                 return;
             }
 
-            if (trigger && view.CanAct && !rig.IsStabbing)
+            if ((trigger || Time.time < _asked) && view.CanAct && !rig.IsStabbing)
             {
+                _asked = 0f;
                 Begin(view, rig);
             }
 

@@ -23,7 +23,6 @@ namespace GranVia.Gameplay
         private float _nextShot;
         private float _nextScare;
         private int _shotCount;
-        private bool _held;
 
         public Minigun(Arsenal arsenal, FirstPersonPlayer player)
         {
@@ -57,15 +56,13 @@ namespace GranVia.Gameplay
             }
 
             bool ready = inHand && view.CanAct;
-            bool press = trigger && !_held;
-            _held = trigger;
             if (ready && reload && (Ammo < Magazine || _arsenal.InfiniteAmmo)) // Con balas sin fin (laboratorio), R la cambia igual: para verlo.
             {
                 StartReload(rig);
                 ready = false;
             }
 
-            if (ready && press && Ammo <= 0)
+            if (ready && trigger && Ammo <= 0) // También si ya se apretaba al sacarla: si no, giraba vacía sin recargar.
             {
                 _arsenal.Sounds.Empty();
                 StartReload(rig);

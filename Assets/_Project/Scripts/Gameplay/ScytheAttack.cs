@@ -85,6 +85,7 @@ namespace GranVia.Gameplay
         private DeathArmView _arm;
         private Entity _touchTarget;
         private float _readyTime;
+        private float _swingAsked; // Hasta cuándo vale el último clic con la guadaña en la mano (ver Arsenal.ClickMemory).
         private float _recoverStart;
         private float _recoverEnd;
 
@@ -205,6 +206,16 @@ namespace GranVia.Gameplay
                 _arm.UpdateTouchTarget((Vector3)targetFeet + Vector3.up * TouchHeight);
             }
 
+            // Un clic dado mientras se saca o acabando la recarga no se pierde. Con ella volando, es para llamarla.
+            if (mouse == null || GameInput.MenuOpen || GameInput.WheelOpen || Arsenal.Instance == null || !Arsenal.Instance.WieldsScythe || Lab.ScytheBoomerang.Busy)
+            {
+                _swingAsked = 0f;
+            }
+            else if (mouse.leftButton.wasPressedThisFrame && Cursor.lockState == CursorLockMode.Locked)
+            {
+                _swingAsked = Time.time + Arsenal.ClickMemory;
+            }
+
             if (mouse == null || camera == null || GameInput.MenuOpen || Time.time < _readyTime)
             {
                 return;
@@ -216,7 +227,7 @@ namespace GranVia.Gameplay
             }
 
             bool held = holdToReap && mouse.leftButton.isPressed;
-            if (!mouse.leftButton.wasPressedThisFrame && !held)
+            if (!mouse.leftButton.wasPressedThisFrame && !held && Time.time >= _swingAsked)
             {
                 return;
             }
@@ -237,12 +248,14 @@ namespace GranVia.Gameplay
             {
                 if (view.CanAct)
                 {
+                    _swingAsked = 0f;
                     StartSwing(view);
                 }
 
                 return;
             }
 
+            _swingAsked = 0f;
             bool started = firstPerson && EnsureArm()
                 ? TryStartTouch(camera, held)
                 : TryReap(camera, mouse, firstPerson);

@@ -101,6 +101,7 @@ namespace GranVia.Gameplay
         private float _nextScare;
         private float _nextSmoke;
         private bool _held;
+        private float _asked; // Hasta cuándo vale el último clic (ver Arsenal.ClickMemory).
         private bool _queued;
         private int _combo;
         private bool _fresh;
@@ -157,6 +158,7 @@ namespace GranVia.Gameplay
             bool ready = inHand && view.CanAct;
             bool press = trigger && !_held;
             _held = trigger;
+            _asked = !inHand || Stalled ? 0f : press ? Time.time + Arsenal.ClickMemory : _asked;
             if (ready && Stalled)
             {
                 if (Heat <= 0f && !rig.Cold) // Recién sacada ya la está arrancando.
@@ -169,8 +171,9 @@ namespace GranVia.Gameplay
             }
 
             // Cada clic, un tajo; a medio tajo queda en cola y sale en cuanto la espada empieza a volver.
-            if (ready && press)
+            if (ready && Time.time < _asked)
             {
+                _asked = 0f;
                 _queued = true;
             }
 

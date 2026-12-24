@@ -169,6 +169,12 @@ namespace GranVia.Gameplay
         private float _hitMarker;
         private float _grenadeTimer;
         private float _debugFireUntil;
+
+        /// <summary>Un clic dado un poco antes de poder usar el arma (acabando de recargarla o de sacarla) vale durante este rato (s).</summary>
+        internal const float ClickMemory = 0.25f;
+
+        private float _shotAsked; // Hasta cuándo vale el último clic de la pistola o la metralleta.
+        private bool _captureClick; // El clic que capturó el ratón no dispara hasta que se suelta.
         private int _grenadeCapacity;
         private bool _knifeOwned;
         private bool _chainsawOwned;
@@ -458,9 +464,12 @@ namespace GranVia.Gameplay
             if (!blocked)
             {
                 HandleSelection();
+                _view.Show(VisibleWeapon()); // Ya: si no, la recién elegida actuaba un fotograma con la de antes aún en la mano.
             }
 
-            bool trigger = debugFire || (Mouse.current != null && Mouse.current.leftButton.isPressed);
+            bool clicking = Mouse.current != null && Mouse.current.leftButton.isPressed;
+            _captureClick = clicking && (_captureClick || Cursor.lockState != CursorLockMode.Locked);
+            bool trigger = debugFire || (clicking && !_captureClick);
             _chainsaw.Tick(UsingChainsaw && playing, trigger && !blocked, Time.deltaTime);
             _knife.Tick(UsingKnife && playing, trigger && !blocked, Time.deltaTime);
             bool reloadKey = !blocked && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
@@ -468,6 +477,7 @@ namespace GranVia.Gameplay
             _launcher.Tick(UsingLauncher && playing, trigger && !blocked, reloadKey);
             if (blocked)
             {
+                _shotAsked = 0f;
                 return; // Con el ratón suelto, el clic es para capturarlo.
             }
 
@@ -496,10 +506,14 @@ namespace GranVia.Gameplay
                 TryReload(gun);
             }
 
-            bool held = mouse.leftButton.isPressed || debugFire;
             bool pressed = mouse.leftButton.wasPressedThisFrame || debugFire;
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                _shotAsked = Time.time + ClickMemory;
+            }
+
             bool automatic = gun.Automatic || (_scythe != null && _scythe.HoldToReap);
-            if (automatic ? !held : !pressed)
+            if (!pressed && !(automatic && trigger) && Time.time >= _shotAsked)
             {
                 return;
             }
@@ -509,6 +523,11 @@ namespace GranVia.Gameplay
                 if (pressed && !_view.IsReloading)
                 {
                     _sounds.Empty();
+                }
+
+                if (_view.CanAct)
+                {
+                    _shotAsked = 0f; // Ese clic ya ha servido: para recargar.
                 }
 
                 TryReload(gun);
@@ -525,6 +544,7 @@ namespace GranVia.Gameplay
             {
                 _nextShot = Mathf.Max(_nextShot, Time.time - Time.deltaTime) + gun.Interval;
                 Fire(gun, shots == 0);
+                _shotAsked = 0f;
                 if (!automatic)
                 {
                     break;
@@ -676,6 +696,7 @@ namespace GranVia.Gameplay
             }
 
             Current = weapon;
+            _shotAsked = 0f; // El clic era para la de antes.
             return true;
         }
 

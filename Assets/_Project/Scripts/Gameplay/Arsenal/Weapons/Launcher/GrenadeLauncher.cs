@@ -23,6 +23,7 @@ namespace GranVia.Gameplay
         private Material _shellMaterial;
         private float _nextShot;
         private bool _held;
+        private float _asked; // Hasta cuándo vale el último clic (ver Arsenal.ClickMemory).
 
         public GrenadeLauncher(Arsenal arsenal, FirstPersonPlayer player)
         {
@@ -50,6 +51,8 @@ namespace GranVia.Gameplay
             Ammo = Mathf.Min(Ammo, Magazine);
             bool press = trigger && !_held;
             _held = trigger;
+            _asked = !inHand ? 0f : press ? Time.time + Arsenal.ClickMemory : _asked;
+            bool asked = Time.time < _asked;
             rig.Trigger = inHand && trigger;
             rig.DrumClick ??= _arsenal.Sounds.CylinderClick;
             rig.Closed ??= _arsenal.Sounds.MagazineIn;
@@ -66,15 +69,17 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            if (press && Ammo <= 0)
+            if (asked && Ammo <= 0)
             {
+                _asked = 0f;
                 _arsenal.Sounds.Empty();
                 StartReload(rig);
                 return;
             }
 
-            if (press && Ammo > 0 && Time.time >= _nextShot)
+            if (asked && Ammo > 0 && Time.time >= _nextShot)
             {
+                _asked = 0f;
                 _nextShot = Time.time + m.interval;
                 Fire(view, rig, m);
             }
