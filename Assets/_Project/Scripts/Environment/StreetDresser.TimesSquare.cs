@@ -47,11 +47,16 @@ namespace GranVia.Environment
             }
 
             // La gente la rodea; el jugador y los cuerpos chocan con sus peldaños (cajas que suben).
-            for (float x = stepsX - run + 2.2f; x < stepsX; x += 3.6f)
+            foreach (Vector3 circle in StepsRing)
             {
-                for (float z = -width * 0.5f + 2.6f; z < width * 0.5f - 1f; z += 4.6f)
+                for (int corner = 0; corner < 4; corner++)
                 {
-                    Occupy(x, z, 2.9f);
+                    float sideX = corner % 2 == 0 ? 1f : -1f;
+                    float sideZ = corner < 2 ? 1f : -1f;
+                    if ((circle.x > 0f || sideX > 0f) && (circle.y > 0f || sideZ > 0f))
+                    {
+                        Occupy(stepsX - 0.5f * run + sideX * circle.x, sideZ * circle.y, circle.z);
+                    }
                 }
             }
 
@@ -60,7 +65,15 @@ namespace GranVia.Environment
                 float depth = run / 4f;
                 float cx = stepsX - depth * (k + 0.5f);
                 float h = 0.95f * (k + 1);
-                Block(Ground(cx, 0f), 0f, new Vector3(0f, 0.5f * h, 0f), new Vector3(depth, h, width), ~0);
+                Block(Ground(cx, 0f), 0f, new Vector3(0f, 0.5f * h, 0f), new Vector3(depth, h, width), ~Bodies);
+            }
+
+            // Los muertos, con cada peldaño: sobre esas cuatro cajas quedarían en el aire.
+            for (int k = 0; k < StepCount; k++)
+            {
+                float depth = run / StepCount;
+                float h = StepRise * (k + 1);
+                Block(Ground(stepsX - depth * (k + 0.5f), 0f), 0f, new Vector3(0f, 0.5f * h, 0f), new Vector3(depth, h, width), Bodies);
             }
 
             Spot("La escalinata roja", stepsX + 4.5f, 0f);
@@ -292,7 +305,11 @@ namespace GranVia.Environment
                     Vector3 along = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
                     Occupy(cx + along.x * 1.25f, cz + along.z * 1.25f, 1.2f);
                     Occupy(cx - along.x * 1.25f, cz - along.z * 1.25f, 1.2f);
-                    Block(cab.transform.position, heading, new Vector3(0f, 0.75f, 0f), new Vector3(1.9f, 1.5f, 4.9f), ~0);
+                    Block(cab.transform.position, heading, new Vector3(0f, 0.75f, 0f), new Vector3(1.9f, 1.5f, 4.9f), ~Bodies);
+
+                    // Los muertos, con el capó y el techo a su altura: sobre esa caja flotarían medio metro por encima del capó.
+                    Block(cab.transform.position, heading, new Vector3(0f, 0.52f, 0f), new Vector3(1.9f, 1.04f, 4.8f), Bodies);
+                    Block(cab.transform.position, heading, new Vector3(0f, 0.84f, -0.25f), new Vector3(1.7f, 1.68f, 2.4f), Bodies);
                     if (i == 0)
                     {
                         Spot("El taxi amarillo", cx, cz);
@@ -341,12 +358,27 @@ namespace GranVia.Environment
 
         // ---------------------------------------------------------------- Piezas
 
+        private const int StepCount = 12;
+        private const float StepRise = 0.33f;
+
+        /// <summary>
+        /// Lo que ocupa la escalinata para la gente: círculos (x, z, radio) desde su centro, repetidos a los cuatro lados.
+        /// A cada uno lo empuja solo el más cercano, hasta su borde: con estos, quien aparece encima al empezar acaba fuera.
+        /// Con una rejilla de círculos iguales iba a parar a los huecos de en medio y ahí seguía toda la partida, sin que se le
+        /// viera. Ninguno llega a 5 m: las hileras se abrirían como ante la fuente (CrowdLanes).
+        /// </summary>
+        private static readonly Vector3[] StepsRing =
+        {
+            new Vector3(0f, 0f, 4.9f), new Vector3(3.15f, 0f, 4.9f), new Vector3(2.85f, 4.4f, 4.9f),
+            new Vector3(1.85f, 5.35f, 4.9f), new Vector3(5.3f, 7.65f, 2.8f),
+        };
+
         /// <summary>La escalinata roja: peldaños de cristal rojo que se encienden de noche, de cara a +X.</summary>
         private static void RedSteps(CityMesh mesh, Vector3 front, float width, float run, bool detailed)
         {
-            const int steps = 12;
+            const int steps = StepCount;
             float depth = run / steps;
-            const float rise = 0.33f;
+            const float rise = StepRise;
             mesh.DefaultExtra = new Vector4(0f, 0f, 0f, 1f); // De noche, encendida.
             Color red = Color.Lerp(CityPalette.ToldoRojo, CityPalette.NeonRosa, 0.15f);
             for (int k = 0; k < steps; k++)

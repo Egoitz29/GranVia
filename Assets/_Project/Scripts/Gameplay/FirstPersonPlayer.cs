@@ -158,8 +158,9 @@ namespace GranVia.Gameplay
             _controller.slopeLimit = 50f;
             _controller.skinWidth = 0.04f;
 
-            // Los muertos no le estorban: ni tropieza con ellos ni se sube encima.
-            Physics.IgnoreLayerCollision(gameObject.layer, CrowdRagdoll.BodyLayer, true);
+            // Los muertos no le estorban: ni tropieza con ellos ni se sube encima. Solo a él: el mobiliario de la calle
+            // (StreetDresser) va en su misma capa, y ahí los cuerpos sí se apoyan.
+            _controller.excludeLayers = 1 << CrowdRagdoll.BodyLayer;
         }
 
         private void Start()

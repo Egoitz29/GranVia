@@ -751,6 +751,9 @@ namespace GranVia.Environment
         /// <summary>Capa de la forma de cada pieza (TagManager): la ven los rayos y no choca con nada.</summary>
         private static int ShotLayer => LayerMask.NameToLayer("Impactos");
 
+        /// <summary>Los muertos (TagManager), para las cajas que solo son para ellos.</summary>
+        private static int Bodies => 1 << LayerMask.NameToLayer("Muertos");
+
         /// <summary>Asiento y respaldo: centrado a <paramref name="z"/> del origen y mirando a +Z.</summary>
         private void Seating(Vector3 position, float yaw, float z, Vector2 size)
         {
