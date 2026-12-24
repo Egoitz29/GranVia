@@ -1473,6 +1473,12 @@ namespace GranVia.Crowd
         private readonly List<Collider> _halfHidden = new List<Collider>();
 
         /// <summary>
+        /// La cabeza de media persona, a su tamaño. La bola de siempre no llega a la coronilla, y tumbado de lado, sin el otro
+        /// hombro, la cabeza cuelga y se hundía en el suelo. Se crea con la primera mitad y se apaga al volver a estar entero.
+        /// </summary>
+        private CapsuleCollider _halfHead;
+
+        /// <summary>
         /// Lo deja en media persona: la mitad derecha (<paramref name="side"/> 1) o la izquierda (-1), cortada por el plano
         /// que pasa por la columna (ver <see cref="CrowdHalfMesh"/>). La otra mitad es otro muñeco igual, en la misma pose,
         /// con la mitad contraria. El brazo y la pierna del otro lado se quedan sin collider (no se ven: no pueden apoyar
@@ -1512,6 +1518,20 @@ namespace GranVia.Crowd
                     piece.enabled = false;
                     _halfHidden.Add(piece);
                 }
+            }
+
+            if (head != null && CrowdHalfMesh.TryGetHead(half, out Vector3 headCenter, out float headRadius, out float headHeight))
+            {
+                if (_halfHead == null)
+                {
+                    _halfHead = head.gameObject.AddComponent<CapsuleCollider>();
+                    _halfHead.direction = 1;
+                }
+
+                _halfHead.center = headCenter;
+                _halfHead.radius = headRadius;
+                _halfHead.height = headHeight;
+                _halfHead.enabled = true;
             }
 
             // Se vence hacia fuera girando sobre los pies (cada pieza con la velocidad de ese giro) y se aparta un poco.
@@ -1598,6 +1618,11 @@ namespace GranVia.Crowd
             }
 
             _halfHidden.Clear();
+            if (_halfHead != null)
+            {
+                _halfHead.enabled = false;
+            }
+
             if (_half != 0)
             {
                 _half = 0;

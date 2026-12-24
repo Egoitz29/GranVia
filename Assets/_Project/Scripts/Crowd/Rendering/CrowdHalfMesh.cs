@@ -57,6 +57,7 @@ namespace GranVia.Crowd
 
             Cache.Clear();
             Planes.Clear();
+            Heads.Clear();
         }
 
         /// <param name="side">1: la mitad derecha del cuerpo; -1: la izquierda.</param>
@@ -371,7 +372,66 @@ namespace GranVia.Crowd
 
             mesh.bounds = source.bounds;
             Planes[mesh] = (point, keep, spine[2], spineBone[2]);
+            int headBone = skeleton.Head != null ? System.Array.IndexOf(bones, skeleton.Head) : -1;
+            if (headBone >= 0)
+            {
+                Heads[mesh] = HeadShape(outVertices, outWeights, outSkin, bindposes[headBone], headBone, point, keep);
+            }
+
             return mesh;
+        }
+
+        /// <summary>La media cabeza de cada media malla, en el espacio de su hueso: una cápsula a lo largo del hueso (su eje Y).</summary>
+        private static readonly Dictionary<Mesh, (Vector3 Center, float Radius, float Height)> Heads =
+            new Dictionary<Mesh, (Vector3, float, float)>();
+
+        /// <summary>Qué parte del ancho de la media cabeza es el radio: menos que entera, para que apenas salga por el corte.</summary>
+        private const float HeadRound = 0.8f;
+
+        private static (Vector3 Center, float Radius, float Height) HeadShape(List<Vector3> vertices, List<BoneWeight> weights,
+            List<bool> skin, Matrix4x4 toBone, int headBone, Vector3 point, Vector3 keep)
+        {
+            Vector3 side = toBone.MultiplyVector(keep).normalized;
+            Vector3 cut = toBone.MultiplyPoint3x4(point);
+            Vector3 low = Vector3.positiveInfinity;
+            Vector3 high = Vector3.negativeInfinity;
+            float width = 0f;
+            for (int v = 0; v < weights.Count; v++)
+            {
+                if (!skin[v] || weights[v].boneIndex0 != headBone || weights[v].weight0 < 0.5f)
+                {
+                    continue;
+                }
+
+                Vector3 p = toBone.MultiplyPoint3x4(vertices[v]);
+                low = Vector3.Min(low, p);
+                high = Vector3.Max(high, p);
+                width = Mathf.Max(width, Vector3.Dot(p - cut, side));
+            }
+
+            if (width <= 0f)
+            {
+                return default;
+            }
+
+            Vector3 middle = (low + high) * 0.5f;
+            float radius = width * HeadRound;
+            Vector3 center = middle + side * (width - radius - Vector3.Dot(middle - cut, side)); // Por fuera, justo hasta la oreja.
+            return (center, radius, high.y - low.y);
+        }
+
+        /// <summary>Cápsula que ocupa la media cabeza (ver <see cref="Heads"/>). False si no es una media malla con cabeza.</summary>
+        public static bool TryGetHead(Mesh half, out Vector3 center, out float radius, out float height)
+        {
+            center = Vector3.zero;
+            radius = height = 0f;
+            if (half == null || !Heads.TryGetValue(half, out var shape) || shape.Radius <= 0f)
+            {
+                return false;
+            }
+
+            (center, radius, height) = shape;
+            return true;
         }
 
         /// <summary>El plano del corte de cada media malla (en el espacio de la malla) y un punto del pecho con su hueso.</summary>
@@ -400,6 +460,9 @@ namespace GranVia.Crowd
         /// <summary>Lo que se mete hacia dentro cada tapa respecto a la que tiene delante, en partes del alto del tronco: algo más
         /// de un milímetro, lo justo para que no parpadeen y no se note.</summary>
         private const float LayerStep = 0.0014f;
+
+        /// <summary>En cuántas partes se divide cada tramo de la columna: los puntos de la tapa caen siempre en una de ellas.</summary>
+        private const int SpineMarks = 64;
 
         private struct Outline
         {
@@ -431,12 +494,11 @@ namespace GranVia.Crowd
 
             Vector2 Flat(Vector3 p) => new Vector2(Vector3.Dot(p - origin, front), Vector3.Dot(p - origin, up));
 
-            // El punto de la columna más cercano a p, y los huesos que lo mueven.
-            Vector3 Closest(Vector3 p, out BoneWeight bone)
+            // El punto de la columna más cercano a p, como marca: SpineMarks por tramo.
+            int Closest(Vector3 p)
             {
                 float best = float.MaxValue;
-                Vector3 result = spine[0];
-                bone = new BoneWeight { boneIndex0 = spineBone[0], weight0 = 1f };
+                int result = 0;
                 for (int i = 0; i + 1 < spine.Count; i++)
                 {
                     Vector3 a = spine[i];
@@ -447,16 +509,24 @@ namespace GranVia.Crowd
                     if (distance < best)
                     {
                         best = distance;
-                        result = candidate;
-                        int lower = spineBone[i];
-                        int upper = spineBone[i + 1];
-                        bone = lower == upper
-                            ? new BoneWeight { boneIndex0 = lower, weight0 = 1f }
-                            : new BoneWeight { boneIndex0 = lower, weight0 = 1f - t, boneIndex1 = upper, weight1 = t };
+                        result = i * SpineMarks + Mathf.RoundToInt(t * SpineMarks);
                     }
                 }
 
                 return result;
+            }
+
+            // Dónde está una marca de la columna, y los huesos que la mueven.
+            Vector3 OnSpine(int mark, out BoneWeight bone)
+            {
+                int i = Mathf.Min(mark / SpineMarks, spine.Count - 2);
+                float t = (mark - i * SpineMarks) / (float)SpineMarks;
+                int lower = spineBone[i];
+                int upper = spineBone[i + 1];
+                bone = lower == upper
+                    ? new BoneWeight { boneIndex0 = lower, weight0 = 1f }
+                    : new BoneWeight { boneIndex0 = lower, weight0 = 1f - t, boneIndex1 = upper, weight1 = t };
+                return Vector3.Lerp(spine[i], spine[i + 1], t);
             }
 
             // Hacia dónde queda el borde visto desde la columna, en el plano del corte (para la sección: a 1 del centro).
@@ -526,27 +596,51 @@ namespace GranVia.Crowd
                     continue;
                 }
 
+                // Todas las marcas que toca este contorno, y las articulaciones. Cada tramo pasa por las que tenga en medio: si el
+                // de delante y el de detrás se apoyaran en puntos distintos, al doblarse el cuerpo se abriría una rendija entre ellos.
+                var marks = new SortedSet<int>();
+                for (int i = 0; i < spine.Count; i++)
+                {
+                    marks.Add(i * SpineMarks);
+                }
+
+                foreach ((int a, int _, int _) in outline.Edges)
+                {
+                    marks.Add(Closest(vertices[a]));
+                }
+
+                var stops = new List<int>(marks);
                 foreach ((int a, int b, int subMesh) in outline.Edges)
                 {
                     // Si el borde es ropa, la tapa lleva su prenda en la UV1 (1 + su columna del atlas): el shader pinta de
                     // ese color la franja de fuera.
                     float cloth = outline.Kind == 0 || uvs[0] == null ? 0f : 1f + Mathf.Clamp01(uvs[0][a].x);
-                    Vector3 centerA = Closest(vertices[a], out BoneWeight boneA);
-                    Vector3 centerB = Closest(vertices[b], out BoneWeight boneB);
+                    int stopA = stops.BinarySearch(Closest(vertices[a]));
+                    int stopB = stops.BinarySearch(Closest(vertices[b]));
                     int start = vertices.Count;
-                    Add(centerA, a, false, Vector2.zero, cloth, boneA);                              // start
-                    Add(centerB, b, false, Vector2.zero, cloth, boneB);                              // start + 1
-                    Add(vertices[b], b, true, Section(vertices[b], centerB), cloth, weights[b]); // start + 2
-                    Add(vertices[a], a, true, Section(vertices[a], centerA), cloth, weights[a]); // start + 3
+                    Add(vertices[a], a, true, Section(vertices[a], OnSpine(stops[stopA], out _)), cloth, weights[a]); // start
+                    Add(vertices[b], b, true, Section(vertices[b], OnSpine(stops[stopB], out _)), cloth, weights[b]); // start + 1
+
+                    // De la columna, desde la altura de a hasta la de b: start + 2 en adelante.
+                    int direction = stopB >= stopA ? 1 : -1;
+                    int count = Mathf.Abs(stopB - stopA) + 1;
+                    for (int i = 0; i < count; i++)
+                    {
+                        Vector3 center = OnSpine(stops[stopA + i * direction], out BoneWeight bone);
+                        Add(center, a, false, Vector2.zero, cloth, bone);
+                    }
 
                     // Al revés que el borde (a → b) de los triángulos de esta mitad: la cara mira hacia la que falta.
                     List<int> triangles = subMeshes[subMesh];
-                    triangles.Add(start);
                     triangles.Add(start + 2);
-                    triangles.Add(start + 3);
-                    triangles.Add(start);
                     triangles.Add(start + 1);
-                    triangles.Add(start + 2);
+                    triangles.Add(start);
+                    for (int i = 0; i + 1 < count; i++)
+                    {
+                        triangles.Add(start + 2 + i);
+                        triangles.Add(start + 3 + i);
+                        triangles.Add(start + 1);
+                    }
                 }
             }
         }
