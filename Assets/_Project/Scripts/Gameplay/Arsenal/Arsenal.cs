@@ -876,8 +876,10 @@ namespace GranVia.Gameplay
         public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false, bool gibBodies = true)
         {
             Vector3 ground = center;
-            foreach (RaycastHit hit in Physics.RaycastAll(center + Vector3.up * 0.3f, Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            int count = RayAll(center + Vector3.up * 0.3f, Vector3.down, 12f);
+            for (int i = 0; i < count; i++)
             {
+                RaycastHit hit = _rayHits[i];
                 if (hit.rigidbody == null && (ground == center || hit.point.y > ground.y))
                 {
                     ground = hit.point;
@@ -921,6 +923,23 @@ namespace GranVia.Gameplay
             }
         }
 
+        private static RaycastHit[] _rayHits = new RaycastHit[64];
+
+        /// <summary>
+        /// Como <c>Physics.RaycastAll</c>, pero en <see cref="_rayHits"/> y sin crear una lista nueva por explosión (con balas malditas y la
+        /// minigun, 40 por segundo). Si un montón de cuerpos la llena, crece: no se pierde ningún choque.
+        /// </summary>
+        private static int RayAll(Vector3 from, Vector3 direction, float distance)
+        {
+            int count;
+            while ((count = Physics.RaycastNonAlloc(from, direction, _rayHits, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == _rayHits.Length)
+            {
+                _rayHits = new RaycastHit[_rayHits.Length * 2];
+            }
+
+            return count;
+        }
+
         /// <summary>
         /// Dónde estalla una granada que acierta de lleno a alguien: no en el pecho del primero, sino algo más adentro,
         /// entre la gente, como la de mano, que rueda hasta el medio. En el primero, la mitad de la explosión daba a la
@@ -936,8 +955,10 @@ namespace GranVia.Gameplay
             }
 
             along /= depth;
-            foreach (RaycastHit hit in Physics.RaycastAll(point, along, depth, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            int count = RayAll(point, along, depth);
+            for (int i = 0; i < count; i++)
             {
+                RaycastHit hit = _rayHits[i];
                 if (hit.rigidbody == null)
                 {
                     depth = Mathf.Min(depth, Mathf.Max(hit.distance - 0.25f, 0f));

@@ -130,7 +130,11 @@ namespace GranVia.Gameplay
         public static ChainsawSwingKind? DebugNextSwing { get; set; }
 
         /// <summary>Pruebas: qué hizo el último golpe (tajo y corte).</summary>
-        public static string LastCut { get; private set; } = "";
+        public static string LastCut => _lastCut.Kind == null ? "" : _lastCut.Missed ? $"{_lastCut.Kind}: al aire"
+            : $"{_lastCut.Kind}: {(_lastCut.Kind == ChainsawSwingKind.Vertical ? $"partido en dos (a {_lastCut.At:+0.00;-0.00} m de su eje)" : $"a {_lastCut.At:0.00} m")} (apuntando a {_lastCut.Aim:0.00} m; plano de la espada {_lastCut.Plane:F2})";
+
+        /// <summary>Los números de <see cref="LastCut"/>: el texto solo se escribe si una captura lo pide, no en cada corte.</summary>
+        private static (ChainsawSwingKind? Kind, bool Missed, float At, float Aim, Vector3 Plane) _lastCut;
 
         /// <summary>Pruebas: los pies del último cortado y hacia dónde miraba quien cortaba.</summary>
         public static Vector3 LastCutFeet { get; private set; }
@@ -315,7 +319,7 @@ namespace GranVia.Gameplay
             {
                 if (!CrowdCommands.TryFindAgentInCone(feet, forward, Reach + ChopSlack, HalfAngle, out victim, out found))
                 {
-                    LastCut = $"{rig.SwingKind}: al aire";
+                    _lastCut = (rig.SwingKind, true, 0f, 0f, default);
                     BiteSolid(eye, Reach); // No hay nadie: la hoja da en lo que haya.
                     return;
                 }
@@ -405,7 +409,7 @@ namespace GranVia.Gameplay
             float aimHeight = aimPoint.y - body.y;
             Vector3 push = (sweep * 0.6f + forward * 0.4f).normalized * Impulse;
             Vector3 point;
-            string cut;
+            float cutAt;
             bool killed;
             if (kind == ChainsawSwingKind.Vertical)
             {
@@ -419,7 +423,7 @@ namespace GranVia.Gameplay
                 float offset = Vector3.Dot(body - aimPoint, side);
                 point = body + Vector3.up * 1f;
                 killed = CrowdCommands.KillWithHalve(victim, point, forward * Impulse * 0.4f + Vector3.down * 0.6f, side);
-                cut = $"partido en dos (a {offset:+0.00;-0.00} m de su eje)";
+                cutAt = offset;
             }
             else
             {
@@ -435,7 +439,7 @@ namespace GranVia.Gameplay
                 height = Mathf.Clamp(height, 0.3f, 1.66f);
                 point = body + Vector3.up * height;
                 killed = CrowdCommands.KillWithSlash(victim, point, push, normal);
-                cut = $"a {height:0.00} m";
+                cutAt = height;
             }
 
             if (killed)
@@ -448,7 +452,7 @@ namespace GranVia.Gameplay
                 }
             }
 
-            LastCut = $"{kind}: {cut} (apuntando a {aimHeight:0.00} m; plano de la espada {planeNormal:F2})";
+            _lastCut = (kind, false, cutAt, aimHeight, planeNormal);
             LastCutFeet = body;
             LastCutForward = forward;
 
