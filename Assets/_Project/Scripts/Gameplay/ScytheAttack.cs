@@ -10,7 +10,7 @@ namespace GranVia.Gameplay
     /// Segar (T3): clic izquierdo sobre un peatón y muere. Al principio solo cae aquel al que apuntas;
     /// con la mejora de radio (<see cref="Radius"/> &gt; 0) mueren todos los que hay a esa distancia del
     /// punto apuntado, y entonces también se puede golpear el suelo. Tiene alcance máximo y recarga
-    /// entre golpes; deja en el suelo un anillo que se expande y se apaga. Fallar no gasta la recarga.
+    /// entre golpes. Fallar no gasta la recarga.
     ///
     /// En primera persona se mata TOCANDO (T6b): hay que acercarse a <c>reach</c> metros, la mano de
     /// la Muerte (<see cref="DeathArmView"/>) se estira y el peatón cae cuando llega el dedo. Se toca
@@ -28,7 +28,6 @@ namespace GranVia.Gameplay
     public sealed class ScytheAttack : MonoBehaviour
     {
         private const float GroundProbeHeight = 3f;
-        private const int RingSegments = 64;
 
         /// <summary>Con la siega continua, segundos entre intentos cuando no se acierta a nadie.</summary>
         private const float HoldRetryInterval = 0.1f;
@@ -78,15 +77,6 @@ namespace GranVia.Gameplay
         [Tooltip("Mantener pulsado para segar sin parar.")]
         [SerializeField] private bool holdToReap;
 
-        [Header("Efecto")]
-        [SerializeField] private Color ringColor = new Color(0.85f, 0.9f, 1f, 0.9f);
-        [SerializeField] private Color handRingColor = new Color(0.45f, 0.36f, 0.62f, 0.85f);
-        [SerializeField, Min(0.01f)] private float ringWidth = 0.12f;
-        [Tooltip("Segundos que tarda el anillo en expandirse hasta el radio.")]
-        [SerializeField, Min(0.01f)] private float ringExpandTime = 0.15f;
-        [Tooltip("Segundos que tarda el anillo en apagarse después.")]
-        [SerializeField, Min(0.01f)] private float ringFadeTime = 0.6f;
-
         /// <summary>Hasta dónde (m) busca la mano a los demás alrededor del tocado: base y lo que suma cada víctima.</summary>
         private const float HandRadius = 1.6f;
         private const float HandRadiusPerVictim = 0.2f;
@@ -97,7 +87,6 @@ namespace GranVia.Gameplay
         private float _readyTime;
         private float _recoverStart;
         private float _recoverEnd;
-        private Material _ringMaterial;
 
         /// <summary>Radio de la siega (m); 0 = un solo peatón. Lo cambiarán las mejoras.</summary>
         public float Radius
@@ -200,11 +189,6 @@ namespace GranVia.Gameplay
             if (_arm != null)
             {
                 _arm.Contact -= OnTouchContact;
-            }
-
-            if (_ringMaterial != null)
-            {
-                Destroy(_ringMaterial);
             }
         }
 
@@ -491,11 +475,6 @@ namespace GranVia.Gameplay
                 CrowdCommands.KillInRadius(center, killRadius, bloodless: true);
             }
 
-            // Matar a uno solo no deja aro en el suelo (ya se ve la tinta en el cuerpo); con radio, el aro marca hasta dónde llega.
-            if (killRadius > 0f)
-            {
-                SpawnRing(center, killRadius, ringColor);
-            }
             BeginRecovery(cooldown);
             return true;
         }
@@ -507,7 +486,6 @@ namespace GranVia.Gameplay
             {
                 float reachAround = HandRadius + HandRadiusPerVictim * HandVictims;
                 CrowdCommands.KillInRadius(center, reachAround, bloodless: true, maxVictims: HandVictims - 1);
-                SpawnRing(center, reachAround, handRingColor);
             }
 
             BeginRecovery(HandCooldown);
@@ -558,112 +536,6 @@ namespace GranVia.Gameplay
             return false;
         }
 
-        // ------------------------------------------------------------ Efecto
-
-        private void SpawnRing(Vector3 center, float ringRadius, Color color)
-        {
-            if (_ringMaterial == null)
-            {
-                Shader shader = Shader.Find("Sprites/Default");
-                if (shader == null)
-                {
-                    return;
-                }
-
-                _ringMaterial = new Material(shader);
-            }
-
-            var ringObject = new GameObject("Siega");
-            ringObject.transform.position = center;
-            var line = ringObject.AddComponent<LineRenderer>();
-            line.sharedMaterial = _ringMaterial;
-            line.loop = true;
-            line.useWorldSpace = true;
-            line.positionCount = RingSegments;
-            line.widthMultiplier = ringWidth;
-            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            line.numCapVertices = 0;
-
-            var ring = ringObject.AddComponent<ScytheRing>();
-            ring.Begin(line, center, ringRadius, color, ringExpandTime, ringFadeTime);
-        }
-
         // La recarga se pinta en el punto de mira (FirstPersonPlayer): un anillo que se llena alrededor del punto.
-    }
-
-    /// <summary>Anillo en el suelo que marca una siega: se expande hasta el radio y se apaga.</summary>
-    internal sealed class ScytheRing : MonoBehaviour
-    {
-        private const float LiftAboveGround = 0.06f;
-        private const float StartRadiusFraction = 0.2f;
-
-        private LineRenderer _line;
-        private Vector3[] _directions;
-        private float[] _groundOffsets;
-        private Vector3 _center;
-        private float _radius;
-        private Color _color;
-        private float _expandTime;
-        private float _fadeTime;
-        private float _age;
-
-        public void Begin(LineRenderer line, Vector3 center, float radius, Color color, float expandTime, float fadeTime)
-        {
-            _line = line;
-            _center = center;
-            _radius = radius;
-            _color = color;
-            _expandTime = expandTime;
-            _fadeTime = fadeTime;
-
-            // El anillo sigue el relieve: altura del suelo bajo cada punto del borde, una sola vez.
-            int count = line.positionCount;
-            _directions = new Vector3[count];
-            _groundOffsets = new float[count];
-            for (int i = 0; i < count; i++)
-            {
-                float angle = 2f * Mathf.PI * i / count;
-                _directions[i] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                Vector3 edge = center + _directions[i] * radius;
-                _groundOffsets[i] = Physics.Raycast(edge + Vector3.up * 3f, Vector3.down, out RaycastHit hit, 10f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    ? hit.point.y - center.y
-                    : 0f;
-            }
-
-            Apply();
-        }
-
-        private void Update()
-        {
-            _age += Time.deltaTime;
-            if (_age >= _expandTime + _fadeTime)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
-            Apply();
-        }
-
-        private void Apply()
-        {
-            float expand = Mathf.Clamp01(_age / _expandTime);
-            float eased = 1f - (1f - expand) * (1f - expand);
-            float currentRadius = _radius * Mathf.Lerp(StartRadiusFraction, 1f, eased);
-            float fade = Mathf.Clamp01((_age - _expandTime) / _fadeTime);
-
-            for (int i = 0; i < _directions.Length; i++)
-            {
-                // Mientras crece, la altura se interpola entre el centro y la medida en el borde.
-                float lift = _groundOffsets[i] * (currentRadius / _radius) + LiftAboveGround;
-                _line.SetPosition(i, _center + _directions[i] * currentRadius + Vector3.up * lift);
-            }
-
-            Color color = _color;
-            color.a *= 1f - fade;
-            _line.startColor = color;
-            _line.endColor = color;
-        }
     }
 }

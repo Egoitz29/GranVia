@@ -189,11 +189,6 @@ namespace GranVia.Gameplay
             hunter.From = _birdPosition[best];
             _hunters[best] = hunter;
 
-            if (Vector3.Distance(feet, eye.position) < FarHunt)
-            {
-                InkFx.Instance?.Enso((Vector3)feet + Vector3.up * 0.05f, 0.25f, 1.1f, 0.16f, InkFx.ShadowViolet, 0.3f, 0.7f, 0.5f);
-            }
-
             Caw(hunter.From);
         }
 
