@@ -73,13 +73,13 @@ namespace GranVia.EditorTools
 
             string map = SceneManager.GetActiveScene().name;
             SaveFiles.ConvertOldSave(); // Si no, la antigua volvería como partida de la Gran Vía al dar a Play.
-            if (!File.Exists(SavePath))
+            if (!SaveFiles.Exists(SavePath))
             {
                 Debug.Log($"No hay partida guardada de {map}.");
                 return;
             }
 
-            File.Delete(SavePath);
+            SaveFiles.Delete(SavePath); // También su copia: si no, volvería al dar a Play.
             Debug.Log($"Partida de {map} borrada. La próxima vez que des a Play en este mapa empezarás de cero.");
         }
 

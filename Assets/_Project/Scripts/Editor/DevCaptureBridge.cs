@@ -24,6 +24,7 @@ namespace GranVia.EditorTools
         private const string SizeKey = "GranVia.Capture.PreviousSize";
         private const string Folder = "Temp/GranViaCapture";
         private const string LimitKey = "GranVia.Capture.Limit";
+        private const string TimedOutKey = "GranVia.Capture.TimedOut";
         private const float TimeoutSeconds = 180f;
 
         private static double _nextPoll;
@@ -59,9 +60,22 @@ namespace GranVia.EditorTools
                 // En marcha: por si se queda colgada, se sale de Play pasado un rato.
                 if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0f) > SessionState.GetFloat(LimitKey, TimeoutSeconds))
                 {
-                    WriteStatus("se ha pasado el tiempo: saliendo de Play");
-                    EditorApplication.isPlaying = false;
-                    SessionState.EraseString(ScriptKey);
+                    if (!SessionState.GetBool(TimedOutKey, false))
+                    {
+                        SessionState.SetBool(TimedOutKey, true);
+                        WriteStatus("se ha pasado el tiempo: saliendo de Play");
+                    }
+
+                    if (EditorApplication.isPlayingOrWillChangePlaymode)
+                    {
+                        // La marca de captura se queda hasta estar fuera de Play (OnPlayModeChanged): al salir, el juego guarda,
+                        // y sin la marca guardaría la partida de la captura encima de la del jugador.
+                        EditorApplication.isPlaying = false;
+                    }
+                    else
+                    {
+                        Finish(); // No llegó a entrar en Play: nadie más quitaría la marca, y la siguiente partida no se guardaría.
+                    }
                 }
 
                 return;
@@ -92,6 +106,7 @@ namespace GranVia.EditorTools
             }
 
             SetCaptureResolution(script);
+            SessionState.EraseBool(TimedOutKey);
             SessionState.SetString(ScriptKey, script);
             SessionState.SetFloat(LimitKey, Limit(script));
             SessionState.SetFloat(StartKey, (float)EditorApplication.timeSinceStartup);
@@ -118,12 +133,19 @@ namespace GranVia.EditorTools
         {
             if (change == PlayModeStateChange.EnteredEditMode)
             {
-                RestoreResolution();
-                if (!string.IsNullOrEmpty(SessionState.GetString(ScriptKey, string.Empty)))
-                {
-                    SessionState.EraseString(ScriptKey);
-                    WriteStatus("terminada");
-                }
+                Finish();
+            }
+        }
+
+        /// <summary>Ya fuera de Play: se quita la marca de captura y se deja la vista Game como estaba.</summary>
+        private static void Finish()
+        {
+            RestoreResolution();
+            if (!string.IsNullOrEmpty(SessionState.GetString(ScriptKey, string.Empty)))
+            {
+                WriteStatus(SessionState.GetBool(TimedOutKey, false) ? "se ha pasado el tiempo: ya fuera de Play" : "terminada");
+                SessionState.EraseString(ScriptKey);
+                SessionState.EraseBool(TimedOutKey);
             }
         }
 

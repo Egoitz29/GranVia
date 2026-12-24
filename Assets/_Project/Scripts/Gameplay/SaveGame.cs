@@ -75,6 +75,7 @@ namespace GranVia.Gameplay
         private float _nextAutosave;
         private bool _savingPaused;
         private bool _untouchable;
+        private bool _startedOver;
         private UpgradeSystem _upgrades;
         private string _toast;
         private float _toastTime = -10f;
@@ -92,7 +93,7 @@ namespace GranVia.Gameplay
 
         public string SavePath => SaveFiles.PathFor(Map);
 
-        public bool HasSave => File.Exists(SavePath);
+        public bool HasSave => SaveFiles.Exists(SavePath);
 
         /// <summary>
         /// Lo básico de la partida de un mapa (nombre de su escena, p. ej. <see cref="SaveFiles.OriginalMap"/>) sin
@@ -102,8 +103,7 @@ namespace GranVia.Gameplay
         {
             summary = default;
             SaveFiles.ConvertOldSave();
-            string path = SaveFiles.PathFor(map);
-            SaveData data = File.Exists(path) ? ReadSave(path) : null;
+            SaveData data = SaveFiles.Read(SaveFiles.PathFor(map), ReadSave, out string path);
             if (data == null)
             {
                 return false;
@@ -144,7 +144,8 @@ namespace GranVia.Gameplay
             load &= !_untouchable;
             if (load && HasSave)
             {
-                _pending = ReadSave(SavePath);
+                _pending = SaveFiles.Read(SavePath, ReadSave, out string source);
+                SaveFiles.Repair(SavePath, source);
             }
         }
 
@@ -279,7 +280,7 @@ namespace GranVia.Gameplay
                 var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(path));
                 if (data == null || data.version > CurrentVersion)
                 {
-                    Debug.LogWarning($"SaveGame: la partida guardada no se puede leer (versión {data?.version}). Se empieza de cero.");
+                    Debug.LogWarning($"SaveGame: {path} no se puede leer (versión {data?.version}).");
                     return null;
                 }
 
@@ -287,12 +288,16 @@ namespace GranVia.Gameplay
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"SaveGame: no se pudo leer {path}: {exception.Message}. Se empieza de cero.");
+                Debug.LogWarning($"SaveGame: no se pudo leer {path}: {exception.Message}");
                 return null;
             }
         }
 
         // ------------------------------------------------------------ Guardar
+
+        /// <summary>Si en la partida ya ha pasado algo.</summary>
+        private static bool HasProgress(SaveData data) =>
+            data != null && (data.dead > 0 || data.totalEarned > 0 || data.souls > 0 || data.errands > 0);
 
         /// <summary>Guarda ahora. Con <paramref name="announce"/> lo dice en pantalla.</summary>
         public void Save(bool announce)
@@ -329,17 +334,20 @@ namespace GranVia.Gameplay
                 stats = GameEnding.Instance != null ? GameEnding.Instance.CaptureStats() : null,
             };
 
-            try
+            // Una partida vacía no pisa otra con progreso, salvo al volver a empezar a propósito. Solo se mira el disco si está vacía.
+            if (!_startedOver && !HasProgress(data) && HasProgress(SaveFiles.Read(SavePath, ReadSave, out _)))
             {
-                // Se escribe aparte y se sustituye: si algo falla a medias, la partida anterior sigue entera.
-                string temporary = SavePath + ".tmp";
-                File.WriteAllText(temporary, JsonUtility.ToJson(data, true));
-                if (File.Exists(SavePath))
+                if (announce)
                 {
-                    File.Delete(SavePath);
+                    ShowToast(Loc.T("Sin guardar: aún no hay nada nuevo y ya tienes una partida", "Not saved: nothing new yet and you already have a saved game"));
                 }
 
-                File.Move(temporary, SavePath);
+                return;
+            }
+
+            try
+            {
+                SaveFiles.Write(SavePath, JsonUtility.ToJson(data, true));
                 if (announce)
                 {
                     ShowToast($"{Loc.T("Partida guardada", "Game saved")} ({DateTime.Now.ToString("HH:mm", Culture)})");
@@ -355,7 +363,7 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Borra la partida guardada de este mapa (al empezar otra desde el final, o con Shift+F9).</summary>
+        /// <summary>Borra la partida guardada de este mapa y su copia (al empezar otra desde el final, o con Shift+F9).</summary>
         public void DeleteSave()
         {
             if (_untouchable)
@@ -363,12 +371,10 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            _startedOver = true;
             try
             {
-                if (File.Exists(SavePath))
-                {
-                    File.Delete(SavePath);
-                }
+                SaveFiles.Delete(SavePath);
             }
             catch (Exception exception)
             {
