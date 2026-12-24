@@ -10,6 +10,16 @@ namespace GranVia.Environment
     {
         public const string ResourcePath = "StreetKit";
 
+        /// <summary>El de los Campos Elíseos: los mismos materiales, árboles y monumentos, con su propio mobiliario.</summary>
+        public const string ParisResourcePath = "StreetKitParis";
+
+        /// <summary>El kit de cada mapa; si el suyo no está preparado, el de la Gran Vía.</summary>
+        public static StreetKit Load(StreetTheme theme)
+        {
+            StreetKit own = theme == StreetTheme.CamposEliseos ? Resources.Load<StreetKit>(ParisResourcePath) : null;
+            return own != null ? own : Resources.Load<StreetKit>(ResourcePath);
+        }
+
         [Header("Materiales")]
         public Material ground;
         public Material facade;

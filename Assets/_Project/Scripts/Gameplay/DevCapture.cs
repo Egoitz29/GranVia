@@ -27,6 +27,7 @@ namespace GranVia.Gameplay
     ///   ojos X Z GIRO CABECEO · cam X Y Z GIRO CABECEO · relativa DX DY DZ GIRO CABECEO (respecto al jugador)
     ///   oscuridad 0..1 (-1 = la real) · fps etiqueta · contar [N] (renderers activos y vistos, por malla) · ocultar TEXTO
     ///   sitio TEXTO [DISTANCIA] [ALTURA] [GIRO] (la cámara libre ante un sitio de la calle: fuente, quiosco, carrito…)
+    ///   grabar NOMBRE [FPS] [hud] · parar · mover X Y Z GIRO CABECEO SEGUNDOS [fijo] · mirar GRADOS SEGUNDOS · anochecer DE A SEGUNDOS (planos para vídeo, DevFilm)
     ///   muestrario [DISTANCIA] (la cámara ante el muestrario de estilo, StyleShowcase)
     ///   asustar RADIO (huyen los cercanos) · reparto (vivos por tramo de calle, para ver si se forman tapones)
     ///   muestrario DX DY DZ GIRO CABECEO (la cámara a esa distancia del centro del muestrario)
@@ -274,7 +275,12 @@ namespace GranVia.Gameplay
                     Log($"bandada: {(CityLife.HuntEnabled ? $"cada {CityLife.HuntInterval:0.0} s" : "apagada")}, cazados {CityLife.HuntKills}");
                     break;
 
-                case "oleada": // oleada : lanza la bandada entera hacia delante, como con X (antes: bandada N y esperar 3 s); dice si ha salido y los muertos de la anterior
+                case "oleada": // oleada [NIVEL] : (con NIVEL, como si estuviera comprada a ese nivel) lanza la bandada entera hacia delante, como con su tecla (antes: bandada N y esperar 3 s); dice si ha salido y los muertos de la anterior
+                    if (parts.Length > 1)
+                    {
+                        CityLife.ApplyCharge((int)Number(parts[1]), 1f, 0);
+                    }
+
                     Log($"oleada: la anterior {CityLife.LastChargeKills} muertos, sale {CityLife.TryCharge(Arsenal.Instance.View.Eye)}");
                     break;
 
@@ -333,6 +339,14 @@ namespace GranVia.Gameplay
                     Transform eye = Camera.main.transform;
                     Vector3 ahead = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
                     Arsenal.Instance.Blast(eye.position + ahead * float.Parse(parts[1], CultureInfo.InvariantCulture), Arsenal.Instance.BlastRadius, 10f);
+                    break;
+                }
+
+                case "explotaen": // explotaen DX DZ [RADIO] [FUERZA] : la explosión de la granada a esos metros de los pies del jugador, para verla con la cámara libre
+                {
+                    Vector3 feet = FindAnyObjectByType<FirstPersonPlayer>().transform.position;
+                    Arsenal.Instance.Blast(feet + new Vector3(Number(parts[1]), 0.6f, Number(parts[2])),
+                        parts.Length > 3 ? Number(parts[3]) : Arsenal.Instance.BlastRadius, parts.Length > 4 ? Number(parts[4]) : 10f);
                     break;
                 }
 
@@ -915,6 +929,31 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "grabar": // grabar NOMBRE [FPS] [hud] : empieza a guardar cada fotograma en NOMBRE/00000.jpg a ritmo fijo, sin el HUD o con él (DevFilm)
+                    Film.Begin(Path.Combine(folder, parts[1]), parts.Length > 2 ? (int)Number(parts[2]) : 60, parts.Length > 3 && parts[3] == "hud");
+                    break;
+
+                case "parar": // parar : acaba de grabar
+                    Film.End();
+                    Log($"grabados {Film.Frames} fotogramas");
+                    break;
+
+                case "mover": // mover X Y Z GIRO CABECEO SEGUNDOS [fijo] : la cámara libre va hasta ahí (sin esperar); con «fijo», sin arrancar ni frenar
+                    Film.Move(new Vector3(Number(parts[1]), Number(parts[2]), Number(parts[3])), Number(parts[4]), Number(parts[5]), Number(parts[6]), parts.Length > 7);
+                    break;
+
+                case "mirar": // mirar GRADOS SEGUNDOS : el jugador gira poco a poco (sin esperar)
+                    Film.Turn(Number(parts[1]), Number(parts[2]));
+                    break;
+
+                case "cabeza": // cabeza [DISTANCIA] [RECORRIDO] [SEGUNDOS] [GIRO] [ESPERA] : una cabeza cortada (antes, «cortar 1.45») entra rodando, se frena ante la cámara y le cae el sombrero
+                    Log($"cabeza: {Film.RollHead(parts.Length > 1 ? Number(parts[1]) : 1.6f, parts.Length > 2 ? Number(parts[2]) : 5f, parts.Length > 3 ? Number(parts[3]) : 2.6f, parts.Length > 4 ? Number(parts[4]) : 0f, parts.Length > 5 ? Number(parts[5]) : 0.4f)}");
+                    break;
+
+                case "anochecer": // anochecer DE A SEGUNDOS : la oscuridad pasa de una a otra (sin esperar)
+                    Film.Darken(Number(parts[1]), Number(parts[2]), Number(parts[3]));
+                    break;
+
                 case "oscuridad":
                     CityAtmosphere.Instance.DebugDarkness(Number(parts[1]));
                     break;
@@ -1398,6 +1437,10 @@ namespace GranVia.Gameplay
                     break;
             }
         }
+
+        private DevFilm _film;
+
+        private DevFilm Film => _film != null ? _film : _film = gameObject.AddComponent<DevFilm>();
 
         private int _deadBefore;
         private int _shattered;
@@ -2542,6 +2585,13 @@ namespace GranVia.Gameplay
         /// <summary>La cámara (con su pila: los brazos) a una textura, con el posprocesado y sin el HUD de OnGUI.</summary>
         private static void RenderCamera(Camera camera, int width, int height, string path)
         {
+            Texture2D pixels = RenderToTexture(camera, width, height);
+            File.WriteAllBytes(path, pixels.EncodeToPNG());
+            Destroy(pixels);
+        }
+
+        internal static Texture2D RenderToTexture(Camera camera, int width, int height)
+        {
             var descriptor = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24) { sRGB = true, msaaSamples = 1 };
             RenderTexture target = RenderTexture.GetTemporary(descriptor);
             try
@@ -2565,8 +2615,7 @@ namespace GranVia.Gameplay
                 pixels.ReadPixels(new Rect(0, 0, width, height), 0, 0);
                 pixels.Apply();
                 RenderTexture.active = active;
-                File.WriteAllBytes(path, pixels.EncodeToPNG());
-                Destroy(pixels);
+                return pixels;
             }
             finally
             {
@@ -2642,14 +2691,25 @@ namespace GranVia.Gameplay
         {
             Transform view = Camera.main.transform;
             Unity.Entities.Entity agent = Unity.Entities.Entity.Null;
-            for (float offset = 0f; offset < 25f && agent == Unity.Entities.Entity.Null; offset += 1f)
+            List<(int cameo, Unity.Entities.Entity agent)> famous = Cameos(out _); // A los famosos no se les parte en las pruebas.
+            for (float offset = 0f; offset < 60f && agent == Unity.Entities.Entity.Null; offset += 1f)
             {
                 CrowdCommands.TryPickAgent(new Ray(view.position, Quaternion.AngleAxis(offset, Vector3.up) * view.forward), 12f, out agent, out _);
+                if (famous.Exists(one => one.agent == agent))
+                {
+                    agent = Unity.Entities.Entity.Null;
+                }
             }
 
             if (agent == Unity.Entities.Entity.Null)
             {
                 CrowdCommands.TryFindAgentInCone(view.position, view.forward, 60f, 180f, out agent, out _); // Con poca gente: el más cercano.
+                if (famous.Exists(one => one.agent == agent))
+                {
+                    Log("partir: el más cercano es un famoso, no se parte");
+                    return;
+                }
+
             }
 
             if (!CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))

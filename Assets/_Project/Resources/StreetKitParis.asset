@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c26435a9cf922ab45908941bc89d4dc6, type: 3}
+  m_Name: StreetKitParis
+  m_EditorClassIdentifier: GranVia.Environment::GranVia.Environment.StreetKit
+  ground: {fileID: 2100000, guid: d4b8f8b6c2ef71046a3e6bb94263c992, type: 2}
+  facade: {fileID: 2100000, guid: ce66c6f6fed95a042b45ca04ffb6fae2, type: 2}
+  sky: {fileID: 2100000, guid: 4cbf497e198a9084ea69048e214b46e7, type: 2}
+  trees:
+  - {fileID: 1653750455547177816, guid: ef6363324cb5b784fb00a8c8e84e6132, type: 3}
+  - {fileID: 2507321691049097988, guid: a5f25cae96c48294884296f63bf90849, type: 3}
+  - {fileID: 2203063250394039289, guid: 92f3289e98616154690ae7b625f15f23, type: 3}
+  planter: {fileID: 1637539849255220954, guid: a8f8073b5f1f354419d6bca67f8ece74, type: 3}
+  streetLamp: {fileID: 505280389218541299, guid: 7857d0beaa724ab4aacceb832e412cd2, type: 3}
+  bench: {fileID: 5166935140933303101, guid: a24e3310fa08bc546ac526ebd3c16fb2, type: 3}
+  bollard: {fileID: 2691152520483185791, guid: 5cbe84dc42e442c4c9628aaf8f0740d5, type: 3}
+  litterBin: {fileID: 8223827462506882777, guid: adf33485c84b9f845b2aa5ef909df429, type: 3}
+  utilityBox: {fileID: 7098455722988011418, guid: 3b768e9aef6d9c44eb6e1dc86cacc7f1, type: 3}
+  kiosk: {fileID: 6743264083430342527, guid: 3ba05f4dca8a04645a6e8b845a4fb4dd, type: 3}
+  busStop: {fileID: 6814874822503562779, guid: d6ebac09b82c71f43bf39560f8caf327, type: 3}
+  metroEntrance: {fileID: 4724123515303921310, guid: 73af6f8e2ef57304d9a685dd6c7612c2, type: 3}
+  coffeeCart: {fileID: 5303214143922613463, guid: 0c80cd855810ace4fa3ccb729069d05c, type: 3}
+  terraceSet: {fileID: 5253115126917221134, guid: 6d75b32068784ab42bd8993826715370, type: 3}
+  parasol: {fileID: 4243898806291362825, guid: 28251ee35b5704e4b9f9e8dd040edfd3, type: 3}
+  bird: {fileID: 2100000, guid: 3acedf0387562c34fb1c37f4f41c6661, type: 2}
+  leafParticle: {fileID: 2100000, guid: 4e67f98d08a6d2a4b851a09146a69b90, type: 2}
+  fountain: {fileID: 2736777020702161815, guid: feba61fd95f7d5949a34f27d2b26e255, type: 3}
+  horseMonument: {fileID: 8626058125929710525, guid: 2b42c17d52ac20648baf3c348f60a8a9, type: 3}
