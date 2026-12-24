@@ -81,7 +81,7 @@ namespace GranVia.Gameplay
                 DrawCrosshair(new Vector2(0.5f * Screen.width, 0.5f * Screen.height), u);
             }
 
-            HudPainter.InkBacking(new Vector2(Screen.width - 150f * u, Screen.height - 90f * u), new Vector2(480f * u, 320f * u), 0.85f,
+            HudPainter.InkBacking(new Vector2(Screen.width - 105f * u, Screen.height - 105f * u), new Vector2(400f * u, 310f * u), 1f,
                 new Vector2(Screen.width, Screen.height));
             if (gun)
             {
@@ -102,7 +102,7 @@ namespace GranVia.Gameplay
                 if (_arsenal.InfiniteAmmo)
                 {
                     // Sin negrita: New Rocker no tiene el ∞ y Grenze sí.
-                    HudPainter.Text(new Rect(right - 300f * u, numberTop, 300f * u, 60f * u), "∞", 52f, TextAnchor.MiddleRight, HudPainter.Bone);
+                    HudPainter.Text(new Rect(right - 300f * u, numberTop, 300f * u, 60f * u), "∞", 52f, TextAnchor.MiddleRight, HudPainter.Bone, FontStyle.Normal, GameHud.TextShadow);
                 }
                 else
                 {
@@ -110,19 +110,19 @@ namespace GranVia.Gameplay
                     string total = MagazineText(magazine);
                     float totalWidth = HudPainter.Measure(total, 22f).x;
                     HudPainter.Text(new Rect(right - totalWidth, numberTop + 22f * u, totalWidth + 4f * u, 34f * u), total, 22f, TextAnchor.MiddleLeft,
-                        HudPainter.WithAlpha(HudPainter.Bone, 0.6f));
+                        HudPainter.WithAlpha(HudPainter.Bone, 0.85f), FontStyle.Normal, GameHud.TextShadow);
                     HudPainter.Text(new Rect(right - totalWidth - 300f * u, numberTop, 300f * u, 60f * u), AmmoText(ammo), 52f, TextAnchor.MiddleRight,
-                        low ? HudPainter.Ember : HudPainter.Bone, FontStyle.Bold);
+                        low ? HudPainter.Ember : HudPainter.Bone, FontStyle.Bold, GameHud.TextShadow);
                 }
 
                 HudPainter.Text(new Rect(right - 400f * u, numberTop - 22f * u, 400f * u, 26f * u), GameFonts.Title(gunName), 20f,
-                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, 0.95f), FontStyle.Bold);
+                    TextAnchor.MiddleRight, GameHud.TextViolet, FontStyle.Bold, GameHud.TextShadow);
             }
             else
             {
                 string label = chainsaw && _arsenal.Chainsaw.Stalled ? Loc.T("Sobrecalentada", "Overheated") : CurrentName();
                 HudPainter.Text(new Rect(right - 400f * u, bottom - (chainsaw ? 46f : 34f) * u, 400f * u, 28f * u), GameFonts.Title(label), 20f,
-                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, 0.9f), FontStyle.Bold);
+                    TextAnchor.MiddleRight, GameHud.TextViolet, FontStyle.Bold, GameHud.TextShadow);
             }
         }
 

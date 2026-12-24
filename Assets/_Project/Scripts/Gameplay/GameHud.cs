@@ -20,6 +20,12 @@ namespace GranVia.Gameplay
         /// <summary>Segundos que tarda el "+N" en desvanecerse tras la última ganancia.</summary>
         private const float GainFadeTime = 1.2f;
 
+        /// <summary>El violeta de la letra pequeña del marcador (también <see cref="AbilityHud"/> y <see cref="ArsenalHud"/>): más claro, para leerse a pleno sol.</summary>
+        internal static readonly Color TextViolet = Color.Lerp(HudPainter.Violet, Color.white, 0.42f);
+
+        /// <summary>Sombra de los textos del marcador: el doble que en los menús, que llevan fondo. No cuesta más: son las mismas capas.</summary>
+        internal const float TextShadow = 2f;
+
         private static CultureInfo Culture => Loc.Culture;
 
         private static readonly string[] EnglishSuffixes = { "M", "B", "T", "Qa", "Qi" };
@@ -219,7 +225,7 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            HudPainter.InkBacking(new Vector2(160f, 106f) * u, new Vector2(520f, 310f) * u, 0.85f, Vector2.zero);
+            HudPainter.InkBacking(new Vector2(165f, 106f) * u, new Vector2(480f, 290f) * u, 1.25f, Vector2.zero);
 
             // Medallón del alma, como la calavera del árbol.
             HudPainter.Glow(medal + new Vector2(0f, 6f * u), Vector2.one * medalSize * 1.75f, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
@@ -248,10 +254,10 @@ namespace GranVia.Gameplay
                 GUIUtility.ScaleAroundPivot(new Vector2(jump, jump), new Vector2(textX, numberRect.center.y));
             }
 
-            HudPainter.Text(numberRect, souls, numberSize, TextAnchor.MiddleLeft, Color.Lerp(HudPainter.Bone, HudPainter.Violet, 0.8f * bump), FontStyle.Bold);
+            HudPainter.Text(numberRect, souls, numberSize, TextAnchor.MiddleLeft, Color.Lerp(HudPainter.Bone, TextViolet, 0.8f * bump), FontStyle.Bold, TextShadow);
             GUI.matrix = straight;
             HudPainter.Text(new Rect(textX + 2f * u, 82f * u, 300f * u, 24f * u), Loc.T("Almas", "Souls"), 20f, TextAnchor.MiddleLeft,
-                HudPainter.WithAlpha(HudPainter.Violet, 0.95f), FontStyle.Bold); // Como el nombre de una habilidad.
+                TextViolet, FontStyle.Bold, TextShadow); // Como el nombre de una habilidad.
 
             float sinceGain = Time.time - _lastGainTime;
             if (_recentGain > 0 && sinceGain < GainFadeTime)
@@ -259,12 +265,12 @@ namespace GranVia.Gameplay
                 // Sube un poco mientras se desvanece.
                 float t = sinceGain / GainFadeTime;
                 HudPainter.Text(new Rect(textX + numberExtent.x * (1f + 0.2f * bump * bump) + 16f * u, 36f * u - 10f * u * t, 260f * u, 34f * u),
-                    _gainText.Get(_recentGain), 27f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Violet, 1f - t * t), FontStyle.Bold);
+                    _gainText.Get(_recentGain), 27f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(TextViolet, 1f - t * t), FontStyle.Bold, TextShadow);
             }
 
             HudPainter.Text(new Rect(crowdIcon.x + 24f * u, crowdIcon.y - 13f * u, 300f * u, 26f * u),
                 DeadLine(population.Dead, population.Spawned),
-                20f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Bone, 0.95f), FontStyle.Bold);
+                20f, TextAnchor.MiddleLeft, HudPainter.Bone, FontStyle.Bold, TextShadow);
         }
     }
 }

@@ -235,7 +235,8 @@ namespace GranVia.Gameplay
         {
             float flash = card.Flash;
             float size = TileSize * u * (1f + 0.22f * flash * flash);
-            HudPainter.Glow(card.Center + new Vector2(0f, 5f * u), Vector2.one * size * 1.6f, HudPainter.WithAlpha(HudPainter.Ink, 0.6f * card.Alpha));
+            // La sombra de la ficha se alarga por debajo del nombre, sin salirse de la pincelada de la columna.
+            HudPainter.Glow(card.Center + new Vector2(76f, 2f) * u, new Vector2(340f, 124f) * u, HudPainter.WithAlpha(HudPainter.Ink, 0.62f * card.Alpha));
             card.Line = card.Detail?.Invoke();
             if (card.Ready)
             {
@@ -271,11 +272,11 @@ namespace GranVia.Gameplay
             float x = center.x + 44f * u;
             bool two = card.Line != null;
             HudPainter.Text(new Rect(x, center.y - (two ? 30f : 14f) * u, 240f * u, 28f * u), Loc.T(card.Spanish, card.English), 20f, TextAnchor.MiddleLeft,
-                HudPainter.WithAlpha(Color.Lerp(HudPainter.Violet, HudPainter.BoneWarm, card.Flash), (card.Ready ? 0.95f : 0.85f) * card.Alpha), FontStyle.Bold);
+                HudPainter.WithAlpha(Color.Lerp(GameHud.TextViolet, HudPainter.BoneWarm, card.Flash), (card.Ready ? 1f : 0.88f) * card.Alpha), FontStyle.Bold, GameHud.TextShadow);
             if (two)
             {
                 HudPainter.Text(new Rect(x, center.y - 5f * u, 240f * u, 34f * u), card.Line, 24f, TextAnchor.MiddleLeft,
-                    HudPainter.WithAlpha(HudPainter.Bone, 0.9f * card.Alpha), FontStyle.Bold);
+                    HudPainter.WithAlpha(HudPainter.Bone, card.Alpha), FontStyle.Bold, GameHud.TextShadow);
             }
 
             if (card.Key != null)
