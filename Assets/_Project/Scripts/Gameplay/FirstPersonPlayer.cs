@@ -62,6 +62,24 @@ namespace GranVia.Gameplay
         private Vector2 _recoil;
         private float _shake;
 
+        // Sensaciones de la cámara: solo mueven los ojos y abren el plano; nunca giran la vista, así que no tocan la puntería.
+        private const float BobHeight = 0.022f; // Lo que baja en cada paso (m) andando; corriendo, la mitad más.
+        private const float BobSide = 0.011f; // Lo que se mece a cada lado (m), una vez cada dos pasos.
+        private const float LandingFreeSpeed = 2.5f; // Caer más despacio que esto no se nota (cuestas y baches).
+        private const float LandingPush = 0.85f;
+        private const float LandingMaxPush = 3f; // Hunde unos 8 cm como mucho; un bordillo, algo más de 1.
+        private const float LandingStiffness = 14f;
+        private const float RunViewWiden = 0.07f; // Cuánto se abre el plano corriendo (unos 3 grados en vertical).
+        private const float KillPulseTime = 0.2f;
+
+        private float _stepPhase;
+        private float _bobWeight;
+        private float _dip; // Metros por debajo de la altura normal de los ojos.
+        private float _dipSpeed;
+        private float _runView; // 0..1
+        private float _killPulse; // 1 al matar, y se apaga: el punto de mira da un salto.
+        private SoulBank _bank;
+
         /// <summary>El arma levanta la vista: <paramref name="up"/> y <paramref name="side"/> en grados.</summary>
         public void AddRecoil(float up, float side)
         {
@@ -147,19 +165,29 @@ namespace GranVia.Gameplay
             ApplyFieldOfView();
         }
 
-        private void OnDestroy() => GameSettings.Changed -= ApplyFieldOfView;
+        private void OnDestroy()
+        {
+            GameSettings.Changed -= ApplyFieldOfView;
+            if (_bank != null)
+            {
+                _bank.SoulsGained -= OnSoulsGained;
+            }
+        }
 
         private void ApplyFieldOfView()
         {
             if (_camera != null)
             {
-                _camera.fieldOfView = GameSettings.VerticalFieldOfView; // Los brazos se ven siempre igual: DeathArmView.Lens.
+                // El de los ajustes y, corriendo, algo más. Los brazos se ven siempre igual: DeathArmView.Lens.
+                float half = Mathf.Tan(0.5f * GameSettings.VerticalFieldOfView * Mathf.Deg2Rad) * (1f + RunViewWiden * _runView);
+                _camera.fieldOfView = 2f * Mathf.Rad2Deg * Mathf.Atan(half);
             }
         }
 
         private void OnDisable()
         {
             SetCursorLocked(false);
+            ResetFeel();
             CrowdCommands.SetPlayerObstacle(transform.position, Vector3.zero, radius, false);
         }
 
@@ -171,6 +199,14 @@ namespace GranVia.Gameplay
             {
                 return;
             }
+
+            if (_bank == null && SoulBank.Instance != null)
+            {
+                _bank = SoulBank.Instance;
+                _bank.SoulsGained += OnSoulsGained;
+            }
+
+            _killPulse = Mathf.MoveTowards(_killPulse, 0f, Time.deltaTime / KillPulseTime);
 
             if (!_placed)
             {
@@ -224,8 +260,9 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            Vector3 feel = UpdateFeel(Time.deltaTime);
             _camera.transform.SetPositionAndRotation(
-                transform.position + Vector3.up * eyeHeight,
+                transform.position + Vector3.up * eyeHeight + feel,
                 Quaternion.Euler(Mathf.Clamp(_pitch - _recoil.x, -89f, 89f), _yaw + _recoil.y, 0f) * ShakeRotation());
         }
 
@@ -244,6 +281,60 @@ namespace GranVia.Gameplay
                 (Mathf.PerlinNoise(time, 0.3f) - 0.5f) * 2f * strength,
                 (Mathf.PerlinNoise(time, 5.7f) - 0.5f) * 2f * strength,
                 (Mathf.PerlinNoise(time, 9.1f) - 0.5f) * 2f * strength);
+        }
+
+        // ------------------------------------------------------------ Sensaciones
+
+        /// <summary>Lo que se apartan los ojos de su sitio (m): el paso al andar y el hundimiento al caer. También abre el plano al correr.</summary>
+        private Vector3 UpdateFeel(float deltaTime)
+        {
+            Vector3 velocity = GameInput.Paused ? Vector3.zero : _controller.velocity;
+            float speed = new Vector2(velocity.x, velocity.z).magnitude;
+            float walk = walkSpeed * _speedMultiplier;
+            float running = Mathf.Clamp01((speed - walk) / Mathf.Max(0.1f, (runSpeed - walkSpeed) * _speedMultiplier));
+
+            // Unos dos pasos por segundo andando y tres corriendo: con «Zancada» se alargan, no se aceleran sin fin.
+            _stepPhase = Mathf.Repeat(_stepPhase + Mathf.Min(1.3f + 0.3f * speed, 3f) * 2f * Mathf.PI * deltaTime, 4f * Mathf.PI);
+            float weight = _controller.isGrounded ? Mathf.Clamp01(speed / Mathf.Max(0.1f, walk)) : 0f;
+            _bobWeight = Mathf.MoveTowards(_bobWeight, weight, deltaTime * 4f);
+            float bob = _bobWeight * (1f + 0.5f * running);
+
+            // Muelle con el amortiguamiento justo (solución exacta: igual a cualquier FPS): baja, vuelve y no rebota.
+            float push = _dipSpeed + LandingStiffness * _dip;
+            float decay = Mathf.Exp(-LandingStiffness * deltaTime);
+            _dip = (_dip + push * deltaTime) * decay;
+            _dipSpeed = push * decay - LandingStiffness * _dip;
+
+            float view = Mathf.Lerp(_runView, running, 1f - Mathf.Exp(-5f * deltaTime));
+            view = Mathf.Abs(view - running) < 0.002f ? running : view;
+            if (view != _runView)
+            {
+                _runView = view;
+                ApplyFieldOfView();
+            }
+
+            Vector3 side = Quaternion.Euler(0f, _yaw, 0f) * Vector3.right;
+            return side * (Mathf.Sin(0.5f * _stepPhase) * BobSide * bob)
+                   + Vector3.down * ((0.5f - 0.5f * Mathf.Cos(_stepPhase)) * BobHeight * bob + _dip);
+        }
+
+        /// <summary>Sin primera persona (cámara libre, final) la cámara queda con el campo de visión de los ajustes.</summary>
+        private void ResetFeel()
+        {
+            _bobWeight = 0f;
+            _dip = 0f;
+            _dipSpeed = 0f;
+            _runView = 0f;
+            ApplyFieldOfView();
+        }
+
+        /// <summary>Un salto por muerte; con muertes seguidas (el aura, la oleada) espera a que baje, para que no se quede fijo.</summary>
+        private void OnSoulsGained(double amount)
+        {
+            if (amount > 0 && _killPulse < 0.3f)
+            {
+                _killPulse = 1f;
+            }
         }
 
         // ------------------------------------------------------------ Modos
@@ -267,6 +358,7 @@ namespace GranVia.Gameplay
             {
                 // La cámara libre empieza donde estaban los ojos del jugador.
                 SetCursorLocked(false);
+                ResetFeel();
             }
         }
 
@@ -429,9 +521,14 @@ namespace GranVia.Gameplay
             _velocity.z = Mathf.Lerp(_velocity.z, desired.z, blend);
 
             // Pegado al suelo al bajar cuestas; si no lo toca, cae.
-            _velocity.y = _controller.isGrounded ? -2f : _velocity.y - gravity * deltaTime;
+            bool airborne = !_controller.isGrounded;
+            _velocity.y = airborne ? _velocity.y - gravity * deltaTime : -2f;
 
             _controller.Move(_velocity * deltaTime);
+            if (airborne && _controller.isGrounded && -_velocity.y > LandingFreeSpeed)
+            {
+                _dipSpeed = Mathf.Min(_dipSpeed + (-_velocity.y - LandingFreeSpeed) * LandingPush, LandingMaxPush);
+            }
 
             if (transform.position.y < -FallResetDepth)
             {
@@ -458,10 +555,12 @@ namespace GranVia.Gameplay
             {
                 float u = HudPainter.Unit;
                 bool gun = Arsenal.Instance != null && Arsenal.Instance.UsingGun;
-                float size = (gun ? 4f : 5f) * u;
+                float kill = _killPulse * _killPulse;
+                float size = (gun ? 4f : 5f) * (1f + 0.8f * kill) * u;
                 var center = new Vector2(0.5f * Screen.width, 0.5f * Screen.height);
                 HudPainter.Sprite(Upgrades.Tree.TreeSprite.Medallion, center, size + 3.5f * u, HudPainter.WithAlpha(HudPainter.Ink, 0.6f));
-                HudPainter.Sprite(Upgrades.Tree.TreeSprite.Medallion, center, size, HudPainter.WithAlpha(HudPainter.Bone, 0.95f));
+                HudPainter.Sprite(Upgrades.Tree.TreeSprite.Medallion, center, size,
+                    HudPainter.WithAlpha(Color.Lerp(HudPainter.Bone, gun ? HudPainter.Ember : HudPainter.Violet, kill), 0.95f));
                 if (!gun)
                 {
                     DrawReapRing(center, u);
