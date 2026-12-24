@@ -137,6 +137,15 @@ namespace GranVia.Gameplay.Upgrades
                     ? Loc.T($"Llega a {F(CityLife.ChargeRangeAt((int)value), "0")} m · {F(CityLife.ChargeWidthAt((int)value), "0")} m de ancho",
                             $"Reaches {F(CityLife.ChargeRangeAt((int)value), "0")} m · {F(CityLife.ChargeWidthAt((int)value), "0")} m wide")
                     : Loc.T("La bandada no se lanza", "The flock can't be sent"),
+                UpgradeStat.ColdBreath => value >= 1f
+                    ? Loc.T($"Hasta {DeathAbilities.BreathVictimsAt((int)value)} muertos por soplo", $"Up to {DeathAbilities.BreathVictimsAt((int)value)} deaths per breath")
+                    : Loc.T("Sin hálito", "No breath"),
+                UpgradeStat.DanseMacabre => value >= 1f
+                    ? Loc.T($"Bailan en {F(DeathAbilities.DanceRadiusAt((int)value), "0")} m de radio", $"They dance within {F(DeathAbilities.DanceRadiusAt((int)value), "0")} m")
+                    : Loc.T("Nadie baila", "Nobody dances"),
+                UpgradeStat.FinalHour => value >= 1f
+                    ? Loc.T($"Llega a {F(DeathAbilities.HourRadiusAt((int)value), "0")} m a la redonda", $"Reaches {F(DeathAbilities.HourRadiusAt((int)value), "0")} m all around")
+                    : Loc.T("Aún no es la hora", "The hour has not come"),
                 UpgradeStat.HandVictims => value < 1.5f
                     ? Loc.T("Un muerto por toque", "One death per touch")
                     : Loc.T($"{F(value, "0")} muertos por toque", $"{F(value, "0")} deaths per touch"),
@@ -246,7 +255,15 @@ namespace GranVia.Gameplay.Upgrades
             if (flock > 0f)
             {
                 Line(text, Loc.T("Bandada", "Flock"), FormatStat(UpgradeStat.FlockInterval, flock).ToLower(Culture)
-                    + (upgrades.GetStat(UpgradeStat.FlockCharge) >= 1f ? Loc.T(" · oleada (Q)", " · wave (Q)") : string.Empty));
+                    + (upgrades.GetStat(UpgradeStat.FlockCharge) >= 1f ? Loc.T(" · oleada (X)", " · wave (X)") : string.Empty));
+            }
+
+            string spells = upgrades.GetStat(UpgradeStat.ColdBreath) >= 1f ? Loc.T("hálito", "breath") + $" ({DeathAbilities.BreathKey})" : string.Empty;
+            spells += upgrades.GetStat(UpgradeStat.DanseMacabre) >= 1f ? Loc.T(" · danza", " · dance") + $" ({DeathAbilities.DanceKey})" : string.Empty;
+            spells += upgrades.GetStat(UpgradeStat.FinalHour) >= 1f ? Loc.T(" · hora final", " · final hour") + $" ({DeathAbilities.HourKey})" : string.Empty;
+            if (spells.Length > 0)
+            {
+                Line(text, Loc.T("Conjuros", "Spells"), spells.TrimStart(' ', '·'));
             }
 
             string guns = upgrades.GetStat(UpgradeStat.Pistol) >= 1f ? Loc.T("pistola", "pistol") : string.Empty;

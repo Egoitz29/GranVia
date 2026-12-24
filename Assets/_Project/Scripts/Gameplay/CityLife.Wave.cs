@@ -5,7 +5,7 @@ using Random = UnityEngine.Random;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// La ola de sombras que abre camino a la oleada de cuervos (ver CityLife.Charge.cs). Al pulsar Q sale de los pies y
+    /// La ola de sombras que abre camino a la oleada de cuervos (ver CityLife.Charge.cs). Al pulsar X sale de los pies y
     /// corre por el suelo hasta donde van a llegar, con la misma anchura que el frente que mata:
     ///  - una lengua corta de tinta con el filo violeta, con vetas que corren hacia delante;
     ///  - la cresta, un lomo que levanta la lengua al pasar, con humo y gotas;

@@ -274,8 +274,8 @@ namespace GranVia.Gameplay
                     Log($"bandada: {(CityLife.HuntEnabled ? $"cada {CityLife.HuntInterval:0.0} s" : "apagada")}, cazados {CityLife.HuntKills}");
                     break;
 
-                case "oleada": // oleada : lanza la bandada entera hacia delante, como con Q (antes: bandada N y esperar 3 s); dice si ha salido, si lo de la mano vale y los muertos de la anterior
-                    Log($"oleada: la anterior {CityLife.LastChargeKills} muertos, magia en la mano {Arsenal.Instance.HoldsMagic}, sale {CityLife.TryCharge(Arsenal.Instance.View.Eye)}");
+                case "oleada": // oleada : lanza la bandada entera hacia delante, como con X (antes: bandada N y esperar 3 s); dice si ha salido y los muertos de la anterior
+                    Log($"oleada: la anterior {CityLife.LastChargeKills} muertos, sale {CityLife.TryCharge(Arsenal.Instance.View.Eye)}");
                     break;
 
                 case "recargar": // recargar : las mejoras compradas van al texto de la partida guardada y vuelven, como al guardar y cargar

@@ -13,10 +13,9 @@ namespace GranVia.Gameplay
     /// cuervos de tinta que hacen corro sobre el jugador y, cada <see cref="HuntInterval"/> segundos, uno caza a un peatón de
     /// cualquier punto de la calle, empezando por los que están más solos; una de cada <see cref="NearEvery"/> cazas es delante de
     /// la cámara, si hay alguien, para que se las vea trabajar. Para que se entienda qué pasa:
-    ///  1. aviso: un aro de tinta violeta a los pies de la presa y un graznido que suena desde el cuervo;
+    ///  1. aviso: el cuervo se para en el aire y suelta un graznido (sin marca en el suelo);
     ///  2. picado: el cuervo baja en curva con las alas recogidas;
-    ///  3. caza: la presa sale despedida con una salpicadura de tinta y el cuervo vuelve al corro;
-    ///  4. HUD: una ficha con el contador de la bandada que se ilumina con cada caza.
+    ///  3. caza: la presa sale despedida con una salpicadura de tinta y el cuervo vuelve al corro.
     /// </summary>
     public sealed partial class CityLife
     {
@@ -36,7 +35,7 @@ namespace GranVia.Gameplay
         /// <summary>Entre cuántos al azar se elige al más solo.</summary>
         private const int LonelySamples = 48;
 
-        /// <summary>A partir de estos metros es una caza lejana: vuela por alto y más deprisa, y sin aro ni humo, que no se verían.</summary>
+        /// <summary>A partir de estos metros es una caza lejana: vuela por alto y más deprisa, y sin humo, que no se vería.</summary>
         private const float FarHunt = 60f;
         private const float FarSpeed = 70f;
         private const float FarMaxDuration = 6f;
@@ -60,7 +59,7 @@ namespace GranVia.Gameplay
         /// <summary>Gente de más que cae junto a cada presa (la mejora de zona de la magia).</summary>
         private static int _extraPrey;
 
-        /// <summary>Peatones cazados por la bandada (el contador del HUD; se guarda con la partida).</summary>
+        /// <summary>Peatones cazados por la bandada (para medir el ritmo; se guarda con la partida y no sale en pantalla).</summary>
         public static int HuntKills { get; private set; }
 
         private enum HuntState
@@ -86,7 +85,6 @@ namespace GranVia.Gameplay
         private readonly List<Entity> _hunted = new List<Entity>();
         private int _huntTurn;
         private float _nextHunt;
-        private float _killPulse;
         private AudioSource _cawSource;
         private AudioClip _caw;
 
@@ -119,7 +117,6 @@ namespace GranVia.Gameplay
         private void UpdateHuntBlend()
         {
             _huntBlend = Mathf.MoveTowards(_huntBlend, HuntEnabled ? 1f : 0f, Time.deltaTime / 2f);
-            _killPulse = Mathf.MoveTowards(_killPulse, 0f, Time.deltaTime * 1.6f);
         }
 
         private void CreateHunters()
@@ -332,7 +329,6 @@ namespace GranVia.Gameplay
                 CrowdCommands.KillInRadius(point, ExtraPreyRadius, bloodless: true, maxVictims: _extraPrey);
             }
 
-            _killPulse = 1f;
             Camera view = Camera.main;
             if (view != null && Vector3.Distance(point, view.transform.position) > FarHunt)
             {
@@ -403,54 +399,6 @@ namespace GranVia.Gameplay
             AudioClip clip = AudioClip.Create("Graznido", length, 1, rate, false);
             clip.SetData(samples, 0);
             return clip;
-        }
-
-        // ------------------------------------------------------------ HUD
-
-        private void OnGUI()
-        {
-            if (Event.current.type != EventType.Repaint || _huntBlend <= 0.01f || GameInput.MenuOpen || GameInput.Cinematic)
-            {
-                return;
-            }
-
-            float u = HudPainter.Unit;
-            float alpha = _huntBlend;
-            var center = new Vector2(70f * u, Screen.height - 190f * u);
-            if (!HudPainter.Begin())
-            {
-                return;
-            }
-
-            HudPainter.InkBacking(center + new Vector2(50f * u, 0f), new Vector2(320f * u, 140f * u), 0.7f * alpha, new Vector2(0f, Screen.height));
-            if (_killPulse > 0f)
-            {
-                HudPainter.Glow(center, new Vector2(120f, 120f) * u * (1f + 0.4f * _killPulse), HudPainter.WithAlpha(HudPainter.Violet, 0.8f * _killPulse * alpha), 1f);
-            }
-
-            HudPainter.Tile(center, 58f * u, HudPainter.WithAlpha(HudPainter.MedalFace, alpha), HudPainter.WithAlpha(HudPainter.Violet, alpha));
-            // Un cuervo en dos pinceladas: alas en uve abierta.
-            Color ink = HudPainter.WithAlpha(Color.Lerp(HudPainter.Bone, HudPainter.Violet, _killPulse), alpha);
-            Vector2 body = center + new Vector2(0f, 4f * u);
-            HudPainter.Taper(body, body + new Vector2(-20f, -10f) * u, 6f * u, 1.5f * u, ink);
-            HudPainter.Taper(body + new Vector2(-20f, -10f) * u, body + new Vector2(-24f, 2f) * u, 2f * u, 0.8f * u, ink);
-            HudPainter.Taper(body, body + new Vector2(20f, -10f) * u, 6f * u, 1.5f * u, ink);
-            HudPainter.Taper(body + new Vector2(20f, -10f) * u, body + new Vector2(24f, 2f) * u, 2f * u, 0.8f * u, ink);
-            if (ChargeUnlocked)
-            {
-                DrawCharge(center, alpha, u);
-            }
-
-            HudPainter.End();
-            if (ChargeUnlocked)
-            {
-                DrawChargeText(center, alpha, u);
-            }
-
-            HudPainter.Text(new Rect(center.x + 40f * u, center.y - 30f * u, 200f * u, 24f * u), Loc.T("Bandada", "Flock"), 16f, TextAnchor.MiddleLeft,
-                HudPainter.WithAlpha(HudPainter.BoneDim, alpha));
-            HudPainter.Text(new Rect(center.x + 40f * u, center.y - 8f * u, 200f * u, 40f * u), HuntKills.ToString(), 32f, TextAnchor.MiddleLeft,
-                HudPainter.WithAlpha(Color.Lerp(HudPainter.Bone, HudPainter.Violet, _killPulse), alpha), FontStyle.Bold);
         }
     }
 }

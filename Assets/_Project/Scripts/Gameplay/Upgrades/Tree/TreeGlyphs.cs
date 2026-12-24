@@ -20,9 +20,11 @@ namespace GranVia.Gameplay.Upgrades.Tree
         Recharge = 10,
         Fangs = 11,
         Moon = 12,
-        Brand = 13,
+        /// <summary>Antes la marca del contagio (fuera del árbol): su celda la ocupa el hálito helado.</summary>
+        Frost = 13,
         Breath = 14,
-        Lightning = 15,
+        /// <summary>Antes el mal fulminante (fuera del árbol): su celda la ocupa la hora final.</summary>
+        Doom = 15,
         Chain = 16,
         Plague = 17,
         Soul = 18,
@@ -77,9 +79,9 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 case UpgradeGlyph.Recharge: Recharge(c); break;
                 case UpgradeGlyph.Fangs: Fangs(c); break;
                 case UpgradeGlyph.Moon: Moon(c); break;
-                case UpgradeGlyph.Brand: Brand(c); break;
+                case UpgradeGlyph.Frost: Frost(c); break;
                 case UpgradeGlyph.Breath: Breath(c); break;
-                case UpgradeGlyph.Lightning: Lightning(c); break;
+                case UpgradeGlyph.Doom: Doom(c); break;
                 case UpgradeGlyph.Chain: Chain(c); break;
                 case UpgradeGlyph.Plague: Plague(c); break;
                 case UpgradeGlyph.Soul: Soul(c, true); break;
@@ -462,14 +464,19 @@ namespace GranVia.Gameplay.Upgrades.Tree
             c.Paint(G.Star(0.66f, 0.46f, 4, 0.13f, 0.035f));
         }
 
-        private static void Brand(GlyphCanvas c)
+        private static void Frost(GlyphCanvas c)
         {
-            c.Paint(G.Ring(0f, 0.08f, 0.6f, 0.11f));
-            c.Paint(G.Line(-0.34f, -0.26f, 0.34f, 0.42f, 0.14f));
-            c.Paint(G.Line(-0.34f, 0.42f, 0.34f, -0.26f, 0.14f));
-            // Un goterón: la marca está pintada.
-            c.Paint(G.Taper(0.22f, -0.42f, 0.22f, -0.78f, 0.09f, 0.06f));
-            c.Paint(G.Circle(0.22f, -0.8f, 0.065f));
+            // Copo de escarcha: seis brazos con sus púas.
+            for (int i = 0; i < 6; i++)
+            {
+                c.Push(0f, 0f, 1f, 60f * i);
+                c.Paint(G.Taper(0f, 0f, 0f, 0.9f, 0.17f, 0.1f));
+                c.Paint(G.Line(0f, 0.42f, -0.25f, 0.68f, 0.11f));
+                c.Paint(G.Line(0f, 0.42f, 0.25f, 0.68f, 0.11f));
+                c.Pop();
+            }
+
+            c.Paint(G.Circle(0f, 0f, 0.2f));
         }
 
         private static void Breath(GlyphCanvas c)
@@ -482,9 +489,19 @@ namespace GranVia.Gameplay.Upgrades.Tree
             c.Paint(G.Arc(0.06f, -0.56f, 0.2f, -170f, 90f, 0.1f));
         }
 
-        private static void Lightning(GlyphCanvas c)
+        private static void Doom(GlyphCanvas c)
         {
-            c.Paint(G.Poly(0.2f, 0.9f, -0.5f, -0.06f, -0.04f, -0.06f, -0.26f, -0.9f, 0.52f, 0.14f, 0.06f, 0.14f, 0.36f, 0.9f));
+            // La calavera y la onda que sale de ella, con puntas hacia fuera.
+            c.Push(0f, 0f, 0.52f);
+            Skull(c);
+            c.Pop();
+            c.Paint(G.Ring(0f, 0f, 0.64f, 0.09f));
+            for (int i = 0; i < 8; i++)
+            {
+                c.Push(0f, 0f, 1f, 45f * i);
+                c.Paint(G.Poly(-0.14f, 0.7f, 0.14f, 0.7f, 0f, 0.97f));
+                c.Pop();
+            }
         }
 
         private static void Chain(GlyphCanvas c)

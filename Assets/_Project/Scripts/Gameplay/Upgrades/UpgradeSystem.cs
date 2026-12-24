@@ -285,6 +285,12 @@ namespace GranVia.Gameplay.Upgrades
             CityLife.ApplyUpgrade(GetStat(UpgradeStat.FlockInterval) * magicWait, magicPower);
             CityLife.ApplyCharge(Mathf.RoundToInt(GetStat(UpgradeStat.FlockCharge)), magicWait, magicPower);
 
+            if (DeathAbilities.Instance != null)
+            {
+                DeathAbilities.Instance.Apply(Mathf.RoundToInt(GetStat(UpgradeStat.ColdBreath)), Mathf.RoundToInt(GetStat(UpgradeStat.DanseMacabre)),
+                    Mathf.RoundToInt(GetStat(UpgradeStat.FinalHour)), magicWait, magicPower);
+            }
+
             if (_player == null)
             {
                 _player = FindAnyObjectByType<FirstPersonPlayer>();
@@ -296,7 +302,7 @@ namespace GranVia.Gameplay.Upgrades
             }
 
             _applied = _scythe != null && _bank != null && contagionApplied && DeathAura.Instance != null && ShadowPower.Instance != null
-                       && _player != null && Arsenal.Instance != null;
+                       && _player != null && Arsenal.Instance != null && DeathAbilities.Instance != null;
         }
     }
 }

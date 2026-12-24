@@ -48,6 +48,7 @@ namespace GranVia.Gameplay
     ///  - 4 imán de almas (se compra en el árbol; es un arma de <see cref="Lab.LabArsenal"/>).
     ///  - E mantenida (o el botón central del ratón): la rueda de armas (ver <see cref="WeaponWheel"/>).
     ///  - Q con la guadaña en la mano: la lanza como un búmeran, si se ha comprado (ver <see cref="Lab.ScytheBoomerang"/>).
+    ///  - Las habilidades que valen con cualquier arma están en <see cref="DeathAbilities"/>.
     ///
     /// Las balas atraviesan a varios si se mejora, empujan el cuerpo por donde entran y también mueven a los
     /// que ya están en el suelo. La explosión lanza los cuerpos hacia fuera. Todo disparo asusta a la calle.
@@ -109,7 +110,7 @@ namespace GranVia.Gameplay
         /// <summary>El lanzagranadas sin comprarlo: en el laboratorio (tecla 8) y en las capturas automáticas. En la partida se compra en el árbol.</summary>
         internal static bool LauncherEnabled => FreeWeapons;
 
-        private const float GrenadeRecharge = 7f;
+        internal const float GrenadeRecharge = 7f;
         private const float GrenadeSpeed = 15f;
         private const float GrenadeFuse = 1.7f;
         private const float GrenadeImpulse = 10f;
@@ -192,10 +193,22 @@ namespace GranVia.Gameplay
 
         internal bool ScytheOwned => _scythe != null && _scythe.HasScythe;
 
-        /// <summary>Lo que se lleva en la mano es magia: la mano desnuda, el báculo u otra de la ranura 4 (menos la guadaña búmeran, que tiene su propia Q).</summary>
-        public bool HoldsMagic => Current == WeaponId.None || (Current == WeaponId.Scythe && !ScytheOwned)
-                                  || (Current == WeaponId.Lab && Lab.LabArsenal.Instance != null
-                                      && Lab.LabArsenal.Instance.Current is not null and not Lab.ScytheBoomerang);
+        /// <summary>Se pueden lanzar habilidades: en primera persona, con el ratón capturado y sin menús ni la rueda delante. Da igual el arma.</summary>
+        internal bool CanCast => _view != null && _player.isActiveAndEnabled && _player.IsFirstPerson && !GameInput.MenuOpen && !GameInput.Cinematic
+                                 && !GameInput.WheelOpen && Cursor.lockState == CursorLockMode.Locked;
+
+        /// <summary>El gesto al lanzar una habilidad: el cristal del báculo se enciende o la mano señala (sin tocar a nadie). Con otra arma, nada.</summary>
+        internal void CastGesture()
+        {
+            if (VisibleWeapon() == WeaponId.Plague)
+            {
+                _view.Plague.Pulse(1f);
+            }
+            else
+            {
+                DeathArmView.Instance?.TryStartTouch(null);
+            }
+        }
 
         /// <summary>La mano o la guadaña están en uso: manda <see cref="ScytheAttack"/>.</summary>
         public bool HandFree => !GameInput.WheelOpen && !UsingGun && !UsingChainsaw && !UsingKnife && !UsingMinigun && !UsingLauncher && Current != WeaponId.Lab
@@ -218,6 +231,9 @@ namespace GranVia.Gameplay
         public int Grenades { get; private set; }
         public int GrenadeCapacity => _grenadeCapacity;
         public float GrenadeProgress => Grenades >= _grenadeCapacity ? 1f : Mathf.Clamp01(_grenadeTimer / GrenadeRecharge);
+
+        /// <summary>Segundos que faltan para la siguiente granada.</summary>
+        internal float GrenadeSecondsLeft => GrenadeRecharge - _grenadeTimer;
 
         /// <summary>Peatones que atraviesa cada bala además del primero.</summary>
         public int Pierce { get; set; }
@@ -448,18 +464,6 @@ namespace GranVia.Gameplay
                 return; // Con el ratón suelto, el clic es para capturarlo.
             }
 
-            if (HoldsMagic && Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame && CityLife.TryCharge(_view.Eye))
-            {
-                if (Current == WeaponId.Lab)
-                {
-                    _view.Plague.Pulse(1f); // El cristal del báculo se enciende al mandarlos.
-                }
-                else
-                {
-                    DeathArmView.Instance?.TryStartTouch(null); // La mano señala el camino (sin objetivo: no toca a nadie).
-                }
-            }
-
             if (Current == WeaponId.Lab)
             {
                 Lab.LabArsenal.Instance?.Drive(_view.CanAct);
@@ -629,7 +633,10 @@ namespace GranVia.Gameplay
             }
             else if (keyboard.gKey.wasPressedThisFrame || keyboard.digit4Key.wasPressedThisFrame)
             {
-                ThrowGrenade();
+                if (!ThrowGrenade() && Grenades <= 0)
+                {
+                    AbilityHud.Deny(AbilityId.Grenade);
+                }
             }
 
             float scroll = Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;

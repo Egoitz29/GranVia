@@ -477,7 +477,6 @@ namespace GranVia.Gameplay
 
             DrawHint(Cursor.lockState == CursorLockMode.Locked
                 ? Hint(PrimaryHint(),
-                    ShadowPower.Instance != null && ShadowPower.Instance.IsUnlocked ? Loc.T("[Clic dcho] sombra   ", "[Right click] shadow   ") : string.Empty,
                     Arsenal.Instance != null && Arsenal.Instance.HasAnyWeapon
                       ? Loc.T("[E] armas   [Tab] mejoras   [Esc] pausa", "[E] weapons   [Tab] upgrades   [Esc] pause")
                       : Loc.T("[E] armas   [Tab] mejoras   [WASD] andar   [Shift] correr   [Esc] pausa", "[E] weapons   [Tab] upgrades   [WASD] walk   [Shift] run   [Esc] pause"))
@@ -487,18 +486,16 @@ namespace GranVia.Gameplay
         // La ayuda de abajo, unida solo cuando cambia alguno de sus trozos (son textos fijos): antes se concatenaba en
         // cada evento de OnGUI, varias veces por frame.
         private string _hintPrimary;
-        private string _hintShadow;
         private string _hintRest;
         private string _hint;
 
-        private string Hint(string primary, string shadow, string rest)
+        private string Hint(string primary, string rest)
         {
-            if (_hint == null || !ReferenceEquals(primary, _hintPrimary) || !ReferenceEquals(shadow, _hintShadow) || !ReferenceEquals(rest, _hintRest))
+            if (_hint == null || !ReferenceEquals(primary, _hintPrimary) || !ReferenceEquals(rest, _hintRest))
             {
                 _hintPrimary = primary;
-                _hintShadow = shadow;
                 _hintRest = rest;
-                _hint = primary + shadow + rest;
+                _hint = primary + rest;
             }
 
             return _hint;

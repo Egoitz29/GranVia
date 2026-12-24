@@ -8,7 +8,7 @@ using Random = UnityEngine.Random;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// La oleada de cuervos (la mejora «Oleada negra» de la rama de magia): con la mano o el báculo en la mano, Q lanza la
+    /// La oleada de cuervos (la mejora «Oleada negra» de la rama de magia): con cualquier arma, X lanza la
     /// bandada entera hacia donde se mira. El sitio y la dirección son los del momento de pulsarla: después da igual hacia
     /// dónde se mire o se ande.
     ///  1. llamada: una ola de sombras sale de los pies y marca de una pasada rápida por dónde van a ir (CityLife.Wave.cs);
@@ -101,10 +101,6 @@ namespace GranVia.Gameplay
         private Vector3 _chargeOrigin;
         private Vector3 _chargeForward = Vector3.forward;
         private bool _chargeWalled;
-        private float _chargePulse; // 1..0: destello de la tecla en la ficha.
-        private float _chargeDenied; // 1..0: se ha pulsado sin estar lista.
-        private float _chargeTally; // Lo que queda (s) a la vista de los muertos de esta oleada.
-        private bool _chargeWasReady = true;
         private Rect _chargeStreet;
         private AudioSource _wingSource;
         private AudioClip _wings;
@@ -123,7 +119,13 @@ namespace GranVia.Gameplay
         /// <summary>Lo ancha (m) que es con ese nivel, sin la mejora de zona de la magia.</summary>
         public static float ChargeWidthAt(int level) => 2f * (ChargeHalfWidth + ChargeHalfWidthPerLevel * (Mathf.Max(1, level) - 1));
 
-        private static float ChargeCooldown => ChargeRecharge * _chargeWait;
+        internal static float ChargeCooldown => ChargeRecharge * _chargeWait;
+
+        /// <summary>Tiene ficha: se puede usar y la bandada está encendida.</summary>
+        internal static bool ChargeShown => ChargeUnlocked && HuntEnabled;
+
+        /// <summary>Segundos que faltan para poder lanzarla (0 o menos: lista).</summary>
+        internal static float ChargeLeft => _instance != null ? _instance._chargeReady - Time.time : 0f;
 
         private static float ChargeWidth => 0.5f * ChargeWidthAt(ChargeLevel) + ChargeWidthPerLevel * _chargePower;
 
@@ -146,7 +148,6 @@ namespace GranVia.Gameplay
 
             if ((life._charging && !life.ChargePassed) || Time.time < life._chargeReady)
             {
-                life._chargeDenied = 1f; // La ficha dice que no: se está recargando.
                 return false;
             }
 
@@ -184,7 +185,6 @@ namespace GranVia.Gameplay
             _nextChargeSmoke = 0f;
             _nextChargeCaw = 0f;
             LastChargeKills = 0;
-            _chargePulse = 1f;
             AimCharge();
 
             for (int i = 0; i < _chargeBirds.Length; i++)
@@ -261,7 +261,6 @@ namespace GranVia.Gameplay
         /// <summary>Avanza el frente y mata a quien cruza. Va antes de mover las aves.</summary>
         private void UpdateCharge()
         {
-            UpdateChargeHud();
             if (!_charging || Time.deltaTime <= 0f)
             {
                 return;
@@ -349,8 +348,6 @@ namespace GranVia.Gameplay
 
                 HuntKills++;
                 LastChargeKills++;
-                _chargeTally = 3f;
-                _killPulse = 1f;
                 if (puffs++ < 3)
                 {
                     InkFx.Instance?.Smoke(point, 2, 0.25f, new Vector2(0.25f, 0.5f), new Vector2(0.4f, 0.8f), _chargeForward * 1.5f + Vector3.up * 0.5f, InkFx.Hex(0x6A5A86));
@@ -552,61 +549,5 @@ namespace GranVia.Gameplay
             clip.SetData(samples, 0);
             return clip;
         }
-
-        /// <summary>En la ficha de la bandada: la tecla Q y, debajo, lo que falta para poder lanzarla.</summary>
-        private void DrawCharge(Vector2 center, float alpha, float u)
-        {
-            float readiness = Mathf.Clamp01(1f - (_chargeReady - Time.time) / ChargeCooldown);
-            bool usable = readiness >= 1f && Arsenal.Instance != null && Arsenal.Instance.HoldsMagic;
-            Vector2 key = ChargeKey(center, u);
-            if (_chargePulse > 0f)
-            {
-                // Al lanzarla y al volver a estar lista: un destello en la tecla.
-                HudPainter.Glow(key, Vector2.one * (70f + 60f * (1f - _chargePulse)) * u, HudPainter.WithAlpha(HudPainter.Violet, _chargePulse * alpha), 1f);
-            }
-
-            Color border = HudPainter.WithAlpha(usable ? HudPainter.Violet : HudPainter.Bone, (usable ? 0.8f : 0.3f) * alpha);
-            HudPainter.Medal(key, 24f * (1f + 0.35f * _chargePulse) * u, HudPainter.MedalFace,
-                Color.Lerp(border, HudPainter.WithAlpha(HudPainter.Crimson, alpha), _chargeDenied));
-            if (readiness < 1f)
-            {
-                HudPainter.Bar(center + new Vector2(-26f, 37f) * u, 52f * u, readiness, 3f * u, Color.Lerp(HudPainter.Violet, HudPainter.Crimson, _chargeDenied), alpha);
-            }
-        }
-
-        private void DrawChargeText(Vector2 center, float alpha, float u)
-        {
-            bool usable = Time.time >= _chargeReady && Arsenal.Instance != null && Arsenal.Instance.HoldsMagic;
-            Vector2 key = ChargeKey(center, u);
-            HudPainter.Text(new Rect(key.x - 15f * u, key.y - 11f * u, 30f * u, 22f * u), "Q", 14f, TextAnchor.MiddleCenter,
-                HudPainter.WithAlpha(HudPainter.Bone, (usable ? 0.95f : 0.45f) * alpha), FontStyle.Bold, 0f);
-
-            // Los que se lleva esta oleada, al lado del total.
-            if (_chargeTally > 0f && LastChargeKills > 0)
-            {
-                HudPainter.Text(new Rect(center.x + 40f * u + HudPainter.Measure(HuntKills.ToString(), 32f, FontStyle.Bold).x + 14f * u, center.y - 8f * u, 160f * u, 40f * u),
-                    $"+{LastChargeKills}", 24f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Violet, Mathf.Clamp01(_chargeTally) * alpha), FontStyle.Bold);
-            }
-        }
-
-        /// <summary>Apaga poco a poco los avisos de la ficha y avisa cuando la oleada vuelve a estar lista.</summary>
-        private void UpdateChargeHud()
-        {
-            float dt = Time.deltaTime;
-            _chargePulse = Mathf.MoveTowards(_chargePulse, 0f, dt * 1.8f);
-            _chargeDenied = Mathf.MoveTowards(_chargeDenied, 0f, dt * 3f);
-            _chargeTally = Mathf.MoveTowards(_chargeTally, 0f, dt);
-            bool ready = Time.time >= _chargeReady;
-            if (ready && !_chargeWasReady && ChargeUnlocked)
-            {
-                _chargePulse = 1f;
-            }
-
-            _chargeWasReady = ready;
-        }
-
-        /// <summary>La tecla, en la esquina de la ficha; si aún no se puede, tiembla.</summary>
-        private Vector2 ChargeKey(Vector2 center, float u) =>
-            center + new Vector2(-0.46f, -0.46f) * 58f * u + new Vector2(4f * _chargeDenied * Mathf.Sin(Time.time * 55f) * u, 0f);
     }
 }

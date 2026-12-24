@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Upgrade_FinalHour
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: final_hour
+  displayName: "Hora final"
+  description: "Z, con cualquier arma: una onda sale de tus pies y mata a todos los que alcanza, en 16 m a la redonda. Cada nivel llega 4 m más lejos."
+  icon: {fileID: 0}
+  branch: 1
+  nodePosition: {x: -2.45, y: 4.6}
+  glyph: 15
+  keystone: 1
+  flavor: "Todos los relojes de la calle se pararon a la vez."
+  displayNameEn: "Final Hour"
+  descriptionEn: "Z, with any weapon: a wave bursts from your feet and kills everyone it reaches, 16 m all around. Each level reaches 4 m further."
+  flavorEn: "Every clock on the street stopped at once."
+  baseCost: 9000
+  costGrowth: 1.7
+  maxLevel: 3
+  stat: 43
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 1
+  requirements:
+  - upgrade: {fileID: 11400000, guid: 8ff9f07e24e54014870dbbd64a16ef01, type: 2}
+    minLevel: 2

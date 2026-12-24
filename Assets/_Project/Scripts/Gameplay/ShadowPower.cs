@@ -94,9 +94,6 @@ namespace GranVia.Gameplay
         /// <summary>Segundos que faltan para poder volver a lanzarla (0 o menos: lista).</summary>
         internal float SecondsLeft => _readyTime - Time.time;
 
-        /// <summary>Segundos desde que acabó de recargarse; infinito si aún no se ha lanzado nunca.</summary>
-        internal float SinceReady => _readyTime > 0f ? Time.time - _readyTime : float.PositiveInfinity;
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateInstance()
         {
@@ -109,7 +106,6 @@ namespace GranVia.Gameplay
         private void Awake()
         {
             Instance = this;
-            gameObject.AddComponent<ShadowHud>();
         }
 
         private void OnDestroy()
@@ -125,7 +121,7 @@ namespace GranVia.Gameplay
             Mouse mouse = Mouse.current;
             Camera camera = Camera.main;
             if (!IsUnlocked || mouse == null || camera == null || GameInput.MenuOpen || GameInput.WheelOpen
-                || !mouse.rightButton.wasPressedThisFrame || Time.time < _readyTime)
+                || !mouse.rightButton.wasPressedThisFrame)
             {
                 return;
             }
@@ -137,6 +133,12 @@ namespace GranVia.Gameplay
 
             if (_player == null || !_player.isActiveAndEnabled || !_player.IsFirstPerson || Cursor.lockState != CursorLockMode.Locked)
             {
+                return;
+            }
+
+            if (Time.time < _readyTime)
+            {
+                AbilityHud.Deny(AbilityId.Shadow);
                 return;
             }
 

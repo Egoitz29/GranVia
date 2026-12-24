@@ -130,8 +130,17 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Niveles de más de la magia: víctimas de la mano, del báculo y de cada cuervo, y metros del charco.</summary>
         MagicPower = 39,
 
-        /// <summary>Niveles de la oleada de cuervos (tecla Q con magia en la mano): 0 = no se lanza; cada nivel llega más lejos y es más ancha.</summary>
+        /// <summary>Niveles de la oleada de cuervos (tecla X): 0 = no se lanza; cada nivel llega más lejos y es más ancha.</summary>
         FlockCharge = 40,
+
+        /// <summary>Niveles del hálito helado (tecla C): 0 = sin él; cada nivel se lleva a más gente.</summary>
+        ColdBreath = 41,
+
+        /// <summary>Niveles de la danza macabra (tecla V): 0 = sin ella; cada nivel es más ancha.</summary>
+        DanseMacabre = 42,
+
+        /// <summary>Niveles de la hora final (tecla Z): 0 = sin ella; cada nivel llega más lejos.</summary>
+        FinalHour = 43,
     }
 
     /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>

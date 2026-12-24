@@ -5,8 +5,8 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// Marcador de las armas, abajo a la derecha sobre una pincelada de tinta: el nombre de la que se lleva, la
-    /// munición en marcas, las granadas, la mira que se abre al disparar y la cruz que avisa de un acierto. Solo
-    /// aparece cuando ya se tiene alguna; se eligen en la rueda (<see cref="WeaponWheel"/>). Se dibuja con
+    /// munición en marcas, la mira que se abre al disparar y la cruz que avisa de un acierto. Solo
+    /// aparece cuando ya se tiene alguna; se eligen en la rueda (<see cref="WeaponWheel"/>). Las granadas van con las habilidades (<see cref="AbilityHud"/>). Se dibuja con
     /// <see cref="HudPainter"/>.
     /// </summary>
     internal sealed class ArsenalHud : MonoBehaviour
@@ -70,8 +70,6 @@ namespace GranVia.Gameplay
             bool gun = _arsenal.UsingGun || _arsenal.UsingMinigun || _arsenal.UsingLauncher; // Minigun y lanzagranadas llevan mira y munición como las armas de fuego.
             bool chainsaw = _arsenal.UsingChainsaw;
             (string gunName, int ammo, int magazine) = gun ? _arsenal.GunInfo : (string.Empty, 0, 0);
-            float grenadeRow = bottom - 18f * u;
-            float infoBottom = _arsenal.GrenadeCapacity > 0 ? grenadeRow - 28f * u : bottom;
 
             if (!HudPainter.Begin())
             {
@@ -85,15 +83,14 @@ namespace GranVia.Gameplay
 
             HudPainter.InkBacking(new Vector2(Screen.width - 150f * u, Screen.height - 90f * u), new Vector2(480f * u, 320f * u), 0.85f,
                 new Vector2(Screen.width, Screen.height));
-            DrawGrenades(right, grenadeRow, u);
             if (gun)
             {
-                DrawMagazine(right, infoBottom - 8f * u, ammo, magazine, u);
+                DrawMagazine(right, bottom - 8f * u, ammo, magazine, u);
             }
 
             if (chainsaw)
             {
-                DrawHeat(right, infoBottom - 10f * u, u);
+                DrawHeat(right, bottom - 10f * u, u);
             }
 
             HudPainter.End();
@@ -101,7 +98,7 @@ namespace GranVia.Gameplay
             // Texto: nombre y munición.
             if (gun)
             {
-                float numberTop = infoBottom - 32f * u - 60f * u;
+                float numberTop = bottom - 32f * u - 60f * u;
                 if (_arsenal.InfiniteAmmo)
                 {
                     // Sin negrita: New Rocker no tiene el ∞ y Grenze sí.
@@ -124,7 +121,7 @@ namespace GranVia.Gameplay
             else
             {
                 string label = chainsaw && _arsenal.Chainsaw.Stalled ? Loc.T("Sobrecalentada", "Overheated") : CurrentName();
-                HudPainter.Text(new Rect(right - 400f * u, infoBottom - (chainsaw ? 46f : 34f) * u, 400f * u, 28f * u), GameFonts.Title(label), 20f,
+                HudPainter.Text(new Rect(right - 400f * u, bottom - (chainsaw ? 46f : 34f) * u, 400f * u, 28f * u), GameFonts.Title(label), 20f,
                     TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, 0.9f), FontStyle.Bold);
             }
         }
@@ -137,24 +134,6 @@ namespace GranVia.Gameplay
             WeaponId.Lab when Lab.LabArsenal.Available => WeaponWheel.LabName(Lab.LabArsenal.Instance.Current),
             _ => _arsenal.WieldsScythe ? Loc.T("Guadaña", "Scythe") : Loc.T("Mano", "Hand"),
         };
-
-        /// <summary>Una granada por cada hueco; la que se está recargando lleva debajo su mecha de brasa.</summary>
-        private void DrawGrenades(float right, float y, float u)
-        {
-            float step = 30f * u;
-            for (int i = 0; i < _arsenal.GrenadeCapacity; i++)
-            {
-                var center = new Vector2(right - 13f * u - i * step, y);
-                bool ready = i < _arsenal.Grenades;
-                HudPainter.Glyph(UpgradeGlyph.Grenade, center, 27f * u, HudPainter.WithAlpha(HudPainter.Bone, ready ? 0.95f : 0.2f));
-                if (i == _arsenal.Grenades)
-                {
-                    var from = new Vector2(center.x - 11f * u, center.y + 17f * u);
-                    HudPainter.Line(from, from + new Vector2(22f * u, 0f), 2.4f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.15f));
-                    HudPainter.Line(from, from + new Vector2(22f * u * _arsenal.GrenadeProgress, 0f), 2.4f * u, HudPainter.Ember);
-                }
-            }
-        }
 
         /// <summary>El cargador en marcas (las que quedan, a la derecha), con la recarga encima.</summary>
         private void DrawMagazine(float right, float y, int ammo, int magazine, float u)
