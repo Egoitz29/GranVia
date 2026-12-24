@@ -299,16 +299,16 @@ Shader "GranVia/City/Street Ground"
                 albedo = lerp(albedo, C_LOSA_OSCURA, band);
                 albedo *= 1.0 - 0.12 * joint;
 
-                // Tapas de registro de vez en cuando.
+                // Tapas de registro de vez en cuando: chapa gris con surcos (de lejos se pierden y queda gris, no un agujero).
                 float2 lidCell = floor(float2(p.x / 13.0, across / 6.0));
                 float2 lidCenter = (lidCell + float2(0.5, 0.5)) * float2(13.0, 6.0);
                 float lidR = distance(float2(p.x, across), lidCenter);
                 float lidOn = step(0.62, CityHash(lidCell + side * 0.01)) * step(_StreetAxis.w + 2.0, lidCenter.y) * step(lidCenter.y, 46.0);
                 float lid = Band(lidR, footprint.x + footprint.y, 0.36) * lidOn;
-                float ring = Band(lidR - 0.36, footprint.x + footprint.y, 0.035) * lidOn;
-                float ribs = Band(frac((p.x - lidCenter.x) / 0.12) - 0.5, footprint.x / 0.12, 0.12) * lid;
-                albedo = lerp(albedo, C_TAPA * (1.0 + 0.25 * ribs), lid);
-                albedo = lerp(albedo, C_BORDILLO, ring);
+                float ring = Band(lidR - 0.36, footprint.x + footprint.y, 0.045) * lidOn;
+                float ribs = Band(frac((p.x - lidCenter.x) / 0.14) - 0.5, footprint.x / 0.14, 0.2) * lid;
+                albedo = lerp(albedo, C_ASFALTO_CLARO * (1.3 - 0.75 * ribs), lid);
+                albedo = lerp(albedo, C_TAPA, ring);
                 smoothness = lerp(smoothness, 0.3, lid);
             }
             else

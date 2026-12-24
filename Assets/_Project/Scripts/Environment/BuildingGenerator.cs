@@ -63,6 +63,12 @@ namespace GranVia.Environment
         /// <summary>Torreón con cúpula en la esquina abierta.</summary>
         public bool CornerTower;
 
+        /// <summary>
+        /// Primer rótulo de sus comercios, contando desde 1; los demás van seguidos, para que dos vecinos no lleven el mismo.
+        /// 0 = al azar.
+        /// </summary>
+        public int FirstSign;
+
         /// <summary>Neón de la azotea (0..3), o -1.</summary>
         public int Neon;
 
@@ -677,6 +683,8 @@ namespace GranVia.Environment
             mesh.Box(face, 0f, width, GroundFloorHeight - 0.2f, GroundFloorHeight + 0.24f, 0f, 0.5f, FacadeMaterial.Stone, spec.Trim);
 
             int shopStart = 0;
+            int shop = 0;
+            Color lastAwning = Color.clear;
             while (shopStart < bays)
             {
                 if (shopStart == portal)
@@ -693,18 +701,30 @@ namespace GranVia.Environment
                     length = Mathf.Min(length, portal - shopStart);
                 }
 
-                Shop(mesh, face, shopStart, length, bay, pier, openingTop, stone, random, detailed);
+                Shop(mesh, face, shopStart, length, bay, pier, openingTop, stone, random, detailed,
+                    main && spec.FirstSign > 0 ? spec.FirstSign + shop++ : 0, ref lastAwning);
                 shopStart += length;
             }
         }
 
         private static void Shop(
             CityMesh mesh, in CityFace face, int first, int length, float bay, float pier, float openingTop, Color stone,
-            System.Random random, bool detailed)
+            System.Random random, bool detailed, int turn, ref Color lastAwning)
         {
             int sign = random.Next(32);
+            if (turn > 0)
+            {
+                sign = turn * 13 % 32; // A saltos de 13 pasan los 32 antes de repetir, sin ir en el orden del atlas.
+            }
+
             float seed = (float)random.NextDouble() * 0.9f;
-            Color accent = AwningColors[random.Next(AwningColors.Length)];
+            int cloth = random.Next(AwningColors.Length);
+            if (turn > 0 && AwningColors[cloth] == lastAwning)
+            {
+                cloth = (cloth + 1) % AwningColors.Length;
+            }
+
+            Color accent = lastAwning = AwningColors[cloth];
             Color shopFrame = ShopFrames[random.Next(ShopFrames.Length)];
             bool awning = random.NextDouble() < 0.6;
             const float inset = 0.42f;

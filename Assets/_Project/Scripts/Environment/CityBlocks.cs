@@ -126,6 +126,8 @@ namespace GranVia.Environment
 
             float scale = length / total;
             float x = from;
+            bool madrid = _layout.Theme == StreetTheme.GranVia;
+            int sign = normal.z < 0f ? 1 : 17; // Las dos aceras, a media vuelta de los 32 rótulos.
             for (int i = 0; i < widths.Count; i++)
             {
                 float width = widths[i] * scale;
@@ -147,10 +149,19 @@ namespace GranVia.Environment
                     spec.Neon = -1;
                 }
 
+                if (madrid)
+                {
+                    spec.FirstSign = sign;
+                    sign += MaxShops;
+                }
+
                 Place(spec);
                 x += width;
             }
         }
+
+        /// <summary>Comercios que caben como mucho en una casa de la hilera (seis huecos y uno es el portal).</summary>
+        private const int MaxShops = 5;
 
         private void SideStreet(float x, float facadeZ, float sign)
         {
