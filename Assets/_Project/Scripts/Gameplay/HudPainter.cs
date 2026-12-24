@@ -36,7 +36,6 @@ namespace GranVia.Gameplay
 
         private static TreeBatch _batch;
         private static GUIStyle _style;
-        private static HudTextCache _texts;
 
         /// <summary>Píxeles por unidad de diseño (todo está medido para 1080 de alto).</summary>
         public static float Unit => Mathf.Max(0.6f, Screen.height / 1080f);
@@ -47,11 +46,21 @@ namespace GranVia.Gameplay
             {
                 if (_batch == null || !_batch.Ready)
                 {
-                    _batch = new TreeBatch();
+                    _batch = new TreeBatch(keep: true);
+                    Application.quitting -= Release;
+                    Application.quitting += Release;
                 }
 
                 return _batch.Ready ? _batch : null;
             }
+        }
+
+        /// <summary>Al salir de la partida: en el editor, el material y las mallas se quedarían de una vez para otra.</summary>
+        private static void Release()
+        {
+            Application.quitting -= Release;
+            _batch?.Dispose();
+            _batch = null;
         }
 
         public static Color WithAlpha(Color color, float alpha)
@@ -213,6 +222,13 @@ namespace GranVia.Gameplay
 
         public static Vector2 Measure(string text, float size, FontStyle font = FontStyle.Normal)
         {
+#if !UNITY_EDITOR // En el editor IMGUI mide con otro generador, que redondea: ahí se le pregunta a él, para que nada cambie de sitio.
+            if (!string.IsNullOrEmpty(text) && HudText.Measure(text, FontSize(size), GameFonts.For(font), out Vector2 extent))
+            {
+                return extent;
+            }
+#endif
+
             GUIStyle style = Style(size, font, TextAnchor.UpperLeft);
             MeasureContent.text = text;
             return style.CalcSize(MeasureContent);
@@ -220,11 +236,17 @@ namespace GranVia.Gameplay
 
         /// <summary>
         /// Texto con la letra del juego. <paramref name="shadow"/> &gt; 0 le pone debajo una sombra de tinta y un halo
-        /// fino (para leerse sobre la calle soleada); 0 para el texto sobre pergamino.
+        /// fino (para leerse sobre la calle soleada); 0 para el texto sobre pergamino. Lo pinta <see cref="HudText"/>, que
+        /// guarda cada texto ya compuesto; si a alguna letra le falta el dibujo, IMGUI, que cuesta al menos cinco veces más.
         /// </summary>
         public static void Text(Rect rect, string text, float size, TextAnchor anchor, Color color, FontStyle font = FontStyle.Normal, float shadow = 1f)
         {
             if (string.IsNullOrEmpty(text) || color.a <= 0.003f)
+            {
+                return;
+            }
+
+            if (Event.current.type != EventType.Repaint || HudText.Draw(rect, text, FontSize(size), anchor, color, GameFonts.For(font), shadow, Unit))
             {
                 return;
             }
@@ -235,25 +257,6 @@ namespace GranVia.Gameplay
             var drop = new Vector2(1.2f * u, 2f * u);
             Color haloColor = WithAlpha(Ink, Mathf.Min(1f, 0.28f * color.a * shadow));
             Color dropColor = WithAlpha(Ink, Mathf.Min(1f, 0.75f * color.a * shadow));
-
-            // Lo normal: el texto ya compuesto, pintado con cada color. Girado o ampliado (el sello, el salto de las
-            // almas) lo compone IMGUI cada vez, que así sale más fino.
-            HudTextCache texts = Texts;
-            if (texts != null && GUI.matrix.isIdentity && texts.TryGet(text, style, rect.size, out HudTextCache.Entry entry))
-            {
-                texts.Begin();
-                if (shadow > 0f)
-                {
-                    texts.Draw(entry, new Vector2(rect.x - o, rect.y), haloColor);
-                    texts.Draw(entry, new Vector2(rect.x + o, rect.y), haloColor);
-                    texts.Draw(entry, new Vector2(rect.x, rect.y - o), haloColor);
-                    texts.Draw(entry, rect.position + drop, dropColor);
-                }
-
-                texts.Draw(entry, rect.position, color);
-                texts.End();
-                return;
-            }
 
             if (shadow > 0f)
             {
@@ -267,20 +270,6 @@ namespace GranVia.Gameplay
 
             SetColor(style, color);
             GUI.Label(rect, text, style);
-        }
-
-        private static HudTextCache Texts
-        {
-            get
-            {
-                if (_texts == null || !_texts.Ready)
-                {
-                    Shader shader = Resources.Load<Shader>("UpgradeTree/TreeQuad");
-                    _texts = shader != null ? new HudTextCache(shader) : null;
-                }
-
-                return _texts;
-            }
         }
 
         private static GUIStyle Style(float size, FontStyle font, TextAnchor anchor)
@@ -306,7 +295,7 @@ namespace GranVia.Gameplay
         // se le dan ya compensados, para que las letras sean del mismo color en los dos sitios.
         private static readonly bool Compensate = !Application.isEditor && QualitySettings.activeColorSpace == ColorSpace.Linear;
 
-        internal static void SetColor(GUIStyle style, Color color)
+        private static void SetColor(GUIStyle style, Color color)
         {
             color = Compensate ? color.gamma : color;
             style.normal.textColor = color;

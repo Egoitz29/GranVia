@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace GranVia.Gameplay.Upgrades.Tree
 {
@@ -72,16 +75,22 @@ namespace GranVia.Gameplay.Upgrades.Tree
     /// Dibuja quads del atlas con GL en coordenadas de pantalla de OnGUI (y hacia abajo), en una sola
     /// tanda entre <see cref="Begin"/> y <see cref="End"/>. Los colores van en gamma y sin premultiplicar;
     /// <c>additive</c> = 1 suma luz en vez de tapar.
+    ///
+    /// Con <c>keep</c> (el marcador, que se pinta en todos los fotogramas) cada tanda guarda sus formas en una malla y solo
+    /// calcula y sube las que cambian: la barra del cargador de la minigun son 300 rayas y a cada disparo cambia una.
+    /// Sale la misma imagen que con GL.
     /// </summary>
     internal sealed class TreeBatch
     {
         private readonly Material _material;
+        private readonly bool _keep;
         private bool _previousSrgbWrite;
         private Color _current;
         private Rect _whiteUv;
 
-        public TreeBatch()
+        public TreeBatch(bool keep = false)
         {
+            _keep = keep;
             Shader shader = Resources.Load<Shader>("UpgradeTree/TreeQuad");
             if (shader == null)
             {
@@ -102,6 +111,13 @@ namespace GranVia.Gameplay.Upgrades.Tree
             {
                 Object.Destroy(_material);
             }
+
+            foreach (Sheet sheet in _sheets)
+            {
+                Object.DestroyImmediate(sheet.Mesh);
+            }
+
+            _sheets.Clear();
         }
 
         public void Begin()
@@ -111,12 +127,27 @@ namespace GranVia.Gameplay.Upgrades.Tree
             _previousSrgbWrite = GL.sRGBWrite;
             GL.sRGBWrite = false;
             _material.SetPass(0);
-            GL.Begin(GL.QUADS);
+            if (_keep)
+            {
+                OpenSheet();
+            }
+            else
+            {
+                GL.Begin(GL.QUADS);
+            }
         }
 
         public void End()
         {
-            GL.End();
+            if (_keep)
+            {
+                DrawSheet();
+            }
+            else
+            {
+                GL.End();
+            }
+
             GL.sRGBWrite = _previousSrgbWrite;
             GL.PopMatrix();
         }
@@ -125,26 +156,244 @@ namespace GranVia.Gameplay.Upgrades.Tree
         {
             float alpha = Mathf.Clamp01(color.a);
             _current = new Color(color.r * alpha, color.g * alpha, color.b * alpha, alpha * (1f - Mathf.Clamp01(additive)));
-            GL.Color(_current);
+            if (!_keep)
+            {
+                GL.Color(_current);
+            }
         }
+
+        private void Corner(float u, float v, float x, float y)
+        {
+            if (!_keep)
+            {
+                GL.TexCoord2(u, v);
+                GL.Vertex3(x, y, 0f);
+                return;
+            }
+
+            if (_count == _sheet.Corners.Length)
+            {
+                System.Array.Resize(ref _sheet.Corners, _count * 2);
+            }
+
+            _firstChanged = Mathf.Min(_firstChanged, _count);
+            ref SheetCorner corner = ref _sheet.Corners[_count++];
+            corner.Position.x = x;
+            corner.Position.y = y;
+            corner.Color = _current;
+            corner.Uv.x = u;
+            corner.Uv.y = v;
+            _lastChanged = _count;
+        }
+
+        // ------------------------------------------------------------ Tandas guardadas
+
+        /// <summary>Una tanda del marcador, tal como quedó la última vez.</summary>
+        private sealed class Sheet
+        {
+            public Mesh Mesh;
+            public SheetCorner[] Corners = new SheetCorner[256];
+            public Shape[] Shapes = new Shape[64];
+            public int CornerCount, ShapeCount;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SheetCorner
+        {
+            public Vector3 Position;
+            public Color Color;
+            public Vector2 Uv;
+        }
+
+        /// <summary>Lo que se pidió en una forma de cuatro esquinas y dónde empiezan (-1: hay que calcularla siempre).</summary>
+        private struct Shape
+        {
+            public int Corner;
+            public Rect Uv;
+            public Vector2 A, B;
+            public float C, D, Additive;
+            public Color Color;
+        }
+
+        private const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices
+            | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
+
+        private static readonly VertexAttributeDescriptor[] Channels =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
+        };
+
+        /// <summary>
+        /// El marcador pinta menos en cada fotograma. Con el editor en pausa el fotograma no avanza aunque la vista se repinte: ahí
+        /// se vuelve a empezar por la primera, para que no se acumulen.
+        /// </summary>
+        private const int MaxSheets = 16;
+
+        // Una por tanda del fotograma, en el orden en que se pintan.
+        private readonly List<Sheet> _sheets = new List<Sheet>();
+        private Sheet _sheet;
+        private int _frame, _opened, _known, _count, _shape, _firstChanged, _lastChanged;
+
+        private void OpenSheet()
+        {
+            if (_frame != Time.frameCount || _opened == MaxSheets)
+            {
+                _frame = Time.frameCount;
+                _opened = 0;
+            }
+
+            if (_opened == _sheets.Count)
+            {
+                var added = new Sheet { Mesh = new Mesh { name = "Formas del marcador", hideFlags = HideFlags.DontSave } };
+                added.Mesh.MarkDynamic();
+                _sheets.Add(added);
+            }
+
+            _sheet = _sheets[_opened++];
+            _known = _sheet.ShapeCount;
+            _sheet.ShapeCount = 0; // Si algo falla antes de End, la próxima vez se calcula todo.
+            _count = _shape = _lastChanged = 0;
+            _firstChanged = int.MaxValue;
+        }
+
+        /// <summary>
+        /// Apunta la forma siguiente. Si es la misma que la última vez y cae en el mismo sitio, sus esquinas ya están y devuelve true.
+        /// </summary>
+        private bool IsKept(Rect uv, Vector2 a, Vector2 b, float c, float d, Color color, float additive)
+        {
+            if (!_keep)
+            {
+                return false;
+            }
+
+            ref Shape shape = ref NextShape();
+            if (_shape <= _known && shape.Corner == _count
+                && shape.A.x == a.x && shape.A.y == a.y && shape.B.x == b.x && shape.B.y == b.y && shape.C == c && shape.D == d
+                && shape.Color.r == color.r && shape.Color.g == color.g && shape.Color.b == color.b && shape.Color.a == color.a
+                && shape.Additive == additive && shape.Uv.x == uv.x && shape.Uv.y == uv.y && shape.Uv.width == uv.width && shape.Uv.height == uv.height)
+            {
+                _count += 4;
+                return true;
+            }
+
+            shape.Corner = _count;
+            shape.Uv = uv;
+            shape.A = a;
+            shape.B = b;
+            shape.C = c;
+            shape.D = d;
+            shape.Color = color;
+            shape.Additive = additive;
+            return false;
+        }
+
+        private ref Shape NextShape()
+        {
+            if (_shape == _sheet.Shapes.Length)
+            {
+                System.Array.Resize(ref _sheet.Shapes, _shape * 2);
+            }
+
+            return ref _sheet.Shapes[_shape++];
+        }
+
+        /// <summary>La forma que viene no tiene cuatro esquinas, o no se compara.</summary>
+        private void SkipShape()
+        {
+            if (_keep)
+            {
+                NextShape().Corner = -1;
+            }
+        }
+
+        /// <summary>La última forma apuntada no llegó a pintarse.</summary>
+        private void ForgetShape()
+        {
+            if (_keep)
+            {
+                _sheet.Shapes[_shape - 1].Corner = -1;
+            }
+        }
+
+        private void DrawSheet()
+        {
+            _sheet.ShapeCount = _shape;
+            if (_count == 0)
+            {
+                return;
+            }
+
+            Mesh mesh = _sheet.Mesh;
+            if (mesh.vertexCount < _count)
+            {
+                Grow(mesh, _sheet.Corners.Length);
+                _firstChanged = 0;
+                _lastChanged = _count;
+                _sheet.CornerCount = 0;
+            }
+
+            if (_firstChanged < _lastChanged)
+            {
+                mesh.SetVertexBufferData(_sheet.Corners, _firstChanged, _firstChanged, _lastChanged - _firstChanged, 0, Quiet);
+            }
+
+            if (_sheet.CornerCount != _count)
+            {
+                _sheet.CornerCount = _count;
+                var everything = new Bounds(Vector3.zero, Vector3.one * 100000f);
+                mesh.SetSubMesh(0, new SubMeshDescriptor(0, _count / 4 * 6) { vertexCount = _count, bounds = everything }, Quiet);
+            }
+
+            Graphics.DrawMeshNow(mesh, Matrix4x4.identity);
+        }
+
+        private static void Grow(Mesh mesh, int corners)
+        {
+            var indices = new int[corners / 4 * 6];
+            for (int quad = 0; quad < corners / 4; quad++)
+            {
+                int at = quad * 6, corner = quad * 4;
+                indices[at] = corner;
+                indices[at + 1] = corner + 1;
+                indices[at + 2] = corner + 2;
+                indices[at + 3] = corner;
+                indices[at + 4] = corner + 2;
+                indices[at + 5] = corner + 3;
+            }
+
+            mesh.SetVertexBufferParams(corners, Channels);
+            mesh.SetIndexBufferParams(indices.Length, IndexFormat.UInt32);
+            mesh.SetIndexBufferData(indices, 0, 0, indices.Length, Quiet);
+        }
+
+        // ------------------------------------------------------------ Formas
 
         /// <summary>Cuadrilátero libre: a-b-c-d en orden (arriba izq., arriba dcha., abajo dcha., abajo izq.).</summary>
         public void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Rect uv, Color color, float additive = 0f)
         {
+            SkipShape();
+            Corners(a, b, c, d, uv, color, additive);
+        }
+
+        private void Corners(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Rect uv, Color color, float additive)
+        {
             SetColor(color, additive);
-            GL.TexCoord2(uv.xMin, uv.yMax);
-            GL.Vertex3(a.x, a.y, 0f);
-            GL.TexCoord2(uv.xMax, uv.yMax);
-            GL.Vertex3(b.x, b.y, 0f);
-            GL.TexCoord2(uv.xMax, uv.yMin);
-            GL.Vertex3(c.x, c.y, 0f);
-            GL.TexCoord2(uv.xMin, uv.yMin);
-            GL.Vertex3(d.x, d.y, 0f);
+            Corner(uv.xMin, uv.yMax, a.x, a.y);
+            Corner(uv.xMax, uv.yMax, b.x, b.y);
+            Corner(uv.xMax, uv.yMin, c.x, c.y);
+            Corner(uv.xMin, uv.yMin, d.x, d.y);
         }
 
         /// <summary>Pieza del atlas centrada, girada <paramref name="degrees"/> (en sentido horario en pantalla).</summary>
         public void Sprite(Rect uv, Vector2 center, Vector2 size, float degrees, Color color, float additive = 0f)
         {
+            if (IsKept(uv, center, size, degrees, 0f, color, additive))
+            {
+                return;
+            }
+
             Vector2 right, down;
             if (degrees == 0f)
             {
@@ -159,7 +408,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 down = new Vector2(-sin, cos) * (0.5f * size.y);
             }
 
-            Quad(center - right - down, center + right - down, center + right + down, center - right + down, uv, color, additive);
+            Corners(center - right - down, center + right - down, center + right + down, center - right + down, uv, color, additive);
         }
 
         public void Sprite(TreeSprite sprite, Vector2 center, float size, Color color, float additive = 0f, float degrees = 0f) =>
@@ -182,10 +431,17 @@ namespace GranVia.Gameplay.Upgrades.Tree
         /// <summary>Como <see cref="Line"/>, pero el grosor pasa de <paramref name="widthA"/> en a hasta <paramref name="widthB"/> en b.</summary>
         public void Taper(Vector2 a, Vector2 b, float widthA, float widthB, Color color, float additive = 0f)
         {
+            // Sin recorte del atlas: así no se confunde con una pieza.
+            if (IsKept(default, a, b, widthA, widthB, color, additive))
+            {
+                return;
+            }
+
             Vector2 direction = b - a;
             float length = direction.magnitude;
             if (length < 0.01f)
             {
+                ForgetShape();
                 return;
             }
 
@@ -194,14 +450,10 @@ namespace GranVia.Gameplay.Upgrades.Tree
             Rect uv = TreeAtlas.Uv(TreeSprite.Line);
             float u = uv.center.x;
             SetColor(color, additive);
-            GL.TexCoord2(u, uv.yMax);
-            GL.Vertex3(a.x + normalA.x, a.y + normalA.y, 0f);
-            GL.TexCoord2(u, uv.yMax);
-            GL.Vertex3(b.x + normalB.x, b.y + normalB.y, 0f);
-            GL.TexCoord2(u, uv.yMin);
-            GL.Vertex3(b.x - normalB.x, b.y - normalB.y, 0f);
-            GL.TexCoord2(u, uv.yMin);
-            GL.Vertex3(a.x - normalA.x, a.y - normalA.y, 0f);
+            Corner(u, uv.yMax, a.x + normalA.x, a.y + normalA.y);
+            Corner(u, uv.yMax, b.x + normalB.x, b.y + normalB.y);
+            Corner(u, uv.yMin, b.x - normalB.x, b.y - normalB.y);
+            Corner(u, uv.yMin, a.x - normalA.x, a.y - normalA.y);
         }
 
         /// <summary>
@@ -270,6 +522,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
             int segments = Mathf.Max(2, Mathf.CeilToInt(sweepDegrees / 4f));
             Rect uv = TreeAtlas.Uv(TreeSprite.Line);
             float u = uv.center.x;
+            SkipShape();
             SetColor(color, additive);
             float previousAngle = fromDegrees;
             float previousWidth = PenWidth(0f);
@@ -282,14 +535,10 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 var d1 = new Vector2(Mathf.Sin(angle * Mathf.Deg2Rad), -Mathf.Cos(angle * Mathf.Deg2Rad));
                 float outer0 = radius + 0.5f * previousWidth, inner0 = Mathf.Max(0f, radius - 0.5f * previousWidth);
                 float outer1 = radius + 0.5f * width, inner1 = Mathf.Max(0f, radius - 0.5f * width);
-                GL.TexCoord2(u, uv.yMax);
-                GL.Vertex3(center.x + d0.x * outer0, center.y + d0.y * outer0, 0f);
-                GL.TexCoord2(u, uv.yMax);
-                GL.Vertex3(center.x + d1.x * outer1, center.y + d1.y * outer1, 0f);
-                GL.TexCoord2(u, uv.yMin);
-                GL.Vertex3(center.x + d1.x * inner1, center.y + d1.y * inner1, 0f);
-                GL.TexCoord2(u, uv.yMin);
-                GL.Vertex3(center.x + d0.x * inner0, center.y + d0.y * inner0, 0f);
+                Corner(u, uv.yMax, center.x + d0.x * outer0, center.y + d0.y * outer0);
+                Corner(u, uv.yMax, center.x + d1.x * outer1, center.y + d1.y * outer1);
+                Corner(u, uv.yMin, center.x + d1.x * inner1, center.y + d1.y * inner1);
+                Corner(u, uv.yMin, center.x + d0.x * inner0, center.y + d0.y * inner0);
                 previousAngle = angle;
                 previousWidth = width;
             }
@@ -342,19 +591,16 @@ namespace GranVia.Gameplay.Upgrades.Tree
             float[] ys = { rect.yMin, rect.yMin + border, rect.yMax - border, rect.yMax };
             float[] us = { uv.xMin, uv.xMin + inset, uv.xMax - inset, uv.xMax };
             float[] vs = { uv.yMax, uv.yMax - inset, uv.yMin + inset, uv.yMin };
+            SkipShape();
             SetColor(color, 0f);
             for (int row = 0; row < 3; row++)
             {
                 for (int column = 0; column < 3; column++)
                 {
-                    GL.TexCoord2(us[column], vs[row]);
-                    GL.Vertex3(xs[column], ys[row], 0f);
-                    GL.TexCoord2(us[column + 1], vs[row]);
-                    GL.Vertex3(xs[column + 1], ys[row], 0f);
-                    GL.TexCoord2(us[column + 1], vs[row + 1]);
-                    GL.Vertex3(xs[column + 1], ys[row + 1], 0f);
-                    GL.TexCoord2(us[column], vs[row + 1]);
-                    GL.Vertex3(xs[column], ys[row + 1], 0f);
+                    Corner(us[column], vs[row], xs[column], ys[row]);
+                    Corner(us[column + 1], vs[row], xs[column + 1], ys[row]);
+                    Corner(us[column + 1], vs[row + 1], xs[column + 1], ys[row + 1]);
+                    Corner(us[column], vs[row + 1], xs[column], ys[row + 1]);
                 }
             }
         }
