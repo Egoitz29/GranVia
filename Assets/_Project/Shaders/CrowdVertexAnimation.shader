@@ -208,6 +208,7 @@ Shader "GranVia/Crowd Vertex Animation"
                 ApplyVertexAnimation(vatCoordinates, input.positionOS.xyz, input.normalOS);
                 CrowdVaryings output;
                 output.inkPositionWS = TransformObjectToWorld(CrowdInkPositionOS(vatCoordinates, input.positionOS.xyz, restOS));
+                ApplyCrowdJolts(input.positionOS.xyz); // Después de la tinta: la mancha salta con el cuerpo.
             #ifndef _SKINNED
                 input.texcoord = input.staticLightmapUV; // La UV1: coordenadas del atlas.
             #endif
@@ -447,6 +448,7 @@ Shader "GranVia/Crowd Vertex Animation"
                 CROWD_SETUP_SKIN();
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyVertexAnimation(input.texcoord, input.positionOS.xyz, input.normalOS);
+                ApplyCrowdJolts(input.positionOS.xyz);
                 Varyings output = ShadowPassVertex(input);
             #if !_CASTING_PUNCTUAL_LIGHT_SHADOW
                 output.positionCS = CrowdShadowPosition(input.positionOS.xyz, input.normalOS);
@@ -489,6 +491,7 @@ Shader "GranVia/Crowd Vertex Animation"
                 CROWD_SETUP_SKIN();
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyVertexAnimationPosition(input.texcoord, input.position.xyz);
+                ApplyCrowdJolts(input.position.xyz);
                 return DepthOnlyVertex(input);
             }
 
@@ -527,6 +530,7 @@ Shader "GranVia/Crowd Vertex Animation"
                 CROWD_SETUP_SKIN();
                 UNITY_SETUP_INSTANCE_ID(input);
                 ApplyVertexAnimation(input.texcoord, input.positionOS.xyz, input.normal);
+                ApplyCrowdJolts(input.positionOS.xyz);
                 return DepthNormalsVertex(input);
             }
 

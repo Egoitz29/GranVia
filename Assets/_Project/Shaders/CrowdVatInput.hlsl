@@ -729,6 +729,55 @@ float3 CrowdInkPositionOS(float2 vatCoordinates, float3 positionOS, float3 restO
     return positionOS;
 }
 
+// ---------------------------------------------------------------------------- La onda de las explosiones
+
+// Una explosión hace saltar a los muertos que tiene cerca (CrowdJolts.cs), caigan aún o lleven ya un rato en el suelo: sube
+// más lo que está más cerca, así que el cuerpo se dobla, y todo vuelve a caer donde estaba, con un rebote pequeño. Solo cambia
+// dónde se dibuja. Los números, los mismos que allí.
+#define CROWD_MAX_JOLTS 16
+float4 _CrowdJoltArea;                   // xy: el centro (x, z) de la zona con alguna; z: su radio al cuadrado; w: cuántas (0, ninguna).
+float4 _CrowdJolts[CROWD_MAX_JOLTS];     // xyz: dónde ha sido; w: 1 / alcance al cuadrado.
+float4 _CrowdJoltTimes[CROWD_MAX_JOLTS]; // x: hace cuánto (s); y: con qué velocidad levanta en el centro (m/s).
+
+void ApplyCrowdJolts(inout float3 positionOS)
+{
+    [branch] if (_CrowdJoltArea.w <= 0.0)
+    {
+        return;
+    }
+
+#ifndef _SKINNED
+    if (_AnimPhase < 1.0) // Vivo.
+    {
+        return;
+    }
+#endif
+
+    float3 positionWS = TransformObjectToWorld(positionOS);
+    float2 fromArea = positionWS.xz - _CrowdJoltArea.xy;
+    [branch] if (dot(fromArea, fromArea) >= _CrowdJoltArea.z)
+    {
+        return;
+    }
+
+    // Cada trozo de calle, un poco distinto: si no, los cuerpos juntos subían todos a una, como una alfombra.
+    float ripple = 1.0 + 0.2 * sin(dot(positionWS.xz, float2(2.9, 2.3)));
+    float lift = 0.0;
+    uint count = min((uint)_CrowdJoltArea.w, CROWD_MAX_JOLTS);
+    for (uint i = 0; i < count; i++)
+    {
+        float3 away = positionWS - _CrowdJolts[i].xyz;
+        float reach = dot(away.xz, away.xz) * _CrowdJolts[i].w; // 0 en el centro, 1 en el borde.
+        float near = saturate(1.0 - reach);
+        float speed = _CrowdJoltTimes[i].y * near * saturate(1.5 - 0.5 * abs(away.y)) * ripple; // Otro piso, nada.
+        float time = _CrowdJoltTimes[i].x - 0.1 * reach; // La onda va del centro hacia fuera.
+        float bounce = time - speed / 4.9;
+        lift = max(lift, max(time * (speed - 4.9 * time), bounce * (0.3 * speed - 4.9 * bounce)));
+    }
+
+    positionOS += mul((float3x3)GetWorldToObjectMatrix(), float3(0.0, lift, 0.0));
+}
+
 // Fundido de aparición/desaparición por tramado (dither): sigue siendo geometría opaca,
 // sin ordenación ni mezcla, y funciona igual en sombras y profundidad. _Fade = 1 es totalmente visible.
 void ApplyCrowdFade(float4 positionCS)

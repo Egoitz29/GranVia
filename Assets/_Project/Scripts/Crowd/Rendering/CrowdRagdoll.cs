@@ -1266,6 +1266,9 @@ namespace GranVia.Crowd
         /// </summary>
         public bool CanPetrify => !IsSimulating && !HasLoosePieces && _dolls != null && _dolls.IsStill(_doll);
 
+        /// <summary>La caja en la que cabe lo que se dibuja de él, con holgura (ver <see cref="CrowdDolls.BoundsOf"/>).</summary>
+        public Bounds Box => _dolls != null ? _dolls.BoundsOf(_doll) : new Bounds(hips.position, Vector3.one);
+
         /// <summary>
         /// Deja en el sitio su cadáver (<see cref="CrowdCorpses"/>) con el aspecto que tiene ahora, ya gris del todo: el cuerpo
         /// en la postura en la que quedó, los huesos que asoman por los cortes, el sombrero y las gafas. Después el muñeco ya

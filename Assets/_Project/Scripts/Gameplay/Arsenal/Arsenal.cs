@@ -754,6 +754,18 @@ namespace GranVia.Gameplay
                 strength *= 0.82f;
             }
 
+            // Los muertos del suelo no tienen colisionadores y las balas pasan de largo. La maldita estalla en el primero al que da:
+            // antes lo hacía en el suelo de detrás y, apuntando a uno de lejos, no le llegaba.
+            if (CursedRounds && victims == 0 && CrowdRagdollSystem.PickBody(ray, reach, out float body))
+            {
+                Vector3 point = ray.GetPoint(body);
+                BloodStains.Instance?.Spray(point, direction, 0.6f);
+                _sounds.BodyImpact(body);
+                _hitMarker = Mathf.Max(_hitMarker, 0.4f);
+                Blast(point, CursedRadiusAt(CursedLevel), CursedImpulse, shot: true);
+                return point;
+            }
+
             bool stopped = victims > pierce; // Se queda en el último cuerpo.
             Vector3 end = stopped ? ray.GetPoint(_hits[victims - 1].Distance) : ray.GetPoint(reach);
             if (!stopped && solid)
@@ -852,8 +864,9 @@ namespace GranVia.Gameplay
         /// Con <paramref name="grounded"/> a false (una bala en un cuerpo o una pared) el fuego sale en
         /// <paramref name="center"/> y no hay onda de polvo en el suelo. Con <paramref name="shot"/> (la onda de una bala)
         /// los muertos caen siempre como ragdoll, igual que el que recibe el disparo. Los de cerca del centro salen en
-        /// trozos (ver <see cref="GibRadius"/>), sea cual sea el arma. A los ya caídos solo los tocan una granada o una bala maldita: revienta
-        /// a unos pocos de los más cercanos (ver <see cref="CrowdCommands.GibBodies"/>); los demás no se mueven.
+        /// trozos (ver <see cref="GibRadius"/>), sea cual sea el arma. De los ya caídos, una granada o una bala maldita revienta a unos
+        /// pocos de los más cercanos (ver <see cref="CrowdCommands.GibBodies"/>); los demás saltan en el sitio, sin física
+        /// (<see cref="CrowdRagdollSystem.JoltBodies"/>).
         /// </summary>
         public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false, bool gibBodies = true)
         {
@@ -877,6 +890,8 @@ namespace GranVia.Gameplay
             {
                 CrowdCommands.GibBodies(ground, shot ? Mathf.Max(gibs, CursedBodyReach) : gibs, impulse, big ? BlastLift : 0.5f, shot);
             }
+
+            CrowdRagdollSystem.JoltBodies(ground, radius, impulse);
 
             if (victims)
             {

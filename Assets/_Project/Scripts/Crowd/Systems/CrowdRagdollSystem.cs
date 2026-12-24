@@ -23,6 +23,7 @@ namespace GranVia.Crowd
     ///  2. Se congela en el suelo para siempre: sin colliders ni física, pero sigue viéndose. Nada vuelve a moverlo: ni
     ///     balas ni explosiones (antes cada explosión despertaba decenas de cuerpos y hundía los fotogramas). Excepción:
     ///     una granada o una bala maldita revienta en trozos a unos pocos de los más cercanos, una sola vez cada uno (<see cref="GibBodies"/>).
+    ///     Los demás saltan en el sitio, pero solo en el dibujo (<see cref="CrowdJolts"/>).
     ///  3. Si los cuerpos se conservan, se queda ahí. Cuando se llega a
     ///     <see cref="CrowdRenderConfig.MaxRagdolls"/>, el cuerpo en el suelo más lejano a la cámara
     ///     cede su ragdoll a la muerte nueva y pasa a ser una malla VAT tumbada en el mismo sitio.
@@ -407,6 +408,7 @@ namespace GranVia.Crowd
             _dropped?.Dispose();
             _dropped = null;
             _bodyBlasts.Clear();
+            _jolts.Clear();
 
             if (_modeEntity != Entity.Null && EntityManager.Exists(_modeEntity))
             {
@@ -473,6 +475,7 @@ namespace GranVia.Crowd
             CrowdSimulationSettings settings = _settingsQuery.GetSingleton<CrowdSimulationSettings>();
             Shader.SetGlobalVector(DeathTintId, (Vector4)settings.DeathTint);
             Shader.SetGlobalVector(DeadTintId, (Vector4)settings.DeadTint);
+            _jolts.Update(UnityEngine.Time.time);
             float deltaTime = SystemAPI.Time.DeltaTime;
             Camera camera = Camera.main;
             Vector3 cameraPosition = camera != null ? camera.transform.position : Vector3.zero;
@@ -1506,10 +1509,11 @@ namespace GranVia.Crowd
 
         /// <summary>
         /// Lo mismo para cada bala maldita. Son más de diez por segundo: pocos por bala y, con tantos cuerpos cayendo ya
-        /// (<see cref="MaxFallingForShotBodies"/>), ninguno. Así disparar a un montón de muertos no hunde los fotogramas.
+        /// (<see cref="MaxFallingForShotBodies"/>), ninguno: saltan en el sitio (<see cref="CrowdJolts"/>), que no cuesta. Así disparar a un
+        /// montón de muertos no hunde los fotogramas. Eran 24 cuando tardaban cinco segundos en poder reventar.
         /// </summary>
         private const int MaxBodiesPerShot = 2;
-        private const int MaxFallingForShotBodies = 24;
+        private const int MaxFallingForShotBodies = 16;
 
         /// <summary>Muertos sin ragdoll (malla VAT tumbada) a los que se les pone uno como mucho por frame para reventarlos.</summary>
         private const int MaxLyingPerFrame = 6;
@@ -1522,6 +1526,12 @@ namespace GranVia.Crowd
 
         /// <summary>Lo que puede moverse (m) un cuerpo mientras se queda quieto: su sitio se apunta justo al pararlo.</summary>
         private const float RestPlaceSlack = 0.25f;
+
+        /// <summary>
+        /// Radio (m) de la tinta desde el que un cuerpo ya puede reventar: a segundo y medio de morir, más o menos cuando se queda
+        /// quieto. Antes había que esperar a que estuviera gris del todo, unos cinco segundos, y mientras no le pasaba nada.
+        /// </summary>
+        private const float InkCoversPieces = 0.9f;
 
         private sealed class BodyBlast
         {
@@ -1618,8 +1628,10 @@ namespace GranVia.Crowd
                 }
 
                 Slot slot = _slots[i];
-                // Con la tinta aún abriéndose no: el gris sale de un hueso y se vería saltar.
-                if (!slot.TintFinal || slot.Ragdoll.Hips == null)
+                // Con la tinta recién abierta no. Al romperse deja de medirse desde la herida y se mide desde los cortes: hasta que cubre
+                // trozos enteros se vería encoger.
+                bool inked = slot.TintFinal || slot.Touched || slot.GreyRadius <= 0f || slot.GreyRadius >= InkCoversPieces;
+                if (!inked || slot.Ragdoll.Hips == null)
                 {
                     continue;
                 }
@@ -1763,8 +1775,12 @@ namespace GranVia.Crowd
             PlanBreak(slot, DismemberCause.Blast, body.Center, Vector3.zero, velocity, seed);
 
             SetState(slot, SlotState.Falling);
-            slot.StartTint = settings.DeadTint;
-            slot.Age = math.max(settings.DeathFadeDuration, 0.01f); // Ya estaba gris del todo.
+            if (slot.TintFinal || body.Slot < 0) // Si no, la tinta sigue por donde iba.
+            {
+                slot.StartTint = settings.DeadTint;
+                slot.Age = math.max(settings.DeathFadeDuration, 0.01f); // Ya estaba gris del todo.
+            }
+
             slot.TintFinal = false; // Que se tiña una vez más: el corte le cambia el material.
             slot.SimulationTime = 0f;
             slot.RestTime = 0f;

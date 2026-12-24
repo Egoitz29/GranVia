@@ -231,6 +231,23 @@ piernas se quedaban entre 14 y 20 cm en el aire. Matando a muchos a la vez se ve
 - Cede antes uno que ya esté quieto y gris del todo, aunque no sea el más lejano: así no cambia nada a la vista.
 - Una granada revienta también a los guardados.
 
+### Los cadáveres reaccionan antes a las explosiones (24 de diciembre)
+
+Había que dispararles un buen rato con balas malditas. Un cadáver no podía reventar hasta estar gris del todo, a los cinco segundos de
+morir. Y las balas lo atravesaban, porque en el suelo no tiene colisionador: estallaban en el suelo de detrás, a veces ya sin alcance.
+
+- **Cada explosión hace saltar en el sitio a todos los muertos de alrededor**, en el mismo fotograma. Es solo dibujo: `CrowdJolts` le
+  dice al shader de la multitud dónde y cuándo ha sido, y él sube los vértices. A nadie se le despierta la física.
+- **La bala maldita estalla en el cadáver al que da** (`CrowdRagdollSystem.PickBody`), y puede reventar desde segundo y medio después de
+  morir.
+- Los topes: dos por bala y doce por granada, como antes. Con las balas, ninguno si ya hay 16 cayendo; eran 24, y ahora se llega antes.
+
+Diez balas a los cuerpos que hay a 12 m, a los tres segundos de morir: antes no reventaba ninguno; ahora, el primero con la primera bala.
+
+No cuesta fotogramas. Juego compilado, alternando lo de antes y lo de ahora en la misma partida: en la matanza del apartado 10, con unos 90
+cuerpos cayendo a la vez, de 6,92 a 6,80 ms y, en otra partida, de 6,63 a 6,52. Disparando a un montón de muertos, donde ahora revienta casi el
+doble, de 5,19 a 5,11. El margen de error es de ±0,1 ms. Se midió con el tope de las balas en 24, que da más trabajo que 16.
+
 ### Los gráficos se pueden elegir (24 de diciembre)
 
 Para equipos modestos: Esc → Ajustes → Gráficos. Una calidad de un toque (Completa, Media, Baja y Mínima) y nueve ajustes sueltos, cada
@@ -340,7 +357,8 @@ Milisegundos por fotograma de todos los `OnGUI` en el hilo principal. Juego comp
 
 - De cerca se muere siempre con ragdoll. Comprobado con las dos fases aplicadas: 0 «horneados de cerca» en una partida de unos 1.500
   muertos, con minigun, guadaña, cuchillo, motosierra y granada. También 0 en Times Square y en Campos Elíseos.
-- A los muertos no los empuja nada, salvo lo que ya hacen las granadas y las balas malditas.
+- A los muertos no los empuja nada, salvo lo que ya hacen las granadas y las balas malditas. El salto con el que responden a una
+  explosión es solo dibujo.
 - La muerte se ve en el mismo fotograma que el golpe.
 
 ## 10. Cómo repetir la medida
