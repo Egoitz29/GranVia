@@ -749,6 +749,10 @@ namespace GranVia.Gameplay
                 {
                     BloodStains.Instance?.Spray(point, direction, 1f);
                     _hitMarker = 1f;
+                    if (i == 0)
+                    {
+                        _sounds.BodyImpact(_hits[i].Distance); // Uno por bala, aunque atraviese a varios.
+                    }
                 }
 
                 strength *= 0.82f;
@@ -794,6 +798,7 @@ namespace GranVia.Gameplay
                 if (body != null)
                 {
                     BloodStains.Instance?.Spray(hit.point, direction, 0.6f);
+                    _sounds.BodyImpact(hit.distance);
                     _hitMarker = Mathf.Max(_hitMarker, 0.4f);
                     return;
                 }

@@ -18,6 +18,7 @@ namespace GranVia.Gameplay
 
         private readonly AudioSource[] _hitVoices = new AudioSource[HitVoices];
         private readonly AudioClip[] _stoneHits;
+        private readonly AudioClip[] _bodyHits;
         private readonly AudioClip _ricochet;
         private readonly AudioClip _casingDrop;
         private int _nextVoice;
@@ -70,6 +71,7 @@ namespace GranVia.Gameplay
 
             Current = this;
             _stoneHits = new[] { StoneHitClip(1, 150f, 1900f), StoneHitClip(2, 185f, 2500f), StoneHitClip(3, 125f, 1500f) };
+            _bodyHits = new[] { BodyHitClip(1, 96f, 520f), BodyHitClip(2, 118f, 680f), BodyHitClip(3, 82f, 430f) };
             _ricochet = RicochetClip();
             _casingDrop = Clicks("Casquillo en el suelo", 0.4f, (0f, 5200f, 0.6f), (0.075f, 5900f, 0.35f), (0.125f, 5500f, 0.2f));
 
@@ -189,6 +191,19 @@ namespace GranVia.Gameplay
         /// <summary>El cristal del báculo se despierta al sacarlo.</summary>
         public void PlagueDraw() => Play(_plagueDraw, 0.26f, 0.03f);
 
+        /// <summary>Una bala en un cuerpo: un golpe sordo y corto. Comparte tope y voces con la piedra.</summary>
+        public void BodyImpact(float distance)
+        {
+            if (Time.time < _nextHit)
+            {
+                return;
+            }
+
+            _nextHit = Time.time + HitGap;
+            float near = Mathf.Clamp(1.1f - distance / 50f, 0.15f, 1f);
+            PlayHit(_bodyHits[UnityEngine.Random.Range(0, _bodyHits.Length)], 0.34f * near * UnityEngine.Random.Range(0.85f, 1.1f), 0.1f, distance / 340f);
+        }
+
         private void PlayHit(AudioClip clip, float volume, float pitchJitter, float delay)
         {
             AudioSource voice = _hitVoices[_nextVoice];
@@ -268,6 +283,21 @@ namespace GranVia.Gameplay
                 float body = Mathf.Sin(2f * Mathf.PI * thump * t) * Mathf.Exp(-t * 55f) * 0.9f;
                 float grit = (noise - Low(ref b, noise, hz)) * Mathf.Exp(-t * 24f) * (0.15f + 0.15f * Mathf.Sin(2f * Mathf.PI * (31f + 6f * seed) * t));
                 return (float)Math.Tanh(crack + body + grit);
+            });
+        }
+
+        /// <summary>Bala en un cuerpo: golpe grave que cae de tono, con la tela y la carne apagadas; sin chasquido, para no confundirlo con la piedra.</summary>
+        private static AudioClip BodyHitClip(int seed, float thump, float hz)
+        {
+            var random = new Random(70 + seed);
+            float a = 0f, b = 0f;
+            return Make($"Bala en un cuerpo {seed}", 0.18f, t =>
+            {
+                float noise = Noise(random);
+                float thud = Mathf.Sin(2f * Mathf.PI * (thump * t - thump * 1.4f * t * t)) * Mathf.Exp(-t * 32f) * 1.1f;
+                float slap = Low(ref a, noise, hz) * Mathf.Exp(-t * 48f) * 3.2f;
+                float cloth = Low(ref b, noise, hz * 3.5f) * Mathf.Exp(-t * 150f) * 0.7f;
+                return (float)Math.Tanh(thud + slap + cloth);
             });
         }
 
