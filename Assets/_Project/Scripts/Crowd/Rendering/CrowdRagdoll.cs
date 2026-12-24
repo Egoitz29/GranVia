@@ -421,6 +421,20 @@ namespace GranVia.Crowd
         /// <summary>La forma con la que choca cada sombrero: con la del bombín para todos, la chistera y la pamela se hundían en el suelo.</summary>
         private static readonly Dictionary<Mesh, Mesh> HatHulls = new Dictionary<Mesh, Mesh>();
 
+        /// <summary>Destruye esas formas al acabar la partida (ver <see cref="CrowdCutMesh.Clear"/>): si no, en el editor se quedaban en memoria.</summary>
+        public static void ClearHatHulls()
+        {
+            foreach (Mesh hull in HatHulls.Values)
+            {
+                if (hull != null)
+                {
+                    DestroyImmediate(hull);
+                }
+            }
+
+            HatHulls.Clear();
+        }
+
         /// <summary>Puntos de esa forma como mucho: con 128 salen 252 caras, y Unity no admite más de 255.</summary>
         private const int HatHullPoints = 128;
 

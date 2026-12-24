@@ -449,6 +449,7 @@ namespace GranVia.Crowd
             _lookMaterial = null;
             CrowdCutMesh.Clear();
             CrowdHalfMesh.Clear();
+            CrowdRagdoll.ClearHatHulls();
         }
 
         protected override void OnCreate()
