@@ -1525,14 +1525,16 @@ namespace GranVia.Crowd
             public Vector3 Normal;
             public float Area;
             public int SubMesh;
+            public int Kind; // 0: la piel; 1: una prenda con el cuerpo dentro; 2: maciza (pelo, bufanda, botones).
         }
 
         /// <summary>
         /// Cierra cada trozo por donde se ha separado de los demás. Las aristas que en la malla entera unían dos trozos
         /// quedan abiertas: se encadenan en lazos y cada lazo se tapa con un abanico desde su centro, con la normal hacia
         /// fuera (el giro sale del de la malla) y pegado a los huesos del borde, así que la tapa va con el trozo. Los bordes
-        /// que ya estaban abiertos en la malla (bajos de la ropa) no se tocan. En limpio, si por un corte asoman dos capas
-        /// (la ropa y la piel de debajo), se tapa solo la de fuera: las dos tapas quedarían en el mismo plano.
+        /// que ya estaban abiertos en la malla (bajos de la ropa) no se tocan. En limpio, por un corte asoman varias prendas y
+        /// sus tapas quedarían en el mismo plano, peleándose: la que cae entera dentro de otra no se pone y las demás van
+        /// escalonadas (<see cref="LayerStep"/>), con el cuerpo delante y lo macizo (pelo, bufanda, botones) detrás.
         /// Las faldas van con las dos piernas y su borde sale en varios trozos que no acaban de tocarse (cada corte tiene su
         /// plano): si un lado de un corte se queda sin tapa, se empalman sus trozos (<c>Join</c>).
         /// </summary>
@@ -1848,41 +1850,75 @@ namespace GranVia.Crowd
                         Normal = normal.normalized,
                         Area = area,
                         SubMesh = subMesh,
+                        Kind = uvs[0] == null || rim.TrueForAll(v => skin[v]) ? 0 : CrowdCapShapes.HasBody(uvs[0][rim[0]].x) ? 1 : 2,
                     });
                 }
             }
 
-            // Los más grandes primero: el de fuera de cada corte es el que lleva el hueso.
-            loops.Sort((a, b) => b.Area.CompareTo(a.Area));
-            var accepted = new List<Loop>();
+            // El cuerpo antes que lo macizo y, de cada clase, los más grandes primero: el primero de cada corte es el que lleva
+            // el hueso. La piel (el cuello, una muñeca) va delante de la prenda que la rodea.
+            loops.Sort((a, b) => a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind) : b.Area.CompareTo(a.Area));
+            var accepted = new List<(Loop Loop, List<Vector2> Points, int Layer)>();
             foreach (Loop loop in loops)
             {
                 bool inside = false;
                 bool primary = loop.Cut >= 0;
-                foreach (Loop other in accepted)
+                bool flat = loop.Cut >= 0 ? cuts[loop.Cut].Plane : style == CutStyle.Clean;
+                int layer = 0;
+                bool solid = false;
+                List<Vector2> points = null;
+                if (flat && loop.Cut >= 0)
+                {
+                    // En los mismos ejes todos los de un corte, para poder compararlos.
+                    Vector3 up = cuts[loop.Cut].Normal;
+                    Vector3 across = Vector3.Cross(up, Mathf.Abs(up.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+                    Vector3 along = Vector3.Cross(up, across);
+                    Vector3 origin = cuts[loop.Cut].Point;
+                    points = loop.Rim.ConvertAll(v => new Vector2(Vector3.Dot(vertices[v] - origin, across), Vector3.Dot(vertices[v] - origin, along)));
+                }
+
+                foreach ((Loop other, List<Vector2> otherPoints, int otherLayer) in accepted)
                 {
                     if (other.Piece != loop.Piece || other.Cut != loop.Cut || other.Other != loop.Other)
                     {
                         continue;
                     }
 
-                    primary = false; // Ya hay uno más grande en ese lado de ese corte.
+                    primary = false; // Ya hay uno que manda más en ese lado de ese corte.
+                    if (points != null && otherPoints != null)
+                    {
+                        inside |= CrowdCapShapes.Contains(otherPoints, points);
+                        if (otherLayer >= layer && CrowdCapShapes.Bounds(otherPoints).Overlaps(CrowdCapShapes.Bounds(points)))
+                        {
+                            layer = otherLayer + 1;
+                        }
+
+                        // Maciza si ya hay cuerpo en ese corte: el cuello de un jersey alrededor del cuello, un botón.
+                        solid |= loop.Kind == 2 || (other.Kind == 0 && CrowdCapShapes.Contains(points, otherPoints));
+                        continue;
+                    }
+
                     float radius = Mathf.Sqrt(other.Area / Mathf.PI);
                     inside |= (loop.Center - other.Center).magnitude < radius * 0.8f && Mathf.Abs(Vector3.Dot(loop.Normal, other.Normal)) > 0.7f;
                 }
 
-                if (inside && (loop.Cut >= 0 ? cuts[loop.Cut].Plane : style == CutStyle.Clean))
+                if (inside && flat)
                 {
                     continue;
                 }
 
-                accepted.Add(loop);
-                AddCap(loop, primary, capsOut, cuts, forwardInMesh, vertices, normals, tangents, colors, uvs, weights, skin,
+                accepted.Add((loop, points, layer));
+                AddCap(loop, primary, layer, solid ? points : null, capsOut, cuts, forwardInMesh, vertices, normals, tangents, colors, uvs, weights, skin,
                     subMeshes, hasNormals, hasTangents, hasColors);
             }
         }
 
-        private static void AddCap(Loop loop, bool primary, List<CutCap> capsOut, List<Cut> cuts, Vector3 forwardInMesh,
+        /// <summary>Lo que se mete hacia dentro cada tapa respecto a la que tiene delante, en semiejes de su corte.</summary>
+        private const float LayerStep = 0.008f;
+
+        /// <param name="layer">Cuántas tapas del mismo corte tiene delante.</param>
+        /// <param name="solid">El contorno en el plano del corte si es maciza (se rellena de su color), o null si lleva carne.</param>
+        private static void AddCap(Loop loop, bool primary, int layer, List<Vector2> solid, List<CutCap> capsOut, List<Cut> cuts, Vector3 forwardInMesh,
             List<Vector3> vertices, List<Vector3> normals, List<Vector4> tangents, List<Color32> colors, List<Vector4>[] uvs,
             List<BoneWeight> weights, List<bool> skin, List<int>[] subMeshes, bool hasNormals, bool hasTangents, bool hasColors)
         {
@@ -1954,10 +1990,12 @@ namespace GranVia.Crowd
             var rigid = new BoneWeight { boneIndex0 = bone, weight0 = 1f };
             float offsetX = torso ? TorsoCapOffset : LimbCapOffset;
             List<int> outTriangles = subMeshes[loop.SubMesh];
+            float reach = primary || loop.Cut < 0 ? 0f : CutReach(capsOut, cuts[loop.Cut].Joint, loop.ChildSide, Mathf.Max(halfU, halfV));
+            Vector3 shift = -normal * (reach * LayerStep * layer);
 
             void Add(Vector3 position, int from, bool rimVertex, Vector2 section, float cloth)
             {
-                vertices.Add(position);
+                vertices.Add(position + shift);
                 if (hasNormals) normals.Add(normal);
                 if (hasTangents) tangents.Add(tangents[from]);
                 if (hasColors) colors.Add(colors[from]);
@@ -1977,7 +2015,7 @@ namespace GranVia.Crowd
                 skin.Add(true);
             }
 
-            for (int i = 0; i < rim.Count; i++)
+            for (int i = 0; i < rim.Count && solid == null; i++)
             {
                 int a = rim[i];
                 int b = rim[(i + 1) % rim.Count];
@@ -1994,6 +2032,24 @@ namespace GranVia.Crowd
                 outTriangles.Add(start + 2);
             }
 
+            if (solid != null)
+            {
+                int first = vertices.Count;
+                foreach (int v in rim)
+                {
+                    Add(vertices[v], v, true, Vector2.zero, uvs[0] == null ? 0f : 1f + Mathf.Clamp01(uvs[0][v].x));
+                }
+
+                var filled = new List<int>();
+                CrowdCapShapes.Triangulate(solid, filled);
+                for (int i = 0; i + 2 < filled.Count; i += 3)
+                {
+                    outTriangles.Add(first + filled[i]); // Al revés que el borde, como el abanico.
+                    outTriangles.Add(first + filled[i + 2]);
+                    outTriangles.Add(first + filled[i + 1]);
+                }
+            }
+
             capsOut.Add(new CutCap
             {
                 Joint = loop.Cut >= 0 ? (int)cuts[loop.Cut].Joint : -1,
@@ -2006,6 +2062,20 @@ namespace GranVia.Crowd
                 Front = axisV * halfV,
                 Outward = normal,
             });
+        }
+
+        /// <summary>El tamaño de un corte: el semieje mayor de su tapa principal o, si aún no está, el de esta.</summary>
+        private static float CutReach(List<CutCap> caps, CutJoint joint, bool childSide, float own)
+        {
+            foreach (CutCap cap in caps)
+            {
+                if (cap.Primary && cap.Joint == (int)joint && cap.ChildSide == childSide)
+                {
+                    return Mathf.Max(cap.Right.magnitude, cap.Front.magnitude);
+                }
+            }
+
+            return own;
         }
     }
 }
