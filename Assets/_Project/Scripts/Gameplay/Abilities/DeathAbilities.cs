@@ -198,8 +198,7 @@ namespace GranVia.Gameplay
             // La granada y la guadaña las lanza Arsenal, que va antes en el fotograma: aquí solo se avisa de lo que él calla.
             if (_grenadeHeld && arsenal.Grenades > 0)
             {
-                _grenadeHeld = false;
-                arsenal.ThrowGrenade();
+                _grenadeHeld = !arsenal.ThrowGrenade(); // Con la mano aún lanzando la anterior, sale en cuanto acabe.
             }
             else if (keyboard.gKey.wasPressedThisFrame && arsenal.Grenades > 0 && arsenal.Grenades >= grenadesBefore)
             {
