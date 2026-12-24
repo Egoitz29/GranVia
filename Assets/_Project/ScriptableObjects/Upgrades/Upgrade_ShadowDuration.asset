@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: shadow_duration
   displayName: "Sombra errante"
-  description: "Clic derecho: lanzas una sombra donde apuntas que siega sola a la gente de alrededor. El primer nivel la desbloquea con 4 s; cada nivel más, 1 s."
+  description: "Clic derecho: lanzas una sombra donde apuntas que siega sola a la gente de alrededor. El primer nivel la desbloquea con 4 s; cada nivel más, 1 s más."
   icon: {fileID: 0}
   branch: 1
   nodePosition: {x: -2.15, y: 2.13}
@@ -22,7 +22,7 @@ MonoBehaviour:
   keystone: 0
   flavor: "Tu sombra trabaja mientras miras a otro lado."
   displayNameEn: "Wandering Shadow"
-  descriptionEn: "Right click: throw a shadow where you aim and it reaps the people around it on its own. The first level unlocks it with 4 s; each further level, 1 s."
+  descriptionEn: "Right click: throw a shadow where you aim and it reaps the people around it on its own. The first level unlocks it with 4 s; each further level, 1 s more."
   flavorEn: "Your shadow works while you look the other way."
   baseCost: 120
   costGrowth: 1.7

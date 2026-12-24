@@ -22,7 +22,7 @@ MonoBehaviour:
   keystone: 0
   flavor: "Las almas vienen solas, si sabes llamarlas."
   displayNameEn: "Soul Magnet"
-  descriptionEn: "On key 4: throw a whirlpool that drags people in a spiral, swallows those at its heart and finally bursts."
+  descriptionEn: "On key 4: throw a vortex that drags people in a spiral, swallows those at its heart and finally bursts."
   flavorEn: "Souls come on their own, if you know how to call them."
   baseCost: 2500
   costGrowth: 1

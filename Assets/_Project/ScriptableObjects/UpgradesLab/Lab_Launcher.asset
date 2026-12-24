@@ -22,7 +22,7 @@ MonoBehaviour:
   keystone: 0
   flavor: "Cuando suena, nadie se queda en pie."
   displayNameEn: "Trumpet of Judgement"
-  descriptionEn: "A grenade launcher on key 8: every click, a grenade that bursts where it lands."
+  descriptionEn: "A grenade launcher on key 8: every click, a grenade that bursts where it hits."
   flavorEn: "When it sounds, no one is left standing."
   baseCost: 6500
   costGrowth: 1

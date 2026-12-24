@@ -321,6 +321,8 @@ namespace GranVia.Gameplay
         {
             Lab.SoulMagnet => Loc.T("Imán de almas", "Soul magnet"),
             Lab.PlagueChain => Loc.T("Báculo de plaga", "Plague staff"),
+            Lab.ScytheBoomerang => Loc.T("Guadaña errante", "Wandering scythe"),
+            Lab.DanceBell => Loc.T("Campana de la danza", "Dance bell"),
             _ => weapon.Name,
         };
 

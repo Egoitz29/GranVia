@@ -106,8 +106,8 @@ namespace GranVia.Gameplay.Upgrades
                     : Loc.T($"Recarga un {F((1f - value) * 100f, "0")} % más rápida", $"Reloads {F((1f - value) * 100f, "0")}% faster"),
                 UpgradeStat.BlastRadius => Loc.T($"Explosión de {F(value, "0.0")} m", $"{F(value, "0.0")} m blast"),
                 UpgradeStat.CursedRounds => value >= 1f
-                    ? Loc.T($"Estalla a {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · granadas +{F(value, "0")}",
-                            $"Bursts {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · grenades +{F(value, "0")}")
+                    ? Loc.T($"Estalla a {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · granadas hijas: {F(value, "0")}",
+                            $"Bursts {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · small grenades: {F(value, "0")}")
                     : Loc.T("Balas corrientes", "Ordinary bullets"),
                 UpgradeStat.SpectralEdge => value >= 1f
                     ? Loc.T($"+{SpectralEdge.VictimsAt((int)value)} por golpe · guadaña +{F(SpectralEdge.MetersAt((int)value), "0")} m",
@@ -212,7 +212,7 @@ namespace GranVia.Gameplay.Upgrades
                 string extras = upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f ? Loc.T("siega continua", "nonstop reaping") : string.Empty;
                 if (boomerang)
                 {
-                    extras += (extras.Length > 0 ? " · " : string.Empty) + Loc.T("búmeran (Q)", "boomerang (Q)")
+                    extras += (extras.Length > 0 ? " · " : string.Empty) + Loc.T("errante (Q)", "wandering (Q)")
                         + $" {F(Lab.ScytheBoomerang.ReachAt((int)upgrades.GetStat(UpgradeStat.ScytheBoomerang)), "0")} m";
                 }
 

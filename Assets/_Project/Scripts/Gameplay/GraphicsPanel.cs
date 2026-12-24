@@ -266,7 +266,7 @@ namespace GranVia.Gameplay
             : row != Quality ? GraphicsOptions.Entries[row - First].Info
             : Loc.T(
                 "Cambia de golpe todo lo de abajo, menos el límite de FPS. «Completa» es el juego tal como está pensado; si te va lento, baja un nivel y prueba. Se juega exactamente igual en todas: la misma gente y los mismos muertos.",
-                "Changes everything below at once, except the FPS limit. «Full» is the game as it was meant to look; if it runs slowly, go down one level and try. All of them play exactly the same: the same crowd and the same deaths.");
+                "Changes everything below at once, except the FPS limit. “Full” is the game as it was meant to look; if it runs slowly, go down one level and try. All of them play exactly the same: the same crowd and the same deaths.");
 
         /// <summary>El texto de la fila elegida, partido en renglones que quepan.</summary>
         private List<string> InfoLines(int row, float width)

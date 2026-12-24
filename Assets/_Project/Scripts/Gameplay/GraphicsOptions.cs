@@ -103,7 +103,7 @@ namespace GranVia.Gameplay
 
             new Entry("Bordes suaves", "Smooth edges",
                 "Quita los dientes de sierra del borde de las cosas. «Rápido» es casi gratis, pero deja la imagen un poco más blanda.",
-                "Removes the jagged steps along the edges of things. «Fast» is almost free, but it leaves the picture a little softer.",
+                "Removes the jagged steps along the edges of things. “Fast” is almost free, but it leaves the picture a little softer.",
                 2, 0, new[] { 0, 1, 2, 3 },
                 new Level("Máximo", "Best", 0f), new Level("Medio", "Medium", 1f), new Level("Rápido", "Fast", 2f), new Level("No", "Off", 3f)),
 

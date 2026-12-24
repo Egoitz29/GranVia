@@ -693,6 +693,11 @@ namespace GranVia.Gameplay
                 return Loc.T("[Clic] mantener para apuñalar   ", "[Click] hold to stab   ");
             }
 
+            if (Arsenal.Instance != null && Arsenal.Instance.Current == WeaponId.Lab)
+            {
+                return Loc.T("[Clic] lanzar   ", "[Click] cast   "); // Imán de almas y báculo.
+            }
+
             return Arsenal.Instance != null && Arsenal.Instance.UsingGun ? Loc.T("[Clic] disparar   [R] recargar   ", "[Click] shoot   [R] reload   ") : Loc.T("[Clic] segar   ", "[Click] reap   ");
         }
 

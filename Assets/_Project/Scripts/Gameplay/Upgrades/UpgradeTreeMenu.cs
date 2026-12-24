@@ -1997,7 +1997,7 @@ namespace GranVia.Gameplay.Upgrades
                         soulIcon = true;
                         string amount = $"<b>{GameHud.FormatAmount(node.Cost)}</b> {Loc.T("almas", "souls")}";
                         cost = node.Availability == UpgradeAvailability.NotEnoughSouls
-                            ? $"<color={TipRed}>{amount}  ·  {Loc.T("te faltan", "you need")} {GameHud.FormatAmount(node.Cost - souls)}</color>"
+                            ? $"<color={TipRed}>{amount}  ·  {Loc.T("te faltan", "short by")} {GameHud.FormatAmount(node.Cost - souls)}</color>"
                             : $"<color={TipInk}>{amount}</color>   <color=#6b5848>· {Loc.T("clic para comprar", "click to buy")}</color>";
                     }
                 }

@@ -6,6 +6,7 @@ using GranVia.Gameplay.Upgrades.Tree;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace GranVia.Gameplay
 {
@@ -475,12 +476,26 @@ namespace GranVia.Gameplay
             {
                 float start = fadeToBlackTime * 0.7f;
                 float y = Screen.height * 0.4f;
-                HudPainter.Text(new Rect(0f, y - 30f * u, Screen.width, 60f * u), Loc.T("La Gran Vía duerme.", "The Gran Vía sleeps."), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
+                HudPainter.Text(new Rect(0f, y - 30f * u, Screen.width, 60f * u), CitySleeps("."), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
                     HudPainter.WithAlpha(HudPainter.BoneWarm, Fade(_phaseTime - start, 1.2f)), FontStyle.Bold, 0f);
                 CrowdCommands.TryGetPopulation(out CrowdPopulation population);
                 HudPainter.Text(new Rect(0f, y + 82f * u, Screen.width, 34f * u), Loc.T($"{population.Spawned.ToString("N0", Culture)} almas. Ni una sola queda en pie.", $"{population.Spawned.ToString("N0", Culture)} souls. Not a single one left standing."),
                     25f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.8f * Fade(_phaseTime - start - 2f, 1.2f)), FontStyle.Italic, 0f);
             }
+        }
+
+        private string _map;
+
+        /// <summary>El título del final, con la calle del mapa en que se juega.</summary>
+        private string CitySleeps(string end)
+        {
+            _map ??= SceneManager.GetActiveScene().name;
+            return _map switch
+            {
+                "CamposEliseos" => Loc.T("Los Campos Elíseos duermen", "The Champs-Élysées sleep"),
+                "TimesSquare" => Loc.T("Times Square duerme", "Times Square sleeps"),
+                _ => Loc.T("La Gran Vía duerme", "The Gran Vía sleeps"),
+            } + end;
         }
 
         // Las medidas del resumen (para 1080 de alto).
@@ -560,7 +575,7 @@ namespace GranVia.Gameplay
                     HudPainter.End();
                 }
 
-                HudPainter.Text(new Rect(0f, titleY - 50f * u, Screen.width, 100f * u), Loc.T("La Gran Vía duerme", "The Gran Vía sleeps"), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
+                HudPainter.Text(new Rect(0f, titleY - 50f * u, Screen.width, 100f * u), CitySleeps(string.Empty), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
                     HudPainter.WithAlpha(HudPainter.Bone, alpha), FontStyle.Bold);
                 for (int i = 0; i < _rowsIn; i++)
                 {
