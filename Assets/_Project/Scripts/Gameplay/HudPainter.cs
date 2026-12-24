@@ -293,7 +293,11 @@ namespace GranVia.Gameplay
 
         // IMGUI pinta los colores tal cual en el editor, pero en el juego compilado los pasa a lineal y salen más oscuros:
         // se le dan ya compensados, para que las letras sean del mismo color en los dos sitios.
-        private static readonly bool Compensate = !Application.isEditor && QualitySettings.activeColorSpace == ColorSpace.Linear;
+        // Se pregunta al pintar y no al cargar la clase: Unity no deja leerlo desde el constructor de un menú.
+        private static bool? _compensate;
+
+        private static bool Compensate =>
+            _compensate ??= !Application.isEditor && QualitySettings.activeColorSpace == ColorSpace.Linear;
 
         private static void SetColor(GUIStyle style, Color color)
         {
