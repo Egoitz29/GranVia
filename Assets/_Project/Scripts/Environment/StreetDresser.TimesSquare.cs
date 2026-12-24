@@ -31,6 +31,7 @@ namespace GranVia.Environment
             TimesPlaza(walkable);
             TimesSidewalks(walkable);
             TimesRoads(walkable);
+            TimesCorners(walkable);
         }
 
         // ---------------------------------------------------------------- Lo que se mira
@@ -118,6 +119,31 @@ namespace GranVia.Environment
             }
         }
 
+        /// <summary>
+        /// Lo último, donde quedaba hueco: bancos y macetones salteados junto a las fachadas y un rincón para sentarse
+        /// detrás de la escalinata.
+        /// </summary>
+        private void TimesCorners(Rect walkable)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float yaw = side > 0 ? 180f : 0f;
+                for (float x = walkable.xMin + Range(20f, 34f); x < walkable.xMax - 16f; x += Range(36f, 56f))
+                {
+                    float z = side * Range(44.6f, 45.8f);
+                    Bench(x, z, yaw + Range(-3f, 3f));
+                    Planter(x + (_random.NextDouble() < 0.5 ? -2.3f : 2.3f), z, Range(-7f, 7f), 0.6f);
+                }
+            }
+
+            float back = walkable.xMin + 17f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Bench(back, side * 5.5f, 270f + Range(-4f, 4f));
+                Planter(back, side * 8.3f, 90f + Range(-7f, 7f), 0.6f);
+            }
+        }
+
         // ---------------------------------------------------------------- La plaza
 
         private void TimesPlaza(Rect walkable)
@@ -135,7 +161,7 @@ namespace GranVia.Environment
 
                     if (index % 3 == 0)
                     {
-                        Planter(x, side * TimesPlazaEdge, 0f, 0.6f);
+                        Planter(x, side * TimesPlazaEdge, Range(-7f, 7f), 0.6f); // Ninguno a escuadra perfecta.
                     }
                     else
                     {
@@ -421,7 +447,7 @@ namespace GranVia.Environment
             if (detailed)
             {
                 // Franja a cuadros y parachoques.
-                mesh.Solid(new Vector3(0f, 0.74f, 0f), Vector3.forward, 1.93f, 0.12f, 3.2f, FacadeMaterial.Wall, CityPalette.Fundicion);
+                mesh.Solid(new Vector3(0f, 0.74f, 0f), Vector3.forward, 1.98f, 0.12f, 3.2f, FacadeMaterial.Wall, CityPalette.Fundicion);
                 mesh.Solid(new Vector3(0f, 0.3f, 2.38f), Vector3.forward, 1.95f, 0.22f, 0.12f, FacadeMaterial.Iron, CityPalette.Granito);
                 mesh.Solid(new Vector3(0f, 0.3f, -2.38f), Vector3.forward, 1.95f, 0.22f, 0.12f, FacadeMaterial.Iron, CityPalette.Granito);
                 mesh.DefaultExtra = new Vector4(0f, 0f, 0f, 1f);
@@ -513,7 +539,7 @@ namespace GranVia.Environment
                 Color[] lights = { CityPalette.NeonRosa, CityPalette.CartelAmarillo, Color.Lerp(CityPalette.Hoja, CityPalette.NeonCian, 0.5f) };
                 for (int i = 0; i < 3; i++)
                 {
-                    mesh.Solid(new Vector3(0f, 3.6f - i * 0.34f, s * 0.4f), forward, 0.22f, 0.22f, 0.04f, FacadeMaterial.Stone, lights[i]);
+                    mesh.Solid(new Vector3(0f, 3.6f - i * 0.34f, s * 0.4f), forward, 0.24f, 0.24f, 0.08f, FacadeMaterial.Stone, lights[i]);
                 }
 
                 mesh.DefaultExtra = Vector4.zero;
@@ -522,7 +548,7 @@ namespace GranVia.Environment
             // El letrero de la calle.
             if (detailed)
             {
-                mesh.Solid(new Vector3(0f, 3.9f, 0f), Vector3.right, 0.04f, 0.22f, 1.1f, FacadeMaterial.Wall, Color.Lerp(CityPalette.Hoja, CityPalette.VerdeForja, 0.6f));
+                mesh.Solid(new Vector3(0f, 3.9f, 0f), Vector3.right, 0.08f, 0.24f, 1.1f, FacadeMaterial.Wall, Color.Lerp(CityPalette.Hoja, CityPalette.VerdeForja, 0.6f));
             }
         }
     }

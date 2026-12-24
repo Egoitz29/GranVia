@@ -52,6 +52,7 @@ namespace GranVia.Environment
         private int _count;
         private int _neon;
         private int _scheme = -1;
+        private int _parisScheme = -1;
 
         public CityBlocks(StreetEnvironmentConfig config, StreetLayout layout, Transform root, Material material)
         {
@@ -319,7 +320,10 @@ namespace GranVia.Environment
             spec.Neon = -1;
             spec.Shutters = !spec.Pilasters && style.NextDouble() < 0.7;
             spec.WindowAwnings = false;
-            Dress(ref spec, ParisSchemes[style.Next(ParisSchemes.Length)]);
+            // Como en la Gran Vía: dos vecinos nunca van vestidos igual.
+            int scheme = style.Next(ParisSchemes.Length - 1);
+            _parisScheme = scheme >= _parisScheme && _parisScheme >= 0 ? scheme + 1 : scheme;
+            Dress(ref spec, ParisSchemes[_parisScheme]);
         }
 
         /// <summary>
@@ -342,10 +346,10 @@ namespace GranVia.Environment
                 BuildingSpec spec = RandomSpec(width, 18f);
                 spec.Normal = -outward;
                 spec.Floors = 5;
-                Dress(ref spec, ParisSchemes[0]);
+                Dress(ref spec, ParisSchemes[i % 2]); // Dos vestidos alternos: vecinas distintas en un corro uniforme.
                 spec.Shutters = false;
                 spec.Crest = false;
-                spec.Pilasters = true; // Los «hôtels des Maréchaux»: todos iguales, con pilastras.
+                spec.Pilasters = true; // Los «hôtels des Maréchaux»: todos de la misma forma, con pilastras.
                 front.y = Baseline(front.x - 3f, front.x + 3f, front.z - 3f, front.z + 3f);
                 Centered(ref spec, front);
                 Place(spec);

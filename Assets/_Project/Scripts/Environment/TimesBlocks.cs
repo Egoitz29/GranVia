@@ -89,6 +89,8 @@ namespace GranVia.Environment
         private readonly CityMesh _builder = new CityMesh();
         private readonly List<Mesh> _meshes = new List<Mesh>();
         private int _count;
+        private int _glassTint = -1;
+        private int _masonryTint = -1;
 
         public TimesBlocks(StreetEnvironmentConfig config, StreetLayout layout, Transform root, Material material)
         {
@@ -210,7 +212,7 @@ namespace GranVia.Environment
             spec.Glass = tall ? style.NextDouble() < 0.75 : style.NextDouble() < 0.2;
             spec.Height = tall ? Mathf.Lerp(95f, 210f, (float)style.NextDouble()) : Mathf.Lerp(42f, 82f, (float)style.NextDouble());
             spec.Podium = GroundFloor + 4.2f * (3 + style.Next(4));
-            spec.Tint = spec.Glass ? GlassTints[style.Next(GlassTints.Length)] : Masonry[style.Next(Masonry.Length)];
+            spec.Tint = NextTint(spec.Glass, style);
             spec.PodiumColor = Color.Lerp(CityPalette.Fundicion, CityPalette.Pizarra, (float)style.NextDouble() * 0.6f);
             spec.Setbacks = tall ? 1 + style.Next(3) : style.Next(2);
             spec.Crown = spec.Glass ? (style.NextDouble() < 0.5 ? 1 : style.NextDouble() < 0.5 ? 2 : 3) : style.NextDouble() < 0.7 ? 0 : 3;
@@ -219,6 +221,25 @@ namespace GranVia.Environment
             spec.Blade = onTheSquare && style.NextDouble() < 0.35;
             spec.Marquee = onTheSquare && style.NextDouble() < 0.4;
             return spec;
+        }
+
+        /// <summary>Un color de su gama distinto del anterior: dos torres vecinas nunca van del mismo.</summary>
+        private Color NextTint(bool glass, System.Random random)
+        {
+            Color[] tints = glass ? GlassTints : Masonry;
+            int last = glass ? _glassTint : _masonryTint;
+            int tint = random.Next(tints.Length - 1);
+            tint = last >= 0 && tint >= last ? tint + 1 : tint;
+            if (glass)
+            {
+                _glassTint = tint;
+            }
+            else
+            {
+                _masonryTint = tint;
+            }
+
+            return tints[tint];
         }
 
         private void SideStreet(float x, float facadeZ, float sign)
@@ -318,7 +339,7 @@ namespace GranVia.Environment
                     TowerSpec spec = RandomTower(Mathf.Lerp(24f, 40f, (float)_random.NextDouble()), 26f, false);
                     spec.Normal = new Vector3(0f, 0f, -side);
                     spec.Glass = _random.NextDouble() < 0.7;
-                    spec.Tint = spec.Glass ? GlassTints[_random.Next(GlassTints.Length)] : Masonry[_random.Next(Masonry.Length)];
+                    spec.Tint = NextTint(spec.Glass, _random);
                     spec.Height = Mathf.Lerp(150f, 290f, (float)_random.NextDouble());
                     spec.Setbacks = 1 + _random.Next(3);
                     spec.Crown = _random.Next(4);
