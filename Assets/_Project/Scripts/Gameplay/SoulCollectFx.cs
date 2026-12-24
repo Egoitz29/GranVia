@@ -19,7 +19,7 @@ namespace GranVia.Gameplay
     /// UI) al disiparse: sin luces.
     /// Nada pasa por delante de la cara ni oscurece la pantalla: el gas se encoge y se apaga cerca de la cámara.
     /// Al llegar:
-    ///  - suena una absorción grave que sube de tono si llegan seguidas (racha),
+    ///  - suena una absorción grave que sube de tono si llegan seguidas (racha), con pocas voces a la vez,
     ///  - el contador de almas del HUD da un salto (<see cref="ShownSouls"/>, <see cref="Bump"/>).
     ///
     /// Las almas se cuentan en <see cref="SoulBank"/> al morir, como siempre; aquí solo se retrasa lo
@@ -31,12 +31,12 @@ namespace GranVia.Gameplay
     public sealed class SoulCollectFx : MonoBehaviour
     {
         /// <summary>El violeta del contagio, oscurecido: la tinta del alma lo deja ver sin brillar.</summary>
-        private static readonly Color SoulViolet = Color.Lerp(Color.black, InkFx.ShadowViolet, 0.55f);
+        private static readonly Color SoulViolet = Color.Lerp(InkFx.Ink, InkFx.ShadowViolet, 0.55f);
 
-        /// <summary>Negro con un toque violeta al azar (0..<paramref name="most"/>), para que no todo sea igual.</summary>
+        /// <summary>Tinta con un toque violeta al azar (0..<paramref name="most"/>), para que no todo sea igual.</summary>
         private static Color InkTint(float most, float alpha)
         {
-            Color color = Color.Lerp(Color.black, SoulViolet, UnityEngine.Random.Range(0f, most));
+            Color color = Color.Lerp(InkFx.Ink, SoulViolet, UnityEngine.Random.Range(0f, most));
             color.a = alpha;
             return color;
         }
@@ -52,6 +52,9 @@ namespace GranVia.Gameplay
             public float FlightTime;
             public float Height;
             public float Lift;
+            /// <summary>Cuánto más gorda o fina es que las demás, y hacia qué lado se comba su camino (-1..1).</summary>
+            public float Scale;
+            public float Bend;
             public double Value;
             public bool Arrived;
             /// <summary>Ya ha dejado el cuerpo (el muerto se ha quedado quieto): empieza a brotar.</summary>
@@ -190,6 +193,17 @@ namespace GranVia.Gameplay
         private float _lastArrival = -10f;
         private float _lastNote = -10f;
         private float _lastRip = -10f;
+
+        /// <summary>Absorciones que suenan a la vez como mucho, y segundos entre una y otra (y con la racha ya arriba del todo).</summary>
+        private const int MaxVoices = 6;
+        private const float NoteGap = 0.07f;
+        private const float TopNoteGap = 0.12f;
+
+        /// <summary>Lo que ocupa una voz: después, la cola ya casi no se oye. Seis a su paso caben justas, sin cortes.</summary>
+        private const float VoiceTime = 0.41f;
+
+        private readonly float[] _voiceEnds = new float[MaxVoices];
+        private int _note; // Notas que ya han sonado en esta racha.
 
         public static SoulCollectFx Instance { get; private set; }
 
@@ -389,6 +403,8 @@ namespace GranVia.Gameplay
                 FlightTime = Mathf.Clamp(0.7f + distance * 0.022f, 0.75f, 1.5f),
                 Height = 0.7f + 0.6f * Hash01(id * 7u + 3u),
                 Lift = 0.2f + 0.2f * Hash01(id * 13u + 5u),
+                Scale = 0.8f + 0.45f * Hash01(id * 17u + 11u),
+                Bend = 2f * Hash01(id * 23u + 7u) - 1f,
                 Value = value,
                 SplashShare = indexInBatch < 8 ? 1f : 0.35f,
             };
@@ -666,7 +682,7 @@ namespace GranVia.Gameplay
                     position = orb.Origin
                         + Vector3.up * (orb.Lift * ease)
                         + new Vector3(Mathf.Sin(Time * 61f + orb.Id), Mathf.Sin(Time * 47f + orb.Id * 3f), Mathf.Cos(Time * 53f + orb.Id)) * shake;
-                    size = (ThreadWidth + 0.008f * Vector3.Distance(position, eye)) * k;
+                    size = (ThreadWidth + 0.008f * Vector3.Distance(position, eye)) * k * orb.Scale;
 
                     // El cuerpo exhala volutas que suben (por tiempo: aún casi no se mueve).
                     if (Hash01(orb.Id * 31u + Frame) < RiseWispsPerSecond * orb.SplashShare * DeltaTime / Crowd)
@@ -677,20 +693,25 @@ namespace GranVia.Gameplay
                 else
                 {
                     // Sube alto en arco y cae casi en vertical, de arriba abajo, hasta la cadera de la Muerte:
-                    // entra por un lado de la vista y se hunde por el borde de abajo, cada vez más deprisa.
+                    // entra por un lado de la vista y se hunde por el borde de abajo. Arranca casi parada, como si le costara
+                    // soltarse, y acelera hasta el final; tarda lo mismo que si fuera a paso igual.
                     float k = Mathf.Clamp01((age - RiseTime) / orb.FlightTime);
-                    float u = k * (0.55f + 0.45f * k);
+                    float u = k * (0.25f + k * (0.35f + 0.4f * k));
                     Vector3 start = orb.Origin + Vector3.up * orb.Lift;
                     Vector3 target = GetTarget(orb.Origin, out Vector3 drop);
                     float height = Arc * orb.Height * (1f + 0.02f * Vector3.Distance(orb.Origin, eye));
                     Vector3 control1 = start + Vector3.up * height + (drop - start) * 0.2f;
                     Vector3 control2 = drop + Vector3.up * (HipDrop + DropHeight + 0.35f * height);
+
+                    // Cada una se comba un poco a su lado al subir; al caer, todas entran por el mismo sitio.
+                    Vector3 flat = drop - start;
+                    control1 += new Vector3(-flat.z, 0f, flat.x) * (orb.Bend * Mathf.Min(0.18f, 2f / (1f + flat.magnitude)));
                     position = Bezier(start, control1, control2, target, u);
                     float distance = Vector3.Distance(position, eye);
-                    size = ThreadWidth + 0.008f * distance;
+                    size = (ThreadWidth + 0.008f * distance) * orb.Scale;
 
                     // El trago: al entrar en la vista por abajo, un remolino de humo que se mete hacia la Muerte.
-                    if (!orb.Gulped && k >= 0.8f)
+                    if (!orb.Gulped && u >= 0.73f)
                     {
                         orb.Gulped = true;
                         Puffs.Add(new Puff { Kind = PuffKind.Gulp, At = position, Toward = target, Strength = orb.SplashShare });
@@ -704,13 +725,13 @@ namespace GranVia.Gameplay
                         Vector3 velocity = step / DeltaTime;
                         float spacing = WispSpacing * (1f + 0.035f * distance) * Crowd;
                         // La cabeza es más densa y la cola, al acercarse a la cadera, se adelgaza.
-                        float body = Mathf.Lerp(1.15f, 0.55f, k * k);
+                        float body = Mathf.Lerp(1.15f, 0.55f, u * u) * orb.Scale;
                         orb.Travel += length;
                         while (orb.Travel >= spacing && length > 0.0001f)
                         {
                             orb.Travel -= spacing;
                             Vector3 at = position - step * (orb.Travel / length);
-                            Puffs.Add(new Puff { Kind = PuffKind.Wisp, At = at, Toward = velocity * InheritVelocity, Size = body, Strength = 1f - 0.5f * k });
+                            Puffs.Add(new Puff { Kind = PuffKind.Wisp, At = at, Toward = velocity * InheritVelocity, Size = body, Strength = 1f - 0.5f * u });
                         }
                     }
 
@@ -782,16 +803,47 @@ namespace GranVia.Gameplay
             _streak = now - _lastArrival <= streakWindow ? _streak + 1 : 0;
             _maxStreak = Mathf.Max(_maxStreak, _streak);
             _lastArrival = now;
+            if (_streak == 0)
+            {
+                _note = 0;
+            }
 
-            // Con un chorro de almas no suena cada una: lo justo para que se oiga subir.
-            if (_absorbClips == null || now - _lastNote < 0.05f)
+            // Con un chorro de almas no suena cada una: lo justo para que se oiga subir. La escala avanza con lo que suena, no
+            // con las almas (en una matanza se la comería en un instante), y arriba del todo se espacia.
+            // En tiempo real: a cámara lenta los sonidos duran lo mismo.
+            float real = Time.unscaledTime;
+            if (_absorbClips == null || real - _lastNote < (_note < _absorbClips.Length ? NoteGap : TopNoteGap))
             {
                 return;
             }
 
-            _lastNote = now;
-            int step = Mathf.Min(_streak, _absorbClips.Length - 1);
-            _audio.PlayOneShot(_absorbClips[step], volume * (step == 0 ? 1f : 0.85f));
+            int voice = -1;
+            int busy = 0;
+            for (int i = 0; i < _voiceEnds.Length; i++)
+            {
+                if (_voiceEnds[i] > real)
+                {
+                    busy++;
+                }
+                else
+                {
+                    voice = i;
+                }
+            }
+
+            if (voice < 0)
+            {
+                return; // Todas las voces ocupadas: esta alma llega callada.
+            }
+
+            // Al llegar arriba se queda rondando las tres últimas notas en vez de repetir siempre la misma.
+            int top = _absorbClips.Length - 1;
+            int step = _note <= top ? _note : top - (_note - top) % 3;
+            float loudness = (_note == 0 ? 1f : _note <= top ? 0.85f : 0.6f) * Mathf.Lerp(1f, 0.6f, (float)busy / _voiceEnds.Length);
+            _lastNote = real;
+            _voiceEnds[voice] = real + VoiceTime;
+            _note++;
+            _audio.PlayOneShot(_absorbClips[step], volume * loudness * UnityEngine.Random.Range(0.9f, 1f));
         }
 
         private void PlayRip(float distance)
@@ -875,7 +927,7 @@ namespace GranVia.Gameplay
                 emit.velocity = inward * UnityEngine.Random.Range(1.2f, 2f) + Vector3.Cross(inward, ring) * 0.8f - ring * 0.25f;
                 emit.startSize = gulpSize * UnityEngine.Random.Range(0.7f, 1.2f);
                 emit.startLifetime = UnityEngine.Random.Range(0.3f, 0.45f);
-                Color tint = Color.Lerp(Color.black, SoulViolet, UnityEngine.Random.Range(0.5f, 1f));
+                Color tint = Color.Lerp(InkFx.Ink, SoulViolet, UnityEngine.Random.Range(0.5f, 1f));
                 tint.a = Mathf.Clamp01(wispAlpha * 1.8f);
                 emit.startColor = tint;
                 emit.rotation = UnityEngine.Random.Range(0f, 360f);
@@ -961,7 +1013,7 @@ namespace GranVia.Gameplay
                 new Keyframe(0f, 0.6f), new Keyframe(0.2f, 1f), new Keyframe(0.65f, 1.35f), new Keyframe(1f, 0.9f)));
             var trailGradient = new Gradient();
             trailGradient.SetKeys(
-                new[] { new GradientColorKey(Color.black, 0f), new GradientColorKey(Color.Lerp(Color.black, SoulViolet, 0.5f), 0.3f), new GradientColorKey(SoulViolet, 0.75f) },
+                new[] { new GradientColorKey(InkFx.Ink, 0f), new GradientColorKey(Color.Lerp(InkFx.Ink, SoulViolet, 0.5f), 0.3f), new GradientColorKey(SoulViolet, 0.75f) },
                 new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0.7f, 0.35f), new GradientAlphaKey(0.35f, 0.7f), new GradientAlphaKey(0f, 1f) });
             trails.colorOverTrail = trailGradient;
 
