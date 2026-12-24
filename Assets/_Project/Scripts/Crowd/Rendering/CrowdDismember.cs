@@ -616,35 +616,63 @@ namespace GranVia.Crowd
             return true;
         }
 
-        /// <summary>Mallas que <see cref="PrebuildBlasts"/> hace a la vez: lo calculado ocupa mucho hasta que se crea la suya.</summary>
-        private const int PrebuildBatch = 64;
+        /// <summary>Mallas calculadas por delante de la que se está creando en <see cref="PrebuildBlasts"/>, por núcleo: ocupan mucho.</summary>
+        private const int PrebuildAhead = 2;
 
         /// <summary>
         /// Hace ya las mallas de todas las maneras de reventar de esos cuerpos (las de los tajos, que dependen de por dónde
-        /// pase el filo, se siguen haciendo cuando hacen falta). Para la carga de la partida: con unas 65 siluetas son más de 800
-        /// mallas y alrededor de un segundo entre todos los núcleos.
+        /// pase el filo, se siguen haciendo cuando hacen falta). Para la carga de la partida: con todas las siluetas son más de 2.000
+        /// mallas. Los demás núcleos van calculando las siguientes mientras este crea las que ya están, y las listas de una sirven
+        /// para otra. Con eso las 2.171 mallas de la Gran Vía pasaron de 2,9 a 1,4 s.
         /// </summary>
         public static void PrebuildBlasts(List<Mesh> bodies, Transform[] bones, CrowdSkeleton skeleton, Vector3 forwardInMesh)
         {
+            BuildRequested(); // Lo que hubiera apuntado, para no hacerlo dos veces.
+            ReadyThreads();
             BoneData data = Bones(bones, skeleton);
+            var missing = new List<(Mesh Body, SourceData Source, DismemberPlan Plan)>();
+            var seen = new HashSet<(Mesh, int, CutStyle)>();
             foreach (DismemberPlan plan in DismemberPlanner.BlastPlans(skeleton))
             {
                 foreach (Mesh body in bodies)
                 {
-                    if (!IsMissing(body, plan))
+                    if (IsMissing(body, plan) && seen.Add((body, plan.Joints, plan.Style)) && Source(body) != null)
                     {
-                        continue;
-                    }
-
-                    Requests.Add((body, data, plan, forwardInMesh));
-                    if (Requests.Count == PrebuildBatch)
-                    {
-                        BuildRequested();
+                        missing.Add((body, Source(body), plan));
                     }
                 }
             }
 
-            BuildRequested();
+            var spares = new System.Collections.Concurrent.ConcurrentBag<Built>();
+            var tasks = new System.Threading.Tasks.Task<Built>[missing.Count];
+            void Begin(int i)
+            {
+                if (i < tasks.Length)
+                {
+                    tasks[i] = System.Threading.Tasks.Task.Run(() =>
+                        Compute(missing[i].Source, data, missing[i].Plan, forwardInMesh, spares.TryTake(out Built spare) ? spare : null));
+                }
+            }
+
+            int ahead = Mathf.Clamp(System.Environment.ProcessorCount - 1, 2, 16) * PrebuildAhead;
+            for (int i = 0; i < ahead; i++)
+            {
+                Begin(i);
+            }
+
+            for (int i = 0; i < tasks.Length; i++)
+            {
+                Built built = tasks[i].Result;
+                tasks[i] = null;
+                Begin(i + ahead);
+                if (built != null)
+                {
+                    (Mesh body, SourceData source, DismemberPlan plan) = missing[i];
+                    Cache[(body, plan.Joints, plan.Style)] = Finish(source, built, plan);
+                    built.Result = null; // Es de la malla: la siguiente estrena la suya.
+                    spares.Add(built);
+                }
+            }
         }
 
         /// <summary>
@@ -673,6 +701,26 @@ namespace GranVia.Crowd
         private static bool _threadsReady;
 
         /// <summary>
+        /// El pool de hilos de .NET arranca con pocos y crea los demás despacio (medio segundo cada uno): sin esto, en el primer
+        /// tajo el hilo principal se hacía casi todas las mallas él solo.
+        /// </summary>
+        private static void ReadyThreads()
+        {
+            if (_threadsReady)
+            {
+                return;
+            }
+
+            _threadsReady = true;
+            System.Threading.ThreadPool.GetMinThreads(out int workers, out int ports);
+            int wanted = Mathf.Clamp(System.Environment.ProcessorCount - 1, 2, 16);
+            if (workers < wanted)
+            {
+                System.Threading.ThreadPool.SetMinThreads(wanted, ports);
+            }
+        }
+
+        /// <summary>
         /// Hace a la vez, en varios hilos, las mallas apuntadas con <see cref="Request"/>, y las deja en la caché: así un
         /// tajo que parte a cinco no espera a que se corten de una en una. Sigue siendo en este mismo frame.
         /// </summary>
@@ -683,19 +731,7 @@ namespace GranVia.Crowd
                 return;
             }
 
-            if (!_threadsReady)
-            {
-                // El pool de hilos de .NET arranca con pocos y crea los demás despacio (medio segundo cada uno): sin esto,
-                // en el primer tajo el hilo principal se hacía casi todas las mallas él solo.
-                _threadsReady = true;
-                System.Threading.ThreadPool.GetMinThreads(out int workers, out int ports);
-                int wanted = Mathf.Clamp(System.Environment.ProcessorCount - 1, 2, 16);
-                if (workers < wanted)
-                {
-                    System.Threading.ThreadPool.SetMinThreads(wanted, ports);
-                }
-            }
-
+            ReadyThreads();
             int count = Requests.Count;
             var sources = new SourceData[count];
             using (MarkerSource.Auto()) for (int i = 0; i < count; i++)
@@ -862,20 +898,83 @@ namespace GranVia.Crowd
             return data;
         }
 
-        /// <summary>La malla cortada aún sin crear (listas): sale de <see cref="Compute"/>, en cualquier hilo.</summary>
+        /// <summary>
+        /// La malla cortada aún sin crear (listas): sale de <see cref="Compute"/>, en cualquier hilo. Creada la malla, sus listas
+        /// valen para calcular otra.
+        /// </summary>
         private sealed class Built
         {
             public CutMesh Result;
-            public List<Vector3> Vertices;
-            public List<Vector3> Normals;
-            public List<Vector4> Tangents;
-            public List<Color32> Colors;
-            public List<Vector4>[] Uvs;
-            public List<BoneWeight> Weights;
-            public List<int>[] SubMeshes;
+            public readonly List<Vector3> Vertices = new List<Vector3>();
+            public readonly List<Vector3> Normals = new List<Vector3>();
+            public readonly List<Vector4> Tangents = new List<Vector4>();
+            public readonly List<Color32> Colors = new List<Color32>();
+            public readonly List<Vector4>[] Uvs = new List<Vector4>[8]; // Los que lleva esta malla; el resto, null.
+            public readonly List<BoneWeight> Weights = new List<BoneWeight>();
+            public List<int>[] SubMeshes = System.Array.Empty<List<int>>();
             public bool HasNormals;
             public bool HasTangents;
             public bool HasColors;
+
+            // Solo para las cuentas.
+            public readonly List<bool> Skin = new List<bool>();
+            public readonly List<int> Welded = new List<int>();
+            public readonly List<(int A, int B, int C, int Piece, int SubMesh)> Triangles = new List<(int A, int B, int C, int Piece, int SubMesh)>();
+            public readonly List<Vector4> Ink = new List<Vector4>();
+            private readonly List<Vector4>[] _uvs = new List<Vector4>[8];
+            private List<int>[] _subMeshes = System.Array.Empty<List<int>>();
+
+            /// <summary>Todo vacío y con sitio de sobra: una lista que crece a saltos se copia entera y tira la anterior.</summary>
+            public void Clear(SourceData source, bool hasNormals, bool hasTangents, bool hasColors)
+            {
+                int count = source.Vertices.Length + source.Vertices.Length / 4;
+                HasNormals = hasNormals;
+                HasTangents = hasTangents;
+                HasColors = hasColors;
+                Empty(Vertices, count);
+                Empty(Normals, hasNormals ? count : 0);
+                Empty(Tangents, hasTangents ? count : 0);
+                Empty(Colors, hasColors ? count : 0);
+                Empty(Weights, count);
+                Empty(Skin, count);
+                Empty(Welded, count);
+                Empty(Ink, count);
+                for (int c = 0; c < Uvs.Length; c++)
+                {
+                    Uvs[c] = null;
+                    if (source.Uvs[c] != null || c == 1) // La UV1 siempre: la llevan las tapas.
+                    {
+                        Uvs[c] = _uvs[c] ??= new List<Vector4>();
+                        Empty(Uvs[c], count);
+                    }
+                }
+
+                if (_subMeshes.Length < source.Triangles.Length)
+                {
+                    System.Array.Resize(ref _subMeshes, source.Triangles.Length);
+                }
+
+                SubMeshes = new List<int>[source.Triangles.Length];
+                int all = 0;
+                for (int s = 0; s < SubMeshes.Length; s++)
+                {
+                    int length = source.Triangles[s].Length;
+                    all += length / 3;
+                    SubMeshes[s] = _subMeshes[s] ??= new List<int>();
+                    Empty(SubMeshes[s], length + length / 8);
+                }
+
+                Empty(Triangles, all + all / 8);
+            }
+
+            private static void Empty<T>(List<T> list, int room)
+            {
+                list.Clear();
+                if (list.Capacity < room)
+                {
+                    list.Capacity = room;
+                }
+            }
         }
 
         private static CutMesh Build(Mesh source, Transform[] bones, CrowdSkeleton skeleton, DismemberPlan plan, Vector3 forwardInMesh)
@@ -925,7 +1024,8 @@ namespace GranVia.Crowd
         }
 
         /// <summary>El corte en sí: solo cuentas sobre datos ya leídos, sin tocar objetos de Unity (vale en cualquier hilo).</summary>
-        private static Built Compute(SourceData source, BoneData bones, DismemberPlan plan, Vector3 forwardInMesh)
+        /// <param name="spare">Uno cuya malla ya está creada, para usar sus listas; null para estrenarlas.</param>
+        private static Built Compute(SourceData source, BoneData bones, DismemberPlan plan, Vector3 forwardInMesh, Built spare = null)
         {
             BoneWeight[] weights = source.Weights;
             Matrix4x4[] bindposes = source.Bindposes;
@@ -1126,23 +1226,20 @@ namespace GranVia.Crowd
             }
 
             // ---- La malla de salida.
-            var outVertices = new List<Vector3>(vertices.Length + vertices.Length / 4);
-            var outNormals = new List<Vector3>();
-            var outTangents = new List<Vector4>();
-            var outColors = new List<Color32>();
-            var outUvs = new List<Vector4>[8];
-            for (int c = 0; c < outUvs.Length; c++)
-            {
-                outUvs[c] = uvs[c] != null || c == 1 ? new List<Vector4>() : null; // La UV1 siempre: la llevan las tapas.
-            }
-
-            var outWeights = new List<BoneWeight>();
-            var outSkin = new List<bool>();
+            Built built = spare ?? new Built();
+            built.Clear(source, hasNormals, hasTangents, hasColors);
+            List<Vector3> outVertices = built.Vertices;
+            List<Vector3> outNormals = built.Normals;
+            List<Vector4> outTangents = built.Tangents;
+            List<Color32> outColors = built.Colors;
+            List<Vector4>[] outUvs = built.Uvs;
+            List<BoneWeight> outWeights = built.Weights;
+            List<bool> outSkin = built.Skin;
 
             // Para cada vértice de salida, un número que solo comparten los que están en el mismo sitio (lo que antes se
             // sacaba comparando posiciones en AddCaps): las copias, el de su vértice de origen soldado; los de las aristas
             // cortadas, uno por arista soldada y corte.
-            var outWelded = new List<int>(vertices.Length + vertices.Length / 4);
+            List<int> outWelded = built.Welded;
             var edgeWelds = new Dictionary<long, int>();
 
             // La copia de cada vértice en cada trozo (-1: aún no hay): una tabla en vez de un diccionario, que en el
@@ -1151,8 +1248,8 @@ namespace GranVia.Crowd
             int[] copies = System.Buffers.ArrayPool<int>.Shared.Rent(copyLength);
             System.Array.Fill(copies, -1, 0, copyLength);
             var edgeVertices = new Dictionary<long, int>();
-            var subMeshes = new List<int>[source.Triangles.Length];
-            var triangleList = new List<(int A, int B, int C, int Piece, int SubMesh)>();
+            List<int>[] subMeshes = built.SubMeshes;
+            List<(int A, int B, int C, int Piece, int SubMesh)> triangleList = built.Triangles;
 
             Vector4 Uv(int channel, int v) => uvs[channel] != null ? uvs[channel][v] : Vector4.zero;
 
@@ -1229,8 +1326,7 @@ namespace GranVia.Crowd
             for (int s = 0; s < source.Triangles.Length; s++)
             {
                 int[] triangles = source.Triangles[s];
-                var outTriangles = new List<int>(triangles.Length + triangles.Length / 8);
-                subMeshes[s] = outTriangles;
+                List<int> outTriangles = subMeshes[s];
 
                 void Emit(int a, int b, int c, int piece)
                 {
@@ -1351,22 +1447,9 @@ namespace GranVia.Crowd
                 outColors, outUvs, outWeights, outSkin, subMeshes, triangleList, hasNormals, hasTangents, hasColors, outWelded.ToArray(), vertices.Length + edgeWelds.Count);
 
 
-            AddInkDistances(result.Caps, cuts, parentPiece, outVertices, triangleList, outUvs);
-
-            return new Built
-            {
-                Result = result,
-                Vertices = outVertices,
-                Normals = outNormals,
-                Tangents = outTangents,
-                Colors = outColors,
-                Uvs = outUvs,
-                Weights = outWeights,
-                SubMeshes = subMeshes,
-                HasNormals = hasNormals,
-                HasTangents = hasTangents,
-                HasColors = hasColors,
-            };
+            AddInkDistances(result.Caps, cuts, parentPiece, outVertices, triangleList, outUvs, built.Ink);
+            built.Result = result;
+            return built;
         }
 
         /// <summary>
@@ -1379,7 +1462,7 @@ namespace GranVia.Crowd
         /// por la raya del tajo y el trozo, o el cuerpo, se encendía de golpe con su destello.
         /// </summary>
         private static void AddInkDistances(List<CutCap> caps, List<Cut> cuts, int[] parentPiece, List<Vector3> vertices,
-            List<(int A, int B, int C, int Piece, int SubMesh)> triangles, List<Vector4>[] uvs)
+            List<(int A, int B, int C, int Piece, int SubMesh)> triangles, List<Vector4>[] uvs, List<Vector4> distances)
         {
             var piece = new int[vertices.Count];
             for (int i = 0; i < piece.Length; i++)
@@ -1400,7 +1483,6 @@ namespace GranVia.Crowd
                 capped[cap.Piece] = true;
             }
 
-            var distances = new List<Vector4>(vertices.Count);
             for (int v = 0; v < vertices.Count; v++)
             {
                 float best = float.MaxValue;

@@ -127,13 +127,12 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 return (1f, Smooth(0.42f, 1.3f, r));
             });
 
-            var glyph = new GlyphCanvas(Cell);
-            for (int i = 1; i < TreeGlyphs.Count; i++)
+            System.Threading.Tasks.Parallel.For(1, TreeGlyphs.Count, i =>
             {
-                glyph.Clear();
+                var glyph = new GlyphCanvas(Cell);
                 TreeGlyphs.Draw((UpgradeGlyph)i, glyph);
                 Copy(atlas, CellOf((UpgradeGlyph)i), glyph);
-            }
+            });
 
             return atlas;
         }
@@ -270,7 +269,8 @@ namespace GranVia.Gameplay.Upgrades.Tree
             int cell = CellOf(sprite);
             int left = cell % Columns * Cell;
             int top = cell / Columns * Cell;
-            for (int j = 0; j < Cell; j++)
+            // Las filas, repartidas entre los núcleos: cada píxel sale solo de su sitio.
+            System.Threading.Tasks.Parallel.For(0, Cell, j =>
             {
                 float y = 1f - (j + 0.5f) / PixelsPerUnit;
                 for (int i = 0; i < Cell; i++)
@@ -284,7 +284,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
                     atlas[index + 2] = value;
                     atlas[index + 3] = alpha;
                 }
-            }
+            });
         }
 
         private static void Copy(float[] atlas, int cell, GlyphCanvas canvas)

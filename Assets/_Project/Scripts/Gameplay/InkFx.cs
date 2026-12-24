@@ -454,7 +454,7 @@ namespace GranVia.Gameplay
         {
             var texture = new Texture2D(width, height, TextureFormat.RGBA32, true, true) { name = name, wrapMode = TextureWrapMode.Clamp };
             var pixels = new Color32[width * height];
-            for (int y = 0; y < height; y++)
+            Rows(height, y =>
             {
                 for (int x = 0; x < width; x++)
                 {
@@ -464,12 +464,15 @@ namespace GranVia.Gameplay
                     float a = soft != null ? Mathf.Clamp01(soft(u, v)) : Mathf.SmoothStep(0f, 1f, d * 3f);
                     pixels[y * width + x] = new Color32((byte)(255f * d), (byte)(255f * d), 255, (byte)(255f * a));
                 }
-            }
+            });
 
             texture.SetPixels32(pixels);
             texture.Apply(true, true);
             return texture;
         }
+
+        /// <summary>Las filas de un dibujo, repartidas entre los núcleos: cada píxel sale solo de su sitio.</summary>
+        private static void Rows(int count, Action<int> row) => System.Threading.Tasks.Parallel.For(0, count, row);
 
         private static Texture2D PaintPuffs(int size)
         {
@@ -480,19 +483,20 @@ namespace GranVia.Gameplay
             {
                 int ox = (tile % 2) * half;
                 int oy = (tile / 2) * half;
-                for (int y = 0; y < half; y++)
+                int variant = tile;
+                Rows(half, y =>
                 {
                     for (int x = 0; x < half; x++)
                     {
                         float u = (x + 0.5f) / half * 2f - 1f;
                         float v = (y + 0.5f) / half * 2f - 1f;
-                        float d = PuffDensity(u, v, tile);
+                        float d = PuffDensity(u, v, variant);
                         // La sombra: lo que, mirado un poco abajo a la derecha (lejos de la luz), ya se sale.
-                        float s = PuffDensity(u + 0.1f, v - 0.22f, tile);
+                        float s = PuffDensity(u + 0.1f, v - 0.22f, variant);
                         pixels[(oy + y) * size + ox + x] = new Color32((byte)(255f * d), (byte)(255f * Mathf.Min(s, d)), 255,
                             (byte)(255f * Mathf.SmoothStep(0f, 1f, d * 3f)));
                     }
-                }
+                });
             }
 
             texture.SetPixels32(pixels);
