@@ -699,8 +699,20 @@ namespace GranVia.Gameplay
         private void DrawHint(string text)
         {
             float u = HudPainter.Unit;
+            float width = HudPainter.Measure(text, 17f).x;
+            if (HudPainter.Begin())
+            {
+                // Sombra de tinta a lo largo de la línea, en dos mitades que se pisan: una sola se apagaría en las puntas.
+                Color ink = HudPainter.WithAlpha(HudPainter.Ink, 0.62f);
+                var size = new Vector2(0.8f * width + 90f * u, 84f * u);
+                float y = Screen.height - 25f * u;
+                HudPainter.Glow(new Vector2(18f * u + 0.2f * width, y), size, ink);
+                HudPainter.Glow(new Vector2(18f * u + 0.8f * width, y), size, ink);
+                HudPainter.End();
+            }
+
             HudPainter.Text(new Rect(18f * u, Screen.height - 42f * u, 1400f * u, 28f * u), text, 17f, TextAnchor.LowerLeft,
-                HudPainter.WithAlpha(HudPainter.Bone, 0.78f), FontStyle.Normal, 0.8f);
+                HudPainter.WithAlpha(HudPainter.Bone, 0.95f), FontStyle.Normal, 2f);
         }
 
         private static void SetCursorLocked(bool locked)
