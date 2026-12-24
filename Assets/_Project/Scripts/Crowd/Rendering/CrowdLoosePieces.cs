@@ -5,10 +5,15 @@ namespace GranVia.Crowd
 {
     /// <summary>
     /// El LateUpdate de todos los muñecos en uno solo: mueve los sombreros y las gafas que siguen puestos o rodando
-    /// (ver <see cref="CrowdRagdoll.StepLoosePieces"/>). Va en LateUpdate para que sigan a la cabeza donde la física la acaba de dejar.
+    /// (ver <see cref="CrowdRagdoll.StepLoosePieces"/>) y, ya con todo en su sitio, los prepara para dibujarlos. Va en
+    /// LateUpdate para que sigan a la cabeza donde la física la acaba de dejar, y de los últimos: después nadie mueve un hueso.
     /// </summary>
+    [DefaultExecutionOrder(90)]
     public sealed class CrowdLoosePieces : MonoBehaviour
     {
+        /// <summary>Quien los dibuja, o null si ya no hay.</summary>
+        public CrowdDolls Dolls { get; set; }
+
         private readonly List<CrowdRagdoll> _ragdolls = new List<CrowdRagdoll>();
 
         /// <summary>Los que aún llevan algo puesto o rodando.</summary>
@@ -30,6 +35,8 @@ namespace GranVia.Crowd
                     _loose.Set(i, false);
                 }
             }
+
+            Dolls?.Step();
         }
     }
 }

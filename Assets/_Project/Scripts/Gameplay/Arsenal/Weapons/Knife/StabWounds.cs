@@ -149,7 +149,7 @@ namespace GranVia.Gameplay
                 float distance = EntryReach;
                 foreach (SkinnedMeshRenderer skin in skins)
                 {
-                    if (skin.enabled && skin.sharedMesh != null
+                    if (skin.sharedMesh != null
                         && SkinRaycast.Raycast(skin, origin, direction, ref distance, out Vector3 at, out Vector3 facing, out Transform owner))
                     {
                         point = at;

@@ -119,7 +119,7 @@ namespace GranVia.Crowd
                 }
 
                 yielded++;
-                float3 center = body.TransformPoint(_lying.Center(clip) + new float3(0f, _lying.Bottom[clip], 0f));
+                float3 center = body.TransformPoint(_lying.Center(clip)); // A la altura del suelo de su animación.
                 float gap = center.y - street.SampleHeight(center.xz);
                 above += gap > FloatingGap ? 1 : 0;
                 below += gap < -FloatingGap ? 1 : 0;
@@ -128,7 +128,7 @@ namespace GranVia.Crowd
                 lowest = math.min(lowest, gap);
             }
 
-            text.Append($"tumbados sin ragdoll {yielded}: en el aire {above} (peor {highest:0.00} m en {where}), hundidos {below} (peor {lowest:0.00} m)");
+            text.Append($"enteros tal como cayeron {Corpses.WholeCount}; tumbados sin ragdoll {yielded}: en el aire {above} (peor {highest:0.00} m en {where}), hundidos {below} (peor {lowest:0.00} m)");
             foreach (string sample in _heldSamples)
             {
                 text.Append("\n    ").Append(sample);

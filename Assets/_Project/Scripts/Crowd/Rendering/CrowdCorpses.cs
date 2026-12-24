@@ -12,7 +12,7 @@ using Object = UnityEngine.Object;
 
 namespace GranVia.Crowd
 {
-    /// <summary>Un cuerpo desmembrado que ya se ha quedado en el suelo, para las cámaras (ver <see cref="CrowdCorpses"/>).</summary>
+    /// <summary>Un cuerpo que ya se ha quedado en el suelo sin su muñeco, para las cámaras (ver <see cref="CrowdCorpses"/>).</summary>
     public struct CrowdCorpse
     {
         /// <summary>La caja en la que cabe, con todo lo que ha soltado.</summary>
@@ -30,11 +30,14 @@ namespace GranVia.Crowd
 
         /// <summary>Lejos de la cámara, no da sombra.</summary>
         public bool Shadowless;
+
+        /// <summary>No está roto: aún puede reventarlo una granada.</summary>
+        public bool Whole;
     }
 
     /// <summary>
-    /// Los cuerpos desmembrados que ya se han quedado quietos. Siguen en el suelo toda la partida, y en una larga son más de
-    /// diez mil: lo que guarde cada uno, sea lo que sea, se multiplica por eso.
+    /// Los cuerpos desmembrados que ya se han quedado quietos, y los enteros que han cedido su muñeco a otro. Siguen en el
+    /// suelo toda la partida, y en una larga son más de diez mil: lo que guarde cada uno, sea lo que sea, se multiplica por eso.
     ///
     /// Antes cada uno era un objeto de la escena con una copia entera de su malla (0,4 MB de la gráfica y 0,9 MB del PC), y
     /// una partida larga llenaba la gráfica. Ahora todos los que se han roto igual dibujan la misma malla, la que ya hizo
@@ -42,8 +45,9 @@ namespace GranVia.Crowd
     /// hueso, unos 3 KB. El shader (_CROWD_POSE) lleva cada vértice a su sitio con ellas, que es lo mismo que hace la gráfica
     /// con el muñeco mientras cae, así que se ven igual.
     ///
-    /// Van por páginas: cada una es un trozo de la memoria de la gráfica que se va llenando, y lo escrito ya no se toca. Se
-    /// dibujan como la multitud (ver <see cref="CrowdRenderer"/>). Nunca un GameObject, una malla o un material por cuerpo.
+    /// Van por páginas: cada una es un trozo de la memoria de la gráfica que se va llenando, y lo escrito ya no se toca, salvo
+    /// en las de los enteros: el que se quita (<see cref="TakeWhole"/>) deja su sitio al siguiente. Se dibujan como la multitud
+    /// (ver <see cref="CrowdRenderer"/>). Nunca un GameObject, una malla o un material por cuerpo.
     /// </summary>
     public sealed unsafe class CrowdCorpses : IDisposable
     {
@@ -54,7 +58,13 @@ namespace GranVia.Crowd
         /// <summary>Lo más que lleva uno: el cuerpo, el sombrero, las gafas y un hueso por cada lado de cada corte.</summary>
         private const int MaxPieces = 3 + 2 * DismemberPlan.JointCount;
 
+        /// <summary>Y lo más que lleva un entero: siempre se le guarda el hueco para todo, y así vale para otro.</summary>
+        private const int WholePieces = 3;
+
         private const int MatrixFloats = 12; // Sus cuatro columnas, sin la última fila (siempre 0, 0, 0, 1).
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int GreyId = Shader.PropertyToID("_Grey");
+        private static readonly int CutId = Shader.PropertyToID("_Cut");
         private const string SkinnedKeyword = "_SKINNED";
         private const string PoseKeyword = "_CROWD_POSE";
 
@@ -72,11 +82,15 @@ namespace GranVia.Crowd
 
         private readonly BatchRendererGroup _group;
         private readonly BatchFilterSettings _filter;
-        private readonly Dictionary<Material, Material> _materials = new Dictionary<Material, Material>();
+        private readonly Dictionary<(Material, bool), Material> _materials = new Dictionary<(Material, bool), Material>();
         private readonly List<Page> _pages = new List<Page>(); // null: página libre.
         private readonly Stack<int> _freePairs = new Stack<int>();
         private readonly List<CrowdView> _views = new List<CrowdView>();
-        private Page _page;
+        private Page _brokenPage; // La que se está llenando de desmembrados y la de los enteros.
+        private Page _wholePage;
+        private int _openPages;
+        private readonly List<int> _whole = new List<int>(); // Los enteros: su sitio en _corpses.
+        private readonly List<int> _freeWhole = new List<int>(); // Los sitios que han dejado otros enteros.
 
         // De todas las páginas, una detrás de otra.
         private NativeList<CrowdCorpse> _corpses = new NativeList<CrowdCorpse>(Allocator.Persistent);
@@ -93,8 +107,10 @@ namespace GranVia.Crowd
         private readonly int _looksAt;
         private readonly int _pageSize;
 
-        // El cadáver que se está poniendo.
+        // El cadáver que se está poniendo, su página y su número en ella.
         private CrowdCorpse _new;
+        private Page _page;
+        private int _at;
         private CrowdBounds _newBounds;
         private NativeArray<float> _pose;
         private NativeArray<float> _places;
@@ -172,14 +188,29 @@ namespace GranVia.Crowd
         /// Empieza el cadáver de <paramref name="agent"/>. Después van sus piezas (<see cref="AddBody"/> y
         /// <see cref="AddPiece"/>) y, al final, <see cref="End"/>.
         /// </summary>
-        public void Begin(Entity agent, Vector3 hips, bool shadowless)
+        public void Begin(Entity agent, Vector3 hips, bool shadowless, bool whole = false)
         {
-            if (_page == null || _page.Corpses == PageCorpses || _page.Pieces + MaxPieces > PagePieces)
+            int free = _freeWhole.Count - 1;
+            if (whole && free >= 0)
             {
-                _page = OpenPage();
+                _page = _pages[_freeWhole[free] / PageCorpses];
+                _at = _freeWhole[free] % PageCorpses;
+                _freeWhole.RemoveAt(free);
+            }
+            else
+            {
+                ref Page page = ref whole ? ref _wholePage : ref _brokenPage;
+                if (page == null || page.Corpses == PageCorpses || page.Pieces + MaxPieces > PagePieces)
+                {
+                    page = OpenPage();
+                }
+
+                _page = page;
+                _at = page.Corpses;
             }
 
-            _new = new CrowdCorpse { Agent = agent, Hips = hips, FirstPiece = _page.Pieces, Shadowless = shadowless };
+            int firstPiece = whole ? _at * WholePieces : _page.Pieces;
+            _new = new CrowdCorpse { Agent = agent, Hips = hips, FirstPiece = firstPiece, Shadowless = shadowless, Whole = whole };
             _newBounds = CrowdBounds.Empty;
         }
 
@@ -204,7 +235,7 @@ namespace GranVia.Crowd
                 }
             }
 
-            int start = _posesAt + _page.Corpses * _pose.Length;
+            int start = _posesAt + _at * _pose.Length;
             _page.Memory.SetData(_pose, 0, start, _pose.Length);
             Add(mesh, material, Matrix4x4.Translate(origin), look, bounds, true, start / 4);
         }
@@ -243,9 +274,19 @@ namespace GranVia.Crowd
             _new.Center = 0.5f * (_newBounds.Min + _newBounds.Max);
             _new.Extents = 0.5f * (_newBounds.Max - _newBounds.Min);
             _culling.Complete();
-            _corpses[_page.Index * PageCorpses + _page.Corpses] = _new;
-            _page.Pieces += count;
-            _filled[_page.Index] = ++_page.Corpses;
+            int site = _page.Index * PageCorpses + _at;
+            _corpses[site] = _new;
+            if (_new.Whole)
+            {
+                _whole.Add(site);
+            }
+
+            if (_at == _page.Corpses)
+            {
+                _page.Pieces = first + (_new.Whole ? WholePieces : count);
+                _filled[_page.Index] = ++_page.Corpses;
+            }
+
             Count++;
 
             _bounds.Include(_new.Center, _new.Extents);
@@ -256,20 +297,23 @@ namespace GranVia.Crowd
         /// El material con el que los cadáveres hacen las veces de <paramref name="source"/>, uno para todos. En un muerto ya gris
         /// del todo, de uno a otro solo cambia la ropa, y esa la dice cada pieza.
         /// </summary>
-        /// <param name="worn">El que lleva ahora el muñeco, copia del común con el gris ya puesto.</param>
+        /// <param name="linear">Ese gris, en espacio lineal.</param>
         /// <param name="posed">Es el del cuerpo: el shader lo pone en su postura.</param>
-        public Material Share(Material source, Material worn, bool posed)
+        public Material Share(Material source, Color linear, bool posed)
         {
-            if (!_materials.TryGetValue(source, out Material shared))
+            if (!_materials.TryGetValue((source, posed), out Material shared)) // En un entero, las gafas llevan el del cuerpo.
             {
-                shared = new Material(worn) { name = source.name + " (cadáver)", hideFlags = HideFlags.DontSave };
+                shared = new Material(source) { name = source.name + " (cadáver)", hideFlags = HideFlags.DontSave };
+                shared.SetColor(BaseColorId, linear.gamma); // Los materiales pasan sus colores de gamma a lineal al dibujar.
+                shared.SetVector(GreyId, Vector4.zero);
+                shared.SetVector(CutId, Vector4.zero);
                 if (posed)
                 {
                     shared.DisableKeyword(SkinnedKeyword);
                     shared.EnableKeyword(PoseKeyword);
                 }
 
-                _materials.Add(source, shared);
+                _materials.Add((source, posed), shared);
             }
 
             return shared;
@@ -300,6 +344,54 @@ namespace GranVia.Crowd
             return index;
         }
 
+        // ------------------------------------------------------------ Los enteros
+
+        public int WholeCount => _whole.Count;
+
+        /// <summary>El número <paramref name="index"/> (de <see cref="WholeCount"/>) y su sitio, para <see cref="TakeWhole"/>.</summary>
+        public CrowdCorpse Whole(int index, out int site)
+        {
+            site = _whole[index];
+            return _corpses[site];
+        }
+
+        /// <summary>El sitio del más lejano a <paramref name="from"/>; -1 si no hay ninguno a más de esa distancia (al cuadrado).</summary>
+        public int FarthestWhole(float3 from, float beyondSq)
+        {
+            int farthest = -1;
+            var corpses = (CrowdCorpse*)_corpses.GetUnsafeReadOnlyPtr();
+            foreach (int site in _whole)
+            {
+                float distanceSq = math.distancesq(corpses[site].Hips, from);
+                if (distanceSq > beyondSq)
+                {
+                    farthest = site;
+                    beyondSq = distanceSq;
+                }
+            }
+
+            return farthest;
+        }
+
+        /// <summary>Lo quita: lo revienta una granada o pasa a la malla tumbada. Dice de quién era (ninguno si ya no estaba).</summary>
+        public Entity TakeWhole(int site)
+        {
+            int index = _whole.IndexOf(site);
+            if (index < 0)
+            {
+                return Entity.Null;
+            }
+
+            _whole.RemoveAtSwapBack(index);
+            _freeWhole.Add(site);
+            _culling.Complete();
+            CrowdCorpse corpse = _corpses[site];
+            corpse.PieceCount = 0;
+            _corpses[site] = corpse;
+            Count--;
+            return corpse.Agent;
+        }
+
         // ------------------------------------------------------------ Páginas
 
         private Page OpenPage()
@@ -328,6 +420,7 @@ namespace GranVia.Crowd
             page.Batch = _group.AddBatch(metadata, page.Memory.bufferHandle);
             metadata.Dispose();
             _pages[index] = page;
+            _openPages++;
             return page;
         }
 
@@ -344,7 +437,10 @@ namespace GranVia.Crowd
             page.Memory.Dispose();
             _filled[page.Index] = 0;
             _pages[page.Index] = null;
-            _page = _page == page ? null : _page;
+            _brokenPage = _brokenPage == page ? null : _brokenPage;
+            _wholePage = _wholePage == page ? null : _wholePage;
+            _freeWhole.RemoveAll(site => site / PageCorpses == page.Index);
+            _openPages--;
         }
 
         /// <summary>
@@ -355,7 +451,7 @@ namespace GranVia.Crowd
         /// <param name="margin">Metros de margen al pasar de una cosa a la otra, para no parpadear.</param>
         public void Sweep(EntityStorageInfoLookup agents, Vector3 camera, float shadowDistance, float margin)
         {
-            if (Count == 0)
+            if (_openPages == 0)
             {
                 return;
             }
@@ -372,6 +468,15 @@ namespace GranVia.Crowd
                 Filled = _filled.AsArray(),
                 Left = left,
             }.Run();
+
+            for (int i = _whole.Count - 1; i >= 0; i--)
+            {
+                if (_corpses[_whole[i]].PieceCount == 0)
+                {
+                    _freeWhole.Add(_whole[i]);
+                    _whole.RemoveAtSwapBack(i);
+                }
+            }
 
             Count = 0;
             for (int i = 0; i < left.Length; i++)

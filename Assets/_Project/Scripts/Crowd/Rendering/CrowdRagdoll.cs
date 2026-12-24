@@ -19,10 +19,6 @@ namespace GranVia.Crowd
         /// <summary>Capa «Muertos» (TagManager): el jugador no choca con ella, así que pasa a través de los cuerpos.</summary>
         public const int BodyLayer = 9;
 
-        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        private static readonly int LookId = Shader.PropertyToID("_Look");
-        private static readonly int GreyId = Shader.PropertyToID("_Grey");
-        private static readonly int CutId = Shader.PropertyToID("_Cut");
         private const string CapsKeyword = "_CROWD_CAPS";
         private static readonly int CullId = Shader.PropertyToID("_Cull");
         private static readonly int DeadTintId = Shader.PropertyToID("_CrowdDeadTint");
@@ -72,6 +68,7 @@ namespace GranVia.Crowd
         private float _hatTime;
 
         // Lo último que pidió SetTint para el cuerpo: las piezas sueltas salen volando con eso.
+        private Vector4 _lastTint;
         private Vector4 _lastGrey;
         private Vector4 _lastCut;
 
@@ -147,13 +144,12 @@ namespace GranVia.Crowd
         /// </summary>
         private sealed class LooseGrey
         {
-            public Renderer Renderer;
             public bool Active;
             private Transform _piece;
             private Vector3 _inkLocal;
             private Vector3 _cutLocal;
 
-            public void Begin(Transform piece, Vector4 grey, Vector4 cut)
+            public void Begin(Transform piece, Mesh mesh, Vector4 grey, Vector4 cut)
             {
                 Active = grey.w > 0f; // Sin toque el cuerpo ya pasa al gris poco a poco: nada que hacer.
                 if (!Active)
@@ -162,7 +158,7 @@ namespace GranVia.Crowd
                 }
 
                 _piece = piece;
-                Vector3 center = Renderer.bounds.center;
+                Vector3 center = piece.TransformPoint(mesh.bounds.center);
                 _inkLocal = piece.InverseTransformPoint(
                     center + Vector3.ClampMagnitude((Vector3)grey - center, CrowdDroppedProps.MaxInkDistance));
                 _touched = cut.w > AgentCut.TouchMode - 0.5f;
@@ -200,15 +196,14 @@ namespace GranVia.Crowd
         private bool _wearsGlasses;
         private float _glassesTime;
 
-        // Copia fija del cuerpo ya parado: se dibuja sin calcular huesos.
-        private MeshRenderer[] _stillRenderers;
-        private Mesh[] _stillMeshes;
-        private bool _still;
+        // Quien lo dibuja y su número allí (ver DrawWith). null: un muñeco suelto, en las pruebas.
+        private CrowdDolls _dolls;
+        private int _doll;
 
-        private MaterialPropertyBlock _properties;
-
-        /// <summary>Lo que lleva cada malla (su aspecto, el color y la tinta), guardado para no volver a pedírselo a Unity al teñirla.</summary>
-        private MaterialPropertyBlock[] _blocks = new MaterialPropertyBlock[0];
+        /// <summary>De quién es la ropa que lleva (ver <see cref="CrowdLookBook"/>).</summary>
+        private float _look;
+        private MeshFilter _hatFilter;
+        private MeshRenderer _hatRenderer;
 
         private Transform[] _bones;
         private Vector3[] _bindPositions;
@@ -273,7 +268,6 @@ namespace GranVia.Crowd
             }
 
             _initialized = true;
-            _properties = new MaterialPropertyBlock();
             _brakes = new Brake[bodies.Length];
             if (bodies.Length > 0)
             {
@@ -298,24 +292,7 @@ namespace GranVia.Crowd
                 _bindRotations[i] = _bones[i].localRotation;
             }
 
-            // Sin recalcular la malla fuera de cámara: sus límites son una caja fija alrededor de la cadera (ver Activate).
             PrepareCuts();
-            _shadowModes = new UnityEngine.Rendering.ShadowCastingMode[renderers.Length];
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                if (renderers[i] == null)
-                {
-                    continue;
-                }
-
-                _shadowModes[i] = renderers[i].shadowCastingMode;
-                if (renderers[i] is SkinnedMeshRenderer skinned && hips != null)
-                {
-                    skinned.updateWhenOffscreen = false;
-                    skinned.rootBone = hips;
-                }
-            }
-
             if (hips != null)
             {
                 _hipsFront = hips.InverseTransformDirection(transform.forward);
@@ -330,8 +307,25 @@ namespace GranVia.Crowd
 
             if (hat != null)
             {
-                _hatGrey.Renderer = hat.GetComponent<Renderer>();
+                hat.TryGetComponent(out _hatFilter);
+                hat.TryGetComponent(out _hatRenderer);
             }
+        }
+
+        /// <summary>
+        /// Desde ahora lo dibuja <paramref name="dolls"/>. Sus Renderer se quedan apagados: solo dicen qué malla y qué material
+        /// lleva. Una vez, al crearlo.
+        /// </summary>
+        public void DrawWith(CrowdDolls dolls)
+        {
+            Initialize();
+            foreach (Renderer part in renderers)
+            {
+                part.enabled = false;
+            }
+
+            _dolls = dolls;
+            _doll = dolls.Add(bodies, hat != null ? hat.transform : null);
         }
 
         /// <summary>Material que lee los colores de cada persona (ver <see cref="CrowdLookBook.Colorize"/>).</summary>
@@ -341,8 +335,6 @@ namespace GranVia.Crowd
             {
                 part.sharedMaterial = material;
             }
-
-            System.Array.Clear(_ownWorn, 0, _ownWorn.Length);
         }
 
         /// <summary>Material con el que se generó el muñeco.</summary>
@@ -354,17 +346,12 @@ namespace GranVia.Crowd
         /// </summary>
         public void Dress(Mesh body, Mesh hatMesh, CrowdLoosePiece glasses, float look)
         {
-            PrepareGlasses(glasses); // Antes de los colores: también son suyos.
-            for (int i = 0; i < renderers.Length; i++)
+            Initialize();
+            PrepareGlasses(glasses);
+            _look = look;
+            if (_body != null)
             {
-                if (renderers[i] is SkinnedMeshRenderer skinned)
-                {
-                    skinned.sharedMesh = body;
-                }
-
-                MaterialPropertyBlock block = Block(i);
-                block.SetFloat(LookId, look);
-                Paint(i, block);
+                _body.sharedMesh = body;
             }
 
             if (hat != null)
@@ -373,148 +360,33 @@ namespace GranVia.Crowd
                 hat.gameObject.SetActive(_hasHat);
                 if (_hasHat)
                 {
-                    hat.GetComponent<MeshFilter>().sharedMesh = hatMesh;
+                    _hatFilter.sharedMesh = hatMesh;
                 }
             }
         }
 
-        /// <summary>
-        /// El de la malla <paramref name="index"/> (las gafas se suman a las mallas la primera vez que se llevan), ya con lo
-        /// último que pidió <see cref="SetTint(Color, Vector4, Vector4)"/>.
-        /// </summary>
-        private MaterialPropertyBlock Block(int index)
+        /// <summary>Le dice a quien lo dibuja todo lo que lleva, y que se mueve.</summary>
+        private void Show()
         {
-            if (_blocks.Length < renderers.Length)
+            if (_dolls == null)
             {
-                System.Array.Resize(ref _blocks, renderers.Length);
+                return;
             }
 
-            MaterialPropertyBlock block = _blocks[index] ??= new MaterialPropertyBlock();
-            if (index < _pending.Length && _pending[index].Known)
-            {
-                block.SetVector(BaseColorId, _pending[index].Linear);
-                block.SetVector(GreyId, _pending[index].Grey);
-                block.SetVector(CutId, _pending[index].Cut);
-                _pending[index].Known = false;
-            }
-
-            return block;
+            _dolls.SetLook(_doll, _look);
+            _dolls.Wear(_doll, CrowdDolls.Part.Hat, _hasHat && hat != null ? _hatFilter.sharedMesh : null, _hatRenderer != null ? _hatRenderer.sharedMaterial : null);
+            _dolls.Wear(_doll, CrowdDolls.Part.Glasses, _glassesPiece?.Mesh, _body != null ? _body.sharedMaterial : null);
+            ShowBody();
+            ShowShadows();
+            _dolls.Move(_doll);
         }
 
-        /// <summary>Material propio de cada malla, y aquel del que se copió.</summary>
-        private Material[] _ownMaterials = new Material[0];
-        private Material[] _ownSources = new Material[0];
-
-        /// <summary>Lo lleva puesto. Apuntado, y no preguntado a Unity: se mira al teñir, en cada fotograma.</summary>
-        private bool[] _ownWorn = new bool[0];
-
-        /// <summary>El color (lineal) y la tinta de una malla.</summary>
-        private struct PartTint
+        private void ShowBody()
         {
-            public Vector4 Linear;
-            public Vector4 Grey;
-            public Vector4 Cut;
-
-            /// <summary>Hay algo apuntado.</summary>
-            public bool Known;
-        }
-
-        // Lo que aún no se ha pasado al bloque de cada malla (solo hace falta al cambiar de material), y lo que ya llevan su
-        // material propio y el de su copia quieta: a Unity solo se le manda lo que cambia.
-        private PartTint[] _pending = new PartTint[0];
-        private PartTint[] _ownTints = new PartTint[0];
-        private PartTint[] _stillTints = new PartTint[0];
-
-        /// <summary>
-        /// Le pone a la malla <paramref name="index"/> los colores del bloque, en un material suyo y no en un
-        /// MaterialPropertyBlock: así entra en el SRP Batcher. Con cientos de muertos, dibujar los cuerpos y los sombreros uno a
-        /// uno por la vía lenta (y otra vez en las sombras) costaba varios ms por fotograma. Un cuerpo cortado sí usa el bloque:
-        /// el material de los cortes lo comparten todos (ver <see cref="CutMaterial"/>).
-        /// </summary>
-        private void Paint(int index, MaterialPropertyBlock block)
-        {
-            Renderer part = renderers[index];
-            if (part is SkinnedMeshRenderer)
+            if (_dolls != null && _body != null)
             {
-                if (_still)
-                {
-                    return; // Quieto no se dibuja: los colores los lleva su copia (ver ShowStill).
-                }
-
-                if (IsBroken)
-                {
-                    part.SetPropertyBlock(block);
-                    return;
-                }
+                _dolls.Wear(_doll, CrowdDolls.Part.Body, _body.sharedMesh, _body.sharedMaterial);
             }
-
-            if (_ownMaterials.Length < renderers.Length)
-            {
-                System.Array.Resize(ref _ownMaterials, renderers.Length);
-                System.Array.Resize(ref _ownSources, renderers.Length);
-                System.Array.Resize(ref _ownWorn, renderers.Length);
-                System.Array.Resize(ref _ownTints, renderers.Length);
-            }
-
-            Material current = part.sharedMaterial;
-            if (_ownMaterials[index] == null || current != _ownMaterials[index])
-            {
-                if (current == null)
-                {
-                    return;
-                }
-
-                if (_ownMaterials[index] == null || current != _ownSources[index])
-                {
-                    // La primera vez, o le han cambiado el material (ver SetMaterial).
-                    Destroy(_ownMaterials[index]);
-                    _ownMaterials[index] = new Material(current) { name = current.name + " (propio)" };
-                    _ownSources[index] = current;
-                }
-
-                part.sharedMaterial = _ownMaterials[index];
-                part.SetPropertyBlock(null);
-            }
-
-            _ownWorn[index] = true;
-            _ownTints[index].Known = false;
-            CopyBlock(block, _ownMaterials[index]);
-        }
-
-        /// <summary>Deja hechos los materiales propios: crearlos en plena matanza son tres por muerto.</summary>
-        public void PrepareMaterials()
-        {
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                Paint(i, Block(i));
-            }
-        }
-
-        /// <summary>Lleva puesto su material propio.</summary>
-        private bool WearsOwn(int index) => index < _ownWorn.Length && _ownWorn[index];
-
-        /// <summary>Le cambia el material al cuerpo por uno que no es el suyo propio (al cortarse, y al volver a estar entero).</summary>
-        private void SetBodyMaterial(Material material)
-        {
-            _body.sharedMaterial = material;
-            int index = System.Array.IndexOf(renderers, _body);
-            if (index >= 0 && index < _ownWorn.Length)
-            {
-                _ownWorn[index] = false;
-            }
-        }
-
-        /// <summary>El material común del cuerpo, a punto de cortarse: sus colores pasan al bloque (ver <see cref="Paint"/>).</summary>
-        private Material WholeMaterial()
-        {
-            int index = System.Array.IndexOf(renderers, _body);
-            if (index < 0 || !WearsOwn(index))
-            {
-                return _body.sharedMaterial;
-            }
-
-            _body.SetPropertyBlock(Block(index));
-            return _ownSources[index];
         }
 
         private void PrepareGlasses(CrowdLoosePiece piece)
@@ -534,23 +406,16 @@ namespace GranVia.Crowd
             {
                 var holder = new GameObject("Gafas") { layer = BodyLayer };
                 holder.transform.SetParent(transform, false);
-                holder.AddComponent<MeshFilter>();
-                var meshRenderer = holder.AddComponent<MeshRenderer>();
-                meshRenderer.sharedMaterial = WearsOwn(0) ? _ownSources[0] : BaseMaterial; // El común: el suyo se lo pone Paint.
                 holder.AddComponent<BoxCollider>();
                 _glasses = holder.AddComponent<Rigidbody>();
                 _glasses.isKinematic = true;
                 _glasses.mass = 0.1f;
                 _glasses.angularDamping = 0.6f;
                 _glasses.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-                System.Array.Resize(ref renderers, renderers.Length + 1);
-                renderers[renderers.Length - 1] = meshRenderer;
-                _glassesGrey.Renderer = meshRenderer;
+                _dolls?.SetGlasses(_doll, holder.transform);
             }
 
-            _glassesBone = System.Array.Find(renderers, part => part is SkinnedMeshRenderer) is SkinnedMeshRenderer skinned
-                ? skinned.bones[piece.Bone] : head;
-            _glasses.GetComponent<MeshFilter>().sharedMesh = piece.Mesh;
+            _glassesBone = _meshBones.Length > 0 ? _meshBones[piece.Bone] : head;
             var box = _glasses.GetComponent<BoxCollider>();
             box.center = piece.Mesh.bounds.center;
             box.size = piece.Mesh.bounds.size;
@@ -579,7 +444,6 @@ namespace GranVia.Crowd
             ReleaseBrakes();
             SetDormant(false);
             HideShadowsFar(false);
-            ShowStill(false);
             enabled = true;
             SetFarPhysics(false); // Hold le quita la interpolación; el sistema se la vuelve a quitar si cae lejos.
 
@@ -594,7 +458,6 @@ namespace GranVia.Crowd
             RestoreCuts(); // En pose T y desactivado: las articulaciones cortadas vuelven con sus anclajes de siempre.
             SetKinematic(true);
             gameObject.SetActive(true);
-            FitBounds();
 
             AnimationClip clip = walkClip;
             float progress = walkPhase;
@@ -619,6 +482,10 @@ namespace GranVia.Crowd
                     Vector3 local = root.InverseTransformPoint(hips.position);
                     hips.position = root.TransformPoint(local - modelOrigin - modelDrift * drifted);
                 }
+            }
+            else
+            {
+                _dolls?.Fit(_doll, null, 0, _meshBones, bodies);
             }
 
             if (animator != null)
@@ -673,6 +540,8 @@ namespace GranVia.Crowd
                 WearGlasses();
                 FitGlasses();
             }
+
+            Show();
         }
 
         private static void PlaceInPhysics(Rigidbody body)
@@ -682,76 +551,45 @@ namespace GranVia.Crowd
             body.rotation = rotation;
         }
 
-        /// <summary>Metros de la caja de cada malla alrededor de la cadera: cabe el cuerpo estirado en cualquier postura.</summary>
-        private const float BoundsSize = 2.6f;
+        private bool _castsShadows = true;
+        private bool _farShadowless;
 
-        private UnityEngine.Rendering.ShadowCastingMode[] _shadowModes;
-
-        /// <summary>La caja de dibujo sigue a la cadera: así no hace falta deformar la malla cuando no se ve.</summary>
-        private void FitBounds()
+        /// <summary>
+        /// Sombra del cuerpo mientras cae: la deja solo a los más cercanos <see cref="CrowdRagdollSystem"/>. Quieto en el suelo
+        /// siempre la tiene, si no está lejos (<see cref="HideShadowsFar"/>).
+        /// </summary>
+        public void CastShadows(bool cast)
         {
-            if (hips == null)
+            if (cast != _castsShadows)
             {
-                return;
-            }
-
-            Vector3 scale = hips.lossyScale;
-            float size = BoundsSize / Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 1e-4f);
-            foreach (Renderer part in renderers)
-            {
-                if (part is SkinnedMeshRenderer skinned)
-                {
-                    skinned.localBounds = new Bounds(Vector3.zero, Vector3.one * size);
-                }
+                _castsShadows = cast;
+                ShowShadows();
             }
         }
 
         /// <summary>
-        /// Sombra del cuerpo mientras cae (cuesta mucho con huesos: la deja solo a los más cercanos
-        /// <see cref="CrowdRagdollSystem"/>). Quieto en el suelo siempre la tiene.
-        /// </summary>
-        private bool _farShadowless;
-        private readonly List<Renderer> _shadowless = new List<Renderer>();
-        private readonly List<UnityEngine.Rendering.ShadowCastingMode> _shadowlessModes = new List<UnityEngine.Rendering.ShadowCastingMode>();
-
-        /// <summary>
         /// Cuerpo quieto y lejos: sin sombra. Tumbado, su sombra queda casi debajo de él y de lejos no se distingue, pero
-        /// cada uno contaba en el dibujado de las sombras. Solo se llama con el cuerpo congelado (ver <see cref="Freeze"/>);
-        /// al reutilizarlo vuelve a tener la suya.
+        /// cada uno contaba en el dibujado de las sombras. Al reutilizarlo vuelve a tener la suya.
         /// </summary>
         public void HideShadowsFar(bool hide)
         {
-            if (hide == _farShadowless)
+            if (hide != _farShadowless)
+            {
+                _farShadowless = hide;
+                ShowShadows();
+            }
+        }
+
+        private void ShowShadows()
+        {
+            if (_dolls == null)
             {
                 return;
             }
 
-            _farShadowless = hide;
-            if (hide)
-            {
-                foreach (Renderer piece in GetComponentsInChildren<Renderer>())
-                {
-                    if (piece.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
-                    {
-                        _shadowless.Add(piece);
-                        _shadowlessModes.Add(piece.shadowCastingMode);
-                        piece.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    }
-                }
-
-                return;
-            }
-
-            for (int i = 0; i < _shadowless.Count; i++)
-            {
-                if (_shadowless[i] != null)
-                {
-                    _shadowless[i].shadowCastingMode = _shadowlessModes[i];
-                }
-            }
-
-            _shadowless.Clear();
-            _shadowlessModes.Clear();
+            _dolls.CastShadows(_doll, CrowdDolls.Part.Body, !_farShadowless && (_castsShadows || !IsSimulating));
+            _dolls.CastShadows(_doll, CrowdDolls.Part.Hat, !_farShadowless);
+            _dolls.CastShadows(_doll, CrowdDolls.Part.Glasses, !_farShadowless);
         }
 
         /// <summary>Iteraciones del solver de cada hueso cerca de la cámara (las del prefab, ver CrowdRagdollBuilder) y lejos.</summary>
@@ -832,25 +670,6 @@ namespace GranVia.Crowd
             _dormantColliders.Clear();
         }
 
-        private bool _castsShadows = true;
-
-        public void CastShadows(bool cast)
-        {
-            if (cast == _castsShadows)
-            {
-                return;
-            }
-
-            _castsShadows = cast;
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                if (renderers[i] is SkinnedMeshRenderer skinned && _shadowModes != null)
-                {
-                    skinned.shadowCastingMode = cast ? _shadowModes[i] : UnityEngine.Rendering.ShadowCastingMode.Off;
-                }
-            }
-        }
-
         /// <summary>
         /// Lleva el sombrero y las gafas con la cabeza y los suelta cuando toca. Lo llama <see cref="CrowdLoosePieces"/> en su
         /// LateUpdate, uno para todos: con uno por muñeco, Unity llamaba en cada frame a más de cien y casi ninguno tenía nada que hacer.
@@ -890,11 +709,7 @@ namespace GranVia.Crowd
                 return true;
             }
 
-            if (_still)
-            {
-                enabled = false; // Congelado y sin nada puesto ni rodando: hasta que se reutilice (Activate).
-            }
-
+            Finish();
             return false;
         }
 
@@ -938,7 +753,7 @@ namespace GranVia.Crowd
             _glasses.linearVelocity = carried * 1.15f + ahead * Random.Range(0.9f, 1.6f) + Vector3.up * Random.Range(0.6f, 1.4f)
                 + Random.insideUnitSphere * 0.4f;
             _glasses.angularVelocity = Random.insideUnitSphere * 8f;
-            _glassesGrey.Begin(_glasses.transform, _lastGrey, _lastCut);
+            _glassesGrey.Begin(_glasses.transform, _glassesPiece.Mesh, _lastGrey, _lastCut);
             _glassesMotion.Begin(_glasses);
         }
 
@@ -953,7 +768,7 @@ namespace GranVia.Crowd
             Vector3 carried = chest != null ? chest.linearVelocity : Vector3.zero;
             hat.linearVelocity = carried * 1.3f + Vector3.up * Random.Range(1.2f, 2.4f) + Random.insideUnitSphere * 0.6f;
             hat.angularVelocity = Random.insideUnitSphere * 7f;
-            _hatGrey.Begin(hat.transform, _lastGrey, _lastCut);
+            _hatGrey.Begin(hat.transform, _hatFilter.sharedMesh, _lastGrey, _lastCut);
             _hatMotion.Begin(hat);
         }
 
@@ -1206,8 +1021,7 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
-        /// Para el cuerpo donde ha caído, hasta que se reutilice: sin física ni colliders, pero se sigue dibujando con sus huesos hasta que se
-        /// cambie por su copia fija (<see cref="Freeze"/>).
+        /// Para el cuerpo donde ha caído, hasta que se reutilice: sin física ni colliders.
         /// </summary>
         public void Hold()
         {
@@ -1222,18 +1036,31 @@ namespace GranVia.Crowd
             }
 
             IsSimulating = false;
+            ShowShadows(); // Quieto, la suya no depende de cuántos caigan.
+            Finish();
         }
 
-        /// <summary>Cambia el cuerpo ya parado (<see cref="Hold"/>) por una copia fija de su malla, que se dibuja sin calcular huesos.</summary>
-        public void Freeze()
+        /// <summary>Quieto y sin nada puesto ni rodando ya no va a cambiar: dibujarlo deja de costar (ver <see cref="CrowdDolls.Settle"/>).</summary>
+        private void Finish()
         {
-            ShowStill(true);
-            enabled = HasLoosePieces; // Sin nada puesto ni rodando, ya no va a cambiar.
+            if (IsSimulating || HasLoosePieces)
+            {
+                return;
+            }
+
+            enabled = false; // Hasta que se reutilice (Activate).
+            _dolls?.Settle(_doll);
+        }
+
+        /// <summary>Hunde en el suelo un cuerpo ya parado (los que no se conservan).</summary>
+        public void Sink(float depth)
+        {
+            transform.position += Vector3.down * depth;
+            _dolls?.Move(_doll);
         }
 
         /// <summary>
-        /// Devuelve a la física un cuerpo ya parado (<see cref="Hold"/> o <see cref="Freeze"/>), en la postura en la que
-        /// quedó. Solo para reventarlo justo después con <see cref="Dismember(DismemberPlan, DismemberCause, Vector3, uint)"/>:
+        /// Devuelve a la física un cuerpo ya parado (<see cref="Hold"/>), en la postura en la que quedó. Solo para reventarlo justo después con <see cref="Dismember(DismemberPlan, DismemberCause, Vector3, uint)"/>:
         /// a un muerto no lo mueve nada más, y roto ya no se puede volver a romper, así que pasa una vez por cuerpo.
         /// </summary>
         public void Loosen()
@@ -1241,7 +1068,6 @@ namespace GranVia.Crowd
             ReleaseBrakes();
             HideShadowsFar(false);
             SetDormant(false);
-            ShowStill(false);
             enabled = true;
             SetFarPhysics(false); // Hold le quitó la interpolación; el sistema se la vuelve a quitar si está lejos.
             SetKinematic(false);
@@ -1252,6 +1078,8 @@ namespace GranVia.Crowd
 
             IsSimulating = true;
             _driftSampled = false;
+            ShowShadows();
+            _dolls?.Move(_doll);
         }
 
         /// <summary>Alcance (m) del golpe alrededor del punto: más lejos, el cuerpo solo se deja arrastrar.</summary>
@@ -1286,7 +1114,7 @@ namespace GranVia.Crowd
         {
             SetKinematic(true);
             IsSimulating = false;
-            ShowStill(false);
+            _dolls?.Hide(_doll);
             _wearsHat = false;
             _hatGrey.Active = false;
             _glassesGrey.Active = false;
@@ -1310,152 +1138,37 @@ namespace GranVia.Crowd
             gameObject.SetActive(false);
         }
 
-        private void OnDestroy()
-        {
-            foreach (Material material in _ownMaterials)
-            {
-                Destroy(material);
-            }
-
-            if (_stillMeshes == null)
-            {
-                return;
-            }
-
-            foreach (Mesh mesh in _stillMeshes)
-            {
-                Destroy(mesh);
-            }
-        }
-
-        /// <summary>Cambia la malla con huesos por una copia fija de su pose actual, o al revés.</summary>
         /// <summary>
-        /// Materiales propios de la copia quieta de la malla <paramref name="index"/>: copias de los del cuerpo, que se rehacen
-        /// solo si estos cambian (al partirse lleva el de la tinta por dentro). Quieto, el color y el corte de cada cuerpo van en
-        /// su material y no en un MaterialPropertyBlock: así entran en el SRP Batcher. Con cientos de cuerpos partidos en el
-        /// suelo, dibujados uno a uno por la vía lenta (y otra vez en cada cascada de sombra), mirarlos hundía los fotogramas.
-        /// </summary>
-        private Material[] StillMaterials(int index, Material[] source)
-        {
-            _stillMaterials ??= new Material[renderers.Length][];
-            _stillSources ??= new Material[renderers.Length][];
-            Material[] own = _stillMaterials[index];
-            Material[] from = _stillSources[index];
-            if (own == null || own.Length != source.Length)
-            {
-                if (own != null)
-                {
-                    foreach (Material material in own)
-                    {
-                        Destroy(material);
-                    }
-                }
-
-                own = _stillMaterials[index] = new Material[source.Length];
-                from = _stillSources[index] = new Material[source.Length];
-            }
-
-            for (int k = 0; k < source.Length; k++)
-            {
-                if (own[k] == null || from[k] != source[k])
-                {
-                    if (own[k] != null)
-                    {
-                        Destroy(own[k]);
-                    }
-
-                    own[k] = source[k] != null ? new Material(source[k]) { name = source[k].name + " (quieto)" } : null;
-                    from[k] = source[k];
-                }
-            }
-
-            return own;
-        }
-
-        /// <summary>Pasa a los materiales de la copia quieta lo que el cuerpo lleva en su MaterialPropertyBlock.</summary>
-        private void CopyToStill(int index, MaterialPropertyBlock block)
-        {
-            Material[] own = _stillMaterials?[index];
-            if (own == null)
-            {
-                return;
-            }
-
-            foreach (Material material in own)
-            {
-                CopyBlock(block, material);
-            }
-
-            if (_stillTints.Length < renderers.Length)
-            {
-                System.Array.Resize(ref _stillTints, renderers.Length);
-            }
-
-            _stillTints[index].Known = false;
-        }
-
-        private static void CopyBlock(MaterialPropertyBlock block, Material material)
-        {
-            if (material == null)
-            {
-                return;
-            }
-
-            if (block.HasFloat(LookId))
-            {
-                material.SetFloat(LookId, block.GetFloat(LookId));
-            }
-
-            if (block.HasVector(BaseColorId))
-            {
-                // El bloque lleva el color ya en lineal; un material, en cambio, pasa sus colores de gamma a lineal al
-                // dibujar. Sin el .gamma la copia quieta salía más oscura que el cuerpo con huesos y, al congelarse o al
-                // acabar la tinta, el gris pegaba un salto.
-                Color linear = block.GetVector(BaseColorId);
-                material.SetColor(BaseColorId, linear.gamma);
-            }
-
-            CopyVector(block, material, GreyId);
-            CopyVector(block, material, CutId);
-        }
-
-        // ------------------------------------------------------------ Cadáver fijo
-
-        /// <summary>Velocidad (m/s) por debajo de la que un sombrero o unas gafas en el suelo cuentan como quietos.</summary>
-        private const float LooseRestSpeed = 0.05f;
-
-        /// <summary>
-        /// Ya congelado y sin nada en el aire (el sombrero o las gafas aún pueden ir rodando): se puede cambiar por un
+        /// Quieto del todo y sin nada en el aire (el sombrero o las gafas aún pueden ir rodando): se puede cambiar por un
         /// cadáver fijo (<see cref="Petrify"/>).
         /// </summary>
-        public bool CanPetrify => _still && !_wearsHat && !_wearsGlasses
-                                  && LooseAtRest(hat, _hasHat) && LooseAtRest(_glasses, _glassesPiece != null);
-
-        private static bool LooseAtRest(Rigidbody piece, bool worn)
-        {
-            return !worn || piece == null || !piece.gameObject.activeInHierarchy || piece.isKinematic || piece.IsSleeping()
-                   || piece.linearVelocity.sqrMagnitude < LooseRestSpeed * LooseRestSpeed;
-        }
+        public bool CanPetrify => !IsSimulating && !HasLoosePieces && _dolls != null && _dolls.IsStill(_doll);
 
         /// <summary>
         /// Deja en el sitio su cadáver (<see cref="CrowdCorpses"/>) con el aspecto que tiene ahora, ya gris del todo: el cuerpo
         /// en la postura en la que quedó, los huesos que asoman por los cortes, el sombrero y las gafas. Después el muñeco ya
         /// puede volver al pool (<see cref="Deactivate"/>). False si aún no se puede (<see cref="CanPetrify"/>).
         /// </summary>
-        public bool Petrify(Unity.Entities.Entity agent, CrowdCorpses corpses)
+        /// <param name="whole">Está entero (ver <see cref="CrowdCorpse.Whole"/>).</param>
+        public bool Petrify(Unity.Entities.Entity agent, CrowdCorpses corpses, bool whole = false)
         {
             if (!CanPetrify)
             {
                 return false;
             }
 
-            int index = System.Array.IndexOf(renderers, _body);
-            Material still = _stillMaterials[index][0];
-            corpses.Begin(agent, hips.position, _farShadowless);
-            corpses.AddBody(_body.sharedMesh, corpses.Share(_stillSources[index][0], still, posed: true), _body.bones,
-                still.GetFloat(LookId), _stillRenderers[index].bounds);
-            AddLoose(hat, _hasHat, corpses);
-            AddLoose(_glasses, _glassesPiece != null, corpses);
+            corpses.Begin(agent, hips.position, _farShadowless, whole);
+            corpses.AddBody(_body.sharedMesh, corpses.Share(_body.sharedMaterial, _lastTint, posed: true), _meshBones, _look, _dolls.BoundsOf(_doll));
+            if (hat != null && _hasHat)
+            {
+                AddLoose(hat.transform, _hatFilter.sharedMesh, _hatRenderer.sharedMaterial, corpses);
+            }
+
+            if (_glassesPiece != null)
+            {
+                AddLoose(_glasses.transform, _glassesPiece.Mesh, whole ? _body.sharedMaterial : _cutWholeMaterial, corpses);
+            }
+
             for (int i = 0; i < _cutStumpsShown; i++)
             {
                 _cutStumps[i].AddTo(corpses);
@@ -1466,87 +1179,17 @@ namespace GranVia.Crowd
         }
 
         /// <summary>El sombrero o las gafas, donde hayan caído.</summary>
-        private void AddLoose(Rigidbody piece, bool worn, CrowdCorpses corpses)
+        private void AddLoose(Transform piece, Mesh mesh, Material material, CrowdCorpses corpses)
         {
-            if (!worn || piece == null || !piece.gameObject.activeInHierarchy
-                || !piece.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null
-                || !piece.TryGetComponent(out MeshRenderer source))
-            {
-                return;
-            }
-
-            Material own = source.sharedMaterial;
-            corpses.AddPiece(filter.sharedMesh, corpses.Share(_ownSources[System.Array.IndexOf(renderers, source)], own, posed: false),
-                piece.transform.localToWorldMatrix, own.GetFloat(LookId), source.bounds, castsShadow: true);
-        }
-
-        private static void CopyVector(MaterialPropertyBlock block, Material material, int id)
-        {
-            if (block.HasVector(id))
-            {
-                material.SetVector(id, block.GetVector(id));
-            }
-        }
-
-        private Material[][] _stillMaterials;
-        private Material[][] _stillSources;
-
-        private void ShowStill(bool still)
-        {
-            if (_still == still)
-            {
-                return;
-            }
-
-            _still = still;
-            if (_stillMeshes == null)
-            {
-                _stillMeshes = new Mesh[renderers.Length];
-                _stillRenderers = new MeshRenderer[renderers.Length];
-            }
-
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                if (!(renderers[i] is SkinnedMeshRenderer skinned))
-                {
-                    continue;
-                }
-
-                const bool shown = true;
-                if (still && shown)
-                {
-                    if (_stillRenderers[i] == null)
-                    {
-                        var copy = new GameObject("Cuerpo quieto");
-                        copy.layer = skinned.gameObject.layer;
-                        copy.transform.SetParent(skinned.transform, false);
-                        _stillMeshes[i] = new Mesh { name = "Cuerpo quieto" };
-                        copy.AddComponent<MeshFilter>().sharedMesh = _stillMeshes[i];
-                        _stillRenderers[i] = copy.AddComponent<MeshRenderer>();
-                        _stillRenderers[i].sharedMaterials = skinned.sharedMaterials;
-                        _stillRenderers[i].shadowCastingMode = _shadowModes != null ? _shadowModes[i] : skinned.shadowCastingMode;
-                        _stillRenderers[i].receiveShadows = skinned.receiveShadows;
-                        _stillRenderers[i].renderingLayerMask = skinned.renderingLayerMask;
-                    }
-
-                    skinned.BakeMesh(_stillMeshes[i], true);
-                    _stillMeshes[i].RecalculateBounds();
-                    _stillRenderers[i].sharedMaterials = StillMaterials(i, skinned.sharedMaterials); // Partido, lleva el material de tinta por dentro.
-                    CopyToStill(i, Block(i));
-                }
-
-                if (_stillRenderers[i] != null)
-                {
-                    _stillRenderers[i].enabled = still && shown;
-                }
-
-                if (!still)
-                {
-                    Paint(i, Block(i)); // Quieto no se le iba poniendo (ver Paint).
-                }
-
-                skinned.enabled = !still && shown;
-            }
+            Matrix4x4 place = piece.localToWorldMatrix;
+            Bounds local = mesh.bounds;
+            Vector3 x = place.MultiplyVector(Vector3.right * local.extents.x);
+            Vector3 y = place.MultiplyVector(Vector3.up * local.extents.y);
+            Vector3 z = place.MultiplyVector(Vector3.forward * local.extents.z);
+            var extents = new Vector3(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x), Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
+                Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
+            corpses.AddPiece(mesh, corpses.Share(material, _lastTint, posed: false), place, _look,
+                new Bounds(place.MultiplyPoint3x4(local.center), 2f * extents), castsShadow: true);
         }
 
         /// <summary>Color base en espacio lineal (igual que <see cref="AgentTint"/> en la malla VAT).</summary>
@@ -1561,77 +1204,36 @@ namespace GranVia.Crowd
         /// </summary>
         public void SetTint(Color linearTint, Vector4 grey, Vector4 cut)
         {
+            _lastTint = new Vector4(linearTint.r, linearTint.g, linearTint.b, linearTint.a);
             _lastGrey = grey;
             _lastCut = cut;
-            if (_pending.Length < renderers.Length)
-            {
-                System.Array.Resize(ref _pending, renderers.Length);
-            }
-
-            var tint = new PartTint { Linear = new Vector4(linearTint.r, linearTint.g, linearTint.b, linearTint.a), Known = true };
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                Renderer meshRenderer = renderers[i];
-                LooseGrey loose = ReferenceEquals(meshRenderer, _hatGrey.Renderer) ? _hatGrey
-                    : ReferenceEquals(meshRenderer, _glassesGrey.Renderer) ? _glassesGrey : null;
-                if (meshRenderer == null || (loose == _hatGrey && !_hasHat) || (loose == _glassesGrey && _glassesPiece == null))
-                {
-                    continue; // El sombrero o las gafas que este no lleva.
-                }
-
-                tint.Grey = grey;
-                tint.Cut = cut;
-                if (loose != null && loose.Active)
-                {
-                    loose.Ink(grey, out tint.Grey, out tint.Cut);
-                }
-
-                _pending[i] = tint;
-                if (!WearsOwn(i))
-                {
-                    Paint(i, Block(i));
-                }
-                else if (loose != null || !_still)
-                {
-                    TintMaterial(_ownMaterials[i], tint, _ownTints[i]);
-                    _ownTints[i] = tint;
-                }
-
-                if (_still && loose == null && _stillMaterials != null && i < _stillMaterials.Length && _stillMaterials[i] != null)
-                {
-                    foreach (Material material in _stillMaterials[i])
-                    {
-                        TintMaterial(material, tint, _stillTints[i]);
-                    }
-
-                    _stillTints[i] = tint;
-                }
-            }
-        }
-
-        /// <summary>Directo al material, y solo lo que ha cambiado desde <paramref name="last"/> (lo que ya lleva).</summary>
-        private static void TintMaterial(Material material, in PartTint tint, in PartTint last)
-        {
-            if (material == null)
+            if (_dolls == null)
             {
                 return;
             }
 
-            if (!last.Known || !last.Linear.Equals(tint.Linear))
+            _dolls.Tint(_doll, CrowdDolls.Part.Body, _lastTint, grey, cut);
+            if (hat != null && _hasHat)
             {
-                // Los materiales convierten su color de gamma a lineal; los bloques, no (ver CopyBlock).
-                material.SetColor(BaseColorId, ((Color)tint.Linear).gamma);
+                TintLoose(CrowdDolls.Part.Hat, _hatGrey);
             }
 
-            if (!last.Known || !last.Grey.Equals(tint.Grey))
+            if (_glassesPiece != null)
             {
-                material.SetVector(GreyId, tint.Grey);
+                TintLoose(CrowdDolls.Part.Glasses, _glassesGrey);
+            }
+        }
+
+        private void TintLoose(CrowdDolls.Part part, LooseGrey loose)
+        {
+            Vector4 grey = _lastGrey;
+            Vector4 cut = _lastCut;
+            if (loose.Active)
+            {
+                loose.Ink(_lastGrey, out grey, out cut);
             }
 
-            if (!last.Known || !last.Cut.Equals(tint.Cut))
-            {
-                material.SetVector(CutId, tint.Cut);
-            }
+            _dolls.Tint(_doll, part, _lastTint, grey, cut);
         }
 
         // ------------------------------------------------------------ Desmembrado (ver CrowdDismember)
@@ -1665,6 +1267,7 @@ namespace GranVia.Crowd
         private const float CutPoolBias = 0.35f;
 
         private SkinnedMeshRenderer _body;
+        private Transform[] _meshBones = System.Array.Empty<Transform>(); // Los de la malla, en su orden.
         private CrowdSkeleton _skeleton;
         private Vector3 _forwardInMesh; // Hacia dónde mira el cuerpo, en el espacio de la malla.
         private readonly List<(GameObject Bone, WaistJoint Copy)> _brokenJoints = new List<(GameObject, WaistJoint)>();
@@ -1703,6 +1306,7 @@ namespace GranVia.Crowd
                 return;
             }
 
+            _meshBones = _body.bones;
             _forwardInMesh = _body.transform.InverseTransformDirection(transform.forward);
             _skeleton = new CrowdSkeleton(transform, chest, hips);
         }
@@ -1740,7 +1344,7 @@ namespace GranVia.Crowd
             DismemberPlan plan = DismemberPlanner.Plan(_skeleton, cause, point, normal, cause == DismemberCause.Sever ? NearestBody(point) : null, seed);
             if (!plan.IsEmpty)
             {
-                CrowdCutMesh.Request(_body.sharedMesh, _body.bones, _skeleton, plan, _forwardInMesh);
+                CrowdCutMesh.Request(_body.sharedMesh, _meshBones, _skeleton, plan, _forwardInMesh);
             }
 
             return plan;
@@ -1755,7 +1359,7 @@ namespace GranVia.Crowd
             Initialize();
             if (_body != null && _skeleton != null)
             {
-                CrowdCutMesh.PrebuildBlasts(fallenBodies, _body.bones, _skeleton, _forwardInMesh);
+                CrowdCutMesh.PrebuildBlasts(fallenBodies, _meshBones, _skeleton, _forwardInMesh);
             }
         }
 
@@ -1767,7 +1371,7 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            CutMesh cut = CrowdCutMesh.Get(_body.sharedMesh, _body.bones, _skeleton, plan, _forwardInMesh);
+            CutMesh cut = CrowdCutMesh.Get(_body.sharedMesh, _meshBones, _skeleton, plan, _forwardInMesh);
             if (cut == null)
             {
                 return false;
@@ -1776,14 +1380,10 @@ namespace GranVia.Crowd
             _plan = plan;
             _cut = cut;
             _cutSource = _body.sharedMesh;
-            _cutWholeMaterial = WholeMaterial();
+            _cutWholeMaterial = _body.sharedMaterial;
             _body.sharedMesh = cut.Mesh;
-            SetBodyMaterial(CutMaterial(_cutWholeMaterial));
-
-            // Los trozos se alejan mucho de la cadera: caja de dibujo grande para que no desaparezcan según se mire.
-            Vector3 scale = hips.lossyScale;
-            float size = 60f / Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z), 1e-4f);
-            _body.localBounds = new Bounds(Vector3.zero, Vector3.one * size);
+            _body.sharedMaterial = CutMaterial(_cutWholeMaterial);
+            ShowBody();
 
             for (int j = 0; j < DismemberPlan.JointCount; j++)
             {
@@ -1886,7 +1486,7 @@ namespace GranVia.Crowd
                 return false;
             }
 
-            Mesh half = CrowdHalfMesh.Get(_body.sharedMesh, _body.bones, _skeleton, _forwardInMesh, side);
+            Mesh half = CrowdHalfMesh.Get(_body.sharedMesh, _meshBones, _skeleton, _forwardInMesh, side);
             if (half == null)
             {
                 return false;
@@ -1895,9 +1495,10 @@ namespace GranVia.Crowd
             _half = side > 0 ? 1 : -1;
             _halfMesh = half;
             _cutSource = _body.sharedMesh;
-            _cutWholeMaterial = WholeMaterial();
+            _cutWholeMaterial = _body.sharedMaterial;
             _body.sharedMesh = half;
-            SetBodyMaterial(CutMaterial(_cutWholeMaterial));
+            _body.sharedMaterial = CutMaterial(_cutWholeMaterial);
+            ShowBody();
 
             // Los miembros de la mitad que no está: sin collider.
             int hidden = _half > 0
@@ -1941,12 +1542,12 @@ namespace GranVia.Crowd
         {
             center = outward = Vector3.zero;
             if (_half == 0 || _body == null || !CrowdHalfMesh.TryGetSection(_halfMesh, out Vector3 point, out Vector3 normal, out int bone)
-                || bone < 0 || bone >= _body.bones.Length || _body.bones[bone] == null)
+                || bone < 0 || bone >= _meshBones.Length || _meshBones[bone] == null)
             {
                 return false;
             }
 
-            Matrix4x4 toWorld = _body.bones[bone].localToWorldMatrix * _halfMesh.bindposes[bone];
+            Matrix4x4 toWorld = _meshBones[bone].localToWorldMatrix * _halfMesh.bindposes[bone];
             center = toWorld.MultiplyPoint3x4(point);
             outward = toWorld.MultiplyVector(normal).normalized;
             return true;
@@ -2000,7 +1601,7 @@ namespace GranVia.Crowd
             if (_half != 0)
             {
                 _half = 0;
-                SetBodyMaterial(_cutWholeMaterial);
+                _body.sharedMaterial = _cutWholeMaterial;
                 if (_cutSource != null && _body.sharedMesh == _halfMesh)
                 {
                     _body.sharedMesh = _cutSource; // Si nadie la ha vestido con otra (Dress), la de siempre.
@@ -2017,7 +1618,7 @@ namespace GranVia.Crowd
             }
 
             _plan = default;
-            SetBodyMaterial(_cutWholeMaterial);
+            _body.sharedMaterial = _cutWholeMaterial;
             if (_cutSource != null && _cut != null && _body.sharedMesh == _cut.Mesh)
             {
                 _body.sharedMesh = _cutSource; // Si nadie la ha vestido con otra (Dress), la de siempre.
@@ -2052,7 +1653,7 @@ namespace GranVia.Crowd
                 return;
             }
 
-            Transform[] bones = _body.bones;
+            Transform[] bones = _meshBones;
             for (int i = 0; i < _cut.Caps.Count; i++)
             {
                 CutCap cap = _cut.Caps[i];
@@ -2094,7 +1695,7 @@ namespace GranVia.Crowd
         /// <summary>Una tapa en el mundo, con su hueso en la postura de ahora.</summary>
         private void CapToWorld(CutCap cap, out Vector3 center, out Vector3 right, out Vector3 front, out Vector3 outward)
         {
-            Matrix4x4 toWorld = _body.bones[cap.Bone].localToWorldMatrix * _cut.Mesh.bindposes[cap.Bone];
+            Matrix4x4 toWorld = _meshBones[cap.Bone].localToWorldMatrix * _cut.Mesh.bindposes[cap.Bone];
             center = toWorld.MultiplyPoint3x4(cap.Center);
             right = toWorld.MultiplyVector(cap.Right);
             front = toWorld.MultiplyVector(cap.Front);
@@ -2329,6 +1930,7 @@ namespace GranVia.Crowd
                     _bones[i].SetLocalPositionAndRotation(pose.Positions[i], pose.Rotations[i]);
                 }
 
+                _dolls?.Fit(_doll, clip, sample, _meshBones, bodies);
                 return;
             }
 
@@ -2340,6 +1942,7 @@ namespace GranVia.Crowd
             }
 
             Poses[key] = pose;
+            _dolls?.Fit(_doll, clip, sample, _meshBones, bodies);
         }
 
         /// <summary>Pone los huesos en la pose del clip en el instante dado (sin controlador de animación).</summary>

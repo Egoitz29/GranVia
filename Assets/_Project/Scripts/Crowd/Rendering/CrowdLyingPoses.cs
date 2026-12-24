@@ -7,8 +7,9 @@ namespace GranVia.Crowd
 {
     /// <summary>
     /// Cómo queda tumbado el cuerpo al final de cada animación de muerte horneada: dónde, hacia dónde apunta la cabeza y si
-    /// mira al cielo. Con eso, un muerto que cede su ragdoll se queda en una de esas posturas, apoyado en el suelo y orientado
-    /// como estaba. Se lee de la textura una vez, al cargar.
+    /// mira al cielo. Con eso, un muerto que cede su ragdoll se queda en una de esas posturas, orientado como estaba. El suelo es
+    /// el de la animación (altura 0): ahí apoyan el tronco y las piernas. La cabeza, tan grande, se hunde un palmo; apoyar el
+    /// cuerpo por ella, que es lo más bajo, lo dejaba entero en el aire. Se lee de la textura una vez, al cargar.
     /// </summary>
     public struct CrowdLyingPoses
     {
@@ -21,9 +22,6 @@ namespace GranVia.Crowd
         /// <summary>Dirección (XZ) de los pies a la cabeza.</summary>
         public float4 HeadX;
         public float4 HeadZ;
-
-        /// <summary>Altura de lo más bajo del cuerpo: lo que hay que bajarlo para que toque el suelo.</summary>
-        public float4 Bottom;
 
         public bool4 FaceUp;
 
@@ -82,7 +80,7 @@ namespace GranVia.Crowd
             {
                 int first = (int)starts[clip] * frameSize;
                 int last = first + (math.max((int)counts[clip], 1) - 1) * frameSize;
-                float bottom = float.MaxValue, top = float.MinValue, lowest = float.MaxValue;
+                float bottom = float.MaxValue, top = float.MinValue;
                 float middleZ = 0f;
                 foreach (int site in sites)
                 {
@@ -90,7 +88,6 @@ namespace GranVia.Crowd
                     bottom = math.min(bottom, standing.y);
                     top = math.max(top, standing.y);
                     middleZ += standing.z / sites.Count;
-                    lowest = math.min(lowest, ((float4)texels[last + site]).y);
                 }
 
                 // De pie (primer fotograma) se sabe qué es cabeza, qué son pies y qué es pecho o espalda.
@@ -130,7 +127,6 @@ namespace GranVia.Crowd
                 poses.Z[clip] = middle.z;
                 poses.HeadX[clip] = along.x;
                 poses.HeadZ[clip] = along.y;
-                poses.Bottom[clip] = lowest;
                 poses.FaceUp[clip] = front / math.max(fronts, 1) > back / math.max(backs, 1);
             }
 
