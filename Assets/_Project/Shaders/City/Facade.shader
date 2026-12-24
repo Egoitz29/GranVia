@@ -63,6 +63,7 @@ Shader "GranVia/City/Facade"
         #define C_TINTA PAL(0x171112)
         #define C_BRASA PAL(0xFF4D1F)
         #define C_FAROLA PAL(0xFFB86B)
+        #define C_LATON PAL(0xC9A15A)
         #define C_NEON_ROSA PAL(0xFF5C8A)
         #define C_NEON_CIAN PAL(0x5CE1FF)
         #define C_HOJA PAL(0x6E9A4B)
@@ -647,7 +648,8 @@ Shader "GranVia/City/Facade"
             }
             else if (material == M_LATTICE)
             {
-                // Hierro de la torre: de noche se enciende en oro y, a ratos, centellea.
+                // Hierro de la torre: de noche se enciende en oro y, a ratos, centellea. uv1.w trae la luz de cada cara
+                // (ParisLandmarks.Lit): lo de fuera, claro; lo que mira hacia dentro, casi apagado. Nace abajo y se apaga al subir.
                 surface.albedo = tint * rise * CityFaceTone(N);
                 surface.smoothness = 0.3;
                 surface.metallic = 0.25;
@@ -655,7 +657,7 @@ Shader "GranVia/City/Facade"
                 float2 cell = floor(input.uv / max(input.uv1.y, 0.2) * 2.0);
                 float sparkleTime = step(frac(_Time.y / 50.0), 0.24);
                 float sparkle = step(0.965, CityHash(cell + floor(_Time.y * 9.0) * 0.37 + input.uv1.x * 13.0)) * sparkleTime;
-                surface.emission = lerp(C_FAROLA, C_VENTANA, 0.35) * lights * (1.25 + 0.6 * saturate(input.positionWS.y / 220.0))
+                surface.emission = lerp(C_LATON, C_FAROLA, 0.35) * lights * (1.75 - 0.95 * saturate(input.positionWS.y / 200.0))
                     + C_CORNISA * sparkle * lights * 7.0;
             }
             else if (material == M_CURTAIN)

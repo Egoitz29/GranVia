@@ -408,12 +408,12 @@ namespace GranVia.Environment
                 for (int k = 0; k < 4; k++)
                 {
                     int j = (k + 1) % 4;
-                    mesh.DoubleQuad(low[k], low[j], high[j], high[k], FacadeMaterial.Lattice, iron, Vector2.zero,
+                    LitDouble(mesh, center, low[k], low[j], high[j], high[k], FacadeMaterial.Lattice, iron, Vector2.zero,
                         WholeCells(Vector3.Distance(low[k], low[j]), h1 - h0, cell.y), cell);
-                    Beam(mesh, low[k], high[k], 1.15f, iron, solid);
+                    Beam(mesh, center, low[k], high[k], 1.15f, iron, solid);
                     if (detailed || i % 2 == 0)
                     {
-                        Beam(mesh, high[k], high[j], 0.8f, iron, solid);
+                        Beam(mesh, center, high[k], high[j], 0.8f, iron, solid);
                     }
                 }
             }
@@ -446,6 +446,37 @@ namespace GranVia.Environment
             mesh.DefaultExtra = Vector4.zero;
         }
 
+        // Luz de noche de la torre (uv1.w de la celosía; no cuenta de día). Va escrita en la malla: no cuesta nada por fotograma.
+        private const float FloorLight = 1.15f;   // Los cantos de las plantas, lo más claro.
+        private const float LatticeLight = 0.8f;  // Las aspas, algo menos que las vigas que las enmarcan.
+        private const float InnerLight = 0.16f;   // Lo que mira hacia dentro: patas del fondo y envés de las celosías.
+
+        /// <summary>
+        /// <paramref name="extra"/> con la luz de una cara: entera si mira hacia fuera de la torre y casi apagada si mira
+        /// hacia su eje. Así, se mire desde donde se mire, las patas de delante quedan claras y las de detrás oscuras.
+        /// Los costados (z) van algo por debajo de los frentes que dan a la avenida (x) para que se note la esquina.
+        /// </summary>
+        private static Vector4 Lit(Vector4 extra, Vector3 tower, Vector3 at, Vector3 normal, float level)
+        {
+            Vector3 outward = at - tower;
+            outward.y = 0f;
+            float open = Mathf.Clamp01(0.4f + 0.9f * Vector3.Dot(normal, outward.normalized));
+            float side = 1f - 0.4f * Mathf.Abs(normal.z);
+            extra.w = level * side * Mathf.Lerp(InnerLight, 1f, open);
+            return extra;
+        }
+
+        /// <summary>Como <see cref="CityMesh.DoubleQuad"/>, con cada cara iluminada según hacia dónde mira.</summary>
+        private static void LitDouble(CityMesh mesh, Vector3 tower, Vector3 a, Vector3 b, Vector3 c, Vector3 d,
+            FacadeMaterial material, Color color, Vector2 uvMin, Vector2 uvMax, Vector4 extra)
+        {
+            Vector3 normal = Vector3.Cross(d - a, c - a).normalized;
+            Vector3 at = 0.25f * (a + b + c + d);
+            mesh.Quad(a, b, c, d, normal, material, color, uvMin, uvMax, Lit(extra, tower, at, normal, LatticeLight));
+            mesh.Quad(b, a, d, c, -normal, material, color, new Vector2(uvMax.x, uvMin.y), new Vector2(uvMin.x, uvMax.y),
+                Lit(extra, tower, at, -normal, LatticeLight));
+        }
+
         /// <summary>uv de un paño de celosía ajustada para que quepan aspas enteras, cerca de <paramref name="cell"/> m cada una.</summary>
         private static Vector2 WholeCells(float width, float height, float cell)
         {
@@ -476,12 +507,12 @@ namespace GranVia.Environment
                             continue; // Arriba las patas ya se han juntado: no hay cara interior.
                         }
 
-                        mesh.DoubleQuad(previous[k], previous[j], corners[j], corners[k], FacadeMaterial.Lattice, iron,
+                        LitDouble(mesh, center, previous[k], previous[j], corners[j], corners[k], FacadeMaterial.Lattice, iron,
                             Vector2.zero, WholeCells(width, h - levels[i - 1], lattice.y), lattice);
-                        Beam(mesh, previous[k], corners[k], k == 2 ? 1.7f : 1.2f, iron, solid);
+                        Beam(mesh, center, previous[k], corners[k], k == 2 ? 1.7f : 1.2f, iron, solid);
                         if (detailed || i % 2 == 0)
                         {
-                            Beam(mesh, corners[k], corners[j], 0.9f, iron, solid);
+                            Beam(mesh, center, corners[k], corners[j], 0.9f, iron, solid);
                         }
                     }
                 }
@@ -506,12 +537,12 @@ namespace GranVia.Environment
                 Vector3 Point(float t, float grow) => center + normal * plane
                     + along * ((half + grow) * Mathf.Cos(t)) + Vector3.up * (spring + (rise + grow) * Mathf.Sin(t));
                 Vector3 in0 = Point(t0, 0f), in1 = Point(t1, 0f), out0 = Point(t0, band), out1 = Point(t1, band);
-                mesh.DoubleQuad(in0, in1, out1, out0, FacadeMaterial.Lattice, iron, Vector2.zero,
+                LitDouble(mesh, center, in0, in1, out1, out0, FacadeMaterial.Lattice, iron, Vector2.zero,
                     WholeCells(Vector3.Distance(in0, in1), band, band), cell);
-                Beam(mesh, in0, in1, 0.9f, iron, solid);
+                Beam(mesh, center, in0, in1, 0.9f, iron, solid);
                 if (detailed)
                 {
-                    Beam(mesh, out0, out1, 0.7f, iron, solid);
+                    Beam(mesh, center, out0, out1, 0.7f, iron, solid);
                 }
             }
         }
@@ -528,10 +559,10 @@ namespace GranVia.Environment
                 // Cuatro piezas del anillo, sin solaparse.
                 float mid = 0.5f * (half + hole);
                 float w = 0.5f * (half - hole);
-                SlabXZ(mesh, center + new Vector3(0f, 0f, mid), half, w, y, y + thick, iron, solid);
-                SlabXZ(mesh, center + new Vector3(0f, 0f, -mid), half, w, y, y + thick, iron, solid);
-                SlabXZ(mesh, center + new Vector3(mid, 0f, 0f), w, hole, y, y + thick, iron, solid);
-                SlabXZ(mesh, center + new Vector3(-mid, 0f, 0f), w, hole, y, y + thick, iron, solid);
+                SlabXZ(mesh, center, center + new Vector3(0f, 0f, mid), half, w, y, y + thick, iron, solid);
+                SlabXZ(mesh, center, center + new Vector3(0f, 0f, -mid), half, w, y, y + thick, iron, solid);
+                SlabXZ(mesh, center, center + new Vector3(mid, 0f, 0f), w, hole, y, y + thick, iron, solid);
+                SlabXZ(mesh, center, center + new Vector3(-mid, 0f, 0f), w, hole, y, y + thick, iron, solid);
             }
 
             // Pabellón acristalado retranqueado y barandilla de celosía al borde.
@@ -546,14 +577,14 @@ namespace GranVia.Environment
                 mesh.Box(face, -0.3f, 2f * inner + 0.3f, pavilion, pavilion + 0.5f, -0.5f, 0.6f, FacadeMaterial.Lattice, iron);
                 var edge = new CityFace(center + normal * half - rightDir * half + Vector3.up * (y + thick), normal);
                 Vector3 a = edge.At(0f, 0f, 0f), b = edge.At(2f * half, 0f, 0f);
-                mesh.DoubleQuad(a, b, b + Vector3.up * 1.5f, a + Vector3.up * 1.5f, FacadeMaterial.Lattice, iron,
+                LitDouble(mesh, center, a, b, b + Vector3.up * 1.5f, a + Vector3.up * 1.5f, FacadeMaterial.Lattice, iron,
                     Vector2.zero, WholeCells(2f * half, 1.5f, 1.5f), new Vector4(0.5f, 1.5f, 0f, 1f));
                 if (detailed)
                 {
                     // Frontón de arquillos en el canto del anillo (el friso con los nombres de los sabios).
                     Vector3 lo = edge.At(0f, -thick, 0.05f), hi = edge.At(2f * half, -thick, 0.05f);
                     mesh.QuadFacing(lo, hi, hi + Vector3.up * thick, lo + Vector3.up * thick, normal, FacadeMaterial.Lattice, iron,
-                        Vector2.zero, WholeCells(2f * half, thick, thick), new Vector4(0.9f, thick, 0f, 1f));
+                        Vector2.zero, WholeCells(2f * half, thick, thick), Lit(new Vector4(0.9f, thick, 0f, 1f), center, edge.At(half, 0f, 0f), normal, LatticeLight));
                 }
             }
 
@@ -575,10 +606,10 @@ namespace GranVia.Environment
         /// <summary>Losa cuadrada maciza con sus seis caras (se ve desde abajo).</summary>
         private static void Slab(CityMesh mesh, Vector3 center, float half, float y0, float y1, Color color, Vector4 extra)
         {
-            SlabXZ(mesh, center, half, half, y0, y1, color, extra);
+            SlabXZ(mesh, center, center, half, half, y0, y1, color, extra);
         }
 
-        private static void SlabXZ(CityMesh mesh, Vector3 center, float halfX, float halfZ, float y0, float y1, Color color, Vector4 extra)
+        private static void SlabXZ(CityMesh mesh, Vector3 tower, Vector3 center, float halfX, float halfZ, float y0, float y1, Color color, Vector4 extra)
         {
             Vector3 c = center;
             Vector3 p000 = c + new Vector3(-halfX, y0, -halfZ), p100 = c + new Vector3(halfX, y0, -halfZ);
@@ -587,16 +618,16 @@ namespace GranVia.Environment
             Vector3 p011 = c + new Vector3(-halfX, y1, halfZ), p111 = c + new Vector3(halfX, y1, halfZ);
             var uv = new Vector2(1f, 1f);
             // Cada cara vista desde fuera: abajo-izquierda, abajo-derecha, arriba-derecha, arriba-izquierda.
-            mesh.QuadFacing(p001, p101, p111, p011, Vector3.forward, FacadeMaterial.Lattice, color, Vector2.zero, uv, extra);
-            mesh.QuadFacing(p100, p000, p010, p110, Vector3.back, FacadeMaterial.Lattice, color, Vector2.zero, uv, extra);
-            mesh.QuadFacing(p101, p100, p110, p111, Vector3.right, FacadeMaterial.Lattice, color, Vector2.zero, uv, extra);
-            mesh.QuadFacing(p000, p001, p011, p010, Vector3.left, FacadeMaterial.Lattice, color, Vector2.zero, uv, extra);
-            mesh.QuadFacing(p010, p011, p111, p110, Vector3.up, FacadeMaterial.Lattice, color, Vector2.zero, uv, extra);
-            mesh.QuadFacing(p001, p000, p100, p101, Vector3.down, FacadeMaterial.Lattice, color, Vector2.zero, uv, extra);
+            mesh.QuadFacing(p001, p101, p111, p011, Vector3.forward, FacadeMaterial.Lattice, color, Vector2.zero, uv, Lit(extra, tower, c + new Vector3(0f, 0f, halfZ), Vector3.forward, FloorLight));
+            mesh.QuadFacing(p100, p000, p010, p110, Vector3.back, FacadeMaterial.Lattice, color, Vector2.zero, uv, Lit(extra, tower, c + new Vector3(0f, 0f, -halfZ), Vector3.back, FloorLight));
+            mesh.QuadFacing(p101, p100, p110, p111, Vector3.right, FacadeMaterial.Lattice, color, Vector2.zero, uv, Lit(extra, tower, c + new Vector3(halfX, 0f, 0f), Vector3.right, FloorLight));
+            mesh.QuadFacing(p000, p001, p011, p010, Vector3.left, FacadeMaterial.Lattice, color, Vector2.zero, uv, Lit(extra, tower, c + new Vector3(-halfX, 0f, 0f), Vector3.left, FloorLight));
+            mesh.QuadFacing(p010, p011, p111, p110, Vector3.up, FacadeMaterial.Lattice, color, Vector2.zero, uv, Lit(extra, tower, c, Vector3.up, FloorLight));
+            mesh.QuadFacing(p001, p000, p100, p101, Vector3.down, FacadeMaterial.Lattice, color, Vector2.zero, uv, Lit(extra, tower, c, Vector3.down, FloorLight));
         }
 
         /// <summary>Viga de sección cuadrada entre dos puntos.</summary>
-        private static void Beam(CityMesh mesh, Vector3 p0, Vector3 p1, float thickness, Color color, Vector4 extra)
+        private static void Beam(CityMesh mesh, Vector3 tower, Vector3 p0, Vector3 p1, float thickness, Color color, Vector4 extra)
         {
             Vector3 axis = (p1 - p0).normalized;
             Vector3 reference = Mathf.Abs(axis.y) > 0.9f ? Vector3.right : Vector3.up;
@@ -614,7 +645,9 @@ namespace GranVia.Environment
             {
                 int j = (k + 1) % 4;
                 Vector3 a = p0 + corners[k], b = p0 + corners[j], c = p1 + corners[j], d = p1 + corners[k];
-                mesh.QuadFacing(a, b, c, d, corners[k] + corners[j], FacadeMaterial.Lattice, color, Vector2.zero, Vector2.one, extra);
+                Vector3 facing = (corners[k] + corners[j]).normalized;
+                mesh.QuadFacing(a, b, c, d, facing, FacadeMaterial.Lattice, color, Vector2.zero, Vector2.one,
+                    Lit(extra, tower, 0.5f * (p0 + p1), facing, 1f));
             }
         }
 
