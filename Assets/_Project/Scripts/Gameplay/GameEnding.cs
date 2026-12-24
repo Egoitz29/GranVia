@@ -44,7 +44,19 @@ namespace GranVia.Gameplay
         private float _lastDeathTime;
         private float _black;
         private CrowdBloodEventSystem _events;
-        private string[] _summaryLines;
+        private (string Label, string Value)[] _summary;
+
+        // El resumen: las cifras entran una a una, cada una con su campanada, y luego los botones.
+        private const float FirstRowAt = 0.8f;
+        private const float RowEvery = 0.45f;
+        private const float RowFade = 0.25f;
+        private const float ButtonsGuard = 0.35f; // Lo que tardan en valer los botones: que no los pulse el clic que salta las cifras.
+        private float _rowsTime;
+        private int _rowsIn;
+        private float[] _rowAlpha;
+        private float _buttonsTime; // Segundos desde que han entrado todas.
+        private readonly float[] _buttonLit = new float[2];
+        private int _buttonHover = -1;
 
         public static GameEnding Instance { get; private set; }
 
@@ -237,7 +249,7 @@ namespace GranVia.Gameplay
 
                 case Phase.Sequence:
                     _black = Mathf.Clamp01(_phaseTime / fadeToBlackTime);
-                    if (_phaseTime > fadeToBlackTime + 4.5f)
+                    if (_phaseTime > fadeToBlackTime + 4.5f || (_phaseTime > fadeToBlackTime + 0.5f && SkipPressed()))
                     {
                         SetPhase(Phase.Summary);
                     }
@@ -246,6 +258,7 @@ namespace GranVia.Gameplay
 
                 case Phase.Summary:
                     _black = Mathf.Lerp(1f, 0.74f, Mathf.Clamp01(_phaseTime / 4f)); // Detrás asoma la calle vacía.
+                    UpdateSummary(Time.deltaTime);
                     break;
 
                 case Phase.Wandering:
@@ -267,6 +280,54 @@ namespace GranVia.Gameplay
                     }
 
                     break;
+            }
+        }
+
+        private static TreeAudio Audio => UpgradeTreeMenu.Instance != null ? UpgradeTreeMenu.Instance.Audio : null;
+
+        /// <summary>Clic, espacio, Intro o Esc: lo que quede por contar sale de golpe.</summary>
+        private static bool SkipPressed()
+        {
+            UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
+            UnityEngine.InputSystem.Mouse mouse = UnityEngine.InputSystem.Mouse.current;
+            return (mouse != null && mouse.leftButton.wasPressedThisFrame)
+                   || (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame));
+        }
+
+        private void UpdateSummary(float deltaTime)
+        {
+            if (_rowsIn < _summary.Length)
+            {
+                _rowsTime += deltaTime;
+                if (_phaseTime > 0.2f && SkipPressed())
+                {
+                    _rowsIn = _summary.Length;
+                    Audio?.Reveal();
+                }
+                else if (_rowsTime >= FirstRowAt + _rowsIn * RowEvery)
+                {
+                    Audio?.Buy(_rowsIn); // La escala de comprar en el árbol: cada cifra, una nota más arriba.
+                    _rowsIn++;
+                }
+            }
+            else
+            {
+                bool before = _buttonsTime < ButtonsGuard;
+                _buttonsTime += deltaTime;
+                if (before && _buttonsTime >= ButtonsGuard)
+                {
+                    Audio?.Open();
+                }
+            }
+
+            for (int i = 0; i < _rowsIn; i++)
+            {
+                _rowAlpha[i] = Mathf.MoveTowards(_rowAlpha[i], 1f, deltaTime / RowFade);
+            }
+
+            for (int i = 0; i < _buttonLit.Length; i++)
+            {
+                _buttonLit[i] = Mathf.MoveTowards(_buttonLit[i], i == _buttonHover ? 1f : 0f, deltaTime * MenuStyle.HoverRate);
             }
         }
 
@@ -321,16 +382,16 @@ namespace GranVia.Gameplay
             double souls = SoulBank.Instance != null ? SoulBank.Instance.TotalEarned : 0;
             int streak = SoulCollectFx.Instance != null ? SoulCollectFx.Instance.MaxStreak : 0;
 
-            var lines = new List<string>
+            var lines = new List<(string, string)>
             {
-                $"{Loc.T("Tiempo", "Time")}|{FormatTime(total)}",
-                $"{Loc.T("Almas recogidas", "Souls collected")}|{GameHud.FormatAmount(souls)}",
-                $"{Loc.T("Muertos", "Dead")}|{population.Spawned.ToString("N0", Culture)}",
-                $"{Loc.T("Por tu mano", "By your hand")}|{_byYou.ToString("N0", Culture)}",
-                $"{Loc.T("Por la marca", "By the mark")}|{_byMark.ToString("N0", Culture)}",
-                $"{Loc.T("Mayor masacre", "Biggest massacre")}|{_bestSecond.ToString("N0", Culture)} {Loc.T("en un segundo", "in one second")}",
-                $"{Loc.T("Racha de almas", "Soul streak")}|{streak.ToString("N0", Culture)} {Loc.T("seguidas", "in a row")}",
-                $"{Loc.T("Niveles de mejora", "Upgrade levels")}|{upgradeLevels.ToString("N0", Culture)}",
+                (Loc.T("Tiempo", "Time"), FormatTime(total)),
+                (Loc.T("Almas recogidas", "Souls collected"), GameHud.FormatAmount(souls)),
+                (Loc.T("Muertos", "Dead"), population.Spawned.ToString("N0", Culture)),
+                (Loc.T("Por tu mano", "By your hand"), _byYou.ToString("N0", Culture)),
+                (Loc.T("Por la marca", "By the mark"), _byMark.ToString("N0", Culture)),
+                (Loc.T("Mayor masacre", "Biggest massacre"), $"{_bestSecond.ToString("N0", Culture)} {Loc.T("en un segundo", "in one second")}"),
+                (Loc.T("Racha de almas", "Soul streak"), $"{streak.ToString("N0", Culture)} {(streak == 1 ? Loc.T("seguida", "in a row") : Loc.T("seguidas", "in a row"))}"),
+                (Loc.T("Niveles de mejora", "Upgrade levels"), upgradeLevels.ToString("N0", Culture)),
             };
 
             string[] quarterNames = Loc.English
@@ -340,11 +401,17 @@ namespace GranVia.Gameplay
             {
                 if (_quarterTimes[i] >= 0f)
                 {
-                    lines.Add($"{quarterNames[i]}|{FormatTime(_quarterTimes[i])}");
+                    lines.Add((quarterNames[i], FormatTime(_quarterTimes[i])));
                 }
             }
 
-            _summaryLines = lines.ToArray();
+            _summary = lines.ToArray();
+            _rowAlpha = new float[_summary.Length];
+            _rowsTime = 0f;
+            _rowsIn = 0;
+            _buttonsTime = 0f;
+            _buttonHover = -1;
+            _buttonLit[0] = _buttonLit[1] = 0f;
         }
 
         private static string FormatTime(float seconds)
@@ -397,7 +464,7 @@ namespace GranVia.Gameplay
                     var skull = new Vector2(0.5f * Screen.width, y - 70f * u);
                     HudPainter.Glow(skull, Vector2.one * 150f * u, HudPainter.WithAlpha(HudPainter.Ember, 0.12f * first), 1f);
                     HudPainter.Glyph(UpgradeGlyph.Skull, skull, 74f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.9f * first));
-                    HudPainter.Ornament(new Vector2(0.5f * Screen.width, y + 46f * u), 220f * u, HudPainter.WithAlpha(HudPainter.Violet, 0.5f * first));
+                    HudPainter.Ornament(new Vector2(0.5f * Screen.width, y + MenuStyle.OrnamentDrop * u), 220f * u, HudPainter.WithAlpha(HudPainter.Violet, 0.5f * first));
                 }
 
                 HudPainter.End();
@@ -407,32 +474,60 @@ namespace GranVia.Gameplay
             {
                 float start = fadeToBlackTime * 0.7f;
                 float y = Screen.height * 0.4f;
-                HudPainter.Text(new Rect(0f, y - 30f * u, Screen.width, 60f * u), Loc.T("La Gran Vía duerme.", "The Gran Vía sleeps."), 54f, TextAnchor.MiddleCenter,
+                HudPainter.Text(new Rect(0f, y - 30f * u, Screen.width, 60f * u), Loc.T("La Gran Vía duerme.", "The Gran Vía sleeps."), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
                     HudPainter.WithAlpha(HudPainter.BoneWarm, Fade(_phaseTime - start, 1.2f)), FontStyle.Bold, 0f);
                 CrowdCommands.TryGetPopulation(out CrowdPopulation population);
-                HudPainter.Text(new Rect(0f, y + 64f * u, Screen.width, 34f * u), Loc.T($"{population.Spawned.ToString("N0", Culture)} almas. Ni una sola queda en pie.", $"{population.Spawned.ToString("N0", Culture)} souls. Not a single one left standing."),
+                HudPainter.Text(new Rect(0f, y + 82f * u, Screen.width, 34f * u), Loc.T($"{population.Spawned.ToString("N0", Culture)} almas. Ni una sola queda en pie.", $"{population.Spawned.ToString("N0", Culture)} souls. Not a single one left standing."),
                     25f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.8f * Fade(_phaseTime - start - 2f, 1.2f)), FontStyle.Italic, 0f);
             }
         }
 
-        /// <summary>El resumen: humo de tinta como el del árbol, la lista de datos y dos botones (pergamino y tinta).</summary>
+        // Las medidas del resumen (para 1080 de alto).
+        private const float SummaryRowStep = 40f;
+        private const float SummaryRowHeight = 36f;
+        private const float SummaryWidth = 700f;
+        private const float SummaryTextSize = 22f;
+        private const float ButtonHeight = 56f;
+        private const float ButtonGap = 12f;
+
+        private static float SummaryTitleY => Mathf.Max(70f * HudPainter.Unit, Screen.height * 0.11f);
+
+        private static Rect SummaryRow(int row)
+        {
+            float u = HudPainter.Unit;
+            float width = Mathf.Min(SummaryWidth * u, Screen.width - 80f * u);
+            return new Rect(0.5f * (Screen.width - width), SummaryTitleY + (98f + row * SummaryRowStep) * u, width, SummaryRowHeight * u);
+        }
+
+        /// <summary>0, volver a empezar; 1, seguir paseando.</summary>
+        private Rect SummaryButton(int button)
+        {
+            float u = HudPainter.Unit;
+            Rect rows = SummaryRow(_summary.Length);
+            float width = 0.5f * (rows.width - ButtonGap * u);
+            return new Rect(rows.x + button * (width + ButtonGap * u), rows.y + 18f * u, width, ButtonHeight * u);
+        }
+
+        /// <summary>El resumen: humo de tinta como el del árbol, una ficha por cifra y los dos botones, con el estilo de los menús (<see cref="MenuStyle"/>).</summary>
         private void DrawSummary(float alpha, bool repaint)
         {
             float u = HudPainter.Unit;
             float middle = 0.5f * Screen.width;
-            float titleY = Mathf.Max(48f * u, Screen.height * 0.1f);
-            float rowsTop = titleY + 104f * u;
-            float rowStep = 34f * u;
-            float buttonsTop = rowsTop + _summaryLines.Length * rowStep + 30f * u;
-            var restart = new Rect(middle - 290f * u, buttonsTop, 270f * u, 54f * u);
-            var wander = new Rect(middle + 20f * u, buttonsTop, 270f * u, 54f * u);
-            bool active = alpha > 0.6f;
-            Vector2 mouse = Event.current.mousePosition;
-            float restartHover = active && restart.Contains(mouse) ? 1f : 0f;
-            float wanderHover = active && wander.Contains(mouse) ? 1f : 0f;
-
+            float titleY = SummaryTitleY;
+            Rect restart = SummaryButton(0);
+            Rect wander = SummaryButton(1);
+            bool active = _buttonsTime >= ButtonsGuard;
             if (repaint)
             {
+                Vector2 mouse = Event.current.mousePosition;
+                int hover = !active ? -1 : restart.Contains(mouse) ? 0 : wander.Contains(mouse) ? 1 : -1;
+                if (hover >= 0 && hover != _buttonHover)
+                {
+                    Audio?.Hover();
+                }
+
+                _buttonHover = hover;
+                float buttons = Mathf.SmoothStep(0f, 1f, _buttonsTime / ButtonsGuard) * alpha;
                 if (HudPainter.Begin())
                 {
                     var screen = new Rect(0f, 0f, Screen.width, Screen.height);
@@ -447,56 +542,36 @@ namespace GranVia.Gameplay
                     }
 
                     HudPainter.Sprite(TreeSprite.Vignette, screen.center, screen.size * 1.05f, HudPainter.WithAlpha(HudPainter.Ink, 0.8f * alpha));
-                    var skull = new Vector2(middle, titleY - 6f * u);
-                    HudPainter.Sprite(TreeSprite.RuneRing, skull + new Vector2(0f, 30f * u), 300f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.06f * alpha), now * 3f);
-                    HudPainter.Ornament(new Vector2(middle, titleY + 66f * u), 260f * u, HudPainter.WithAlpha(HudPainter.Violet, 0.5f * alpha));
-                    for (int i = 0; i < _summaryLines.Length; i++)
+                    HudPainter.Sprite(TreeSprite.RuneRing, new Vector2(middle, titleY), 300f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.06f * alpha), now * 3f);
+                    HudPainter.Ornament(new Vector2(middle, titleY + MenuStyle.OrnamentDrop * u), 260f * u, HudPainter.WithAlpha(HudPainter.Violet, 0.5f * alpha));
+                    for (int i = 0; i < _rowsIn; i++)
                     {
-                        HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(middle, rowsTop + (i + 0.5f) * rowStep), 7f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.35f * alpha));
+                        MenuStyle.Plate(EnteringRow(i), 0f, false, 0f, _rowAlpha[i] * alpha);
                     }
 
-                    // Volver a empezar: pergamino, como la ficha del árbol.
-                    Rect lifted = new Rect(restart.x, restart.y - 2f * u * restartHover, restart.width, restart.height);
-                    HudPainter.Glow(lifted.center + new Vector2(0f, 8f * u), new Vector2(lifted.width * 1.4f, lifted.height * 2f), HudPainter.WithAlpha(Color.black, 0.5f * alpha));
-                    if (restartHover > 0f)
+                    if (buttons > 0f)
                     {
-                        HudPainter.Glow(lifted.center, new Vector2(lifted.width * 1.6f, lifted.height * 2.6f), HudPainter.WithAlpha(HudPainter.Violet, 0.22f * alpha), 1f);
+                        bool held = UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
+                        MenuStyle.Plate(restart, _buttonLit[0], held && hover == 0, 0f, buttons);
+                        MenuStyle.Plate(wander, _buttonLit[1], held && hover == 1, 0f, buttons);
                     }
 
-                    HudPainter.NineSlice(TreeSprite.Parchment, lifted, 26f, 18f * u, HudPainter.WithAlpha(Color.Lerp(HudPainter.Parchment, Color.white, 0.25f * restartHover), alpha));
-
-                    // Seguir paseando: tinta con filo de hueso.
-                    Rect liftedWander = new Rect(wander.x, wander.y - 2f * u * wanderHover, wander.width, wander.height);
-                    HudPainter.Glow(liftedWander.center + new Vector2(0f, 8f * u), new Vector2(liftedWander.width * 1.4f, liftedWander.height * 2f), HudPainter.WithAlpha(Color.black, 0.5f * alpha));
-                    HudPainter.NineSlice(TreeSprite.Badge, liftedWander, 40f, 0.5f * liftedWander.height, HudPainter.WithAlpha(HudPainter.MedalFace, 0.95f * alpha));
-                    float inset = 0.5f * liftedWander.height;
-                    HudPainter.Line(new Vector2(liftedWander.xMin + inset, liftedWander.yMax - 1f * u), new Vector2(liftedWander.xMax - inset, liftedWander.yMax - 1f * u), 1.4f * u,
-                        HudPainter.WithAlpha(HudPainter.Bone, (0.4f + 0.4f * wanderHover) * alpha));
-                    HudPainter.Line(new Vector2(liftedWander.xMin + inset, liftedWander.yMin + 1f * u), new Vector2(liftedWander.xMax - inset, liftedWander.yMin + 1f * u), 1f * u,
-                        HudPainter.WithAlpha(HudPainter.Bone, (0.2f + 0.3f * wanderHover) * alpha));
                     HudPainter.End();
                 }
 
-                HudPainter.Text(new Rect(0f, titleY, Screen.width, 60f * u), Loc.T("La Gran Vía duerme", "The Gran Vía sleeps"), 54f, TextAnchor.MiddleCenter,
-                    HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Bold, 0f);
-                float columnWidth = 380f * u;
-                for (int i = 0; i < _summaryLines.Length; i++)
+                HudPainter.Text(new Rect(0f, titleY - 50f * u, Screen.width, 100f * u), Loc.T("La Gran Vía duerme", "The Gran Vía sleeps"), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
+                    HudPainter.WithAlpha(HudPainter.Bone, alpha), FontStyle.Bold);
+                for (int i = 0; i < _rowsIn; i++)
                 {
-                    string line = _summaryLines[i];
-                    int split = line.IndexOf('|');
-                    float y = rowsTop + i * rowStep;
-                    HudPainter.Text(new Rect(middle - 22f * u - columnWidth, y, columnWidth, rowStep), line.Substring(0, split), 21f, TextAnchor.MiddleRight,
-                        HudPainter.WithAlpha(HudPainter.Bone, 0.62f * alpha), FontStyle.Italic, 0f);
-                    HudPainter.Text(new Rect(middle + 22f * u, y, columnWidth + 80f * u, rowStep), line.Substring(split + 1), 22f, TextAnchor.MiddleLeft,
-                        HudPainter.WithAlpha(HudPainter.Violet, alpha), FontStyle.Bold, 0f);
+                    Rect inside = MenuStyle.Inside(EnteringRow(i));
+                    HudPainter.Text(inside, _summary[i].Label, SummaryTextSize, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Bone, 0.9f * _rowAlpha[i] * alpha), FontStyle.Bold);
+                    HudPainter.Text(inside, _summary[i].Value, SummaryTextSize, TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, _rowAlpha[i] * alpha), FontStyle.Bold);
                 }
 
-                HudPainter.Text(new Rect(restart.x, restart.y - 2f * u * restartHover, restart.width, restart.height), Loc.T("Volver a empezar", "Start again"), 21f, TextAnchor.MiddleCenter,
-                    HudPainter.WithAlpha(HudPainter.PenInk, alpha), FontStyle.Bold, 0f);
-                HudPainter.Text(new Rect(wander.x, wander.y - 2f * u * wanderHover, wander.width, wander.height), Loc.T("Seguir paseando", "Keep wandering"), 21f, TextAnchor.MiddleCenter,
-                    HudPainter.WithAlpha(Color.Lerp(HudPainter.Bone, HudPainter.BoneWarm, wanderHover), alpha), FontStyle.Bold, 0f);
-                HudPainter.Text(new Rect(0f, buttonsTop + 72f * u, Screen.width, 24f * u), Loc.T("Si sigues paseando, la calle se queda vacía y a oscuras. [Intro] para volver a empezar.", "If you keep wandering, the street stays empty and dark. [Enter] to start again."),
-                    16f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.5f * alpha), FontStyle.Italic, 0f);
+                MenuStyle.Text(restart, Loc.T("Volver a empezar", "Start again"), TextAnchor.MiddleCenter, _buttonLit[0], buttons, FontStyle.Bold);
+                MenuStyle.Text(wander, Loc.T("Seguir paseando", "Keep wandering"), TextAnchor.MiddleCenter, _buttonLit[1], buttons, FontStyle.Bold);
+                HudPainter.Text(new Rect(0f, restart.yMax + 20f * u, Screen.width, 28f * u), Loc.T("Si sigues paseando, la calle se queda vacía y a oscuras. [Intro] para volver a empezar.", "If you keep wandering, the street stays empty and dark. [Enter] to start again."),
+                    19f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.BoneDim, 0.8f * buttons), FontStyle.Italic);
             }
 
             // Los botones de verdad son invisibles: el dibujo va arriba.
@@ -512,6 +587,15 @@ namespace GranVia.Gameplay
             }
 
             GUI.enabled = true;
+        }
+
+        /// <summary>La fila mientras entra: llega desde la izquierda, como las fichas de las habilidades.</summary>
+        private Rect EnteringRow(int row)
+        {
+            Rect rect = SummaryRow(row);
+            float away = 1f - _rowAlpha[row];
+            rect.x -= 26f * away * away * HudPainter.Unit;
+            return rect;
         }
 
         private static float Fade(float time, float duration) => Mathf.Clamp01(time / duration);

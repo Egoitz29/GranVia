@@ -601,7 +601,7 @@ namespace GranVia.Gameplay
 
         private float CardWidth => 400f * HudPainter.Unit;
 
-        /// <summary>La ficha del encargo: pergamino como la del árbol, reloj de arena de tinta y el sello al acabar.</summary>
+        /// <summary>La ficha del encargo: pergamino como la del árbol, con lo que se gana en violeta, reloj de arena de tinta y el sello al acabar.</summary>
         private void DrawCard()
         {
             if (_state == State.Idle)
@@ -626,7 +626,7 @@ namespace GranVia.Gameplay
             Color bar = hurry ? Color.Lerp(HudPainter.RedInk, HudPainter.PenInk, 0.5f + 0.5f * Mathf.Sin(Time.time * 10f)) : HudPainter.PenInk;
             RefreshCardTexts();
             string reward = _cardReward;
-            float rewardWidth = HudPainter.Measure(reward, 15f, FontStyle.Bold).x;
+            float rewardWidth = HudPainter.Measure(reward, 17f, FontStyle.Bold).x;
             bool done = _state == State.Done;
             float fall = Mathf.Clamp01(_stateTime / 0.16f);
             float stampScale = Mathf.Lerp(2.4f, 1f, fall * fall);
@@ -638,7 +638,7 @@ namespace GranVia.Gameplay
             {
                 HudPainter.Glow(card.center + new Vector2(0f, 12f * u), new Vector2(card.width * 1.3f, card.height * 1.5f), HudPainter.WithAlpha(HudPainter.Ink, 0.62f));
                 HudPainter.NineSlice(TreeSprite.Parchment, card, 26f, 22f * u, HudPainter.Parchment);
-                HudPainter.Glyph(UpgradeGlyph.Soul, new Vector2(card.xMax - 26f * u - rewardWidth - 12f * u, card.y + 26f * u), 18f * u, HudPainter.RedInk);
+                HudPainter.Glyph(UpgradeGlyph.Soul, new Vector2(card.xMax - 26f * u - rewardWidth - 12f * u, card.y + 26f * u), 20f * u, HudPainter.VioletDeep);
                 Color rule = HudPainter.WithAlpha(HudPainter.PenInk, 0.32f);
                 float ruleY = card.y + 46f * u;
                 HudPainter.Line(new Vector2(x, ruleY), new Vector2(card.center.x - 9f * u, ruleY), 1.2f * u, rule);
@@ -650,7 +650,7 @@ namespace GranVia.Gameplay
                     // Reloj de arena: la tinta se consume.
                     HudPainter.Glyph(UpgradeGlyph.Hourglass, new Vector2(x + 10f * u, barY), 24f * u, bar);
                     float barX = x + 30f * u;
-                    float barLength = inner - 30f * u - 84f * u;
+                    float barLength = inner - 30f * u - Mathf.Max(84f * u, HudPainter.Measure(CountText(), 20f, FontStyle.Bold).x + 14f * u); // Lo que deja el recuento.
                     HudPainter.Line(new Vector2(barX, barY), new Vector2(barX + barLength, barY), 6f * u, HudPainter.WithAlpha(HudPainter.PenInk, 0.16f));
                     if (left > 0f)
                     {
@@ -660,7 +660,7 @@ namespace GranVia.Gameplay
                     if (_goal > 1 && _progress > 0)
                     {
                         float done01 = Mathf.Clamp01((float)_progress / _goal);
-                        HudPainter.Line(new Vector2(barX, barY + 9f * u), new Vector2(barX + barLength * done01, barY + 9f * u), 3f * u, HudPainter.RedInk);
+                        HudPainter.Line(new Vector2(barX, barY + 9f * u), new Vector2(barX + barLength * done01, barY + 9f * u), 3f * u, HudPainter.VioletDeep);
                     }
                 }
                 else
@@ -679,9 +679,9 @@ namespace GranVia.Gameplay
             string title = _cardTitle;
             string detail = _cardDetail;
             string order = _cardOrder;
-            HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), header, 13f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.PenInk, 0.65f), FontStyle.Bold, 0f);
-            HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), reward, 15f, TextAnchor.MiddleRight, HudPainter.RedInk, FontStyle.Bold, 0f);
-            float titleSize = title.Length > 22 ? 24f : 30f;
+            HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), header, 17f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.PenInk, 0.65f), FontStyle.Bold, 0f);
+            HudPainter.Text(new Rect(x, card.y + 16f * u, inner, 20f * u), reward, 17f, TextAnchor.MiddleRight, HudPainter.VioletDeep, FontStyle.Bold, 0f);
+            float titleSize = title.Length > 22 ? 24f : 28f;
             HudPainter.Text(new Rect(x, card.y + 52f * u, inner, 38f * u), title, titleSize, TextAnchor.MiddleLeft, HudPainter.PenInk, FontStyle.Bold, 0f);
             HudPainter.Text(new Rect(x, card.y + 90f * u, inner, 22f * u), detail, 17f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.PenInk, 0.8f), FontStyle.Italic, 0f);
             HudPainter.Text(new Rect(x, card.y + 114f * u, inner, 22f * u), _state == State.Active ? order : ClosingLine(), 17f, TextAnchor.MiddleLeft,
@@ -690,7 +690,7 @@ namespace GranVia.Gameplay
             if (_state == State.Active)
             {
                 string count = CountText();
-                HudPainter.Text(new Rect(x, barY - 12f * u, inner, 24f * u), count, 18f, TextAnchor.MiddleRight, bar, FontStyle.Bold, 0f);
+                HudPainter.Text(new Rect(x, barY - 12f * u, inner, 24f * u), count, 20f, TextAnchor.MiddleRight, bar, FontStyle.Bold, 0f);
                 return;
             }
 
@@ -870,7 +870,7 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
-            HudPainter.Text(new Rect(point.x - 70f * u, diamond.y - 40f * u, 140f * u, 24f * u), DistanceText(distance), 17f, TextAnchor.MiddleCenter, HudPainter.Bone, FontStyle.Bold);
+            HudPainter.Text(new Rect(point.x - 70f * u, diamond.y - 40f * u, 140f * u, 24f * u), DistanceText(distance), 20f, TextAnchor.MiddleCenter, HudPainter.Bone, FontStyle.Bold);
         }
     }
 }
