@@ -424,6 +424,85 @@ namespace GranVia.Crowd
         /// <summary>Puntos de esa forma como mucho: con 128 salen 252 caras, y Unity no admite más de 255.</summary>
         private const int HatHullPoints = 128;
 
+        /// <summary>Una pieza suelta más pequeña que esto, en partes del largo del sombrero, es un remate.</summary>
+        private const float HatTipSize = 0.11f;
+
+        /// <summary>
+        /// Los vértices del sombrero sin su remate (el rabito de la boina, el botón de la gorra): boca arriba se apoyaba en él y
+        /// parecía flotar. Si tiene varios (las bolas de la corona), se quedan: se apoya en todos a la vez.
+        /// </summary>
+        private static Vector3[] WithoutTip(Mesh hatMesh)
+        {
+            Vector3[] vertices = hatMesh.vertices;
+            var parent = new int[vertices.Length];
+            var byPosition = new Dictionary<Vector3, int>(vertices.Length);
+            for (int v = 0; v < vertices.Length; v++)
+            {
+                if (!byPosition.TryGetValue(vertices[v], out parent[v]))
+                {
+                    byPosition[vertices[v]] = parent[v] = v;
+                }
+            }
+
+            int Piece(int v)
+            {
+                while (parent[v] != v)
+                {
+                    v = parent[v];
+                }
+
+                return v;
+            }
+
+            int[] triangles = hatMesh.triangles;
+            for (int t = 0; t + 2 < triangles.Length; t += 3)
+            {
+                parent[Piece(triangles[t + 1])] = Piece(triangles[t]);
+                parent[Piece(triangles[t + 2])] = Piece(triangles[t]);
+            }
+
+            var boxes = new Dictionary<int, Bounds>();
+            for (int v = 0; v < vertices.Length; v++)
+            {
+                int piece = Piece(v);
+                Bounds box = boxes.TryGetValue(piece, out Bounds known) ? known : new Bounds(vertices[v], Vector3.zero);
+                box.Encapsulate(vertices[v]);
+                boxes[piece] = box;
+            }
+
+            Vector3 whole = hatMesh.bounds.size;
+            float small = Mathf.Max(whole.x, whole.y, whole.z) * HatTipSize;
+            int tip = -1;
+            foreach (KeyValuePair<int, Bounds> box in boxes)
+            {
+                if (Mathf.Max(box.Value.size.x, box.Value.size.y, box.Value.size.z) < small)
+                {
+                    if (tip >= 0)
+                    {
+                        return vertices;
+                    }
+
+                    tip = box.Key;
+                }
+            }
+
+            if (tip < 0)
+            {
+                return vertices;
+            }
+
+            var kept = new List<Vector3>(vertices.Length);
+            for (int v = 0; v < vertices.Length; v++)
+            {
+                if (Piece(v) != tip)
+                {
+                    kept.Add(vertices[v]);
+                }
+            }
+
+            return kept.ToArray();
+        }
+
         /// <summary>
         /// Los puntos que más sobresalen del sombrero en cada dirección, repartidas por igual. Se calcula una vez por modelo.
         /// Null si la malla no se puede leer: se queda con la que tenía.
@@ -440,7 +519,7 @@ namespace GranVia.Crowd
                 return null;
             }
 
-            Vector3[] vertices = hatMesh.vertices;
+            Vector3[] vertices = WithoutTip(hatMesh);
             var points = new List<Vector3>(HatHullPoints);
             for (int i = 0; i < HatHullPoints; i++)
             {

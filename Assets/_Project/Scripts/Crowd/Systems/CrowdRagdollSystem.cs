@@ -1488,7 +1488,7 @@ namespace GranVia.Crowd
             float3 push = death.HasImpact ? float3.zero : fallDirection * _config.RagdollPush;
 
             var feet = new Vector3(transform.Position.x, death.StartHeight, transform.Position.z);
-            DressBody(slot, agent);
+            DressBody(slot, agent, half <= 0);
 
             using (MarkerActivate.Auto())
             {
@@ -1561,14 +1561,17 @@ namespace GranVia.Crowd
             slot.IsTwin = false;
         }
 
-        /// <summary>El cuerpo, el sombrero, las gafas y los colores de ese peatón.</summary>
-        private void DressBody(Slot slot, Entity agent)
+        /// <summary>
+        /// El cuerpo, el sombrero, las gafas y los colores de ese peatón. Sin <paramref name="loose"/>, ni sombrero ni gafas: de
+        /// los dos muñecos de un partido por la mitad solo los lleva uno, que si no salían dos sombreros.
+        /// </summary>
+        private void DressBody(Slot slot, Entity agent, bool loose)
         {
             if (_looks != null && EntityManager.HasComponent<AgentLook>(agent))
             {
                 int silhouette = EntityManager.GetComponentData<AgentSilhouette>(agent).Index;
                 using var dress = MarkerDress.Auto();
-                slot.Ragdoll.Dress(_looks.FallenBody(silhouette), _looks.LooseHat(silhouette), _looks.LooseGlasses(silhouette), EntityManager.GetComponentData<AgentLook>(agent).Value);
+                slot.Ragdoll.Dress(_looks.FallenBody(silhouette), loose ? _looks.LooseHat(silhouette) : null, loose ? _looks.LooseGlasses(silhouette) : null, EntityManager.GetComponentData<AgentLook>(agent).Value);
             }
         }
 
@@ -1819,7 +1822,7 @@ namespace GranVia.Crowd
                 position = center + new float3(0f, AdvanceDyingAgentsJob.LyingLift * transform.Scale, 0f) - along * (0.9f * transform.Scale);
             }
 
-            DressBody(slot, agent);
+            DressBody(slot, agent, true);
             using (MarkerActivate.Auto())
             {
                 slot.Ragdoll.Activate(position, rotation, transform.Scale, death.WalkPhase, Vector3.zero, Vector3.zero,
