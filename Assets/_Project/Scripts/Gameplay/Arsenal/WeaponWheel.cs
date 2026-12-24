@@ -12,7 +12,10 @@ namespace GranVia.Gameplay
     /// ratón señala la zona y su rueda pasa página: en cada una se ve un arma, de las que se tienen, y, al soltar, se saca la elegida. Cada zona
     /// recuerda su última arma. Se sigue andando, pero ni se mira ni se dispara (<see cref="GameInput.WheelOpen"/>).
     ///
-    /// Se dibuja con las piezas del árbol de mejoras (<see cref="HudPainter"/>, <see cref="TreeBackdrop"/>) y suena igual.
+    /// Se dibuja con las piezas del árbol de mejoras (<see cref="HudPainter"/>, <see cref="TreeBackdrop"/>) y suena igual. Cada
+    /// arma va en la misma ficha que las habilidades (<see cref="AbilityHud"/>): apagada, o de hueso con el filo de su rama si es
+    /// la señalada, que además da un salto. Al soltar, la elegida destella con el anillo de pluma mientras la rueda ya se ha
+    /// ido; si no hay arma que sacar, la ficha tiembla en rojo.
     /// </summary>
     [DefaultExecutionOrder(-10)] // Antes que Arsenal: el arma elegida al soltar ya vale en ese fotograma.
     internal sealed class WeaponWheel : MonoBehaviour
@@ -30,6 +33,15 @@ namespace GranVia.Gameplay
         /// <summary>Al pasar de página: lo que tarda y los grados que recorre cada arma por el aro.</summary>
         private const float PageSeconds = 0.2f;
         private const float PageDegrees = 34f;
+
+        /// <summary>La ficha del arma, en reposo y señalada, y lo que mide su icono dentro.</summary>
+        private const float TileRest = 116f;
+        private const float TileLit = 130f;
+        private const float GlyphShare = 0.68f;
+
+        /// <summary>Lo que duran el salto al señalar o pasar de arma y el destello al soltar (solo dibujo: el arma ya se ha cambiado).</summary>
+        private const float PopSeconds = 0.22f;
+        private const float ResultSeconds = 0.32f;
 
         /// <summary>Píxeles de ratón: hasta dónde se aleja el puntero del centro y desde dónde cuenta para elegir.</summary>
         private const float PointerReach = 90f;
@@ -59,6 +71,7 @@ namespace GranVia.Gameplay
             public int Index;
             public bool Owned; // Se tiene alguna.
             public float Highlight;
+            public float Pop; // El salto de la ficha: 1 al señalarla o cambiar de arma, y baja a 0.
 
             // La página que se va: qué arma, hacia qué lado (1, a la siguiente) y cuánto queda (1 a 0).
             public int Leaving;
@@ -80,6 +93,9 @@ namespace GranVia.Gameplay
         private int _hover;
         private int _equipped;
         private Vector2 _pointer;
+        private int _resultZone;
+        private float _result; // 1 al soltar, y baja a 0.
+        private bool _resultTaken; // Se ha sacado un arma (si no, no había ninguna).
         private bool _slowing;
         private float _baseTime = 1f;
         private float _appliedTime = 1f;
@@ -102,6 +118,7 @@ namespace GranVia.Gameplay
         {
             _open = false;
             _amount = 0f;
+            _result = 0f;
             _backdrop?.SetAmount(0f);
             GameInput.WheelOpen = false;
             UpdateTime();
@@ -134,11 +151,13 @@ namespace GranVia.Gameplay
 
             float dt = Time.unscaledDeltaTime;
             _amount = Mathf.MoveTowards(_amount, _open ? 1f : 0f, dt / (_open ? OpenSeconds : CloseSeconds));
+            _result = Mathf.MoveTowards(_result, 0f, dt / ResultSeconds);
             _backdrop.SetAmount(_amount);
             for (int i = 0; i < _sectors.Length; i++)
             {
                 _sectors[i].Highlight = Mathf.MoveTowards(_sectors[i].Highlight, i == _hover ? 1f : 0f, dt * 12f);
                 _sectors[i].Page = Mathf.MoveTowards(_sectors[i].Page, 0f, dt / PageSeconds);
+                _sectors[i].Pop = Mathf.MoveTowards(_sectors[i].Pop, 0f, dt / PopSeconds);
             }
 
             UpdateTime();
@@ -159,10 +178,12 @@ namespace GranVia.Gameplay
             GameInput.WheelOpen = true;
             _pointer = Vector2.zero;
             _equipped = -1;
+            _result = 0f;
             for (int i = 0; i < _sectors.Length; i++)
             {
                 Fill(i);
                 _sectors[i].Highlight = 0f;
+                _sectors[i].Pop = 0f;
                 _sectors[i].Page = 0f;
             }
 
@@ -182,6 +203,9 @@ namespace GranVia.Gameplay
             }
 
             Sector sector = _sectors[_hover];
+            _resultZone = _hover;
+            _resultTaken = sector.Owned;
+            _result = 1f;
             if (!sector.Owned)
             {
                 Audio?.Error();
@@ -214,6 +238,7 @@ namespace GranVia.Gameplay
                 if (hover != _hover)
                 {
                     _hover = hover;
+                    _sectors[hover].Pop = 1f;
                     Audio?.Hover();
                 }
             }
@@ -235,6 +260,7 @@ namespace GranVia.Gameplay
                     sector.Leaving = sector.Index;
                     sector.Turning = step;
                     sector.Page = 1f;
+                    sector.Pop = 1f;
                     sector.Index = index;
                     Audio?.Hover();
                 }
@@ -358,7 +384,7 @@ namespace GranVia.Gameplay
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || _amount <= 0f || GameInput.MenuOpen || GameInput.Cinematic || FirstPersonPlayer.FreeCameraActive)
+            if (Event.current.type != EventType.Repaint || (_amount <= 0f && _result <= 0f) || GameInput.MenuOpen || GameInput.Cinematic || FirstPersonPlayer.FreeCameraActive)
             {
                 return;
             }
@@ -371,6 +397,13 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            if (_amount <= 0f)
+            {
+                DrawResult(center, HudPainter.Unit); // La rueda ya se ha ido: solo queda el destello.
+                HudPainter.End();
+                return;
+            }
+
             // La calle, apagada y desenfocada como detrás del árbol.
             HudPainter.Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.022f, 0.018f, 0.022f, 0.5f * alpha));
             for (int i = 0; i < _sectors.Length; i++)
@@ -378,8 +411,14 @@ namespace GranVia.Gameplay
                 DrawZone(i, center, scale, alpha);
             }
 
+            HudPainter.Glow(center, new Vector2(470f, 300f) * scale, HudPainter.WithAlpha(HudPainter.Ink, 0.75f * alpha)); // Tinta detrás del nombre.
             HudPainter.Ornament(center + new Vector2(0f, 26f * scale), 92f * scale, HudPainter.WithAlpha(Accent(_hover), 0.8f * alpha));
             DrawPages(center + new Vector2(0f, 60f * scale), scale, alpha);
+            if (_result > 0f)
+            {
+                DrawResult(center, HudPainter.Unit);
+            }
+
             HudPainter.End();
 
             for (int i = 0; i < _sectors.Length; i++)
@@ -402,10 +441,10 @@ namespace GranVia.Gameplay
             HudPainter.SectorBorder(center, inner, outer, middle, Step, gap, 2f * scale, HudPainter.WithAlpha(HudPainter.Bone, 0.3f * (1f - light) * alpha));
             if (light > 0f)
             {
-                // La señalada, entera de hueso con el filo del color de su rama.
-                Color face = sector.Owned ? HudPainter.BoneWarm : HudPainter.DarkFace;
-                HudPainter.SectorBorder(center, inner, outer, middle, Step, gap, 22f * scale, HudPainter.WithAlpha(accent, 0.3f * light * alpha), 1f);
-                HudPainter.Sector(center, inner, outer, middle, Step, gap, HudPainter.WithAlpha(face, light * alpha));
+                // La señalada: teñida de su rama y con el filo encendido. El hueso lo pone la ficha del arma.
+                float pop = sector.Pop * sector.Pop;
+                HudPainter.SectorBorder(center, inner, outer, middle, Step, gap, 22f * scale, HudPainter.WithAlpha(accent, (0.3f + 0.35f * pop) * light * alpha), 1f);
+                HudPainter.Sector(center, inner, outer, middle, Step, gap, HudPainter.WithAlpha(Color.Lerp(HudPainter.MedalFace, accent, 0.2f + 0.2f * pop), 0.92f * light * alpha));
                 HudPainter.SectorBorder(center, inner, outer, middle, Step, gap, 5f * scale, HudPainter.WithAlpha(accent, light * alpha));
             }
 
@@ -427,15 +466,60 @@ namespace GranVia.Gameplay
 
             void DrawIcon(Choice choice, float offset, float visible)
             {
-                Vector2 at = center + Direction(middle + Side(zone) * offset) * (IconRadius * scale) - new Vector2(0f, HasAmmo(choice) ? 12f * scale : 0f);
-                float size = Mathf.Lerp(92f, 108f, light) * scale;
-                Color color = choice.Owned ? Color.Lerp(HudPainter.Bone, HudPainter.Ink, light) : HudPainter.WithAlpha(HudPainter.Bone, 0.28f);
-                HudPainter.Glyph(choice.Glyph, at, size, HudPainter.WithAlpha(color, color.a * visible * alpha), choice.Turn);
-                if (!choice.Owned)
-                {
-                    HudPainter.Glyph(UpgradeGlyph.Lock, at + new Vector2(30f, 28f) * scale, 34f * scale, HudPainter.WithAlpha(HudPainter.Bone, 0.85f * visible * alpha));
-                }
+                Vector2 at = TileCenter(zone, choice, center, scale, offset);
+                float size = Mathf.Lerp(TileRest, TileLit, light) * (1f + 0.14f * sector.Pop * sector.Pop) * scale;
+                DrawTile(choice, at, size, accent, light, visible * alpha, scale);
             }
+        }
+
+        /// <summary>Dónde va la ficha; con munición, algo más arriba para que quepan las balas debajo.</summary>
+        private Vector2 TileCenter(int zone, Choice choice, Vector2 center, float scale, float offset = 0f) =>
+            center + Direction(Zones[zone].Degrees + Side(zone) * offset) * (IconRadius * scale) - new Vector2(0f, HasAmmo(choice) ? 16f * scale : 0f);
+
+        /// <summary>La ficha de un arma: apagada con el dibujo de hueso o, según <paramref name="light"/>, de hueso con el dibujo a pluma.</summary>
+        private static void DrawTile(Choice choice, Vector2 at, float size, Color accent, float light, float alpha, float scale)
+        {
+            float lit = choice.Owned ? light : 0f;
+            HudPainter.Glow(at + new Vector2(0f, 6f * scale), Vector2.one * size * 1.5f, HudPainter.WithAlpha(HudPainter.Ink, 0.6f * alpha));
+            if (lit > 0f)
+            {
+                HudPainter.Glow(at, Vector2.one * size * 1.9f, HudPainter.WithAlpha(accent, 0.3f * lit * alpha), 1f);
+            }
+
+            Color edge = Color.Lerp(HudPainter.WithAlpha(HudPainter.Bone, 0.3f), accent, light);
+            HudPainter.Tile(at, size, HudPainter.WithAlpha(Color.Lerp(HudPainter.DarkFace, HudPainter.BoneWarm, lit), alpha), HudPainter.WithAlpha(edge, edge.a * alpha));
+            Color pen = choice.Owned ? Color.Lerp(HudPainter.Bone, HudPainter.PenInk, lit) : HudPainter.WithAlpha(HudPainter.Bone, 0.28f);
+            HudPainter.Glyph(choice.Glyph, at, size * GlyphShare, HudPainter.WithAlpha(pen, pen.a * alpha), choice.Turn);
+            if (!choice.Owned)
+            {
+                Vector2 corner = at + new Vector2(0.34f, 0.34f) * size;
+                HudPainter.Medal(corner, 42f * scale, HudPainter.WithAlpha(HudPainter.MedalFace, alpha), HudPainter.WithAlpha(HudPainter.Bone, 0.5f * alpha));
+                HudPainter.Glyph(UpgradeGlyph.Lock, corner, 27f * scale, HudPainter.WithAlpha(HudPainter.Bone, 0.85f * alpha));
+            }
+        }
+
+        /// <summary>
+        /// Al soltar: la ficha elegida se queda un momento donde estaba, destella y suelta el anillo de pluma de las habilidades. Si
+        /// en la zona no había ninguna, tiembla con el filo carmesí.
+        /// </summary>
+        private void DrawResult(Vector2 center, float scale)
+        {
+            Choice choice = _sectors[_resultZone].Current;
+            float left = _result, open = 1f - left * left;
+            Vector2 at = TileCenter(_resultZone, choice, center, scale);
+            if (!_resultTaken)
+            {
+                at.x += 7f * left * Mathf.Sin(Time.unscaledTime * 55f) * scale;
+                DrawTile(choice, at, TileLit * scale, HudPainter.Crimson, 1f, left, scale);
+                return;
+            }
+
+            Color accent = Accent(_resultZone);
+            DrawTile(choice, at, TileLit * (1f + 0.12f * left) * scale, accent, 1f, left, scale);
+            float radius = Mathf.Lerp(74f, 116f, open) * scale;
+            float thick = Mathf.Lerp(11f, 3f, open) * scale, thin = Mathf.Lerp(4f, 1.2f, open) * scale;
+            HudPainter.PenArc(at, radius, thick + 3f * scale, thin + 3f * scale, 135f, 0f, 0f, 0f, 360f, HudPainter.WithAlpha(HudPainter.Ink, 0.5f * left));
+            HudPainter.PenArc(at, radius, thick, thin, 135f, 0f, 0f, 0f, 360f, HudPainter.WithAlpha(accent, left));
         }
 
         /// <summary>En el centro, un rombo por arma que se tiene de la zona, el lleno la que se ve, y una flecha a cada lado.</summary>
@@ -487,11 +571,10 @@ namespace GranVia.Gameplay
             }
 
             bool low = AmmoOf(sector, out string text);
-            float light = sector.Highlight;
-            Vector2 at = center + Direction(Zones[zone].Degrees) * (IconRadius * scale) + new Vector2(0f, 42f * scale);
-            Color color = low ? Color.Lerp(HudPainter.Ember, HudPainter.RedInk, light) : Color.Lerp(HudPainter.Bone, HudPainter.PenInk, light);
+            Vector2 at = center + Direction(Zones[zone].Degrees) * (IconRadius * scale) + new Vector2(0f, 65f * scale);
+            Color color = low ? HudPainter.Ember : Color.Lerp(HudPainter.Bone, HudPainter.BoneWarm, sector.Highlight);
             HudPainter.Text(new Rect(at.x - 80f * scale, at.y - 15f * scale, 160f * scale, 30f * scale), text, 22f, TextAnchor.MiddleCenter,
-                HudPainter.WithAlpha(color, (1f - sector.Page) * alpha), FontStyle.BoldAndItalic, light > 0.5f ? 0f : 1f);
+                HudPainter.WithAlpha(color, (1f - sector.Page) * alpha), FontStyle.BoldAndItalic);
         }
 
         private bool HasAmmo(Choice choice) => choice.Owned && _arsenal.TryGetAmmo(choice.Weapon, out _, out _);
