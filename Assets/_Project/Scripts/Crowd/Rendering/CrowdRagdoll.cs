@@ -601,6 +601,7 @@ namespace GranVia.Crowd
             if (_dolls != null && _body != null)
             {
                 _dolls.Wear(_doll, CrowdDolls.Part.Body, _body.sharedMesh, _body.sharedMaterial);
+                _dolls.Follow(_doll, HasLoosePieces ? CrowdCutMesh.HeadPiece(_plan) : CrowdDolls.Fallen);
             }
         }
 
@@ -963,6 +964,7 @@ namespace GranVia.Crowd
                 return true;
             }
 
+            _dolls?.Follow(_doll, CrowdDolls.Fallen); // Aquí y no al soltarse: en mitad del salto de la explosión que los mata, daban un tirón.
             Finish();
             return false;
         }
@@ -1446,7 +1448,7 @@ namespace GranVia.Crowd
             var extents = new Vector3(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x), Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
                 Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
             corpses.AddPiece(mesh, corpses.Share(material, _lastTint, posed: false), place, _look,
-                new Bounds(place.MultiplyPoint3x4(local.center), 2f * extents), castsShadow: true);
+                new Bounds(place.MultiplyPoint3x4(local.center), 2f * extents), castsShadow: true, CrowdDolls.Fallen);
         }
 
         /// <summary>Color base en espacio lineal (igual que <see cref="AgentTint"/> en la malla VAT).</summary>
@@ -1640,6 +1642,17 @@ namespace GranVia.Crowd
                 {
                     Physics.BakeMesh(hull.GetEntityId(), true, _hatShape.cookingOptions);
                 }
+            }
+        }
+
+        /// <summary>Le da al shader los trozos en los que se puede romper (ver <see cref="CrowdCutMesh.SharePieces"/>). Basta con pedírselo a uno.</summary>
+        /// <param name="body">Cualquiera de los cuerpos que se le ponen, o null si solo hay uno.</param>
+        public void SharePieces(Mesh body)
+        {
+            Initialize();
+            if (_body != null && _skeleton != null)
+            {
+                CrowdCutMesh.SharePieces(body != null ? body : _body.sharedMesh, _meshBones, _skeleton);
             }
         }
 
@@ -1983,7 +1996,20 @@ namespace GranVia.Crowd
                 }
 
                 _stumpCaps[_cutStumpsShown] = i;
-                _cutStumps[_cutStumpsShown++].Show(bones[cap.Bone], center, right * scale, front * scale, outward);
+                Transform joint = cap.Number > 0 ? _skeleton.Child[cap.Number - 1] : hips;
+                _cutStumps[_cutStumpsShown++].Show(bones[cap.Bone], center, right * scale, front * scale, outward, cap.Number, joint, _look);
+            }
+        }
+
+        /// <summary>
+        /// Los huesos que asoman saltan con su trozo aunque se esté doblando (ver <see cref="CrowdStump.Follow"/>). Solo hace falta mientras
+        /// haya una explosión levantando a los muertos.
+        /// </summary>
+        public void FollowCutStumps()
+        {
+            for (int i = 0; i < _cutStumpsShown; i++)
+            {
+                _cutStumps[i].Follow();
             }
         }
 

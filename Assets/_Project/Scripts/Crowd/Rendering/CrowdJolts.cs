@@ -9,9 +9,9 @@ namespace GranVia.Crowd
     /// caer donde estaban.
     ///
     /// Es solo dibujo. Aquí se apuntan las explosiones que aún tienen a alguien en el aire y se le dicen al shader de la multitud
-    /// (ApplyCrowdJolts, en CrowdVatInput.hlsl), que sube cada vértice lo que le toca. A los cuerpos no se les despierta la física
-    /// ni se les cambia nada, así que cuesta lo mismo con uno que con mil. Los que salen en trozos son otra cosa (ver
-    /// <see cref="CrowdRagdollSystem.GibBodies"/>).
+    /// (ApplyCrowdJolts, en CrowdVatInput.hlsl), que sube cada cuerpo lo que le toca: entero, con lo que lleva puesto. A los cuerpos no
+    /// se les despierta la física ni se les cambia nada, así que cuesta lo mismo con uno que con mil. Los que salen en trozos son otra
+    /// cosa (ver <see cref="CrowdRagdollSystem.GibBodies"/>).
     /// </summary>
     public sealed class CrowdJolts
     {
@@ -54,6 +54,9 @@ namespace GranVia.Crowd
         private readonly Vector4[] _places = new Vector4[Max];
         private readonly Vector4[] _times = new Vector4[Max];
         private bool _shown;
+
+        /// <summary>Alguna tiene aún a los muertos en el aire.</summary>
+        public bool Active => _shown;
 
         /// <param name="center">Dónde ha sido, a ras de suelo.</param>
         /// <param name="impulse">La fuerza con la que esa explosión lanza a los que mata (m/s).</param>

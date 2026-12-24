@@ -240,11 +240,12 @@ namespace GranVia.Crowd
             Add(mesh, material, Matrix4x4.Translate(origin), look, bounds, true, start / 4);
         }
 
-        /// <summary>Algo suelto que no se dobla: el sombrero, las gafas o un hueso que asoma.</summary>
-        public void AddPiece(Mesh mesh, Material material, Matrix4x4 place, float look, Bounds bounds, bool castsShadow) =>
-            Add(mesh, material, place, look, bounds, castsShadow, 0f);
+        /// <summary>Algo suelto que no se dobla: el sombrero, las gafas o un hueso que asoma. Siempre después del cuerpo.</summary>
+        /// <param name="piece">Con qué trozo del cuerpo va (ver <see cref="CrowdCutMesh.PieceOf"/>), o <see cref="CrowdDolls.Fallen"/>.</param>
+        public void AddPiece(Mesh mesh, Material material, Matrix4x4 place, float look, Bounds bounds, bool castsShadow, int piece) =>
+            Add(mesh, material, place, look, bounds, castsShadow, CrowdDolls.Link(_new.PieceCount, piece));
 
-        /// <param name="phase">En el shader, _AnimPhase: en un cadáver, la fila en la que empieza su postura.</param>
+        /// <param name="phase">En el shader, _AnimPhase: en un cadáver, la fila en la que empieza su postura; en lo suelto, <see cref="CrowdDolls.Link"/>.</param>
         private void Add(Mesh mesh, Material material, Matrix4x4 place, float look, Bounds bounds, bool castsShadow, float phase)
         {
             int piece = _new.PieceCount++;

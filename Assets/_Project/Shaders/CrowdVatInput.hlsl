@@ -88,6 +88,27 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
     unity_DOTS_Sampled_Cut           = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Cut);
 }
 
+// De otro de los que van en el mismo lote: dónde está (la última columna de su matriz, un float3x4 por columnas) y su _AnimPhase.
+float3 CrowdPlaceOf(uint instance)
+{
+    return asfloat(DOTSInstanceData_Load3((UNITY_DOTS_INSTANCED_METADATA_NAME(float3x4, unity_ObjectToWorld) & kAddressMask) + instance * 48u + 36u));
+}
+
+float CrowdPhaseOf(uint instance)
+{
+    return asfloat(DOTSInstanceData_Load((UNITY_DOTS_INSTANCED_METADATA_NAME(float, _AnimPhase) & kAddressMask) + instance * 4u));
+}
+
+// La matriz de un hueso (tres filas) en la postura que empieza en esa fila de la memoria (ver ApplyCrowdPose).
+float3x4 CrowdBonePose(uint pose, uint bone)
+{
+    uint address = (pose + bone * 3u) * 16u;
+    return float3x4(
+        asfloat(DOTSInstanceData_Load4(address)),
+        asfloat(DOTSInstanceData_Load4(address + 16u)),
+        asfloat(DOTSInstanceData_Load4(address + 32u)));
+}
+
 #undef UNITY_SETUP_DOTS_MATERIAL_PROPERTY_CACHES
 #define UNITY_SETUP_DOTS_MATERIAL_PROPERTY_CACHES() SetupDOTSCrowdVatMaterialPropertyCaches()
 
@@ -110,16 +131,19 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
 #ifdef _CROWD_POSE
     #define _SKINNED 1
 
-    // Qué huesos mueven un vértice, y cuánto cada uno.
+    // Qué huesos mueven un vértice, y cuánto cada uno. En una malla desmembrada (CrowdCutMesh), además, lo lejos que está del
+    // corte de su trozo (x; ver CrowdInkFromCuts) y qué trozo es (y; ver CrowdJoltPivot). En las demás, 0.
     struct CrowdSkin
     {
         float4 weights : BLENDWEIGHTS;
         uint4 bones : BLENDINDICES;
+        float2 cut : TEXCOORD3;
     };
 
     static CrowdSkin CrowdVertexSkin;
     #define CROWD_SKIN_INPUT , CrowdSkin skinInput
     #define CROWD_SETUP_SKIN() CrowdVertexSkin = skinInput
+    #define CROWD_CUT_DISTANCE CrowdVertexSkin.cut.x
 
     void ApplyCrowdPose(inout float3 positionOS, inout float3 normalOS)
     {
@@ -129,11 +153,7 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
         {
             [branch] if (CrowdVertexSkin.weights[i] > 0.0)
             {
-                uint address = ((uint)_AnimPhase + CrowdVertexSkin.bones[i] * 3u) * 16u;
-                pose += CrowdVertexSkin.weights[i] * float3x4(
-                    asfloat(DOTSInstanceData_Load4(address)),
-                    asfloat(DOTSInstanceData_Load4(address + 16u)),
-                    asfloat(DOTSInstanceData_Load4(address + 32u)));
+                pose += CrowdVertexSkin.weights[i] * CrowdBonePose((uint)_AnimPhase, CrowdVertexSkin.bones[i]);
             }
         }
 
@@ -144,6 +164,7 @@ void SetupDOTSCrowdVatMaterialPropertyCaches()
 #else
     #define CROWD_SKIN_INPUT
     #define CROWD_SETUP_SKIN()
+    #define CROWD_CUT_DISTANCE 0.0
 #endif
 
 TEXTURE2D(_SpecGlossMap);       SAMPLER(sampler_SpecGlossMap);
@@ -731,13 +752,62 @@ float3 CrowdInkPositionOS(float2 vatCoordinates, float3 positionOS, float3 restO
 
 // ---------------------------------------------------------------------------- La onda de las explosiones
 
-// Una explosión hace saltar a los muertos que tiene cerca (CrowdJolts.cs), caigan aún o lleven ya un rato en el suelo: sube
-// más lo que está más cerca, así que el cuerpo se dobla, y todo vuelve a caer donde estaba, con un rebote pequeño. Solo cambia
-// dónde se dibuja. Los números, los mismos que allí.
+// Una explosión hace saltar a los muertos que tiene cerca (CrowdJolts.cs), caigan aún o lleven ya un rato en el suelo: más
+// cuanto más cerca, y todo vuelve a caer donde estaba, con un rebote pequeño. Solo cambia dónde se dibuja. Los números, los
+// mismos que allí.
 #define CROWD_MAX_JOLTS 16
 float4 _CrowdJoltArea;                   // xy: el centro (x, z) de la zona con alguna; z: su radio al cuadrado; w: cuántas (0, ninguna).
 float4 _CrowdJolts[CROWD_MAX_JOLTS];     // xyz: dónde ha sido; w: 1 / alcance al cuadrado.
 float4 _CrowdJoltTimes[CROWD_MAX_JOLTS]; // x: hace cuánto (s); y: con qué velocidad levanta en el centro (m/s).
+
+// Cada cuerpo salta entero: lo que sube se mide en un solo punto (CrowdJoltPivot), el mismo para todos sus vértices y para lo que
+// lleva encima. Medido en cada vértice, los pies y la cabeza subían distinto y el cuerpo se doblaba y se estiraba en el aire.
+//   Un muerto, o media persona: la cadera.
+//   Los trozos que ha soltado: cada uno, la articulación de la que se soltó.
+//   Uno caído con la animación: el centro del cuerpo tumbado (el origen son sus pies).
+//   El sombrero, las gafas y los huesos que asoman: lo que el cuerpo, o el trozo, con el que van.
+// Y cada uno un poco distinto (ripple): si no, los cuerpos juntos subían todos a una, como una alfombra. Va con su ropa (_Look) y no con
+// el sitio: el que sale volando iría dando botes por el camino.
+#define CROWD_PIECES 11
+float4 _CrowdPieces[CROWD_PIECES]; // Por trozo (CrowdCutMesh.SharePieces): xyz, esa articulación en la malla, en reposo; w, su hueso. El 0 es el cuerpo.
+float4 _CrowdLyingX;               // De cada animación de muerte (CrowdLyingPoses): el centro del cuerpo tumbado, desde los pies.
+float4 _CrowdLyingZ;
+
+float3 CrowdJoltPivot(out float ripple)
+{
+#if !defined(_SKINNED) || defined(UNITY_DOTS_INSTANCING_ENABLED)
+    ripple = 0.8125 + 0.4 * frac(_Look / 16.0); // De 0,8 a 1,2.
+#endif
+#ifndef _SKINNED
+    uint fall = (uint)clamp((_AnimPhase - 1.0) * 0.5, 0.0, 3.0);
+    return TransformObjectToWorld(float3(_CrowdLyingX[fall], 0.0, _CrowdLyingZ[fall]));
+#elif defined(UNITY_DOTS_INSTANCING_ENABLED)
+  #ifdef _CROWD_POSE
+    uint body = GetDOTSInstanceIndex();
+    uint piece = (uint)CrowdVertexSkin.cut.y;
+    float3 pivot = GetObjectToWorldMatrix()._m03_m13_m23;
+  #else
+    // Algo que lleva un cuerpo: cuántos sitios detrás de él va en el lote y, de 32 en 32, con qué trozo (CrowdDolls.Link).
+    uint link = (uint)_AnimPhase;
+    uint body = GetDOTSInstanceIndex() - link % 32u;
+    uint piece = link / 32u;
+    float3 pivot = CrowdPlaceOf(body);
+  #endif
+    [branch] if (piece > 0u)
+    {
+        float4 joint = _CrowdPieces[piece];
+        pivot += mul(CrowdBonePose((uint)CrowdPhaseOf(body), (uint)joint.w), float4(joint.xyz, 1.0));
+    }
+
+    return pivot;
+#else
+    // Un objeto de la escena: su origen o, si es un hueso que asoma, lo de su trozo, que lleva apuntado (CrowdStump.Follow).
+    uint own = unity_RendererUserValue >> 27;
+    ripple = own > 0u ? 0.7875 + 0.025 * own : 1.0;
+    int3 pivot = asint(unity_RendererUserValue << uint3(23, 14, 5)) >> 23;
+    return TransformObjectToWorld(pivot / 8.0);
+#endif
+}
 
 void ApplyCrowdJolts(inout float3 positionOS)
 {
@@ -753,20 +823,19 @@ void ApplyCrowdJolts(inout float3 positionOS)
     }
 #endif
 
-    float3 positionWS = TransformObjectToWorld(positionOS);
-    float2 fromArea = positionWS.xz - _CrowdJoltArea.xy;
+    float ripple;
+    float3 pivot = CrowdJoltPivot(ripple);
+    float2 fromArea = pivot.xz - _CrowdJoltArea.xy;
     [branch] if (dot(fromArea, fromArea) >= _CrowdJoltArea.z)
     {
         return;
     }
 
-    // Cada trozo de calle, un poco distinto: si no, los cuerpos juntos subían todos a una, como una alfombra.
-    float ripple = 1.0 + 0.2 * sin(dot(positionWS.xz, float2(2.9, 2.3)));
     float lift = 0.0;
     uint count = min((uint)_CrowdJoltArea.w, CROWD_MAX_JOLTS);
     for (uint i = 0; i < count; i++)
     {
-        float3 away = positionWS - _CrowdJolts[i].xyz;
+        float3 away = pivot - _CrowdJolts[i].xyz;
         float reach = dot(away.xz, away.xz) * _CrowdJolts[i].w; // 0 en el centro, 1 en el borde.
         float near = saturate(1.0 - reach);
         float speed = _CrowdJoltTimes[i].y * near * saturate(1.5 - 0.5 * abs(away.y)) * ripple; // Otro piso, nada.

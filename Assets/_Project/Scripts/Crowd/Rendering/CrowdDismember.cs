@@ -480,6 +480,9 @@ namespace GranVia.Crowd
         /// <summary>El trozo que cierra.</summary>
         public int Piece;
 
+        /// <summary>Ese trozo, en el shader (ver <see cref="CrowdCutMesh.PieceOf"/>).</summary>
+        public int Number;
+
         public Vector3 Center;
         public Vector3 Right;   // Semiejes de la tapa, con su largo (en el torso: derecha y delante del cuerpo).
         public Vector3 Front;
@@ -529,6 +532,43 @@ namespace GranVia.Crowd
         private const float Epsilon = 1e-6f;
 
         private static readonly Dictionary<(Mesh, int, CutStyle), CutMesh> Cache = new Dictionary<(Mesh, int, CutStyle), CutMesh>();
+
+        // ------------------------------------------------------------ Los trozos, en el shader
+
+        /// <summary>
+        /// El número en el shader (CrowdJoltPivot) del trozo que suelta esa articulación; 0 es el cuerpo, lo que se queda con la cadera
+        /// (-1: ninguna). No depende del plan: con él se sabe de qué punto cuelga lo que salta el trozo con una explosión.
+        /// </summary>
+        public static int PieceOf(int joint) => joint + 1;
+
+        /// <summary>Con qué trozo va la cabeza, y con ella el sombrero y las gafas.</summary>
+        public static int HeadPiece(DismemberPlan plan) =>
+            PieceOf(plan.Has(CutJoint.Neck) ? (int)CutJoint.Neck : plan.Has(CutJoint.Waist) ? (int)CutJoint.Waist : -1);
+
+        /// <summary>El de un trozo de una malla (0, el cuerpo; k + 1, lo que suelta el corte k).</summary>
+        private static int NumberOf(int piece, List<Cut> cuts) => piece > 0 ? PieceOf((int)cuts[piece - 1].Joint) : 0;
+
+        /// <summary>
+        /// Le da al shader la articulación de la que cuelga cada trozo. Vale para todos: comparten el esqueleto y la pose de reposo.
+        /// </summary>
+        /// <param name="body">Cualquiera de los cuerpos.</param>
+        public static void SharePieces(Mesh body, Transform[] bones, CrowdSkeleton skeleton)
+        {
+            Matrix4x4[] bindposes = body.bindposes;
+            var pieces = new Vector4[PieceOf(DismemberPlan.JointCount)];
+            for (int j = 0; j < DismemberPlan.JointCount; j++)
+            {
+                int bone = skeleton.Child[j] != null ? System.Array.IndexOf(bones, skeleton.Child[j]) : -1;
+                if (bone >= 0 && bone < bindposes.Length)
+                {
+                    Vector4 joint = bindposes[bone].inverse.GetColumn(3);
+                    joint.w = bone;
+                    pieces[PieceOf(j)] = joint;
+                }
+            }
+
+            Shader.SetGlobalVectorArray("_CrowdPieces", pieces);
+        }
 
         private struct Cut
         {
@@ -1447,7 +1487,7 @@ namespace GranVia.Crowd
                 outColors, outUvs, outWeights, outSkin, subMeshes, triangleList, hasNormals, hasTangents, hasColors, outWelded.ToArray(), vertices.Length + edgeWelds.Count);
 
 
-            AddInkDistances(result.Caps, cuts, parentPiece, outVertices, triangleList, outUvs, built.Ink);
+            AddInkDistances(result.Caps, cuts, parentPiece, pieceOfBone, outVertices, outWeights, triangleList, outUvs, built.Ink);
             built.Result = result;
             return built;
         }
@@ -1460,9 +1500,10 @@ namespace GranVia.Crowd
         /// Las tapas quedan a 0 (el shader las pinta aparte). A un trozo que se ha quedado sin tapa (el borde de su corte no
         /// se cierra, ver <see cref="AddCaps"/>) se le mide desde el punto de su corte: a 0 entero, el shader lo tomaba todo
         /// por la raya del tajo y el trozo, o el cuerpo, se encendía de golpe con su destello.
+        /// En la UV3.y va el trozo, también en las tapas: con una explosión, cada uno salta entero (ver <see cref="PieceOf"/>).
         /// </summary>
-        private static void AddInkDistances(List<CutCap> caps, List<Cut> cuts, int[] parentPiece, List<Vector3> vertices,
-            List<(int A, int B, int C, int Piece, int SubMesh)> triangles, List<Vector4>[] uvs, List<Vector4> distances)
+        private static void AddInkDistances(List<CutCap> caps, List<Cut> cuts, int[] parentPiece, int[] pieceOfBone, List<Vector3> vertices,
+            List<BoneWeight> weights, List<(int A, int B, int C, int Piece, int SubMesh)> triangles, List<Vector4>[] uvs, List<Vector4> distances)
         {
             var piece = new int[vertices.Count];
             for (int i = 0; i < piece.Length; i++)
@@ -1513,7 +1554,8 @@ namespace GranVia.Crowd
                     }
                 }
 
-                distances.Add(new Vector4(best < float.MaxValue ? best : 0f, 0f, 0f, 0f));
+                // Un vértice solo lleva huesos de su trozo, así que cualquiera de ellos lo dice.
+                distances.Add(new Vector4(best < float.MaxValue ? best : 0f, NumberOf(pieceOfBone[weights[v].boneIndex0], cuts), 0f, 0f));
             }
 
             uvs[3] = distances;
@@ -2139,6 +2181,7 @@ namespace GranVia.Crowd
                 Primary = primary,
                 Bone = bone,
                 Piece = loop.Piece,
+                Number = NumberOf(loop.Piece, cuts),
                 Center = center,
                 Right = axisU * halfU,
                 Front = axisV * halfV,

@@ -333,6 +333,27 @@ namespace GranVia.Crowd
             }
         }
 
+        /// <summary>En <see cref="Link"/>, en vez de un trozo del cuerpo: se le ha caído, y salta según dónde está y no con él.</summary>
+        internal const int Fallen = -1;
+
+        /// <summary>
+        /// Lo que lleva encima un cuerpo, en el shader (CrowdJoltPivot): cuántos sitios detrás de él se dibuja y con qué trozo suyo va
+        /// (ver <see cref="CrowdCutMesh.PieceOf"/>). Con una explosión salta lo mismo que él. Va en _AnimPhase, que en algo rígido no se usa.
+        /// </summary>
+        internal static float Link(int behind, int piece) => piece == Fallen ? 0f : behind + 32 * piece;
+
+        /// <summary>El sombrero y las gafas van con ese trozo del cuerpo, o ya por su cuenta (<see cref="Fallen"/>).</summary>
+        public void Follow(int doll, int piece)
+        {
+            Wait();
+            for (int part = 1; part < Parts; part++)
+            {
+                _moves[_phasesAt + doll * Parts + part] = Link(part, piece);
+            }
+
+            _moved = true;
+        }
+
         /// <summary>De quién es la ropa que lleva (ver <see cref="CrowdLookBook"/>).</summary>
         public void SetLook(int doll, float look)
         {

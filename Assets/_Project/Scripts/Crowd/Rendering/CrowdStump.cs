@@ -30,6 +30,12 @@ namespace GranVia.Crowd
         private static readonly Dictionary<Material, Material> Materials = new Dictionary<Material, Material>();
 
         private readonly Transform _bone;
+        private readonly MeshRenderer _renderer;
+
+        // Con qué trozo va, la articulación de la que cuelga ese trozo y la ropa del cuerpo.
+        private int _piece;
+        private Transform _joint;
+        private float _look;
 
         /// <summary>Crea el hueso (apagado) como hijo de <paramref name="owner"/>.</summary>
         public CrowdStump(Transform owner, Material bodyMaterial, int layer)
@@ -53,6 +59,7 @@ namespace GranVia.Crowd
             meshRenderer.sharedMaterial = BoneMaterial(bodyMaterial, new Vector4(tint.x, tint.y, tint.z, 1f));
             meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _bone = piece.transform;
+            _renderer = meshRenderer;
         }
 
         /// <summary>
@@ -60,7 +67,10 @@ namespace GranVia.Crowd
         /// <paramref name="front"/> sus semiejes (en el mundo, con su largo) y <paramref name="outward"/> hacia dónde sale
         /// del cuerpo. Se pega a <paramref name="bone"/>, que es el que mueve ese lado.
         /// </summary>
-        public void Show(Transform bone, Vector3 center, Vector3 right, Vector3 front, Vector3 outward)
+        /// <param name="piece">El trozo que lo lleva (ver <see cref="CrowdCutMesh.PieceOf"/>) y, en <paramref name="joint"/>, la articulación
+        /// de la que cuelga: la cadera, en el cuerpo.</param>
+        /// <param name="look">La ropa de ese cuerpo: con las explosiones, cada uno salta un poco distinto según la suya.</param>
+        public void Show(Transform bone, Vector3 center, Vector3 right, Vector3 front, Vector3 outward, int piece, Transform joint, float look)
         {
             float depth = front.magnitude;
             float size = Mathf.Min(right.magnitude, depth);
@@ -68,7 +78,24 @@ namespace GranVia.Crowd
             _bone.SetPositionAndRotation(center, Quaternion.LookRotation(outward, front / Mathf.Max(depth, 1e-6f)));
             _bone.localScale = Vector3.one * (size / Mathf.Max(Mathf.Abs(bone.lossyScale.x), 1e-5f));
             _bone.gameObject.SetActive(true);
+            _piece = piece;
+            _joint = joint;
+            _look = look;
+            Follow();
         }
+
+        /// <summary>
+        /// Con una explosión salta lo mismo que su trozo: el shader (CrowdJoltPivot) lo mide en la articulación de la que cuelga, y aquí se
+        /// apunta dónde está ahora, vista desde el hueso. En el número que Unity deja poner a cada objeto sin sacarlo del SRP Batcher: nueve
+        /// bits por eje, en octavos, y encima la ropa del cuerpo (1..16).
+        /// </summary>
+        public void Follow()
+        {
+            Vector3 joint = _bone.InverseTransformPoint(_joint.position);
+            _renderer.SetShaderUserValue(Pack(joint.x) | Pack(joint.y) << 9 | Pack(joint.z) << 18 | ((uint)_look % 16u + 1u) << 27);
+        }
+
+        private static uint Pack(float value) => (uint)Mathf.Clamp(Mathf.RoundToInt(value * 8f), -256, 255) & 511u;
 
         public void Hide()
         {
@@ -80,8 +107,7 @@ namespace GranVia.Crowd
         {
             if (_bone.gameObject.activeInHierarchy)
             {
-                var piece = _bone.GetComponent<MeshRenderer>();
-                corpses.AddPiece(_boneMesh, piece.sharedMaterial, _bone.localToWorldMatrix, 0f, piece.bounds, castsShadow: false);
+                corpses.AddPiece(_boneMesh, _renderer.sharedMaterial, _bone.localToWorldMatrix, _look, _renderer.bounds, castsShadow: false, _piece);
             }
         }
 

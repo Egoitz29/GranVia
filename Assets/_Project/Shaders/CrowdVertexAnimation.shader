@@ -186,22 +186,14 @@ Shader "GranVia/Crowd Vertex Animation"
                 float3 inkPositionWS : TEXCOORD10;
                 // Tapa de un corte (CrowdCutMesh): xy en la sección (±1 en el borde), z = 1 en un miembro y 2 en el torso;
                 // si no, 0. capRing: x lo lejos que está del centro (0..1) e y, si el borde es ropa, 1 + su columna del atlas.
-                // w: en un cuerpo desmembrado, lo lejos que está el vértice del corte de su trozo (la UV3.x; ver CrowdInkFromCuts).
+                // w: en un cuerpo desmembrado, lo lejos que está el vértice del corte de su trozo (ver CrowdInkFromCuts).
                 float4 capCoord : TEXCOORD11;
                 float2 capRing : TEXCOORD12;
             };
 
-            // La UV3 solo la llevan las mallas desmembradas (CrowdCutMesh): ahí, lo lejos que está cada vértice del corte.
-            struct CrowdAttributes
-            {
-                Attributes base;
-                float4 inkUv : TEXCOORD3;
-            };
-
-            CrowdVaryings CrowdVatForwardVertex(CrowdAttributes crowdInput CROWD_SKIN_INPUT)
+            CrowdVaryings CrowdVatForwardVertex(Attributes input CROWD_SKIN_INPUT)
             {
                 CROWD_SETUP_SKIN();
-                Attributes input = crowdInput.base;
                 UNITY_SETUP_INSTANCE_ID(input);
                 float2 vatCoordinates = input.texcoord;
                 float3 restOS = input.positionOS.xyz;
@@ -216,7 +208,7 @@ Shader "GranVia/Crowd Vertex Animation"
                 // torso (el atlas va de 0 a 1), y en la UV1 su anillo (ver CrowdCutMesh).
                 float capKind = input.texcoord.x > 7.0 ? 2.0 : input.texcoord.x > 2.5 ? 1.0 : 0.0;
                 output.capCoord = float4(capKind > 0.5 ? float3(input.texcoord.x - (capKind > 1.5 ? 10.0 : 4.0), input.texcoord.y, capKind) : 0.0,
-                    crowdInput.inkUv.x);
+                    CROWD_CUT_DISTANCE);
                 output.capRing = capKind > 0.5 ? input.staticLightmapUV : 0.0;
                 input.texcoord = CrowdLookUv(input.texcoord);
                 output.base = LitPassVertexSimple(input);

@@ -357,6 +357,7 @@ namespace GranVia.Crowd
             Corpses = new CrowdCorpses(config.RagdollPrefab.GetComponentInChildren<SkinnedMeshRenderer>(true));
             _dropped = looks?.Props != null ? new CrowdDroppedProps(looks.Props, config.RagdollPrefab.BaseMaterial, _poolRoot) : null;
             Prepare();
+            ShareJoltPivots();
 
             _modeEntity = EntityManager.CreateEntity(typeof(CrowdRagdollMode));
             EntityManager.SetName(_modeEntity, "CrowdRagdollMode");
@@ -590,6 +591,11 @@ namespace GranVia.Crowd
             {
                 Slot slot = _slots[index];
                 int turn = frame + index + 1; // Los repartos en varios fotogramas, cada uno en el suyo.
+                if (_jolts.Active && slot.Ragdoll.IsBroken)
+                {
+                    slot.Ragdoll.FollowCutStumps();
+                }
+
                 // Un cuerpo quieto con su color definitivo ya no necesita nada cada frame: con cientos en el suelo,
                 // volver a teñirlos costaba más de 2 ms del hilo principal. Si está desmembrado (no puede pasar a la malla
                 // VAT entera), además se cambia por un cadáver fijo y su ragdoll vuelve al pool.

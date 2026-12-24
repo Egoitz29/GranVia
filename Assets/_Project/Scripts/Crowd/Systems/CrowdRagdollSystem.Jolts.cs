@@ -26,6 +26,20 @@ namespace GranVia.Crowd
             }
         }
 
+        /// <summary>
+        /// Le dice al shader dónde se mide lo que salta cada cuerpo (CrowdJoltPivot): el centro de los que caen con la animación y la
+        /// articulación de cada trozo. Una vez, al preparar los muñecos.
+        /// </summary>
+        private void ShareJoltPivots()
+        {
+            Shader.SetGlobalVector("_CrowdLyingX", _lying.X);
+            Shader.SetGlobalVector("_CrowdLyingZ", _lying.Z);
+            if (_slots.Count > 0)
+            {
+                _slots[0].Ragdoll.SharePieces(_looks?.FallenBody(0));
+            }
+        }
+
         private static CrowdRagdollSystem Current
         {
             get
