@@ -29,10 +29,11 @@ namespace GranVia.Environment
         /// </summary>
         public static void ArcDeTriomphe(CityMesh mesh, Vector3 center, Vector3 forward, bool detailed)
         {
-            // Tres piedras bien separadas: el muro en crema, las molduras claras y los relieves en arena.
+            // La misma piedra en todo: molduras claras, figuras del tono del muro y, detrás de ellas, el fondo en sombra.
             Color stone = Color.Lerp(CityPalette.Crema, CityPalette.Arena, 0.3f);
             Color trim = CityPalette.Cornisa;
-            Color relief = CityPalette.Arena;
+            Color carve = Color.Lerp(stone, trim, 0.2f);
+            Color hollow = Color.Lerp(stone, CityPalette.LosaOscura, 0.45f) * 0.88f;
             mesh.DefaultExtra = new Vector4(0f, 0f, 0f, 1f); // Focos de noche.
             int segments = detailed ? 18 : 8;
 
@@ -85,7 +86,7 @@ namespace GranVia.Environment
                 Archivolt(mesh, face, cu, half, spring, trim, segments);
 
                 mesh.Box(face, -0.3f, width + 0.3f, ArcEntablature - 0.7f, ArcEntablature + 0.3f, 0f, 0.75f, FacadeMaterial.Stone, trim);
-                mesh.Box(face, -0.2f, width + 0.2f, ArcEntablature + 0.2f, 39.4f, 0f, 0.3f, FacadeMaterial.Stone, relief);
+                mesh.Box(face, -0.2f, width + 0.2f, ArcEntablature + 0.2f, 39.4f, 0f, 0.3f, FacadeMaterial.Stone, hollow);
                 mesh.Box(face, -0.5f, width + 0.5f, 39.4f, 40.2f, 0f, 0.8f, FacadeMaterial.Stone, trim);
                 mesh.Box(face, -0.8f, width + 0.8f, 40.2f, 41.2f, 0f, 1.35f, FacadeMaterial.Stone, trim);
                 if (detailed)
@@ -100,7 +101,7 @@ namespace GranVia.Environment
 
                     for (float u = 1.4f; u < width - 2f; u += 3.3f)
                     {
-                        mesh.Box(face, u, u + 2.1f, ArcEntablature + 0.7f, 38.8f, 0.3f, 0.75f, FacadeMaterial.Stone, trim);
+                        mesh.Box(face, u, u + 2.1f, ArcEntablature + 0.7f, 38.8f, 0.3f, 0.75f, FacadeMaterial.Stone, carve);
                     }
                 }
 
@@ -112,9 +113,9 @@ namespace GranVia.Environment
                     float u = (i + 0.5f) * width / shields;
                     if (detailed)
                     {
-                        mesh.Box(face, u - 1.05f, u + 1.05f, 43.9f, 46.6f, 0.35f, 0.8f, FacadeMaterial.Stone, trim);
-                        mesh.Box(face, u - 0.62f, u + 0.62f, 43.1f, 43.9f, 0.35f, 0.7f, FacadeMaterial.Stone, trim);
-                        mesh.Box(face, u - 0.6f, u + 0.6f, 44.5f, 46.1f, 0.8f, 1f, FacadeMaterial.Stone, relief);
+                        mesh.Box(face, u - 1.05f, u + 1.05f, 43.9f, 46.6f, 0.35f, 0.8f, FacadeMaterial.Stone, carve);
+                        mesh.Box(face, u - 0.62f, u + 0.62f, 43.1f, 43.9f, 0.35f, 0.7f, FacadeMaterial.Stone, carve);
+                        mesh.Box(face, u - 0.6f, u + 0.6f, 44.5f, 46.1f, 0.8f, 1f, FacadeMaterial.Stone, hollow);
                     }
                 }
 
@@ -130,21 +131,32 @@ namespace GranVia.Environment
                     float u0 = pier == 0 ? 1.8f : 2f * hw - 13.4f;
                     float u1 = u0 + 11.6f;
                     mesh.Box(face, u0, u1, 1.4f, 4.6f, 0f, 2.4f, FacadeMaterial.Stone, trim);
+                    float cu = 0.5f * (u0 + u1);
+                    mesh.Panel(face, u0 + 0.6f, u1 - 0.6f, 4.6f, MainSpring - 1.5f, 0.12f, FacadeMaterial.Stone, hollow);
+                    SculptureGroup(mesh, face, cu, 4.6f, carve, pier == 0 ? 1f : -1f, detailed);
+
+                    // Panel hundido sobre la imposta: el marco sale, el fondo queda a la sombra y tres figuras lo llenan.
+                    float p0 = u0 + 0.6f, p1 = u1 - 0.6f, q0 = MainSpring + 1.6f, q1 = MainSpring + 9.8f;
+                    const float rim = 0.75f, lip = 0.8f;
                     if (detailed)
                     {
-                        SculptureGroup(mesh, face, 0.5f * (u0 + u1), 4.6f, 1.25f, trim, pier);
+                        mesh.Panel(face, p0 + rim, p1 - rim, q0 + rim, q1 - rim, 0.1f, FacadeMaterial.Stone, hollow);
+                        mesh.Box(face, p0, p1, q0, q0 + rim, 0f, lip, FacadeMaterial.Stone, trim);
+                        mesh.Box(face, p0, p1, q1 - rim, q1, 0f, lip, FacadeMaterial.Stone, trim);
+                        mesh.Box(face, p0, p0 + rim, q0 + rim, q1 - rim, 0f, lip, FacadeMaterial.Stone, trim, false);
+                        mesh.Box(face, p1 - rim, p1, q0 + rim, q1 - rim, 0f, lip, FacadeMaterial.Stone, trim, false);
+                    }
+                    else
+                    {
+                        // De lejos, lo mismo pintado: el fondo delante del marco.
+                        mesh.Box(face, p0, p1, q0, q1, 0f, 0.45f, FacadeMaterial.Stone, trim);
+                        mesh.Panel(face, p0 + rim, p1 - rim, q0 + rim, q1 - rim, 0.62f, FacadeMaterial.Stone, hollow);
                     }
 
-                    // Panel en relieve con marco, sobre la imposta.
-                    mesh.Box(face, u0 + 0.6f, u1 - 0.6f, MainSpring + 1.6f, MainSpring + 9.8f, 0f, 0.45f, FacadeMaterial.Stone, trim);
-                    mesh.Box(face, u0 + 1.2f, u1 - 1.2f, MainSpring + 2.5f, MainSpring + 9f, 0.45f, 0.62f, FacadeMaterial.Stone, relief);
-                    if (detailed)
+                    for (int i = -1; i <= 1; i++)
                     {
-                        for (int i = 0; i < 3; i++)
-                        {
-                            float u = Mathf.Lerp(u0 + 3f, u1 - 3f, i / 2f);
-                            Figure(mesh, face.At(u, MainSpring + 2.6f, 0.8f), 1.55f + 0.3f * (i % 2), trim);
-                        }
+                        float scale = i == 0 ? 2.05f : 1.75f;
+                        Figure(mesh, face, cu + i * 2.9f, q0 + rim, detailed ? 0.1f : 0.5f, scale, 0.75f, carve, i == 0 ? 1f : -i, i == 0, detailed);
                     }
                 }
 
@@ -229,39 +241,99 @@ namespace GranVia.Environment
             }
         }
 
-        /// <summary>Grupo escultórico: tres o cuatro figuras grandes y una alada encima, en bultos facetados.</summary>
-        private static void SculptureGroup(CityMesh mesh, in CityFace face, float u, float v, float o, Color color, int variant)
+        /// <summary>
+        /// Grupo escultórico en altorrelieve: una figura alada que preside sobre un peñasco y otra a cada lado. Tres figuras
+        /// grandes y separadas, para que se lean desde la avenida. <paramref name="side"/> (1 o -1) le da la vuelta.
+        /// </summary>
+        private static void SculptureGroup(CityMesh mesh, in CityFace face, float u, float v, Color color, float side, bool detailed)
         {
-            Figure(mesh, face.At(u - 2.6f, v, o), 2.4f, color);
-            Figure(mesh, face.At(u + 0.2f, v, o + 0.3f), 2.9f, color);
-            Figure(mesh, face.At(u + 2.9f, v, o), 2.2f, color);
-            if (variant == 0)
+            if (detailed)
             {
-                Figure(mesh, face.At(u - 1.2f, v, o + 0.6f), 1.6f, color);
+                Limb(mesh, face, new Vector2(u, v), 3.1f, 1.6f, new Vector2(u, v + 2.4f), 1.7f, 1.3f, 0.12f, color * 0.93f);
             }
 
-            // La figura alada que preside, con las alas abiertas.
-            Vector3 top = face.At(u + 0.2f, v + 6.6f, o - 0.4f);
-            Figure(mesh, top, 1.9f, color);
-            var wing = new CityFace(face.At(u - 2.6f, v + 8.5f, o - 0.6f), face.Normal);
-            mesh.Box(wing, 0f, 2.2f, 0f, 2.6f, 0f, 0.4f, FacadeMaterial.Stone, color);
-            mesh.Box(wing, 3.4f, 5.6f, 0f, 2.6f, 0f, 0.4f, FacadeMaterial.Stone, color);
+            const float scale = 3.25f;
+            float shoulder = v + 2.2f + 1.9f * scale;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                // Cada ala, dos paletas que se ensanchan hacia la punta.
+                Vector2 root = new Vector2(u + s * 0.8f, shoulder - 1.2f), tip = new Vector2(u + s * 3.9f, shoulder + 2.2f);
+                if (!detailed)
+                {
+                    Flat(mesh, face, root, 0.5f, tip, 1.05f, 0.5f, color);
+                    continue;
+                }
+
+                Limb(mesh, face, root, 0.5f, 0.7f, tip, 1.05f, 0.5f, 0.12f, color);
+                Limb(mesh, face, new Vector2(u + s * 0.8f, shoulder - 2f), 0.45f, 0.55f, new Vector2(u + s * 4.3f, shoulder - 0.5f), 0.75f, 0.35f, 0.12f, color * 0.93f);
+            }
+
+            // De lejos no hay peñasco: la túnica llega hasta el pedestal.
+            Figure(mesh, face, u, detailed ? v + 2.2f : v, 0.12f, detailed ? scale : 4f, 0.75f, color, side, true, detailed);
+            Figure(mesh, face, u - 3.6f, v, 0.12f, 2.35f, 0.9f, color, 1f, side < 0f, detailed);
+            Figure(mesh, face, u + 3.6f, v, 0.12f, 2.35f, 0.9f, color, -1f, side > 0f, detailed);
         }
 
-        /// <summary>Una figura de piedra con túnica: torso en tronco de cono, hombros y cabeza, facetados.</summary>
-        private static void Figure(CityMesh mesh, Vector3 foot, float scale, Color color)
+        /// <summary>
+        /// Una figura de piedra pegada a la cara, de 3 * <paramref name="scale"/> m: túnica, pecho, hombros, cabeza y brazos,
+        /// cada uno en tres facetas que cogen luces distintas. <paramref name="depth"/>: cuánto sale. Levanta el brazo del lado
+        /// <paramref name="side"/> o, si no, lleva un escudo delante.
+        /// </summary>
+        private static void Figure(CityMesh mesh, in CityFace face, float u, float v, float o, float scale, float depth, Color color, float side, bool raised, bool detailed)
         {
-            var body = new[]
+            Vector2 P(float x, float y) => new Vector2(u + x * scale, v + y * scale);
+            float k = scale * depth;
+            if (!detailed)
             {
-                new Vector2(0.62f, 0f), new Vector2(0.42f, 1.25f), new Vector2(0.56f, 1.85f), new Vector2(0.24f, 2.15f),
-                new Vector2(0.36f, 2.35f), new Vector2(0.36f, 2.85f), new Vector2(0f, 3.05f),
-            };
-            for (int i = 0; i < body.Length; i++)
-            {
-                body[i] *= scale;
+                Flat(mesh, face, P(0f, 0f), 0.55f * scale, P(0f, 2.15f), 0.4f * scale, o + 0.4f * k, color);
+                Flat(mesh, face, P(0f, 2.15f), 0.18f * scale, P(0f, 2.8f), 0.18f * scale, o + 0.4f * k, color);
+                return;
             }
 
-            mesh.Revolve(foot, body, 6, FacadeMaterial.Stone, color, true);
+            Limb(mesh, face, P(0f, 0f), 0.64f * scale, 0.72f * k, P(0f, 1.3f), 0.33f * scale, 0.46f * k, o, color);
+            Limb(mesh, face, P(0f, 1.3f), 0.33f * scale, 0.46f * k, P(0f, 1.95f), 0.48f * scale, 0.62f * k, o, color);
+            Limb(mesh, face, P(0f, 1.95f), 0.48f * scale, 0.62f * k, P(0f, 2.28f), 0.15f * scale, 0.36f * k, o, color);
+            Limb(mesh, face, P(0f, 2.22f), 0.24f * scale, 0.56f * k, P(0f, 2.8f), 0.19f * scale, 0.5f * k, o, color);
+            if (raised)
+            {
+                Limb(mesh, face, P(0.38f * side, 1.85f), 0.15f * scale, 0.6f * k, P(0.86f * side, 2.75f), 0.12f * scale, 0.5f * k, o, color);
+            }
+            else
+            {
+                Limb(mesh, face, P(0.42f * side, 0.75f), 0.3f * scale, 0.86f * k, P(0.42f * side, 1.65f), 0.36f * scale, 0.86f * k, o, color * 0.93f);
+            }
+
+            Limb(mesh, face, P(-0.46f * side, 1.85f), 0.15f * scale, 0.6f * k, P(-0.62f * side, 0.95f), 0.13f * scale, 0.62f * k, o, color);
+        }
+
+        /// <summary>
+        /// Un bulto en relieve de <paramref name="a"/> a <paramref name="b"/> (u, v de la cara): sección de trapecio con su medio
+        /// ancho y lo que sale en cada punta, y tapa en la segunda. La espalda, contra el muro, no se hace.
+        /// </summary>
+        private static void Limb(CityMesh mesh, in CityFace face, Vector2 a, float halfA, float outA, Vector2 b, float halfB, float outB, float o, Color color)
+        {
+            Vector2 axis = (b - a).normalized;
+            var across = new Vector2(axis.y, -axis.x);
+            CityFace plane = face;
+            Vector3 At(Vector2 p, float half, float x, float outward) => plane.At(p.x + across.x * half * x, p.y + across.y * half * x, o + outward);
+            Vector3 a0 = At(a, halfA, -1f, 0f), a1 = At(a, halfA, -0.5f, outA), a2 = At(a, halfA, 0.5f, outA), a3 = At(a, halfA, 1f, 0f);
+            Vector3 b0 = At(b, halfB, -1f, 0f), b1 = At(b, halfB, -0.5f, outB), b2 = At(b, halfB, 0.5f, outB), b3 = At(b, halfB, 1f, 0f);
+            Vector3 right = face.Right * across.x + Vector3.up * across.y;
+            Vector3 along = face.Right * axis.x + Vector3.up * axis.y;
+            mesh.QuadFacing(a0, a1, b1, b0, face.Normal - right, FacadeMaterial.Stone, color, Vector2.zero, Vector2.one);
+            mesh.QuadFacing(a1, a2, b2, b1, face.Normal, FacadeMaterial.Stone, color, Vector2.zero, Vector2.one);
+            mesh.QuadFacing(a2, a3, b3, b2, face.Normal + right, FacadeMaterial.Stone, color, Vector2.zero, Vector2.one);
+            mesh.QuadFacing(b0, b1, b2, b3, along, FacadeMaterial.Stone, color, Vector2.zero, Vector2.one);
+        }
+
+        /// <summary>La silueta de un bulto, para el modelo de lejos: una sola cara a <paramref name="o"/> del muro.</summary>
+        private static void Flat(CityMesh mesh, in CityFace face, Vector2 a, float halfA, Vector2 b, float halfB, float o, Color color)
+        {
+            Vector2 axis = (b - a).normalized;
+            Vector2 sideA = new Vector2(axis.y, -axis.x) * halfA, sideB = new Vector2(axis.y, -axis.x) * halfB;
+            mesh.QuadFacing(face.At(a.x - sideA.x, a.y - sideA.y, o), face.At(a.x + sideA.x, a.y + sideA.y, o),
+                face.At(b.x + sideB.x, b.y + sideB.y, o), face.At(b.x - sideB.x, b.y - sideB.y, o),
+                face.Normal, FacadeMaterial.Stone, color, Vector2.zero, Vector2.one);
         }
 
         // ---------------------------------------------------------------- Torre Eiffel
@@ -286,7 +358,7 @@ namespace GranVia.Environment
         public static void EiffelTower(CityMesh mesh, Vector3 center, bool detailed)
         {
             Color iron = CityPalette.BronceEiffel;
-            var lattice = new Vector4(0.37f, 5.6f, 0f, 1f);
+            var lattice = new Vector4(0.37f, 6f, 0f, 1f);
             var solid = new Vector4(0.37f, 3f, 1f, 1f);
             Color deck = Color.Lerp(iron, CityPalette.Arena, 0.28f); // Las plantas, en un hierro más claro: la torre se lee en bloques.
 
@@ -300,6 +372,9 @@ namespace GranVia.Environment
                     mesh.Frustum(foot, 11f, 10f, 3.2f, FacadeMaterial.Stone, CityPalette.Granito);
                 }
             }
+
+            // Lo que no trae uv1 propio (canto del pabellón, campanil), macizo: como celosía saldrían barras de 2 cm.
+            mesh.DefaultExtra = solid;
 
             float[] legLevels = detailed ? new[] { 2.7f, 12f, 23f, 33f, FirstFloor, 55f, 70f, SecondFloor } : new[] { 2.7f, 23f, FirstFloor, 66f, SecondFloor };
             for (int sx = -1; sx <= 1; sx += 2)
@@ -329,12 +404,12 @@ namespace GranVia.Environment
                 float h0 = shaft[i], h1 = shaft[i + 1];
                 float b0 = EiffelOuter(h0), b1 = EiffelOuter(h1);
                 Vector3[] low = Square(center, h0, b0), high = Square(center, h1, b1);
-                var cell = new Vector4(0.61f, Mathf.Lerp(5.6f, 3.2f, h0 / ThirdFloor), 0f, 1f);
+                var cell = new Vector4(0.61f, Mathf.Lerp(6f, 4.2f, h0 / ThirdFloor), 0f, 1f);
                 for (int k = 0; k < 4; k++)
                 {
                     int j = (k + 1) % 4;
                     mesh.DoubleQuad(low[k], low[j], high[j], high[k], FacadeMaterial.Lattice, iron, Vector2.zero,
-                        new Vector2(Vector3.Distance(low[k], low[j]), h1 - h0), cell);
+                        WholeCells(Vector3.Distance(low[k], low[j]), h1 - h0, cell.y), cell);
                     Beam(mesh, low[k], high[k], 1.15f, iron, solid);
                     if (detailed || i % 2 == 0)
                     {
@@ -368,6 +443,13 @@ namespace GranVia.Environment
             {
                 new Vector2(1.45f, 0.2f), new Vector2(1.55f, 0.5f), new Vector2(1.55f, 1.0f), new Vector2(1.45f, 1.3f),
             }, 8, FacadeMaterial.Gold, CityPalette.Laton, true);
+            mesh.DefaultExtra = Vector4.zero;
+        }
+
+        /// <summary>uv de un paño de celosía ajustada para que quepan aspas enteras, cerca de <paramref name="cell"/> m cada una.</summary>
+        private static Vector2 WholeCells(float width, float height, float cell)
+        {
+            return new Vector2(Mathf.Max(1, Mathf.RoundToInt(width / cell)) * cell, Mathf.Max(1, Mathf.RoundToInt(height / cell)) * cell);
         }
 
         /// <summary>Una pata: tronco de celosía de sección cuadrada entre el hueco interior y la arista exterior.</summary>
@@ -395,7 +477,7 @@ namespace GranVia.Environment
                         }
 
                         mesh.DoubleQuad(previous[k], previous[j], corners[j], corners[k], FacadeMaterial.Lattice, iron,
-                            Vector2.zero, new Vector2(width, h - levels[i - 1]), lattice);
+                            Vector2.zero, WholeCells(width, h - levels[i - 1], lattice.y), lattice);
                         Beam(mesh, previous[k], corners[k], k == 2 ? 1.7f : 1.2f, iron, solid);
                         if (detailed || i % 2 == 0)
                         {
@@ -416,7 +498,7 @@ namespace GranVia.Environment
             const float spring = 9f, rise = 30f, half = 26f, band = 2.6f;
             float plane = 0.5f * (EiffelInner(25f) + EiffelOuter(25f)) - 2f;
             int segments = detailed ? 16 : 8;
-            var cell = new Vector4(0.12f, 2.1f, 0f, 1f);
+            var cell = new Vector4(0.12f, band, 0f, 1f); // Un aspa a todo lo ancho de la banda.
             var solid = new Vector4(0.12f, 1f, 1f, 1f);
             for (int i = 0; i < segments; i++)
             {
@@ -425,7 +507,7 @@ namespace GranVia.Environment
                     + along * ((half + grow) * Mathf.Cos(t)) + Vector3.up * (spring + (rise + grow) * Mathf.Sin(t));
                 Vector3 in0 = Point(t0, 0f), in1 = Point(t1, 0f), out0 = Point(t0, band), out1 = Point(t1, band);
                 mesh.DoubleQuad(in0, in1, out1, out0, FacadeMaterial.Lattice, iron, Vector2.zero,
-                    new Vector2(Vector3.Distance(in0, in1), band), cell);
+                    WholeCells(Vector3.Distance(in0, in1), band, band), cell);
                 Beam(mesh, in0, in1, 0.9f, iron, solid);
                 if (detailed)
                 {
@@ -465,13 +547,13 @@ namespace GranVia.Environment
                 var edge = new CityFace(center + normal * half - rightDir * half + Vector3.up * (y + thick), normal);
                 Vector3 a = edge.At(0f, 0f, 0f), b = edge.At(2f * half, 0f, 0f);
                 mesh.DoubleQuad(a, b, b + Vector3.up * 1.5f, a + Vector3.up * 1.5f, FacadeMaterial.Lattice, iron,
-                    Vector2.zero, new Vector2(2f * half, 1.5f), new Vector4(0.5f, 1.5f, 0f, 1f));
+                    Vector2.zero, WholeCells(2f * half, 1.5f, 1.5f), new Vector4(0.5f, 1.5f, 0f, 1f));
                 if (detailed)
                 {
                     // Frontón de arquillos en el canto del anillo (el friso con los nombres de los sabios).
                     Vector3 lo = edge.At(0f, -thick, 0.05f), hi = edge.At(2f * half, -thick, 0.05f);
                     mesh.QuadFacing(lo, hi, hi + Vector3.up * thick, lo + Vector3.up * thick, normal, FacadeMaterial.Lattice, iron,
-                        Vector2.zero, new Vector2(2f * half, thick), new Vector4(0.9f, 2.2f, 0f, 1f));
+                        Vector2.zero, WholeCells(2f * half, thick, thick), new Vector4(0.9f, thick, 0f, 1f));
                 }
             }
 
