@@ -8,7 +8,7 @@ namespace GranVia.Gameplay
     /// <summary>
     /// HUD (T4), arriba a la izquierda, sobre una pincelada de tinta:
     ///  - almas disponibles en un medallón de hueso, con un "+N" dorado que aparece al ganarlas y se desvanece,
-    ///  - muertos / población, con una barra de progreso.
+    ///  - muertos / población, con una barra de progreso; con el último 1 %, cuántos quedan y a qué distancia está el más cercano.
     /// Se dibuja como el árbol de mejoras (<see cref="HudPainter"/>). Se oculta en la cámara libre de
     /// depuración. Se crea sola al cargar la escena.
     /// </summary>
@@ -45,6 +45,19 @@ namespace GranVia.Gameplay
         private int _deadShown = -1;
         private int _spawnedShown = -1;
         private bool _deadEnglish;
+
+        /// <summary>Con esta parte de la gente viva, o menos, se dice cuántos quedan y a cuánto está el más cercano.</summary>
+        private const float LastFraction = 0.01f;
+
+        /// <summary>Segundos entre una búsqueda del más cercano y la siguiente.</summary>
+        private const float NearestEvery = 0.5f;
+
+        private readonly System.Collections.Generic.List<CrowdCommands.NearAgent> _last = new System.Collections.Generic.List<CrowdCommands.NearAgent>();
+        private float _nextNearest;
+        private string _lastText; // Nulo si aún quedan muchos, o nadie.
+        private int _lastLeft;
+        private int _lastMeters;
+        private bool _lastEnglish;
 
         /// <summary><see cref="FormatAmount"/> con un prefijo, guardado mientras no cambien la cifra (redondeada) ni el idioma.</summary>
         private sealed class AmountText
@@ -140,6 +153,40 @@ namespace GranVia.Gameplay
             {
                 _player = FindAnyObjectByType<FirstPersonPlayer>();
             }
+
+            FindLast();
+        }
+
+        /// <summary>Los últimos vivos: cuántos quedan y a cuántos metros está el más cercano. La distancia baja al ir hacia él.</summary>
+        private void FindLast()
+        {
+            if (Time.time < _nextNearest)
+            {
+                return;
+            }
+
+            _nextNearest = Time.time + NearestEvery;
+            if (_player == null || !CrowdCommands.TryGetPopulation(out CrowdPopulation population) || population.Alive <= 0
+                || population.Alive > population.Spawned * LastFraction
+                || CrowdCommands.CollectNearestAgents(_player.transform.position, 5000f, _last) == 0)
+            {
+                _lastText = null;
+                return;
+            }
+
+            int left = _last.Count;
+            int meters = Mathf.Max(1, Mathf.RoundToInt(Mathf.Sqrt(_last[0].DistanceSq)));
+            if (_lastText != null && left == _lastLeft && meters == _lastMeters && _lastEnglish == Loc.English)
+            {
+                return;
+            }
+
+            _lastLeft = left;
+            _lastMeters = meters;
+            _lastEnglish = Loc.English;
+            _lastText = left == 1
+                ? Loc.T($"Queda uno, a {meters} m", $"One left, {meters} m away")
+                : Loc.T($"Quedan {left}, el más cercano a {meters} m", $"{left} left, the nearest {meters} m away");
         }
 
         private void OnSoulsGained(double amount)
@@ -271,6 +318,10 @@ namespace GranVia.Gameplay
             HudPainter.Text(new Rect(crowdIcon.x + 24f * u, crowdIcon.y - 13f * u, 300f * u, 26f * u),
                 DeadLine(population.Dead, population.Spawned),
                 20f, TextAnchor.MiddleLeft, HudPainter.Bone, FontStyle.Bold, TextShadow);
+            if (_lastText != null && population.Alive > 0)
+            {
+                HudPainter.Text(new Rect(41f * u, 192f * u, 360f * u, 24f * u), _lastText, 18f, TextAnchor.MiddleLeft, TextViolet, FontStyle.Bold, TextShadow);
+            }
         }
     }
 }

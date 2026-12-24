@@ -238,6 +238,7 @@ namespace GranVia.Gameplay
                     if ((Time.time - _lastDeathTime >= delayAfterLastDeath && soulsLanded) || _phaseTime > delayAfterLastDeath + 6f)
                     {
                         BuildSummary();
+                        UpgradeTreeMenu.Instance?.SetOpen(false); // Antes de soltar el ratón: al cerrarse, el árbol lo captura.
                         GameInput.Cinematic = true;
                         GameInput.MenuOpen = true;
                         Cursor.lockState = CursorLockMode.None;
@@ -264,7 +265,7 @@ namespace GranVia.Gameplay
                 case Phase.Wandering:
                     _black = Mathf.Clamp01(1f - _phaseTime / 2f);
                     UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
-                    if (keyboard != null && keyboard.enterKey.wasPressedThisFrame)
+                    if (keyboard != null && keyboard.enterKey.wasPressedThisFrame && !GameInput.MenuOpen && !GameInput.WheelOpen)
                     {
                         Restart();
                     }
@@ -367,7 +368,7 @@ namespace GranVia.Gameplay
 
         private void BuildSummary()
         {
-            float total = Time.time - _runStart;
+            float total = _quarterTimes[3] >= 0f ? _quarterTimes[3] : Time.time - _runStart; // Hasta el último: lo que se pasee después no cuenta.
             int upgradeLevels = 0;
             UpgradeSystem upgrades = UpgradeSystem.Instance;
             if (upgrades != null && upgrades.Catalog != null)
@@ -430,9 +431,9 @@ namespace GranVia.Gameplay
             // Todo en píxeles de pantalla, medido para 1080 de alto (HudPainter.Unit).
             bool repaint = Event.current.type == EventType.Repaint;
             float u = HudPainter.Unit;
-            if (_phase == Phase.Wandering && repaint && !FirstPersonPlayer.FreeCameraActive)
+            if (_phase == Phase.Wandering && repaint && !GameInput.MenuOpen && !FirstPersonPlayer.FreeCameraActive)
             {
-                HudPainter.Text(new Rect(0f, Screen.height - 76f * u, Screen.width, 26f * u), Loc.T("[Intro] volver a empezar", "[Enter] start again"), 17f, TextAnchor.MiddleCenter,
+                HudPainter.Text(new Rect(0f, Screen.height - 76f * u, Screen.width, 26f * u), Loc.T("[Intro] volver a empezar de cero", "[Enter] start again from scratch"), 17f, TextAnchor.MiddleCenter,
                     HudPainter.WithAlpha(HudPainter.Bone, 0.6f), FontStyle.Italic);
             }
 
@@ -570,7 +571,7 @@ namespace GranVia.Gameplay
 
                 MenuStyle.Text(restart, Loc.T("Volver a empezar", "Start again"), TextAnchor.MiddleCenter, _buttonLit[0], buttons, FontStyle.Bold);
                 MenuStyle.Text(wander, Loc.T("Seguir paseando", "Keep wandering"), TextAnchor.MiddleCenter, _buttonLit[1], buttons, FontStyle.Bold);
-                HudPainter.Text(new Rect(0f, restart.yMax + 20f * u, Screen.width, 28f * u), Loc.T("Si sigues paseando, la calle se queda vacía y a oscuras. [Intro] para volver a empezar.", "If you keep wandering, the street stays empty and dark. [Enter] to start again."),
+                HudPainter.Text(new Rect(0f, restart.yMax + 20f * u, Screen.width, 28f * u), Loc.T("Se empieza de cero, sin almas ni mejoras. Si sigues paseando, la calle se queda vacía y a oscuras, y [Intro] vuelve a empezar.", "You start from scratch, with no souls or upgrades. If you keep wandering, the street stays empty and dark, and [Enter] starts again."),
                     19f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.BoneDim, 0.8f * buttons), FontStyle.Italic);
             }
 
