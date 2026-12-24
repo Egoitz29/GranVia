@@ -61,7 +61,18 @@ namespace GranVia.Crowd
         private static readonly string[] CasualHats = { "Gorra", "Gorra", "Gorro", "Gorro", "Boina", "Panama" };
         private static readonly string[] DressHats = { "Pamela", "Pamela", "Boina", "Panama", "Gorro" };
         private static readonly string[] CoatHats = { "Bombin", "Bombin", "Chistera", "Boina", "Gorro", "Gorro" };
-        private static readonly string[] Beards = { "Bigote", "Manillar", "Perilla", "Poblada" };
+
+        // La poblada, dos veces: solo sale con el cuello despejado, y así no hay menos que antes en la calle.
+        private static readonly string[] Beards = { "Bigote", "Manillar", "Perilla", "Poblada", "Poblada" };
+
+        /// <summary>Las que no llegan al cuello: con <see cref="HighNeck"/>, las otras se hunden en la ropa.</summary>
+        private static readonly string[] ShortBeards = { "Bigote", "Manillar" };
+
+        /// <summary>Lo que sube hasta la barbilla.</summary>
+        private static readonly HashSet<string> HighNeck = new HashSet<string>
+        {
+            "Extra_Bufanda", "Torso_Abrigo", "Torso_Traje", "Torso_Jersey",
+        };
 
         /// <summary>
         /// Prendas de abrigo: nunca salen con una de <see cref="SummerWear"/>. Lo que no está en ninguna de las dos listas
@@ -85,8 +96,14 @@ namespace GranVia.Crowd
             "Extra_Bufanda", "Extra_Mochila", "Torso_Sudadera", "Torso_Jersey",
         };
 
-        /// <summary>De manga larga y sin nada en el cuello que la bufanda tape (capucha, cuello vuelto, corbata).</summary>
-        private static readonly string[] ScarfOutfits = { "Abrigo", "Falda", "Cuadros", "Marinera" };
+        /// <summary>
+        /// De manga larga y sin nada en el cuello que la bufanda tape (capucha, cuello vuelto, corbata). El abrigo tampoco:
+        /// sus solapas la atraviesan.
+        /// </summary>
+        private static readonly string[] ScarfOutfits = { "Falda", "Cuadros", "Marinera" };
+
+        /// <summary>Lo que aumenta la bufanda en esas prendas, para que se vean tantas como cuando la llevaba el abrigo.</summary>
+        private const float ScarfBoost = 4f / 3f;
 
         /// <summary>El señor del bombín de siempre: el único que hay con la variedad apagada.</summary>
         private static readonly string[] Classic =
@@ -197,9 +214,10 @@ namespace GranVia.Crowd
             var names = new List<string> { "Cuerpo_Base", "Torso_" + outfit };
 
             // Lo primero, el complemento: con bufanda, las demás prendas se eligen a juego. La mochila no pega con el traje.
-            if (random.NextFloat() < odds.Accessory)
+            bool scarf = ScarfOutfits.Contains(outfit);
+            if (random.NextFloat() < odds.Accessory * (scarf ? ScarfBoost : 1f))
             {
-                if (ScarfOutfits.Contains(outfit))
+                if (scarf)
                 {
                     names.Add("Extra_Bufanda");
                 }
@@ -258,7 +276,7 @@ namespace GranVia.Crowd
             names.Add("Boca_" + Pick(ref random, "Susto", "Sonrisa", "Seria"));
             if (!longHair && random.NextFloat() < odds.Beard)
             {
-                names.Add("Barba_" + Pick(ref random, Beards));
+                names.Add("Barba_" + Pick(ref random, names.Any(HighNeck.Contains) ? ShortBeards : Beards));
             }
 
             if (random.NextFloat() < odds.Glasses)
