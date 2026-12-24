@@ -49,16 +49,18 @@ namespace GranVia.Gameplay
             int count = hour >= 12 ? 12 : Mathf.Min(hour, 4);
             for (int i = 0; i < count; i++)
             {
-                Play(_bell, 0.5f);
+                Play(_bell, 0.5f, 0f);
                 yield return new WaitForSeconds(1.15f);
             }
         }
 
-        private void Play(AudioClip clip, float volume)
+        /// <param name="vary">Cuánto cambian el tono y el volumen de una vez a otra (0 = nada).</param>
+        private void Play(AudioClip clip, float volume, float vary = 0.05f)
         {
             if (clip != null)
             {
-                _source.PlayOneShot(clip, volume);
+                _source.pitch = 1f + Random.Range(-vary, vary);
+                _source.PlayOneShot(clip, volume * (1f - Random.Range(0f, 2f * vary)));
             }
         }
 
