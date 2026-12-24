@@ -44,6 +44,11 @@ namespace GranVia.Gameplay
         public static readonly Color Blood = Hex(0x7A1C1A);
         public static readonly Color BloodDeep = Hex(0x4E1215);
 
+        // El cuerpo del humo y su media luna, y cuánto brilla el filo de color: iguales en todos los efectos de la casa.
+        private static readonly Color SmokeBody = Hex(0x2A2236);
+        private static readonly Color SmokeShade = Hex(0x6A5A86);
+        private const float EdgeGlow = 1.4f;
+
         public static Color Hex(int rgb, float alpha = 1f)
         {
             return new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, alpha);
@@ -168,7 +173,25 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Sistemas compartidos
 
+        private const int DropCapacity = 1200;
+        private const int PuffCapacity = 600;
+
+        /// <summary>
+        /// Con el sistema más lleno que esto, cada efecto suelta menos partículas (hasta <see cref="CrowdedShare"/>). Sin ello, al
+        /// llegar al tope los golpes nuevos no se veían hasta que se apagaban los viejos.
+        /// </summary>
+        private const float CrowdedFrom = 0.6f;
+        private const float CrowdedShare = 0.35f;
+
+        /// <summary>Desde aquí (m) una gota no llega a un píxel: no se lanza.</summary>
+        private const float DropSight = 100f;
+
         private static InkFx _instance;
+        private int _countedFrame = -1;
+        private int _dropsAlive;
+        private int _puffsAlive;
+        private Vector3 _eye;
+        private bool _hasEye;
         private ParticleSystem _drops;
         private ParticleSystem _puffSystem;
         private Material _dropMaterial;
@@ -222,19 +245,19 @@ namespace GranVia.Gameplay
             _dropMaterial.SetFloat("_Lit", 0.35f);
             // Humo de la Muerte: cuerpo de tinta violácea y un filo fino del color de cada bocanada (violeta en la
             // Sombra, cian en el aura) que no se apaga de noche. La media luna de abajo, más oscura.
-            _puffMaterial = PaintedSmoke("Humo de tinta", Hex(0x6A5A86), 1f, Ink);
+            _puffMaterial = PaintedSmoke("Humo de tinta", SmokeShade, 1f, Ink);
             _puffMaterial.SetFloat("_Lit", 0.5f);
             _puffMaterial.SetFloat("_EdgeFromVertex", 1f);
-            _puffMaterial.SetColor("_BodyColor", Hex(0x2A2236));
+            _puffMaterial.SetColor("_BodyColor", SmokeBody);
             _puffMaterial.SetFloat("_EdgeWidth", 0.045f);
-            _puffMaterial.SetFloat("_EdgeGlow", 1.25f);
+            _puffMaterial.SetFloat("_EdgeGlow", EdgeGlow);
             _strokeMaterial = Painted("Pincelada", Stroke);
             _strokeMaterial.SetFloat("_Edge", 1f);
             _strokeMaterial.SetFloat("_EdgeWidth", 0.07f);
-            _strokeMaterial.SetFloat("_EdgeGlow", 1.6f);
+            _strokeMaterial.SetFloat("_EdgeGlow", EdgeGlow);
             _strokeMaterial.mainTextureScale = new Vector2(1f, 1f);
             _strokeMaterial.renderQueue = 2470;
-            _poolMaterial = FloorDecal("Charco de tinta", PoolShape, ShadowViolet, 1f, 1.4f);
+            _poolMaterial = FloorDecal("Charco de tinta", PoolShape, ShadowViolet, 1f, EdgeGlow);
             _poolMaterial.SetFloat("_EdgeWidth", 0.022f); // La rampa de PoolShape es suave: filo fino.
 
             // Pisadas en el charco: una onda tumbada (aro de tinta con filo del color de cada una) y unas gotas.
@@ -243,15 +266,15 @@ namespace GranVia.Gameplay
             _stepMaterial.SetFloat("_EdgeFromVertex", 1f);
             _stepMaterial.SetColor("_BodyColor", Ink);
             _stepMaterial.SetFloat("_EdgeWidth", 0.12f);
-            _stepMaterial.SetFloat("_EdgeGlow", 1.3f);
+            _stepMaterial.SetFloat("_EdgeGlow", EdgeGlow);
             _stepMaterial.renderQueue = 2465; // Encima del charco (2460), debajo de las pinceladas.
             _steps = NewSystem("Pisadas de tinta", _stepMaterial, 800, 0f);
             ParticleSystemRenderer stepRenderer = _steps.GetComponent<ParticleSystemRenderer>();
             stepRenderer.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
-            SetFade(_steps, 0.25f);
+            SetFade(_steps, 0.35f, 0.12f); // Como el humo: brota, aguanta y se come desde el borde.
             SetSize(_steps, new AnimationCurve(new Keyframe(0f, 0.3f, 3f, 3f), new Keyframe(1f, 1f, 0f, 0f)));
 
-            _drops = NewSystem("Gotas de tinta", _dropMaterial, 1200, 1.15f);
+            _drops = NewSystem("Gotas de tinta", _dropMaterial, DropCapacity, 1.15f);
             ParticleSystemRenderer dropRenderer = _drops.GetComponent<ParticleSystemRenderer>();
             dropRenderer.renderMode = ParticleSystemRenderMode.Stretch;
             dropRenderer.velocityScale = 0.03f;
@@ -260,7 +283,7 @@ namespace GranVia.Gameplay
             SetFade(_drops, 0.65f);
             SetSize(_drops, AnimationCurve.Linear(0f, 1f, 1f, 0.55f));
 
-            _puffSystem = NewSystem("Humo de tinta", _puffMaterial, 600, -0.05f);
+            _puffSystem = NewSystem("Humo de tinta", _puffMaterial, PuffCapacity, -0.05f);
             SetFade(_puffSystem, 0.35f, 0.12f);
             SetSize(_puffSystem, AnimationCurve.EaseInOut(0f, 0.55f, 1f, 1.25f));
             UsePuffSheet(_puffSystem);
@@ -311,6 +334,32 @@ namespace GranVia.Gameplay
             Splash(feet + Vector3.up * 0.08f, Vector3.up, UnityEngine.Random.Range(1, 4), new Vector2(0.8f, 1.8f), new Vector2(0.03f, 0.06f), Ink, 0.7f);
         }
 
+        /// <summary>Cuántas partículas hay vivas y dónde está la cámara, una vez por fotograma.</summary>
+        private void CountAlive()
+        {
+            if (_countedFrame == Time.frameCount)
+            {
+                return;
+            }
+
+            _countedFrame = Time.frameCount;
+            _dropsAlive = _drops.particleCount;
+            _puffsAlive = _puffSystem.particleCount;
+            Camera view = Camera.main;
+            _hasEye = view != null;
+            _eye = _hasEye ? view.transform.position : Vector3.zero;
+        }
+
+        /// <summary>Cuántas de las <paramref name="wanted"/> se lanzan según lo lleno que esté el sistema. Una o dos, siempre que quepan.</summary>
+        private static int Allowed(int wanted, ref int alive, int capacity)
+        {
+            float crowd = Mathf.InverseLerp(CrowdedFrom, 1f, alive / (float)capacity);
+            int count = wanted <= 2 ? wanted : Mathf.Max(2, Mathf.RoundToInt(wanted * Mathf.Lerp(1f, CrowdedShare, crowd)));
+            count = Mathf.Clamp(count, 0, Mathf.Max(0, capacity - alive));
+            alive += count;
+            return count;
+        }
+
         /// <summary>Gotas que saltan (de tinta, de sangre...) y caen. color en sRGB.</summary>
         public void Splash(Vector3 position, Vector3 up, int count, Vector2 speed, Vector2 size, Color color, float spread = 0.8f)
         {
@@ -319,6 +368,13 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            CountAlive();
+            if (_hasEye && (position - _eye).sqrMagnitude > DropSight * DropSight)
+            {
+                return;
+            }
+
+            count = Allowed(count, ref _dropsAlive, DropCapacity);
             var emit = new ParticleSystem.EmitParams();
             for (int i = 0; i < count; i++)
             {
@@ -327,7 +383,7 @@ namespace GranVia.Gameplay
                 emit.velocity = direction * UnityEngine.Random.Range(speed.x, speed.y);
                 emit.startSize = UnityEngine.Random.Range(size.x, size.y);
                 emit.startLifetime = UnityEngine.Random.Range(0.45f, 0.85f);
-                emit.startColor = color;
+                emit.startColor = Color.Lerp(color, Ink, UnityEngine.Random.value * 0.25f); // Unas más hundidas en tinta que otras.
                 emit.rotation = UnityEngine.Random.Range(0f, 360f);
                 _drops.Emit(emit, 1);
             }
@@ -341,6 +397,8 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            CountAlive();
+            count = Allowed(count, ref _puffsAlive, PuffCapacity);
             var emit = new ParticleSystem.EmitParams();
             for (int i = 0; i < count; i++)
             {
@@ -431,7 +489,7 @@ namespace GranVia.Gameplay
             size.size = new ParticleSystem.MinMaxCurve(1f, curve);
         }
 
-        /// <summary>Cada bocanada coge al azar una de las cuatro formas de <see cref="Puffs"/>.</summary>
+        /// <summary>Cada bocanada coge al azar una de las cuatro formas de <see cref="Puffs"/>, y la mitad salen en espejo: ocho dibujos.</summary>
         public static void UsePuffSheet(ParticleSystem system)
         {
             ParticleSystem.TextureSheetAnimationModule sheet = system.textureSheetAnimation;
@@ -442,6 +500,7 @@ namespace GranVia.Gameplay
             sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
             sheet.startFrame = new ParticleSystem.MinMaxCurve(0f, 3.999f);
             sheet.cycleCount = 1;
+            system.GetComponent<ParticleSystemRenderer>().flip = new Vector3(0.5f, 0f, 0f);
         }
 
         // ------------------------------------------------------------ Dibujo de formas
@@ -759,8 +818,13 @@ namespace GranVia.Gameplay
         private MaterialPropertyBlock _block;
         private Color _glow;
         private bool _released;
-        private Vector3[] _points;
-        private Gradient _gradient;
+        private Vector3[] _directions;
+        private float _paintedStrength = -1f;
+
+        // Compartidos por todos los anillos: se rellenan y se entregan en el momento (el LineRenderer se queda con una copia).
+        private static readonly Vector3[] Points = new Vector3[Segments + 1];
+        private static Gradient _gradient;
+        private static AnimationCurve _brush;
 
         private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
         private static readonly int TintId = Shader.PropertyToID("_Tint");
@@ -784,16 +848,24 @@ namespace GranVia.Gameplay
             _startAngle = UnityEngine.Random.Range(0f, 360f);
             _wobbleSeed = UnityEngine.Random.Range(0f, 100f);
             _line.positionCount = Segments + 1;
-            _line.widthCurve = new AnimationCurve(
+            _brush ??= new AnimationCurve(
                 new Keyframe(0f, 0.25f), new Keyframe(0.08f, 1f), new Keyframe(0.7f, 0.95f), new Keyframe(0.93f, 0.7f), new Keyframe(1f, 0.1f));
+            _line.widthCurve = _brush;
             _line.widthMultiplier = width;
+
+            // Los colores no cambian en toda la vida del anillo.
             _block = new MaterialPropertyBlock();
+            _block.SetColor(EdgeColorId, _glow);
+            _block.SetColor(TintId, InkFx.Ink);
+            _line.SetPropertyBlock(_block);
 
             // Altura del suelo bajo el borde, una vez.
             _ground = new float[Segments + 1];
+            _directions = new Vector3[Segments + 1];
             for (int i = 0; i <= Segments; i++)
             {
-                Vector3 edge = center + Direction(i) * radius;
+                _directions[i] = Direction(i);
+                Vector3 edge = center + _directions[i] * radius;
                 _ground[i] = Physics.Raycast(edge + Vector3.up * 3f, Vector3.down, out RaycastHit hit, 10f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                     && hit.rigidbody == null
                     ? hit.point.y - center.y
@@ -844,32 +916,33 @@ namespace GranVia.Gameplay
             // Se traza de una pasada: los puntos aún no pintados se quedan en la punta del pincel.
             int drawn = Mathf.Max(2, Mathf.CeilToInt(Segments * Mathf.Clamp01(draw * 1.15f)));
             float time = Time.time;
-            _points ??= new Vector3[Segments + 1];
             for (int i = 0; i <= Segments; i++)
             {
                 int k = Mathf.Min(i, drawn);
                 float wobble = 1f + 0.035f * Mathf.Sin(k * 0.45f + _wobbleSeed) + 0.02f * Mathf.Sin(k * 1.3f + _wobbleSeed * 2f + time * 1.5f);
                 float lift = _ground[k] * (radius / Mathf.Max(_radius, 0.01f)) + 0.05f;
-                _points[i] = _center + Direction(k) * (radius * wobble) + Vector3.up * lift;
+                Points[i] = _center + _directions[k] * (radius * wobble) + Vector3.up * lift;
             }
 
-            _line.SetPositions(_points); // De una vez: antes eran 73 llamadas a SetPosition por anillo y frame.
+            _line.SetPositions(Points); // De una vez: antes eran 73 llamadas a SetPosition por anillo y frame.
 
             // El alfa se come la pincelada: las cerdas del final se secan antes que las del principio.
             // El degradado y sus claves se reutilizan (colorGradient copia los valores): antes eran tres objetos nuevos por frame.
+            // Mientras aguanta, no cambia: no se vuelve a poner.
             float strength = 1f - fade;
-            _gradient ??= new Gradient();
-            AlphaKeys[0] = new GradientAlphaKey(0.8f * strength, 0f);
-            AlphaKeys[1] = new GradientAlphaKey(strength, 0.15f);
-            AlphaKeys[2] = new GradientAlphaKey(0.9f * strength, 0.75f);
-            AlphaKeys[3] = new GradientAlphaKey(0.45f * strength, 1f);
-            _gradient.SetKeys(ColorKeys, AlphaKeys);
-            _line.colorGradient = _gradient;
-            _line.textureScale = new Vector2(Mathf.Max(1f, 2f * Mathf.PI * radius / (_width * 5f)), 1f);
+            if (strength != _paintedStrength)
+            {
+                _paintedStrength = strength;
+                _gradient ??= new Gradient();
+                AlphaKeys[0] = new GradientAlphaKey(0.8f * strength, 0f);
+                AlphaKeys[1] = new GradientAlphaKey(strength, 0.15f);
+                AlphaKeys[2] = new GradientAlphaKey(0.9f * strength, 0.75f);
+                AlphaKeys[3] = new GradientAlphaKey(0.45f * strength, 1f);
+                _gradient.SetKeys(ColorKeys, AlphaKeys);
+                _line.colorGradient = _gradient;
+            }
 
-            _block.SetColor(EdgeColorId, _glow);
-            _block.SetColor(TintId, InkFx.Ink);
-            _line.SetPropertyBlock(_block);
+            _line.textureScale = new Vector2(Mathf.Max(1f, 2f * Mathf.PI * radius / (_width * 5f)), 1f);
         }
     }
 }

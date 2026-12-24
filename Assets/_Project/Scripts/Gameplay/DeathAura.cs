@@ -9,7 +9,7 @@ namespace GranVia.Gameplay
     /// Aura al caminar (T9): la gente que pasa cerca de la Muerte cae sola. Cada
     /// <see cref="Interval"/> segundos muere un peatón al azar (vivo y sin marcar) a menos de
     /// <see cref="Radius"/> del jugador. Empieza apagada (radio 0) y se desbloquea con las mejoras.
-    /// Solo actúa en primera persona; las muertes dan almas y contagian como cualquier otra.
+    /// Solo actúa en primera persona; las muertes dan almas, pero no contagian (eso es de la magia).
     /// Cada pulso se ve como un ensō de tinta con filo turquesa (<see cref="InkFx"/>).
     /// </summary>
     [DefaultExecutionOrder(-10)]
@@ -38,6 +38,17 @@ namespace GranVia.Gameplay
         private FirstPersonPlayer _player;
         private float _nextPulse;
         private uint _pulseCount;
+
+        /// <summary>Con el aura muy subida, el humo de los pies solo sale en estas víctimas de cada pulso.</summary>
+        private const int MaxMarks = 10;
+
+        /// <summary>En qué parte de la apertura llega el anillo al borde (se abre rápido al principio): ahí brota el humo.</summary>
+        private const float RimShare = 0.6f;
+
+        private bool _wispsPending;
+        private float _wispsAt;
+        private Vector3 _wispsCenter;
+        private float _wispsRadius;
 
         public static DeathAura Instance { get; private set; }
 
@@ -85,6 +96,11 @@ namespace GranVia.Gameplay
 
         private void Update()
         {
+            if (_wispsPending && Time.time >= _wispsAt)
+            {
+                RaiseWisps();
+            }
+
             if (!IsActive)
             {
                 _nextPulse = Time.time + interval; // Al desbloquearla no mata nada en el primer frame.
@@ -120,7 +136,11 @@ namespace GranVia.Gameplay
                     break;
                 }
 
-                MarkVictim(feet);
+                if (i < MaxMarks)
+                {
+                    MarkVictim(feet);
+                }
+
                 killed++;
             }
 
@@ -146,8 +166,25 @@ namespace GranVia.Gameplay
                 center = hit.point;
             }
 
+            InkFx.Instance.Enso(center, Mathf.Min(0.4f, radius * 0.2f), radius, pulseWidth, pulseColor, pulseExpandTime, 0.06f, pulseFadeTime);
+            if (_wispsPending)
+            {
+                RaiseWisps(); // Pulsos muy seguidos: el humo del anterior no se pierde.
+            }
+
+            _wispsPending = true;
+            _wispsAt = Time.time + pulseExpandTime * RimShare;
+            _wispsCenter = center;
+            _wispsRadius = radius;
+        }
+
+        /// <summary>El humo que levanta el anillo al llegar al borde.</summary>
+        private void RaiseWisps()
+        {
+            _wispsPending = false;
             InkFx ink = InkFx.Instance;
-            ink.Enso(center, Mathf.Min(0.4f, radius * 0.2f), radius, pulseWidth, pulseColor, pulseExpandTime, 0.06f, pulseFadeTime);
+            Vector3 center = _wispsCenter;
+            float radius = _wispsRadius;
             int wisps = Mathf.Clamp(Mathf.RoundToInt(radius * 0.8f), 3, 8);
             for (int i = 0; i < wisps; i++)
             {
