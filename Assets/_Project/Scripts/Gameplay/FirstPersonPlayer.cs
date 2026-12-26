@@ -131,8 +131,7 @@ namespace GranVia.Gameplay
             set => _speedMultiplier = Mathf.Max(0.1f, value);
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<FirstPersonPlayer>() != null)
             {

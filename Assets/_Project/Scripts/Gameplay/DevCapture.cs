@@ -104,7 +104,7 @@ namespace GranVia.Gameplay
                 string folder = Path.GetFullPath(Path.Combine(Application.dataPath, "..", Folder));
                 Directory.CreateDirectory(folder);
                 File.WriteAllText(Path.Combine(folder, "playmode.txt"), $"En Play: frame {Time.frameCount}\n");
-                new GameObject(nameof(DevCapture)).AddComponent<DevCapture>();
+                DontDestroyOnLoad(new GameObject(nameof(DevCapture)).AddComponent<DevCapture>().gameObject); // Sigue al pasar del menú a un mapa.
             }
         }
 
@@ -120,7 +120,7 @@ namespace GranVia.Gameplay
 
             // Esperar a que exista la multitud y a que todo se haya creado.
             float deadline = Time.realtimeSinceStartup + 60f;
-            while (Time.realtimeSinceStartup < deadline
+            while (Time.realtimeSinceStartup < deadline && MainMenu.Instance == null
                    && (!CrowdCommands.TryGetPopulation(out CrowdPopulation population) || population.Spawned <= 0
                        || UpgradeSystem.Instance == null || SoulBank.Instance == null || UpgradeTreeMenu.Instance == null))
             {
@@ -190,6 +190,35 @@ namespace GranVia.Gameplay
             UpgradeSystem upgrades = UpgradeSystem.Instance;
             switch (parts[0].ToLowerInvariant())
             {
+                case "menu": // menu partida N MUERTOS [TOTAL] (de mentira; -1 = sin partida) | menu entrar N [ya] | menu volver [ya] (con «ya», sin esperar) | menu portada|mapas|borrar|ajustes [N] : el menú de inicio (abrir antes su escena)
+                    if (parts[1] == "partida")
+                    {
+                        MainMenu.Instance.DebugGame((int)Number(parts[2]), (int)Number(parts[3]), parts.Length > 4 ? (int)Number(parts[4]) : 50000);
+                    }
+                    else if (parts[1] == "entrar" || parts[1] == "volver")
+                    {
+                        if (parts[1] == "entrar")
+                        {
+                            GameFlow.EnterMap(GameMap.All[(int)Number(parts[2])], 0f, false);
+                        }
+                        else
+                        {
+                            GameFlow.ReturnToMenu();
+                        }
+
+                        while (GameFlow.Busy && parts[parts.Length - 1] != "ya")
+                        {
+                            yield return null;
+                        }
+                    }
+                    else
+                    {
+                        MainMenu.Instance.DebugShow(parts[1], parts.Length > 2 ? (int)Number(parts[2]) : 0);
+                    }
+
+                    yield return new WaitForSecondsRealtime(1f);
+                    break;
+
                 case "souls":
                     double souls = double.Parse(parts[1], CultureInfo.InvariantCulture);
                     SoulBank.Instance.LoadState(souls, Math.Max(souls, SoulBank.Instance.TotalEarned));
@@ -360,18 +389,18 @@ namespace GranVia.Gameplay
                     if (parts[1] == "clic" || parts[1] == "clicdcho")
                     {
                         UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, new UnityEngine.InputSystem.LowLevel.MouseState().WithButton(parts[1] == "clic" ? UnityEngine.InputSystem.LowLevel.MouseButton.Left : UnityEngine.InputSystem.LowLevel.MouseButton.Right));
-                        yield return new WaitForSeconds(hold);
+                        yield return new WaitForSecondsRealtime(hold);
                         UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, new UnityEngine.InputSystem.LowLevel.MouseState());
                     }
                     else
                     {
                         var key = (UnityEngine.InputSystem.Key)System.Enum.Parse(typeof(UnityEngine.InputSystem.Key), parts[1]);
                         UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(key));
-                        yield return new WaitForSeconds(hold);
+                        yield return new WaitForSecondsRealtime(hold);
                         UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState());
                     }
 
-                    yield return new WaitForSeconds(parts.Length > 3 ? float.Parse(parts[3], CultureInfo.InvariantCulture) : 0.6f);
+                    yield return new WaitForSecondsRealtime(parts.Length > 3 ? float.Parse(parts[3], CultureInfo.InvariantCulture) : 0.6f);
                     Log($"pulsar {parts[1]}: ratón {Cursor.lockState}, arma {Arsenal.Instance.Current}, balas {Arsenal.Instance.GunInfo.ammo}, granadas {Arsenal.Instance.Grenades}");
                     break;
                 }

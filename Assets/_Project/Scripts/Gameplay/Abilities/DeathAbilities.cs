@@ -130,8 +130,7 @@ namespace GranVia.Gameplay
 
         private static Upgrades.Tree.TreeAudio Bells => Upgrades.UpgradeTreeMenu.Instance != null ? Upgrades.UpgradeTreeMenu.Instance.Audio : null;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<DeathAbilities>() == null)
             {

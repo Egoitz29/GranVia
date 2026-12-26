@@ -330,8 +330,7 @@ namespace GranVia.Gameplay
 
         private Gun CurrentGun => Current == WeaponId.Smg ? _smg : Current == WeaponId.Pistol ? _pistol : null;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<Arsenal>() == null)
             {

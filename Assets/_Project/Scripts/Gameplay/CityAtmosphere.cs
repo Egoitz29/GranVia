@@ -182,8 +182,7 @@ namespace GranVia.Gameplay
             SnapToCurrent();
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<CityAtmosphere>() == null)
             {

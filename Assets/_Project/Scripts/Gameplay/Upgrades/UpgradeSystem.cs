@@ -39,8 +39,7 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Se lanza al comprar una mejora o cargar otro progreso.</summary>
         public event Action Changed;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<UpgradeSystem>() != null)
             {

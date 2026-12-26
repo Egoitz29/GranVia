@@ -159,8 +159,7 @@ namespace GranVia.Gameplay
         /// <summary>Cuánto (m) puede estirarse el brazo más allá de su posición de tocar para llegar al objetivo.</summary>
         public float MaxStretch => maxStretch;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<DeathArmView>() == null)
             {

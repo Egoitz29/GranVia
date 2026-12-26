@@ -8,7 +8,7 @@ using UnityEngine.InputSystem.Controls;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// La pantalla de ajustes (<see cref="GameSettings"/>), sin saber quién la abre: ahora el menú de pausa. Quien la use llama a
+    /// La pantalla de ajustes (<see cref="GameSettings"/>), sin saber quién la abre: el menú de pausa y el de inicio. Quien la use llama a
     /// <see cref="Open"/>, a <see cref="Tick"/> en cada Update mientras <see cref="IsOpen"/> y a <see cref="Draw"/> en OnGUI
     /// (solo en Repaint), con su propio fondo detrás. No depende del tiempo del juego: vale con él parado.
     /// Con el ratón, o con las flechas (o WASD) e Intro; Esc vuelve.
@@ -63,7 +63,7 @@ namespace GranVia.Gameplay
 
         public bool IsOpen { get; private set; }
 
-        private static TreeAudio Audio => UpgradeTreeMenu.Instance != null ? UpgradeTreeMenu.Instance.Audio : null;
+        private static TreeAudio Audio => UpgradeTreeMenu.Instance != null ? UpgradeTreeMenu.Instance.Audio : MainMenu.Instance != null ? MainMenu.Instance.Audio : null;
 
         public void Open()
         {

@@ -41,8 +41,7 @@ namespace GranVia.Gameplay
         private float _alive = -1f;
         private float _nextMoan;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<CityAmbience>() == null)
             {

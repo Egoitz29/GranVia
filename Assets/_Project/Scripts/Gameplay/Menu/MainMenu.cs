@@ -1,0 +1,791 @@
+using System;
+using System.Collections.Generic;
+using GranVia.Gameplay.Upgrades.Tree;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace GranVia.Gameplay
+{
+    /// <summary>
+    /// Menú de inicio (escena <c>Menu</c>): la portada, con la ciudad de la última partida detrás, y la elección de mapa, con
+    /// una ficha por ciudad que se apaga según los muertos que lleva. Con el ratón, o con las flechas (o WASD) e Intro; Esc
+    /// vuelve. Los ajustes son los de la pausa (<see cref="SettingsPanel"/>).
+    /// Entrar en un mapa y volver aquí es cosa de <see cref="GameFlow"/>.
+    /// </summary>
+    public sealed class MainMenu : MonoBehaviour
+    {
+        private const float FadeSeconds = 0.22f;
+        private const float Left = 150f;
+        private const float RowStep = 66f;
+        private const float RowSize = 40f;
+        private const float RowsTop = 590f;
+        private const float CardWidth = 480f;
+        private const float CardHeight = 660f;
+        private const float CardGap = 42f;
+        private const float CardTop = 230f;
+        private const float ActionStep = 50f;
+        private const float ActionSize = 32f;
+        private static readonly Color Night = new Color(0.022f, 0.018f, 0.022f); // El fondo del árbol.
+
+        private enum Screens
+        {
+            Cover,
+            Maps,
+        }
+
+        private enum Row
+        {
+            Continue,
+            Play,
+            Settings,
+            Quit,
+        }
+
+        private enum Action
+        {
+            Start,
+            Continue,
+            Restart,
+            ConfirmRestart,
+            CancelRestart,
+        }
+
+        /// <summary>Un mapa: su escena, sus fotos y la partida que tiene.</summary>
+        private sealed class City
+        {
+            public GameMap Map;
+            public Vector2 Focus; // Lo que se ve de la foto en la ficha.
+            public MenuPhotos Photos;
+            public bool HasGame;
+            public int Dead;
+            public int Total;
+            public DateTime SavedAt;
+            public float Lit; // 1 = elegida.
+
+            public string Name => Map.Name;
+
+            public float Darkness => HasGame && Total > 0 ? Mathf.Clamp01((float)Dead / Total) : 0f;
+
+            public bool Finished => HasGame && Total > 0 && Dead >= Total;
+        }
+
+        private readonly City[] _cities =
+        {
+            new City { Map = GameMap.All[0], Focus = new Vector2(0.5f, 0.5f) },
+            new City { Map = GameMap.All[1], Focus = new Vector2(0.5f, 0.5f) },
+            new City { Map = GameMap.All[2], Focus = new Vector2(0.24f, 0.5f) },
+        };
+
+        private readonly List<Row> _rows = new List<Row>();
+        private readonly List<Action> _actions = new List<Action>();
+        private readonly float[] _rowLit = new float[4];
+        private readonly float[] _actionLit = new float[4];
+        private readonly SettingsPanel _settings = new SettingsPanel();
+        private TreeAudio _audio;
+        private Screens _screen;
+        private float _appear;
+        private float _mapsAmount;
+        private float _settingsAmount;
+        private int _row;
+        private int _city;
+        private int _action;
+        private bool _confirming;
+        private int _pressed = -1;
+        private Vector2 _lastPointer;
+
+        public static MainMenu Instance { get; private set; }
+
+        internal TreeAudio Audio => _audio;
+
+        private void Awake()
+        {
+            Instance = this;
+            _audio = new TreeAudio(gameObject);
+            StartCoroutine(_audio.Build());
+            foreach (City city in _cities)
+            {
+                city.Photos = new MenuPhotos(city.Map.Scene);
+            }
+
+            Refresh();
+        }
+
+        private void Start()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void OnDestroy()
+        {
+            foreach (City city in _cities)
+            {
+                city.Photos?.Dispose();
+            }
+
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
+        /// <summary>Lee qué partidas hay. En las capturas no: se ponen de mentira (<see cref="DebugGame"/>).</summary>
+        private void Refresh()
+        {
+            foreach (City city in _cities)
+            {
+                if (!DevCapture.Active && SaveGame.TryGetSummary(city.Map.Scene, out SaveGame.Summary summary))
+                {
+                    city.HasGame = true;
+                    city.Dead = summary.Dead;
+                    city.Total = summary.Total;
+                    city.SavedAt = summary.SavedAt;
+                }
+            }
+
+            int last = LastPlayed;
+            _city = Mathf.Max(0, last);
+            FillRows();
+            FillActions();
+        }
+
+        /// <summary>El mapa de la última partida que queda por acabar, o -1.</summary>
+        private int LastPlayed
+        {
+            get
+            {
+                int last = -1;
+                for (int i = 0; i < _cities.Length; i++)
+                {
+                    if (_cities[i].HasGame && !_cities[i].Finished && (last < 0 || _cities[i].SavedAt > _cities[last].SavedAt))
+                    {
+                        last = i;
+                    }
+                }
+
+                return last;
+            }
+        }
+
+        private void FillRows()
+        {
+            _rows.Clear();
+            if (LastPlayed >= 0)
+            {
+                _rows.Add(Row.Continue);
+            }
+
+            _rows.Add(Row.Play);
+            _rows.Add(Row.Settings);
+            _rows.Add(Row.Quit);
+            _row = 0;
+        }
+
+        private void FillActions()
+        {
+            _actions.Clear();
+            City city = _cities[_city];
+            if (_confirming)
+            {
+                _actions.Add(Action.CancelRestart); // Primero la que no borra nada.
+                _actions.Add(Action.ConfirmRestart);
+            }
+            else if (!city.HasGame)
+            {
+                _actions.Add(Action.Start);
+            }
+            else
+            {
+                if (!city.Finished)
+                {
+                    _actions.Add(Action.Continue);
+                }
+
+                _actions.Add(Action.Restart);
+            }
+
+            _action = 0;
+        }
+
+        // ------------------------------------------------------------ Elegir
+
+        private void Choose(Row row)
+        {
+            switch (row)
+            {
+                case Row.Continue:
+                    Play(LastPlayed, false);
+                    break;
+
+                case Row.Play:
+                    _screen = Screens.Maps;
+                    _confirming = false;
+                    FillActions();
+                    _audio.Open();
+                    break;
+
+                case Row.Settings:
+                    _settings.Open();
+                    _audio.Hover();
+                    break;
+
+                case Row.Quit:
+#if UNITY_EDITOR
+                    UnityEditor.EditorApplication.isPlaying = false;
+#else
+                    Application.Quit();
+#endif
+                    break;
+            }
+        }
+
+        private void Choose(Action action)
+        {
+            switch (action)
+            {
+                case Action.Start:
+                case Action.Continue:
+                    Play(_city, false);
+                    break;
+
+                case Action.Restart:
+                case Action.CancelRestart:
+                    _confirming = action == Action.Restart;
+                    FillActions();
+                    _audio.Hover();
+                    break;
+
+                case Action.ConfirmRestart:
+                    Play(_city, true);
+                    break;
+            }
+        }
+
+        private void Play(int city, bool fromScratch)
+        {
+            _audio.Buy(0);
+            GameFlow.EnterMap(_cities[city].Map, _cities[city].Darkness, fromScratch);
+        }
+
+        private void Back()
+        {
+            if (_confirming)
+            {
+                _confirming = false;
+                FillActions();
+                _audio.Hover();
+                return;
+            }
+
+            if (_screen == Screens.Maps)
+            {
+                _screen = Screens.Cover;
+                _city = Mathf.Max(0, LastPlayed); // De fondo, la ciudad de «Continuar».
+                _audio.Close();
+            }
+        }
+
+        private void SelectCity(int city)
+        {
+            if (city != _city)
+            {
+                _city = city;
+                _confirming = false;
+                FillActions();
+                _audio.Hover();
+            }
+        }
+
+        // ------------------------------------------------------------ Ratón y teclado
+
+        private void Update()
+        {
+            Keyboard keyboard = Keyboard.current;
+            Mouse mouse = Mouse.current;
+            if (GameFlow.Busy)
+            {
+                _pressed = -1; // Entrando en un mapa: ya no se elige nada.
+            }
+            else if (_settings.IsOpen)
+            {
+                _settings.Tick(keyboard, mouse);
+                _lastPointer = Pointer(mouse);
+                _pressed = -1;
+            }
+            else
+            {
+                TickKeyboard(keyboard);
+                TickMouse(mouse);
+            }
+
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            _appear = Mathf.MoveTowards(_appear, 1f, dt / 0.9f);
+            _mapsAmount = Mathf.MoveTowards(_mapsAmount, _screen == Screens.Maps ? 1f : 0f, dt / FadeSeconds);
+            _settingsAmount = Mathf.MoveTowards(_settingsAmount, _settings.IsOpen ? 1f : 0f, dt / FadeSeconds);
+            for (int i = 0; i < _rowLit.Length; i++)
+            {
+                _rowLit[i] = Mathf.MoveTowards(_rowLit[i], i == _row ? 1f : 0f, dt * 10f);
+                _actionLit[i] = Mathf.MoveTowards(_actionLit[i], i == _action ? 1f : 0f, dt * 10f);
+            }
+
+            for (int i = 0; i < _cities.Length; i++)
+            {
+                _cities[i].Lit = Mathf.MoveTowards(_cities[i].Lit, i == _city ? 1f : 0f, dt * 6f);
+            }
+        }
+
+        private void TickKeyboard(Keyboard keyboard)
+        {
+            if (keyboard == null)
+            {
+                return;
+            }
+
+            if (keyboard.escapeKey.wasPressedThisFrame)
+            {
+                Back();
+                return;
+            }
+
+            bool enter = keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame;
+            int down = Step(keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame,
+                keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame);
+            int right = Step(keyboard.rightArrowKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame,
+                keyboard.leftArrowKey.wasPressedThisFrame || keyboard.aKey.wasPressedThisFrame);
+            if (_screen == Screens.Cover)
+            {
+                if (enter)
+                {
+                    Choose(_rows[_row]);
+                }
+                else if (down != 0)
+                {
+                    Pick(ref _row, (_row + down + _rows.Count) % _rows.Count);
+                }
+            }
+            else if (enter)
+            {
+                Choose(_actions[_action]);
+            }
+            else if (right != 0)
+            {
+                SelectCity((_city + right + _cities.Length) % _cities.Length);
+            }
+            else if (down != 0)
+            {
+                Pick(ref _action, (_action + down + _actions.Count) % _actions.Count);
+            }
+        }
+
+        private static int Step(bool forward, bool back) => (forward ? 1 : 0) - (back ? 1 : 0);
+
+        private void Pick(ref int selected, int value)
+        {
+            if (selected != value)
+            {
+                selected = value;
+                _audio.Hover();
+            }
+        }
+
+        // Lo que hay bajo el ratón en los mapas: 0..2 las fichas, 10.. las opciones de la elegida, 100 volver.
+        private const int ActionTarget = 10;
+        private const int BackTarget = 100;
+
+        private void TickMouse(Mouse mouse)
+        {
+            if (mouse == null)
+            {
+                return;
+            }
+
+            Vector2 pointer = Pointer(mouse);
+            if (Time.timeSinceLevelLoad < 0.5f)
+            {
+                _lastPointer = pointer; // Al llegar, el ratón quieto donde se quedó no elige nada (podría caer en «Salir»).
+            }
+
+            int hover = _screen == Screens.Cover ? RowAt(pointer) : TargetAt(pointer);
+
+            // Un ratón quieto no le quita la selección al teclado.
+            if (hover >= 0 && (pointer - _lastPointer).sqrMagnitude > 1f)
+            {
+                if (_screen == Screens.Cover)
+                {
+                    Pick(ref _row, hover);
+                }
+                else if (hover < ActionTarget && !_confirming)
+                {
+                    SelectCity(hover);
+                }
+                else if (hover >= ActionTarget && hover < BackTarget)
+                {
+                    Pick(ref _action, hover - ActionTarget);
+                }
+            }
+
+            _lastPointer = pointer;
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                _pressed = hover;
+            }
+
+            if (mouse.leftButton.wasReleasedThisFrame)
+            {
+                bool chosen = hover >= 0 && hover == _pressed;
+                _pressed = -1;
+                if (!chosen)
+                {
+                    return;
+                }
+
+                if (_screen == Screens.Cover)
+                {
+                    Choose(_rows[hover]);
+                }
+                else if (hover == BackTarget)
+                {
+                    _confirming = false;
+                    Back();
+                }
+                else if (hover >= ActionTarget)
+                {
+                    Choose(_actions[hover - ActionTarget]);
+                }
+                else
+                {
+                    SelectCity(hover);
+                }
+            }
+        }
+
+        private int RowAt(Vector2 pointer)
+        {
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                if (RowRect(i).Contains(pointer))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private int TargetAt(Vector2 pointer)
+        {
+            if (BackRect.Contains(pointer))
+            {
+                return BackTarget;
+            }
+
+            for (int i = 0; i < _actions.Count; i++)
+            {
+                if (ActionRect(i).Contains(pointer))
+                {
+                    return ActionTarget + i;
+                }
+            }
+
+            for (int i = 0; i < _cities.Length; i++)
+            {
+                if (CardRect(i).Contains(pointer))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private static Vector2 Pointer(Mouse mouse)
+        {
+            Vector2 raw = mouse != null ? mouse.position.ReadValue() : Vector2.zero;
+            return new Vector2(raw.x, Screen.height - raw.y);
+        }
+
+        // ------------------------------------------------------------ Medidas
+
+        // La altura manda; en pantallas más estrechas que 16:9 se encoge para que quepan las tres fichas.
+        private static float U => Mathf.Min(HudPainter.Unit, Screen.width / 1700f);
+
+        private static float Middle => 0.5f * Screen.height;
+
+        private static float Y(float design) => Middle + (design - 540f) * U;
+
+        private static Rect RowRect(int row) => new Rect((Left - 40f) * U, Y(RowsTop + row * RowStep), 520f * U, 60f * U);
+
+        private static Rect CardRect(int card)
+        {
+            float width = 3f * CardWidth + 2f * CardGap;
+            return new Rect(0.5f * Screen.width + (card * (CardWidth + CardGap) - 0.5f * width) * U, Y(CardTop), CardWidth * U, CardHeight * U);
+        }
+
+        private Rect ActionRect(int action)
+        {
+            Rect card = CardRect(_city);
+            float bottom = card.yMax - 26f * U;
+            return new Rect(card.x, bottom - (_actions.Count - action) * ActionStep * U, card.width, ActionStep * U);
+        }
+
+        private static Rect BackRect => new Rect(0.5f * Screen.width - 120f * U, Y(CardTop + CardHeight + 46f), 240f * U, 52f * U);
+
+        // ------------------------------------------------------------ Dibujo
+
+        private void OnGUI()
+        {
+            GUI.depth = -20;
+            if (Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
+            float appear = Mathf.SmoothStep(0f, 1f, _appear);
+            float settings = Mathf.SmoothStep(0f, 1f, _settingsAmount);
+            float maps = Mathf.SmoothStep(0f, 1f, _mapsAmount);
+            DrawBackground(maps, settings);
+
+            float menu = appear * Mathf.SmoothStep(0f, 1f, 1f - 2f * _settingsAmount);
+            DrawCover(menu * Mathf.SmoothStep(0f, 1f, 1f - 2f * _mapsAmount));
+            DrawMaps(menu * Mathf.SmoothStep(0f, 1f, 2f * _mapsAmount - 1f));
+            _settings.Draw(Mathf.SmoothStep(0f, 1f, 2f * _settingsAmount - 1f));
+
+            if (appear < 1f)
+            {
+                Shade(new Rect(0f, 0f, Screen.width, Screen.height), 1f - appear);
+            }
+        }
+
+        private static void Shade(Rect rect, float alpha)
+        {
+            Color color = HudPainter.WithAlpha(Night, alpha);
+            MenuPhotos.Gradient(rect, color, color, false);
+        }
+
+        /// <summary>La ciudad elegida llenando la pantalla, acercándose y alejándose muy despacio.</summary>
+        private void DrawBackground(float maps, float settings)
+        {
+            var screen = new Rect(0f, 0f, Screen.width, Screen.height);
+            float time = Time.unscaledTime;
+            float zoom = 1.07f + 0.03f * Mathf.Sin(time * 0.09f);
+            var focus = new Vector2(0.5f + 0.015f * Mathf.Sin(time * 0.06f), 0.5f);
+            for (int i = 0; i < _cities.Length; i++)
+            {
+                City city = _cities[i];
+                if (i == _city || city.Lit > 0f)
+                {
+                    city.Photos.Draw(screen, city.Darkness, focus, zoom, 1f, i == _city ? 1f : city.Lit);
+                }
+            }
+
+            Shade(screen, 0.82f * Mathf.Max(maps, settings));
+            float side = 0.94f * (1f - Mathf.Max(maps, settings));
+            float flat = 0.2f * Screen.width; // Oscuro del todo bajo el menú y luego se abre a la ciudad.
+            MenuPhotos.Gradient(new Rect(0f, 0f, flat, Screen.height), HudPainter.WithAlpha(Night, side), HudPainter.WithAlpha(Night, 0.86f * side), false);
+            MenuPhotos.Gradient(new Rect(flat, 0f, 0.4f * Screen.width, Screen.height), HudPainter.WithAlpha(Night, 0.86f * side), HudPainter.WithAlpha(Night, 0f), false);
+            MenuPhotos.Gradient(new Rect(0f, 0.72f * Screen.height, Screen.width, 0.28f * Screen.height), HudPainter.WithAlpha(Night, 0f), HudPainter.WithAlpha(Night, 0.6f), true);
+        }
+
+        private void DrawCover(float alpha)
+        {
+            if (alpha <= 0f)
+            {
+                return;
+            }
+
+            float u = U;
+            float scale = u / HudPainter.Unit;
+            DrawLogo(alpha, u, scale);
+            int last = LastPlayed;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                Rect row = RowRect(i);
+                float lit = _rowLit[i];
+                float x = Left * u + 14f * lit * u;
+                if (HudPainter.Begin())
+                {
+                    HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(x - 28f * u, row.center.y), 14f * u, HudPainter.WithAlpha(HudPainter.Violet, 0.95f * lit * alpha));
+                    HudPainter.End();
+                }
+
+                string label = Label(_rows[i]);
+                HudPainter.Text(new Rect(x, row.y, row.width, row.height), label, RowSize * scale, TextAnchor.MiddleLeft,
+                    HudPainter.WithAlpha(Color.Lerp(HudPainter.Bone, HudPainter.BoneWarm, lit), Mathf.Lerp(0.78f, 1f, lit) * alpha));
+                if (_rows[i] == Row.Continue)
+                {
+                    City city = _cities[last];
+                    float after = x + HudPainter.Measure(label, RowSize * scale).x + 24f * u;
+                    HudPainter.Text(new Rect(after, row.y + 4f * u, row.width, row.height), $"{city.Name} · {Deaths(city.Dead)}", 25f * scale, TextAnchor.MiddleLeft,
+                        HudPainter.WithAlpha(HudPainter.Violet, 0.95f * alpha), FontStyle.Italic);
+                }
+            }
+        }
+
+        /// <summary>El logo de la tienda: «Gazillion» en hueso y «Souls» en violeta, en su recuadro un poco torcido.</summary>
+        private static void DrawLogo(float alpha, float u, float scale)
+        {
+            HudPainter.Text(new Rect(Left * u, Y(180f), 800f * u, 150f * u), "Gazillion", 138f * scale, TextAnchor.MiddleLeft,
+                HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Bold);
+
+            const float Tilt = -3f;
+            var center = new Vector2((Left + 235f) * u, Y(418f));
+            if (HudPainter.Begin())
+            {
+                HudPainter.Glow(center, new Vector2(720f, 330f) * u, HudPainter.WithAlpha(HudPainter.VioletDeep, 0.28f * alpha), 1f);
+                HudPainter.Sprite(TreeSprite.White, center, new Vector2(480f, 168f) * u, HudPainter.WithAlpha(HudPainter.Ink, 0.82f * alpha), Tilt);
+                HudPainter.Frame(center, new Vector2(240f, 84f) * u, Tilt, 5f * u, HudPainter.WithAlpha(HudPainter.Violet, alpha));
+                HudPainter.Frame(center, new Vector2(229f, 73f) * u, Tilt, 1.8f * u, HudPainter.WithAlpha(HudPainter.VioletDeep, alpha));
+                HudPainter.End();
+            }
+
+            Matrix4x4 previous = GUI.matrix;
+            GUIUtility.RotateAroundPivot(Tilt, center);
+            HudPainter.Text(new Rect(center.x - 300f * u, center.y - 90f * u, 600f * u, 190f * u), "Souls", 142f * scale, TextAnchor.MiddleCenter,
+                HudPainter.WithAlpha(HudPainter.Violet, alpha), FontStyle.Bold);
+            GUI.matrix = previous;
+        }
+
+        private void DrawMaps(float alpha)
+        {
+            if (alpha <= 0f)
+            {
+                return;
+            }
+
+            float u = U;
+            float scale = u / HudPainter.Unit;
+            HudPainter.Text(new Rect(0f, Y(90f), Screen.width, 90f * u), Loc.T("Elige ciudad", "Choose a city"), 64f * scale, TextAnchor.MiddleCenter,
+                HudPainter.WithAlpha(HudPainter.Bone, alpha), FontStyle.Bold);
+            for (int i = 0; i < _cities.Length; i++)
+            {
+                DrawCard(i, alpha, u, scale);
+            }
+
+            HudPainter.Text(BackRect, Loc.T("Volver", "Back"), 30f * scale, TextAnchor.MiddleCenter,
+                HudPainter.WithAlpha(HudPainter.Bone, (BackRect.Contains(_lastPointer) ? 1f : 0.65f) * alpha));
+        }
+
+        private void DrawCard(int index, float alpha, float u, float scale)
+        {
+            City city = _cities[index];
+            Rect card = CardRect(index);
+            float lit = Mathf.SmoothStep(0f, 1f, city.Lit);
+            bool chosen = index == _city;
+            city.Photos.Draw(card, city.Darkness, city.Focus, 1f + 0.05f * lit, Mathf.Lerp(0.5f, 1f, lit), alpha);
+
+            // Sombra abajo, para el texto; más alta en la elegida, que lleva las opciones.
+            float shade = Mathf.Lerp(300f, 430f, lit) * u;
+            MenuPhotos.Gradient(new Rect(card.x, card.yMax - shade, card.width, 0.55f * shade), HudPainter.WithAlpha(Night, 0f), HudPainter.WithAlpha(Night, 0.88f * alpha), true);
+            MenuPhotos.Gradient(new Rect(card.x, card.yMax - 0.45f * shade, card.width, 0.45f * shade), HudPainter.WithAlpha(Night, 0.88f * alpha), HudPainter.WithAlpha(Night, 0.96f * alpha), true);
+
+            // El texto sube para dejar sitio a las opciones.
+            float lift = lit * (_actions.Count * ActionStep + 24f) * u;
+            float bottom = card.yMax - 36f * u - (chosen ? lift : 0f);
+            float inset = 34f * u;
+            if (HudPainter.Begin())
+            {
+                HudPainter.Frame(card.center, 0.5f * card.size, 0f, Mathf.Lerp(1.4f, 3f, lit) * u,
+                    HudPainter.WithAlpha(Color.Lerp(HudPainter.BoneDim, HudPainter.Violet, lit), Mathf.Lerp(0.45f, 1f, lit) * alpha));
+                HudPainter.Bar(new Vector2(card.x + inset, bottom - 4f * u), card.width - 2f * inset, city.Darkness, 3.2f * u,
+                    Color.Lerp(HudPainter.VioletDeep, HudPainter.Violet, lit), alpha);
+                if (chosen)
+                {
+                    for (int i = 0; i < _actions.Count; i++)
+                    {
+                        Rect row = ActionRect(i);
+                        float half = 0.5f * HudPainter.Measure(Label(_actions[i]), ActionSize * scale).x + (20f + 6f * _actionLit[i]) * u;
+                        Color mark = HudPainter.WithAlpha(HudPainter.Violet, 0.95f * _actionLit[i] * lit * alpha);
+                        HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(row.center.x - half, row.center.y), 12f * u, mark);
+                        HudPainter.Sprite(TreeSprite.DiamondFace, new Vector2(row.center.x + half, row.center.y), 12f * u, mark);
+                    }
+                }
+
+                HudPainter.End();
+            }
+
+            float bright = Mathf.Lerp(0.75f, 1f, lit) * alpha;
+            var state = new Rect(card.x + inset, bottom - 54f * u, card.width - 2f * inset, 36f * u);
+            HudPainter.Text(new Rect(state.x, state.y - 64f * u, state.width, 64f * u), city.Name, 50f * scale, TextAnchor.MiddleLeft,
+                HudPainter.WithAlpha(HudPainter.BoneWarm, bright), FontStyle.Bold);
+            HudPainter.Text(state, chosen && _confirming ? Loc.T($"Se borrarán {Deaths(city.Dead)}", $"{Deaths(city.Dead)} will be erased") : State(city), 26f * scale,
+                TextAnchor.MiddleLeft, HudPainter.WithAlpha(chosen && _confirming ? HudPainter.Ember : HudPainter.Bone, bright));
+            if (city.HasGame && !city.Finished && !(chosen && _confirming))
+            {
+                HudPainter.Text(state, Percent(city.Darkness), 26f * scale, TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, bright), FontStyle.Bold);
+            }
+
+            if (!chosen)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _actions.Count; i++)
+            {
+                HudPainter.Text(ActionRect(i), Label(_actions[i]), ActionSize * scale, TextAnchor.MiddleCenter,
+                    HudPainter.WithAlpha(Color.Lerp(HudPainter.Bone, HudPainter.BoneWarm, _actionLit[i]), Mathf.Lerp(0.75f, 1f, _actionLit[i]) * lit * alpha));
+            }
+        }
+
+        // ------------------------------------------------------------ Textos
+
+        private static string Deaths(int dead) => dead == 1 ? Loc.T("1 muerto", "1 dead") : Loc.T($"{dead.ToString("N0", Loc.Culture)} muertos", $"{dead.ToString("N0", Loc.Culture)} dead");
+
+        /// <summary>Hacia abajo: el 100 % es solo cuando no queda nadie.</summary>
+        private static string Percent(float darkness) =>
+            darkness < 0.01f ? Loc.T("<1 %", "<1%") : Loc.T($"{Mathf.FloorToInt(100f * darkness)} %", $"{Mathf.FloorToInt(100f * darkness)}%");
+
+        private static string State(City city)
+        {
+            if (!city.HasGame)
+            {
+                return Loc.T("Todos vivos", "Everyone alive");
+            }
+
+            return city.Finished ? Loc.T("No queda nadie", "Nobody left") : Deaths(city.Dead);
+        }
+
+        private static string Label(Row row) => row switch
+        {
+            Row.Continue => Loc.T("Continuar", "Continue"),
+            Row.Play => Loc.T("Jugar", "Play"),
+            Row.Settings => Loc.T("Ajustes", "Settings"),
+            _ => Loc.T("Salir", "Quit"),
+        };
+
+        private static string Label(Action action) => action switch
+        {
+            Action.Start => Loc.T("Empezar", "Start"),
+            Action.Continue => Loc.T("Continuar", "Continue"),
+            Action.Restart => Loc.T("Empezar de cero", "Start over"),
+            Action.ConfirmRestart => Loc.T("Borrar y empezar", "Erase and start"),
+            _ => Loc.T("Dejarlo como está", "Keep it"),
+        };
+
+        // ------------------------------------------------------------ Capturas
+
+        /// <summary>Una partida de mentira en un mapa (0..2), para las capturas. Con <paramref name="dead"/> &lt; 0, ninguna.</summary>
+        internal void DebugGame(int city, int dead, int total)
+        {
+            _cities[city].HasGame = dead >= 0;
+            _cities[city].Dead = Mathf.Max(0, dead);
+            _cities[city].Total = total;
+            _cities[city].SavedAt = DateTime.Now;
+            _city = Mathf.Max(0, LastPlayed);
+            FillRows();
+            FillActions();
+        }
+
+        /// <summary>«portada», «mapas N» (con la ficha N elegida), «borrar N» (con el aviso) o «ajustes», para las capturas.</summary>
+        internal void DebugShow(string screen, int city)
+        {
+            _screen = screen == "mapas" || screen == "borrar" ? Screens.Maps : Screens.Cover;
+            _city = _screen == Screens.Maps ? city : Mathf.Max(0, LastPlayed);
+            _confirming = screen == "borrar";
+            FillActions();
+            if (screen == "ajustes")
+            {
+                _settings.Open();
+            }
+        }
+    }
+}

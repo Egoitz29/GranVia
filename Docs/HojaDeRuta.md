@@ -329,6 +329,11 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   al salir; F5 guarda, Shift+F9 borra. Al cargar, los muertos se restauran en silencio (repartidos
   al azar: no se guardan sus posiciones) y la luz salta a su hora. Cada mapa tiene su partida
   (`partida_<escena>.json`, ver `SaveFiles.cs`); la única de antes pasa a ser la de la Gran Vía.
+- [x] **T15b.** Menú de inicio (`Menu.unity`, la primera escena del juego). `MainMenu.cs`: portada con la última ciudad
+  jugada y elección de mapa (los tres abiertos), con seguir, empezar de cero y ajustes. `GameFlow.cs`: pantalla de carga,
+  «Volver al menú» (en la pausa y en el final; guarda antes) y creación de lo de cada mapa. Lo que se crea solo al entrar
+  en un mapa va en la lista de `GameFlow.CreateMapObjects`, no en un `RuntimeInitializeOnLoadMethod`, que solo salta al
+  arrancar. Al salir de un mapa se tira el mundo de Entities y se hace otro. Fuera por ahora: mando, logros y créditos.
 - [ ] **T16.** Audio: ciudad viva, campanadas, silencio final. Hay una primera versión generada por código
   (`CityAmbience`, `StreetSounds`); falta oírla jugando y ajustar volúmenes.
 - [ ] **T17.** Balance de la economía (curvas de coste y ritmo de la partida).

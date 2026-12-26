@@ -96,8 +96,7 @@ namespace GranVia.Gameplay
             return _deadText;
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<GameHud>() != null)
             {

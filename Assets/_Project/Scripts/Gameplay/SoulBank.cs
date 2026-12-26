@@ -48,8 +48,7 @@ namespace GranVia.Gameplay
         /// <summary>Se lanza cada vez que cambian las almas disponibles (al ganar o gastar).</summary>
         public event Action<double> SoulsChanged;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<SoulBank>() != null)
             {

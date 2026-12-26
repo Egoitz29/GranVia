@@ -47,8 +47,7 @@ namespace GranVia.Gameplay.Lab
 
         public LabWeapon Current => _weapons.Count > 0 ? _weapons[Index] : null;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<LabArsenal>() == null)
             {

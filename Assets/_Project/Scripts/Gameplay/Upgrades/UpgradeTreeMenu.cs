@@ -272,8 +272,7 @@ namespace GranVia.Gameplay.Upgrades
 
         public bool IsOpen => _open;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<UpgradeTreeMenu>() != null)
             {

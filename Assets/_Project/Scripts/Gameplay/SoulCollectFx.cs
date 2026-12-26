@@ -239,8 +239,7 @@ namespace GranVia.Gameplay
         /// <summary>Almas que acaban de llegar (o que se suman directamente).</summary>
         public event Action<double> Collected;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<SoulCollectFx>() == null)
             {

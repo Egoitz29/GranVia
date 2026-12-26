@@ -118,8 +118,7 @@ namespace GranVia.Gameplay
             return true;
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<SaveGame>() == null)
             {
@@ -372,17 +371,29 @@ namespace GranVia.Gameplay
             }
 
             _startedOver = true;
-            try
-            {
-                SaveFiles.Delete(SavePath);
-            }
-            catch (Exception exception)
-            {
-                Debug.LogWarning($"SaveGame: no se pudo borrar {SavePath}: {exception.Message}");
-            }
+            Delete(Map);
 
             // La partida nueva se guarda en cuanto la calle esté llena otra vez.
             _nextAutosave = Time.time + 5f;
+        }
+
+        /// <summary>Borra la partida de un mapa y su copia sin estar en él (al empezar de cero desde el menú de inicio).</summary>
+        public static void Delete(string map)
+        {
+            if (DevCapture.Active)
+            {
+                return;
+            }
+
+            string path = SaveFiles.PathFor(map);
+            try
+            {
+                SaveFiles.Delete(path);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"SaveGame: no se pudo borrar {path}: {exception.Message}");
+            }
         }
 
         // ------------------------------------------------------------ Aviso en pantalla

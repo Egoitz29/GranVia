@@ -170,8 +170,7 @@ namespace GranVia.Gameplay
         /// <summary>Encargos cumplidos en la partida.</summary>
         public int Completed { get; private set; }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<DeathList>() == null)
             {

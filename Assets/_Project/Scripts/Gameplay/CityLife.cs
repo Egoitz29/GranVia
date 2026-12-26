@@ -33,8 +33,7 @@ namespace GranVia.Gameplay
         private int _lastDead;
         private bool _ready;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<CityLife>() == null)
             {

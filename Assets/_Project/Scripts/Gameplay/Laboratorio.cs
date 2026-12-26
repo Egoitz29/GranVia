@@ -43,8 +43,7 @@ namespace GranVia.Gameplay
 
         public static Laboratorio Instance { get; private set; }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (Active && FindAnyObjectByType<Laboratorio>() == null)
             {

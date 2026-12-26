@@ -29,7 +29,7 @@ namespace GranVia.Core
         public static float Wet { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Reset()
+        public static void Reset()
         {
             SetPeople(1f);
             SetLight(0f, 0f, new Color(0.16f, 0.34f, 0.68f), new Color(0.88f, 0.86f, 0.78f));

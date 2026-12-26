@@ -99,8 +99,7 @@ namespace GranVia.Gameplay
 
         public int StainCount => _stains != null ? _stains.Count : 0;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<BloodStains>() == null)
             {

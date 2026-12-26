@@ -163,8 +163,7 @@ namespace GranVia.Gameplay
             _recoverEnd = _readyTime;
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<ScytheAttack>() != null)
             {

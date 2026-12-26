@@ -23,10 +23,11 @@ namespace GranVia.Gameplay
         {
             Resume,
             Settings,
+            Menu,
             Quit,
         }
 
-        private static readonly Row[] Rows = { Row.Resume, Row.Settings, Row.Quit };
+        private static readonly Row[] Rows = { Row.Resume, Row.Settings, Row.Menu, Row.Quit };
 
         private readonly float[] _highlight = new float[Rows.Length];
         private readonly SettingsPanel _settings = new SettingsPanel();
@@ -43,8 +44,7 @@ namespace GranVia.Gameplay
 
         public static PauseMenu Instance { get; private set; }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<PauseMenu>() == null)
             {
@@ -79,7 +79,11 @@ namespace GranVia.Gameplay
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (_settings.IsOpen)
+            if (GameFlow.Busy)
+            {
+                // Volviendo al menú de inicio: se queda como está hasta que la escena se vaya.
+            }
+            else if (_settings.IsOpen)
             {
                 _settings.Tick(keyboard, Mouse.current);
                 _lastPointer = Pointer(Mouse.current); // Al volver, el ratón quieto no cambia lo elegido.
@@ -155,6 +159,11 @@ namespace GranVia.Gameplay
                     _held = false;
                     _settings.Open();
                     UpgradeTreeMenu.Instance?.Audio?.Open();
+                    break;
+
+                case Row.Menu:
+                    UpgradeTreeMenu.Instance?.Audio?.Close();
+                    GameFlow.ReturnToMenu();
                     break;
 
                 case Row.Quit:
@@ -254,7 +263,7 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Dibujo
 
-        private static float TitleY => Screen.height * 0.5f - 160f * HudPainter.Unit;
+        private static float TitleY => Screen.height * 0.5f - 190f * HudPainter.Unit;
 
         private static Rect RowRect(int row)
         {
@@ -266,6 +275,7 @@ namespace GranVia.Gameplay
         {
             Row.Resume => Loc.T("Continuar", "Resume"),
             Row.Settings => Loc.T("Ajustes", "Settings"),
+            Row.Menu => Loc.T("Volver al menú", "Main menu"),
             _ => Loc.T("Salir del juego", "Quit game"),
         };
 

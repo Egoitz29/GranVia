@@ -72,8 +72,7 @@ namespace GranVia.Gameplay
 
         public bool IsActive => radius > 0f;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<DeathAura>() == null)
             {

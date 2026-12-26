@@ -95,8 +95,7 @@ namespace GranVia.Gameplay
         /// <summary>Segundos que faltan para poder volver a lanzarla (0 o menos: lista).</summary>
         internal float SecondsLeft => _readyTime - Time.time;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void CreateInstance()
+        internal static void CreateInstance()
         {
             if (FindAnyObjectByType<ShadowPower>() == null)
             {
