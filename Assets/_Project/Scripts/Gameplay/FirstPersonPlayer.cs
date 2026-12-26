@@ -201,11 +201,6 @@ namespace GranVia.Gameplay
         {
             Keyboard keyboard = Keyboard.current;
             Mouse mouse = Mouse.current;
-            if (keyboard == null || mouse == null)
-            {
-                return;
-            }
-
             if (_bank == null && SoulBank.Instance != null)
             {
                 _bank = SoulBank.Instance;
@@ -225,7 +220,7 @@ namespace GranVia.Gameplay
                 }
             }
 
-            if (GameInput.DevKeys && keyboard.fKey.wasPressedThisFrame && !GameInput.MenuOpen)
+            if (GameInput.DevKeys && keyboard != null && keyboard.fKey.wasPressedThisFrame && !GameInput.MenuOpen)
             {
                 if (!_firstPerson && keyboard.shiftKey.isPressed)
                 {
@@ -252,7 +247,7 @@ namespace GranVia.Gameplay
 
             if (!GameInput.Paused)
             {
-                HandleMovement(keyboard, Time.deltaTime);
+                HandleMovement(Time.deltaTime);
             }
         }
 
@@ -493,7 +488,7 @@ namespace GranVia.Gameplay
         /// <summary>El ratón solo se suelta en los menús (Esc abre el de pausa, <see cref="PauseMenu"/>); si anda suelto, un clic lo captura.</summary>
         private void HandleCursor(Mouse mouse)
         {
-            if (Cursor.lockState != CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame)
+            if (Cursor.lockState != CursorLockMode.Locked && Application.isFocused && ((mouse != null && mouse.leftButton.wasPressedThisFrame) || Controls.PadActive))
             {
                 SetCursorLocked(true);
             }
@@ -506,21 +501,23 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            Vector2 delta = mouse.delta.ReadValue() * (lookSensitivity * GameSettings.Sensitivity);
+            Vector2 delta = Controls.PadLook;
+            if (mouse != null)
+            {
+                delta += mouse.delta.ReadValue() * (lookSensitivity * GameSettings.Sensitivity);
+            }
+
             _yaw += delta.x;
             _pitch = Mathf.Clamp(_pitch - delta.y, -MaxPitch, MaxPitch);
         }
 
-        private void HandleMovement(Keyboard keyboard, float deltaTime)
+        private void HandleMovement(float deltaTime)
         {
-            var input = new Vector2(
-                (keyboard.dKey.isPressed ? 1f : 0f) - (keyboard.aKey.isPressed ? 1f : 0f),
-                (keyboard.wKey.isPressed ? 1f : 0f) - (keyboard.sKey.isPressed ? 1f : 0f));
-            input = Vector2.ClampMagnitude(input, 1f);
+            Vector2 input = Controls.Move;
 
             // Solo cuenta la orientación horizontal: mirar arriba o abajo no cambia hacia dónde se anda.
             Quaternion facing = Quaternion.Euler(0f, _yaw, 0f);
-            float speed = (keyboard.shiftKey.isPressed ? runSpeed : walkSpeed) * _speedMultiplier * (1f - Mathf.Clamp01(Slowdown));
+            float speed = (Controls.RunHeld ? runSpeed : walkSpeed) * _speedMultiplier * (1f - Mathf.Clamp01(Slowdown));
             Vector3 desired = facing * new Vector3(input.x, 0f, input.y) * speed;
 
             float blend = 1f - Mathf.Exp(-acceleration * deltaTime);
@@ -587,8 +584,8 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            DrawHint(_firstUpgradeReady ? Loc.T("[Tab] elige tu primera mejora", "[Tab] pick your first upgrade") : null,
-                Hint(_noKills ? Loc.T("[Clic] segar a alguien de cerca   ", "[Click] reap someone up close   ") : PrimaryHint(), GeneralHint()));
+            DrawHint(_firstUpgradeReady ? Controls.Hint(Loc.T("[Tab] elige tu primera mejora", "[Tab] pick your first upgrade")) : null,
+                Controls.Hint(Hint(_noKills ? Loc.T("[Clic] segar a alguien de cerca   ", "[Click] reap someone up close   ") : PrimaryHint(), GeneralHint())));
         }
 
         /// <summary>Lo que vale con cualquier cosa en la mano. La rueda solo sale cuando ya hay algo que elegir en ella.</summary>

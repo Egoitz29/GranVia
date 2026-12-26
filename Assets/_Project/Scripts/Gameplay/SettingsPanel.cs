@@ -3,7 +3,6 @@ using GranVia.Gameplay.Upgrades;
 using GranVia.Gameplay.Upgrades.Tree;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.Controls;
 
 namespace GranVia.Gameplay
 {
@@ -31,6 +30,7 @@ namespace GranVia.Gameplay
         {
             Volume,
             Sensitivity,
+            PadSensitivity,
             FieldOfView,
             Screen,
             Resolution,
@@ -85,11 +85,11 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>Ratón y teclado. Al volver con Esc o «Volver», <see cref="IsOpen"/> pasa a false.</summary>
-        public void Tick(Keyboard keyboard, Mouse mouse)
+        public void Tick(Mouse mouse)
         {
             if (_graphics.IsOpen)
             {
-                _graphics.Tick(keyboard, mouse);
+                _graphics.Tick(mouse);
                 _lastPointer = Pointer(mouse);
                 return;
             }
@@ -108,10 +108,7 @@ namespace GranVia.Gameplay
                 RefreshSizes(); // También si se ha cambiado con Alt+Intro.
             }
 
-            if (keyboard != null)
-            {
-                TickKeyboard(keyboard);
-            }
+            TickKeyboard();
 
             if (IsOpen && mouse != null)
             {
@@ -121,30 +118,29 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Teclado
 
-        private void TickKeyboard(Keyboard keyboard)
+        private void TickKeyboard()
         {
-            if (keyboard.escapeKey.wasPressedThisFrame)
+            if (Controls.BackPressed)
             {
                 Close();
                 return;
             }
 
-            // Alt+Intro es de Unity: cambia entre ventana y pantalla completa.
-            if (!keyboard.altKey.isPressed && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
+            if (Controls.AcceptPressed)
             {
                 Activate((Row)_selected);
                 return;
             }
 
-            int step = Pressed(keyboard.downArrowKey, keyboard.sKey) - Pressed(keyboard.upArrowKey, keyboard.wKey);
+            int step = Controls.StepDown;
             if (step != 0)
             {
                 Select((_selected + step + RowCount) % RowCount);
             }
 
             var row = (Row)_selected;
-            int pressed = Pressed(keyboard.rightArrowKey, keyboard.dKey) - Pressed(keyboard.leftArrowKey, keyboard.aKey);
-            int held = Held(keyboard.rightArrowKey, keyboard.dKey) - Held(keyboard.leftArrowKey, keyboard.aKey);
+            int pressed = Controls.StepRight;
+            int held = Controls.HeldRight;
             if (pressed != 0)
             {
                 _nextRepeat = Time.unscaledTime + RepeatDelay;
@@ -156,10 +152,6 @@ namespace GranVia.Gameplay
                 Change(row, held, false);
             }
         }
-
-        private static int Pressed(KeyControl a, KeyControl b) => a.wasPressedThisFrame || b.wasPressedThisFrame ? 1 : 0;
-
-        private static int Held(KeyControl a, KeyControl b) => a.isPressed || b.isPressed ? 1 : 0;
 
         // ------------------------------------------------------------ Ratón
 
@@ -256,7 +248,7 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Cambiar valores
 
-        private static bool IsSlider(Row row) => row == Row.Volume || row == Row.Sensitivity || row == Row.FieldOfView;
+        private static bool IsSlider(Row row) => row == Row.Volume || row == Row.Sensitivity || row == Row.PadSensitivity || row == Row.FieldOfView;
 
         /// <summary>Solo tiene dos valores: cualquier flecha pasa al otro.</summary>
         private static bool IsToggle(Row row) => row == Row.Screen || row == Row.Language || row == Row.Fps || row == Row.Blood;
@@ -294,6 +286,10 @@ namespace GranVia.Gameplay
 
                 case Row.Sensitivity:
                     SetSlider(row, Mathf.Round(GameSettings.Sensitivity * 20f + step) / 20f);
+                    return;
+
+                case Row.PadSensitivity:
+                    SetSlider(row, Mathf.Round(GameSettings.PadSensitivity * 20f + step) / 20f);
                     return;
 
                 case Row.FieldOfView:
@@ -351,6 +347,7 @@ namespace GranVia.Gameplay
                     break;
 
                 case Row.Sensitivity:
+                case Row.PadSensitivity:
                     SetSlider(row, Mathf.Round(Mathf.Lerp(GameSettings.MinSensitivity, GameSettings.MaxSensitivity, t) * 20f) / 20f);
                     break;
 
@@ -371,6 +368,10 @@ namespace GranVia.Gameplay
 
                 case Row.Sensitivity:
                     GameSettings.Sensitivity = value;
+                    break;
+
+                case Row.PadSensitivity:
+                    GameSettings.PadSensitivity = value;
                     break;
 
                 default:
@@ -399,6 +400,7 @@ namespace GranVia.Gameplay
         {
             Row.Volume => GameSettings.Volume,
             Row.Sensitivity => Mathf.InverseLerp(GameSettings.MinSensitivity, GameSettings.MaxSensitivity, GameSettings.Sensitivity),
+            Row.PadSensitivity => Mathf.InverseLerp(GameSettings.MinSensitivity, GameSettings.MaxSensitivity, GameSettings.PadSensitivity),
             _ => Mathf.InverseLerp(GameSettings.MinFieldOfView, GameSettings.MaxFieldOfView, GameSettings.FieldOfView),
         };
 
@@ -450,7 +452,7 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Dibujo
 
-        private static float Top => Screen.height * 0.5f - 379f * HudPainter.Unit;
+        private static float Top => Screen.height * 0.5f - 408f * HudPainter.Unit;
 
         private static Rect RowRect(int row)
         {
@@ -486,6 +488,7 @@ namespace GranVia.Gameplay
         {
             Row.Volume => Loc.T("Volumen general", "Master volume"),
             Row.Sensitivity => Loc.T("Sensibilidad del ratón", "Mouse sensitivity"),
+            Row.PadSensitivity => Loc.T("Sensibilidad del mando", "Controller sensitivity"),
             Row.FieldOfView => Loc.T("Campo de visión", "Field of view"),
             Row.Screen => Loc.T("Pantalla", "Display"),
             Row.Resolution => Loc.T("Resolución", "Resolution"),
@@ -504,6 +507,9 @@ namespace GranVia.Gameplay
                     return $"{Mathf.RoundToInt(GameSettings.Volume * 100f)} %";
                 case Row.Sensitivity:
                     return $"{Mathf.RoundToInt(GameSettings.Sensitivity * 100f)} %";
+
+                case Row.PadSensitivity:
+                    return $"{Mathf.RoundToInt(GameSettings.PadSensitivity * 100f)} %";
                 case Row.FieldOfView:
                     return $"{GameSettings.FieldOfView}°";
                 case Row.Screen:

@@ -178,17 +178,15 @@ namespace GranVia.Gameplay.Lab
         internal static void DriveFromScythe(bool canAct)
         {
             ScytheBoomerang weapon = _instance;
-            Keyboard keyboard = Keyboard.current;
-            Mouse mouse = Mouse.current;
-            if (weapon == null || keyboard == null)
+            if (weapon == null)
             {
                 return;
             }
 
-            bool throwKey = keyboard.qKey.wasPressedThisFrame;
+            bool throwKey = Controls.ScythePressed;
             if (weapon._flight != null)
             {
-                if (throwKey || (mouse != null && mouse.leftButton.wasPressedThisFrame))
+                if (throwKey || Controls.AttackPressed)
                 {
                     weapon._flight.Recall();
                 }

@@ -195,7 +195,6 @@ namespace GranVia.Gameplay
         private void Update()
         {
             HearScythe();
-            Mouse mouse = Mouse.current;
             Camera camera = Camera.main;
 
             // Mientras la mano se estira, el dedo sigue al peatón (que no deja de andar).
@@ -206,16 +205,16 @@ namespace GranVia.Gameplay
             }
 
             // Un clic dado mientras se saca o acabando la recarga no se pierde. Con ella volando, es para llamarla.
-            if (mouse == null || GameInput.MenuOpen || GameInput.WheelOpen || Arsenal.Instance == null || !Arsenal.Instance.WieldsScythe || Lab.ScytheBoomerang.Busy)
+            if (GameInput.MenuOpen || GameInput.WheelOpen || Arsenal.Instance == null || !Arsenal.Instance.WieldsScythe || Lab.ScytheBoomerang.Busy)
             {
                 _swingAsked = 0f;
             }
-            else if (mouse.leftButton.wasPressedThisFrame && Cursor.lockState == CursorLockMode.Locked)
+            else if (Controls.AttackPressed && Cursor.lockState == CursorLockMode.Locked)
             {
                 _swingAsked = Time.time + Arsenal.ClickMemory;
             }
 
-            if (mouse == null || camera == null || GameInput.MenuOpen || Time.time < _readyTime)
+            if (camera == null || GameInput.MenuOpen || Time.time < _readyTime)
             {
                 return;
             }
@@ -225,8 +224,8 @@ namespace GranVia.Gameplay
                 return; // El clic es del arma.
             }
 
-            bool held = holdToReap && mouse.leftButton.isPressed;
-            if (!mouse.leftButton.wasPressedThisFrame && !held && Time.time >= _swingAsked)
+            bool held = holdToReap && Controls.AttackHeld;
+            if (!Controls.AttackPressed && !held && Time.time >= _swingAsked)
             {
                 return;
             }
@@ -257,7 +256,7 @@ namespace GranVia.Gameplay
             _swingAsked = 0f;
             bool started = firstPerson && EnsureArm()
                 ? TryStartTouch(camera, held)
-                : TryReap(camera, mouse, firstPerson);
+                : TryReap(camera, firstPerson);
             if (!started && held)
             {
                 // Manteniendo pulsado sin acertar: no se busca objetivo cada frame (recorre a todos los vivos).
@@ -435,12 +434,11 @@ namespace GranVia.Gameplay
         // ------------------------------------------------------------ Golpe a distancia (cámara libre)
 
         /// <summary>Un golpe. Devuelve false si no ha matado (fallo sin radio): entonces no gasta la recarga.</summary>
-        private bool TryReap(Camera camera, Mouse mouse, bool firstPerson)
+        private bool TryReap(Camera camera, bool firstPerson)
         {
-
-            Vector2 screenPoint = Cursor.lockState == CursorLockMode.Locked
+            Vector2 screenPoint = Cursor.lockState == CursorLockMode.Locked || Mouse.current == null
                 ? new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)
-                : mouse.position.ReadValue();
+                : Mouse.current.position.ReadValue();
             Ray ray = camera.ScreenPointToRay(screenPoint);
 
             // En la cámara libre se puede estar muy lejos: el alcance cuenta solo para el jugador.

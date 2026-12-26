@@ -126,10 +126,9 @@ namespace GranVia.Gameplay
 
         private void Update()
         {
-            Keyboard keyboard = Keyboard.current;
             Mouse mouse = Mouse.current;
-            bool pressed = (keyboard != null && keyboard.eKey.wasPressedThisFrame) || (mouse != null && mouse.middleButton.wasPressedThisFrame);
-            bool held = (keyboard != null && keyboard.eKey.isPressed) || (mouse != null && mouse.middleButton.isPressed);
+            bool pressed = Controls.WheelPressed;
+            bool held = Controls.WheelHeld;
             bool allowed = CanOpen();
             if (!_open && pressed && allowed)
             {
@@ -144,7 +143,7 @@ namespace GranVia.Gameplay
                 Close(true);
             }
 
-            if (_open && mouse != null)
+            if (_open)
             {
                 Point(mouse);
             }
@@ -229,8 +228,14 @@ namespace GranVia.Gameplay
 
         private void Point(Mouse mouse)
         {
-            Vector2 delta = mouse.delta.ReadValue();
+            Vector2 delta = mouse != null ? mouse.delta.ReadValue() : Vector2.zero;
             _pointer = Vector2.ClampMagnitude(_pointer + new Vector2(delta.x, -delta.y), PointerReach); // En pantalla, la Y va hacia abajo.
+            Vector2 stick = Controls.WheelStick;
+            if (stick.magnitude > 0.5f)
+            {
+                _pointer = new Vector2(stick.x, -stick.y).normalized * PointerReach; // La palanca señala, no arrastra.
+            }
+
             if (_pointer.magnitude > PointerDeadZone)
             {
                 float angle = Mathf.Atan2(_pointer.x, -_pointer.y) * Mathf.Rad2Deg;
@@ -243,12 +248,13 @@ namespace GranVia.Gameplay
                 }
             }
 
-            float scroll = mouse.scroll.ReadValue().y;
+            float scroll = mouse != null ? mouse.scroll.ReadValue().y : 0f;
+            int turn = Mathf.Abs(scroll) > 0.01f ? (scroll > 0f ? -1 : 1) : Controls.WheelStep;
             Sector sector = _sectors[_hover];
-            if (Mathf.Abs(scroll) > 0.01f && sector.Owned)
+            if (turn != 0 && sector.Owned)
             {
                 // A la siguiente que se tenga.
-                int step = scroll > 0f ? -1 : 1, count = sector.Choices.Count, index = sector.Index;
+                int step = turn, count = sector.Choices.Count, index = sector.Index;
                 do
                 {
                     index = (index + step + count) % count;

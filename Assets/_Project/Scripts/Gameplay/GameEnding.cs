@@ -57,6 +57,7 @@ namespace GranVia.Gameplay
         private float _buttonsTime; // Segundos desde que han entrado todas.
         private readonly float[] _buttonLit = new float[4];
         private int _buttonHover = -1;
+        private int _padButton; // El elegido con el mando, con los números de SummaryButton.
 
         // El mapa que viene después; null en el último.
         private GameMap _nextMap;
@@ -268,8 +269,7 @@ namespace GranVia.Gameplay
 
                 case Phase.Wandering:
                     _black = Mathf.Clamp01(1f - _phaseTime / 2f);
-                    UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
-                    if (keyboard != null && keyboard.enterKey.wasPressedThisFrame && !GameInput.MenuOpen && !GameInput.WheelOpen)
+                    if (Controls.RestartPressed && !GameInput.MenuOpen && !GameInput.WheelOpen)
                     {
                         Restart();
                     }
@@ -296,7 +296,7 @@ namespace GranVia.Gameplay
         {
             UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
             UnityEngine.InputSystem.Mouse mouse = UnityEngine.InputSystem.Mouse.current;
-            return (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            return Controls.PadAccept || Controls.PadBack || (mouse != null && mouse.leftButton.wasPressedThisFrame)
                    || (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame));
         }
 
@@ -323,6 +323,11 @@ namespace GranVia.Gameplay
                 if (before && _buttonsTime >= ButtonsGuard)
                 {
                     Audio?.Open();
+                    _padButton = _nextMap != null ? 2 : 3; // Nunca de entrada «Volver a empezar», que borra la partida.
+                }
+                else if (!before && Controls.PadActive && !GameFlow.Busy)
+                {
+                    TickPad();
                 }
             }
 
@@ -334,6 +339,59 @@ namespace GranVia.Gameplay
             for (int i = 0; i < _buttonLit.Length; i++)
             {
                 _buttonLit[i] = Mathf.MoveTowards(_buttonLit[i], i == _buttonHover ? 1f : 0f, deltaTime * MenuStyle.HoverRate);
+            }
+        }
+
+        /// <summary>Los botones con el mando: los tres de abajo en fila y, encima, el siguiente mapa.</summary>
+        private void TickPad()
+        {
+            int button = _padButton;
+            int down = Controls.StepDown, right = Controls.StepRight;
+            if (button == 2)
+            {
+                button = down > 0 ? 1 : button;
+            }
+            else if (down < 0 && _nextMap != null)
+            {
+                button = 2;
+            }
+            else if (right != 0)
+            {
+                int column = Mathf.Clamp((button == 3 ? 2 : button) + right, 0, 2);
+                button = column == 2 ? 3 : column;
+            }
+
+            if (button != _padButton)
+            {
+                _padButton = button;
+                Audio?.Hover();
+            }
+
+            if (Controls.PadAccept)
+            {
+                Press(_padButton);
+            }
+        }
+
+        private void Press(int button)
+        {
+            switch (button)
+            {
+                case 0:
+                    Restart();
+                    break;
+
+                case 1:
+                    KeepWandering();
+                    break;
+
+                case 2:
+                    LeaveToNextMap();
+                    break;
+
+                default:
+                    GameFlow.ReturnToMenu();
+                    break;
             }
         }
 
@@ -451,7 +509,7 @@ namespace GranVia.Gameplay
             float u = HudPainter.Unit;
             if (_phase == Phase.Wandering && repaint && !GameInput.MenuOpen && !FirstPersonPlayer.FreeCameraActive)
             {
-                HudPainter.Text(new Rect(0f, Screen.height - 76f * u, Screen.width, 26f * u), Loc.T("[Intro] volver a empezar de cero", "[Enter] start again from scratch"), 17f, TextAnchor.MiddleCenter,
+                HudPainter.Text(new Rect(0f, Screen.height - 76f * u, Screen.width, 26f * u), Controls.Hint(Loc.T("[Intro] volver a empezar de cero", "[Enter] start again from scratch")), 17f, TextAnchor.MiddleCenter,
                     HudPainter.WithAlpha(HudPainter.Bone, 0.6f), FontStyle.Italic);
             }
 
@@ -552,8 +610,8 @@ namespace GranVia.Gameplay
             if (repaint)
             {
                 Vector2 mouse = Event.current.mousePosition;
-                int hover = !active ? -1 : restart.Contains(mouse) ? 0 : wander.Contains(mouse) ? 1 : next.Contains(mouse) ? 2 : menu.Contains(mouse) ? 3 : -1;
-                if (hover >= 0 && hover != _buttonHover)
+                int hover = !active ? -1 : Controls.PadActive ? _padButton : restart.Contains(mouse) ? 0 : wander.Contains(mouse) ? 1 : next.Contains(mouse) ? 2 : menu.Contains(mouse) ? 3 : -1;
+                if (hover >= 0 && hover != _buttonHover && !Controls.PadActive)
                 {
                     Audio?.Hover();
                 }
@@ -608,7 +666,7 @@ namespace GranVia.Gameplay
                 MenuStyle.Text(restart, Loc.T("Volver a empezar", "Start again"), TextAnchor.MiddleCenter, _buttonLit[0], buttons, FontStyle.Bold);
                 MenuStyle.Text(wander, Loc.T("Seguir paseando", "Keep wandering"), TextAnchor.MiddleCenter, _buttonLit[1], buttons, FontStyle.Bold);
                 MenuStyle.Text(menu, Loc.T("Volver al menú", "Main menu"), TextAnchor.MiddleCenter, _buttonLit[3], buttons, FontStyle.Bold);
-                HudPainter.Text(new Rect(0f, restart.yMax + 20f * u, Screen.width, 28f * u), Loc.T("Se empieza de cero, sin almas ni mejoras. Si sigues paseando, la calle se queda vacía y a oscuras, y [Intro] vuelve a empezar.", "You start from scratch, with no souls or upgrades. If you keep wandering, the street stays empty and dark, and [Enter] starts again."),
+                HudPainter.Text(new Rect(0f, restart.yMax + 20f * u, Screen.width, 28f * u), Controls.Hint(Loc.T("Se empieza de cero, sin almas ni mejoras. Si sigues paseando, la calle se queda vacía y a oscuras, y [Intro] vuelve a empezar.", "You start from scratch, with no souls or upgrades. If you keep wandering, the street stays empty and dark, and [Enter] starts again.")),
                     19f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.BoneDim, 0.8f * buttons), FontStyle.Italic);
                 if (_nextMap != null)
                 {

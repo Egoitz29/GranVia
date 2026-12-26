@@ -3,7 +3,6 @@ using GranVia.Gameplay.Upgrades;
 using GranVia.Gameplay.Upgrades.Tree;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.Controls;
 
 namespace GranVia.Gameplay
 {
@@ -69,7 +68,7 @@ namespace GranVia.Gameplay
         // ------------------------------------------------------------ Teclado y ratón
 
         /// <summary>Al volver con Esc o «Volver», <see cref="IsOpen"/> pasa a false.</summary>
-        public void Tick(Keyboard keyboard, Mouse mouse)
+        public void Tick(Mouse mouse)
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             for (int i = 0; i < RowCount; i++)
@@ -80,10 +79,7 @@ namespace GranVia.Gameplay
             _denied = Mathf.MoveTowards(_denied, 0f, dt * MenuStyle.DeniedRate);
             _held = false;
 
-            if (keyboard != null)
-            {
-                TickKeyboard(keyboard);
-            }
+            TickKeyboard();
 
             if (IsOpen && mouse != null)
             {
@@ -91,35 +87,32 @@ namespace GranVia.Gameplay
             }
         }
 
-        private void TickKeyboard(Keyboard keyboard)
+        private void TickKeyboard()
         {
-            if (keyboard.escapeKey.wasPressedThisFrame)
+            if (Controls.BackPressed)
             {
                 Close();
                 return;
             }
 
-            // Alt+Intro es de Unity: cambia entre ventana y pantalla completa.
-            if (!keyboard.altKey.isPressed && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
+            if (Controls.AcceptPressed)
             {
                 Activate(_selected);
                 return;
             }
 
-            int step = Pressed(keyboard.downArrowKey, keyboard.sKey) - Pressed(keyboard.upArrowKey, keyboard.wKey);
+            int step = Controls.StepDown;
             if (step != 0)
             {
                 Select((_selected + step + RowCount) % RowCount);
             }
 
-            int side = Pressed(keyboard.rightArrowKey, keyboard.dKey) - Pressed(keyboard.leftArrowKey, keyboard.aKey);
+            int side = Controls.StepRight;
             if (side != 0)
             {
                 Change(_selected, side);
             }
         }
-
-        private static int Pressed(KeyControl a, KeyControl b) => a.wasPressedThisFrame || b.wasPressedThisFrame ? 1 : 0;
 
         private void TickMouse(Mouse mouse)
         {

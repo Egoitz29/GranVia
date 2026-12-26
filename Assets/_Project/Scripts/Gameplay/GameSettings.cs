@@ -22,6 +22,7 @@ namespace GranVia.Gameplay
         private const string Prefix = "GranVia.Ajustes.";
         private const string VolumeKey = Prefix + "Volumen";
         private const string SensitivityKey = Prefix + "Sensibilidad";
+        private const string PadSensitivityKey = Prefix + "SensibilidadMando";
         private const string FieldOfViewKey = Prefix + "CampoDeVision";
         private const string ShowFpsKey = Prefix + "MostrarFps";
         private const string BloodKey = Prefix + "Sangre";
@@ -30,6 +31,7 @@ namespace GranVia.Gameplay
 
         private static float _volume = 1f;
         private static float _sensitivity = 1f;
+        private static float _padSensitivity = 1f;
         private static int _fieldOfView = DefaultFieldOfView;
         private static bool _showFps;
         private static bool _blood = true;
@@ -57,6 +59,17 @@ namespace GranVia.Gameplay
             {
                 _sensitivity = Mathf.Clamp(value, MinSensitivity, MaxSensitivity);
                 Store(() => PlayerPrefs.SetFloat(SensitivityKey, _sensitivity));
+            }
+        }
+
+        /// <summary>Factor sobre lo rápido que gira la vista la palanca del mando.</summary>
+        public static float PadSensitivity
+        {
+            get => _padSensitivity;
+            set
+            {
+                _padSensitivity = Mathf.Clamp(value, MinSensitivity, MaxSensitivity);
+                Store(() => PlayerPrefs.SetFloat(PadSensitivityKey, _padSensitivity));
             }
         }
 
@@ -103,6 +116,7 @@ namespace GranVia.Gameplay
         {
             _volume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumeKey, 1f));
             _sensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(SensitivityKey, 1f), MinSensitivity, MaxSensitivity);
+            _padSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(PadSensitivityKey, 1f), MinSensitivity, MaxSensitivity);
             _fieldOfView = Mathf.Clamp(PlayerPrefs.GetInt(FieldOfViewKey, DefaultFieldOfView), MinFieldOfView, MaxFieldOfView);
             _showFps = PlayerPrefs.GetInt(ShowFpsKey, 0) != 0;
             _blood = PlayerPrefs.GetInt(BloodKey, 1) != 0;

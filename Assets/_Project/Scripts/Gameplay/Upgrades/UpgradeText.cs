@@ -268,12 +268,12 @@ namespace GranVia.Gameplay.Upgrades
             if (flock > 0f)
             {
                 Line(text, Loc.T("Bandada", "Flock"), FormatStat(UpgradeStat.FlockInterval, flock).ToLower(Culture)
-                    + (upgrades.GetStat(UpgradeStat.FlockCharge) >= 1f ? Loc.T(" · oleada (X)", " · wave (X)") : string.Empty));
+                    + (upgrades.GetStat(UpgradeStat.FlockCharge) >= 1f ? Loc.T(" · oleada", " · wave") + Controls.KeyOnly(" (X)") : string.Empty));
             }
 
-            string spells = upgrades.GetStat(UpgradeStat.ColdBreath) >= 1f ? Loc.T("hálito", "breath") + $" ({DeathAbilities.BreathKey})" : string.Empty;
-            spells += upgrades.GetStat(UpgradeStat.DanseMacabre) >= 1f ? Loc.T(" · danza", " · dance") + $" ({DeathAbilities.DanceKey})" : string.Empty;
-            spells += upgrades.GetStat(UpgradeStat.FinalHour) >= 1f ? Loc.T(" · hora final", " · final hour") + $" ({DeathAbilities.HourKey})" : string.Empty;
+            string spells = upgrades.GetStat(UpgradeStat.ColdBreath) >= 1f ? Loc.T("hálito", "breath") + Controls.KeyOnly($" ({DeathAbilities.BreathKey})") : string.Empty;
+            spells += upgrades.GetStat(UpgradeStat.DanseMacabre) >= 1f ? Loc.T(" · danza", " · dance") + Controls.KeyOnly($" ({DeathAbilities.DanceKey})") : string.Empty;
+            spells += upgrades.GetStat(UpgradeStat.FinalHour) >= 1f ? Loc.T(" · hora final", " · final hour") + Controls.KeyOnly($" ({DeathAbilities.HourKey})") : string.Empty;
             if (spells.Length > 0)
             {
                 Line(text, Loc.T("Conjuros", "Spells"), spells.TrimStart(' ', '·'));

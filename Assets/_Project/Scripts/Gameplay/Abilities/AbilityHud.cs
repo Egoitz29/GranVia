@@ -44,6 +44,16 @@ namespace GranVia.Gameplay
             public string Spanish;
             public string English;
             public string Key; // null = el botón derecho del ratón.
+            public AbilityId Id;
+
+            public string PadKey => Id switch
+            {
+                AbilityId.Shadow => Controls.ShadowKey,
+                AbilityId.Grenade => Controls.GrenadeKey,
+                AbilityId.Scythe => Controls.ScytheKey,
+                _ => null, // Una flecha de la cruceta.
+            };
+
             public UpgradeGlyph Glyph;
             public Func<bool> Shown;
             public Func<float> Left; // Segundos que faltan (0 o menos: lista).
@@ -124,6 +134,10 @@ namespace GranVia.Gameplay
                     Detail = () => Lab.ScytheBoomerang.Busy ? Loc.T("Que vuelva", "Call it back") : null,
                 },
             };
+            for (int i = 0; i < _cards.Length; i++)
+            {
+                _cards[i].Id = (AbilityId)i;
+            }
         }
 
         private void OnDestroy()
@@ -313,10 +327,11 @@ namespace GranVia.Gameplay
                     HudPainter.WithAlpha(HudPainter.Bone, card.Alpha), FontStyle.Bold, GameHud.TextShadow);
             }
 
-            if (card.Key != null)
+            string shown = Controls.PadActive ? card.PadKey : card.Key;
+            if (shown != null)
             {
                 Vector2 key = KeyCenter(card, u);
-                HudPainter.Text(new Rect(key.x - 15f * u, key.y - 13f * u, 30f * u, 26f * u), card.Key, 17f, TextAnchor.MiddleCenter,
+                HudPainter.Text(new Rect(key.x - 15f * u, key.y - 13f * u, 30f * u, 26f * u), shown, shown.Length > 1 ? 14f : 17f, TextAnchor.MiddleCenter,
                     HudPainter.WithAlpha(HudPainter.Bone, (card.Ready ? 1f : 0.6f) * card.Alpha), FontStyle.Bold, 0f);
             }
         }
@@ -380,11 +395,38 @@ namespace GranVia.Gameplay
             HudPainter.Line(new Vector2(center.x - half, y), new Vector2(center.x + half, y), 3f * u, HudPainter.WithAlpha(HudPainter.Violet, alpha));
         }
 
+        /// <summary>El lado de la cruceta que lanza cada habilidad (ver <see cref="Controls"/>).</summary>
+        private static void DrawPadArrow(AbilityId ability, Vector2 center, float u, Color color)
+        {
+            Vector2 way = ability switch
+            {
+                AbilityId.Breath => new Vector2(0f, -1f), // En pantalla, la Y va hacia abajo.
+                AbilityId.Dance => new Vector2(1f, 0f),
+                AbilityId.Wave => new Vector2(0f, 1f),
+                _ => new Vector2(-1f, 0f),
+            };
+            var side = new Vector2(-way.y, way.x);
+            Vector2 tip = center + way * 7f * u;
+            HudPainter.Line(center - way * 7f * u, tip, 2.6f * u, color);
+            HudPainter.Line(tip - (way + side) * 5f * u, tip, 2.6f * u, color);
+            HudPainter.Line(tip - (way - side) * 5f * u, tip, 2.6f * u, color);
+        }
+
         /// <summary>El control: el medallón de las fichas, con un ratón de botón derecho encendido o sitio para la letra.</summary>
         private static void DrawKey(Card card, Vector2 center, float u)
         {
             float alpha = (card.Ready ? 1f : 0.75f) * card.Alpha;
             HudPainter.Medal(center, 30f * u, HudPainter.WithAlpha(HudPainter.MedalFace, card.Alpha), Edge(card, card.Ready ? HudPainter.Violet : HudPainter.Bone, 0.7f));
+            if (Controls.PadActive)
+            {
+                if (card.PadKey == null)
+                {
+                    DrawPadArrow(card.Id, center, u, HudPainter.WithAlpha(HudPainter.Bone, alpha));
+                }
+
+                return;
+            }
+
             if (card.Key != null)
             {
                 return;

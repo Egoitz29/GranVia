@@ -118,9 +118,8 @@ namespace GranVia.Gameplay
 
         private void Update()
         {
-            Mouse mouse = Mouse.current;
             Camera camera = Camera.main;
-            if (mouse == null || camera == null || GameInput.MenuOpen || GameInput.Cinematic || GameInput.WheelOpen)
+            if (camera == null || GameInput.MenuOpen || GameInput.Cinematic || GameInput.WheelOpen)
             {
                 _press = default;
                 return;
@@ -138,7 +137,7 @@ namespace GranVia.Gameplay
             }
 
             Arsenal arsenal = Arsenal.Instance;
-            bool pressed = mouse.rightButton.wasPressedThisFrame;
+            bool pressed = Controls.ShadowPressed;
             if (!IsUnlocked && arsenal != null && arsenal.Current == WeaponId.Lab)
             {
                 pressed = false; // Ahí el clic derecho es también del arma.

@@ -31,6 +31,7 @@ namespace GranVia.Gameplay
         {
             Cover,
             Maps,
+            Credits,
         }
 
         private enum Row
@@ -38,6 +39,7 @@ namespace GranVia.Gameplay
             Continue,
             Play,
             Settings,
+            Credits,
             Quit,
         }
 
@@ -78,13 +80,14 @@ namespace GranVia.Gameplay
 
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<Action> _actions = new List<Action>();
-        private readonly float[] _rowLit = new float[4];
+        private readonly float[] _rowLit = new float[5]; // Una por Row.
         private readonly float[] _actionLit = new float[4];
         private readonly SettingsPanel _settings = new SettingsPanel();
         private TreeAudio _audio;
         private Screens _screen;
         private float _appear;
         private float _mapsAmount;
+        private float _creditsAmount;
         private float _settingsAmount;
         private int _row;
         private int _city;
@@ -177,6 +180,7 @@ namespace GranVia.Gameplay
 
             _rows.Add(Row.Play);
             _rows.Add(Row.Settings);
+            _rows.Add(Row.Credits);
             _rows.Add(Row.Quit);
             _row = 0;
         }
@@ -229,6 +233,11 @@ namespace GranVia.Gameplay
                     _audio.Hover();
                     break;
 
+                case Row.Credits:
+                    _screen = Screens.Credits;
+                    _audio.Open();
+                    break;
+
                 case Row.Quit:
 #if UNITY_EDITOR
                     UnityEditor.EditorApplication.isPlaying = false;
@@ -277,7 +286,7 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            if (_screen == Screens.Maps)
+            if (_screen != Screens.Cover)
             {
                 _screen = Screens.Cover;
                 _city = Mathf.Max(0, LastPlayed); // De fondo, la ciudad de «Continuar».
@@ -300,7 +309,6 @@ namespace GranVia.Gameplay
 
         private void Update()
         {
-            Keyboard keyboard = Keyboard.current;
             Mouse mouse = Mouse.current;
             if (GameFlow.Busy)
             {
@@ -308,23 +316,28 @@ namespace GranVia.Gameplay
             }
             else if (_settings.IsOpen)
             {
-                _settings.Tick(keyboard, mouse);
+                _settings.Tick(mouse);
                 _lastPointer = Pointer(mouse);
                 _pressed = -1;
             }
             else
             {
-                TickKeyboard(keyboard);
+                TickKeyboard();
                 TickMouse(mouse);
             }
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             _appear = Mathf.MoveTowards(_appear, 1f, dt / 0.9f);
             _mapsAmount = Mathf.MoveTowards(_mapsAmount, _screen == Screens.Maps ? 1f : 0f, dt / FadeSeconds);
+            _creditsAmount = Mathf.MoveTowards(_creditsAmount, _screen == Screens.Credits ? 1f : 0f, dt / FadeSeconds);
             _settingsAmount = Mathf.MoveTowards(_settingsAmount, _settings.IsOpen ? 1f : 0f, dt / FadeSeconds);
             for (int i = 0; i < _rowLit.Length; i++)
             {
                 _rowLit[i] = Mathf.MoveTowards(_rowLit[i], i == _row ? 1f : 0f, dt * 10f);
+            }
+
+            for (int i = 0; i < _actionLit.Length; i++)
+            {
                 _actionLit[i] = Mathf.MoveTowards(_actionLit[i], i == _action ? 1f : 0f, dt * 10f);
             }
 
@@ -334,24 +347,17 @@ namespace GranVia.Gameplay
             }
         }
 
-        private void TickKeyboard(Keyboard keyboard)
+        private void TickKeyboard()
         {
-            if (keyboard == null)
-            {
-                return;
-            }
-
-            if (keyboard.escapeKey.wasPressedThisFrame)
+            if (Controls.BackPressed)
             {
                 Back();
                 return;
             }
 
-            bool enter = keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame;
-            int down = Step(keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame,
-                keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame);
-            int right = Step(keyboard.rightArrowKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame,
-                keyboard.leftArrowKey.wasPressedThisFrame || keyboard.aKey.wasPressedThisFrame);
+            bool enter = Controls.AcceptPressed;
+            int down = Controls.StepDown;
+            int right = Controls.StepRight;
             if (_screen == Screens.Cover)
             {
                 if (enter)
@@ -361,6 +367,13 @@ namespace GranVia.Gameplay
                 else if (down != 0)
                 {
                     Pick(ref _row, (_row + down + _rows.Count) % _rows.Count);
+                }
+            }
+            else if (_screen == Screens.Credits)
+            {
+                if (enter)
+                {
+                    Back();
                 }
             }
             else if (enter)
@@ -376,8 +389,6 @@ namespace GranVia.Gameplay
                 Pick(ref _action, (_action + down + _actions.Count) % _actions.Count);
             }
         }
-
-        private static int Step(bool forward, bool back) => (forward ? 1 : 0) - (back ? 1 : 0);
 
         private void Pick(ref int selected, int value)
         {
@@ -479,6 +490,11 @@ namespace GranVia.Gameplay
                 return BackTarget;
             }
 
+            if (_screen == Screens.Credits)
+            {
+                return -1;
+            }
+
             for (int i = 0; i < _actions.Count; i++)
             {
                 if (ActionRect(i).Contains(pointer))
@@ -543,10 +559,12 @@ namespace GranVia.Gameplay
             float appear = Mathf.SmoothStep(0f, 1f, _appear);
             float settings = Mathf.SmoothStep(0f, 1f, _settingsAmount);
             float maps = Mathf.SmoothStep(0f, 1f, _mapsAmount);
-            DrawBackground(maps, settings);
+            float credits = Mathf.SmoothStep(0f, 1f, _creditsAmount);
+            DrawBackground(Mathf.Max(maps, credits), settings);
 
             float menu = appear * Mathf.SmoothStep(0f, 1f, 1f - 2f * _settingsAmount);
-            DrawCover(menu * Mathf.SmoothStep(0f, 1f, 1f - 2f * _mapsAmount));
+            DrawCover(menu * Mathf.SmoothStep(0f, 1f, 1f - 2f * Mathf.Max(_mapsAmount, _creditsAmount)));
+            DrawCredits(menu * Mathf.SmoothStep(0f, 1f, 2f * _creditsAmount - 1f));
             DrawMaps(menu * Mathf.SmoothStep(0f, 1f, 2f * _mapsAmount - 1f));
             _settings.Draw(Mathf.SmoothStep(0f, 1f, 2f * _settingsAmount - 1f));
 
@@ -643,6 +661,38 @@ namespace GranVia.Gameplay
             HudPainter.Text(new Rect(center.x - 300f * u, center.y - 90f * u, 600f * u, 190f * u), "Souls", 142f * scale, TextAnchor.MiddleCenter,
                 HudPainter.WithAlpha(HudPainter.Violet, alpha), FontStyle.Bold);
             GUI.matrix = previous;
+        }
+
+        private void DrawCredits(float alpha)
+        {
+            if (alpha <= 0f)
+            {
+                return;
+            }
+
+            float u = U;
+            float scale = u / HudPainter.Unit;
+            void Line(float y, string text, float size, Color color, FontStyle style = FontStyle.Normal) =>
+                HudPainter.Text(new Rect(0f, Y(y) - 50f * u, Screen.width, 100f * u), text, size * scale, TextAnchor.MiddleCenter, HudPainter.WithAlpha(color, color.a * alpha), style);
+
+            Color dim = HudPainter.WithAlpha(HudPainter.Bone, 0.7f);
+            Line(135f, Loc.T("Créditos", "Credits"), 64f, HudPainter.Bone, FontStyle.Bold);
+            if (HudPainter.Begin())
+            {
+                HudPainter.Ornament(new Vector2(0.5f * Screen.width, Y(197f)), 190f * u, HudPainter.WithAlpha(HudPainter.Violet, 0.6f * alpha));
+                HudPainter.End();
+            }
+
+            Line(290f, Loc.T("Un juego de", "A game by"), 26f, dim, FontStyle.Italic);
+            Line(352f, Loc.T("Egoitz y Mikel", "Egoitz and Mikel"), 58f, HudPainter.BoneWarm, FontStyle.Bold);
+            Line(462f, Loc.T("Letras", "Typefaces"), 26f, dim, FontStyle.Italic);
+            Line(508f, Loc.T("New Rocker, de Pablo Impallari, Brenda Gallo y Rodrigo Fuenzalida", "New Rocker, by Pablo Impallari, Brenda Gallo and Rodrigo Fuenzalida"), 28f, HudPainter.Bone);
+            Line(548f, Loc.T("Grenze, de The Grenze Project Authors (Omnibus-Type)", "Grenze, by The Grenze Project Authors (Omnibus-Type)"), 28f, HudPainter.Bone);
+            Line(588f, Loc.T("Las dos, con licencia SIL Open Font License 1.1", "Both under the SIL Open Font License 1.1"), 22f, dim);
+            Line(676f, Loc.T("Hecho con Unity", "Made with Unity"), 28f, HudPainter.Bone);
+            Line(752f, Loc.T("Si alguien de la calle te suena, es una parodia. Nadie de verdad ha posado para esto.", "If someone on the street looks familiar, it's a parody. Nobody real posed for this."), 24f, dim);
+            Line(822f, Loc.T("Y gracias a los 150.000 que pasaban por allí.", "And thanks to the 150,000 who were just passing by."), 28f, HudPainter.Violet, FontStyle.Italic);
+            HudPainter.Text(BackRect, Loc.T("Volver", "Back"), 30f * scale, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, alpha));
         }
 
         private void DrawMaps(float alpha)
@@ -749,6 +799,7 @@ namespace GranVia.Gameplay
             Row.Continue => Loc.T("Continuar", "Continue"),
             Row.Play => Loc.T("Jugar", "Play"),
             Row.Settings => Loc.T("Ajustes", "Settings"),
+            Row.Credits => Loc.T("Créditos", "Credits"),
             _ => Loc.T("Salir", "Quit"),
         };
 

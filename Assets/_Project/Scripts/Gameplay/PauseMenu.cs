@@ -78,21 +78,20 @@ namespace GranVia.Gameplay
 
         private void Update()
         {
-            Keyboard keyboard = Keyboard.current;
             if (GameFlow.Busy)
             {
                 // Volviendo al menú de inicio: se queda como está hasta que la escena se vaya.
             }
             else if (_settings.IsOpen)
             {
-                _settings.Tick(keyboard, Mouse.current);
+                _settings.Tick(Mouse.current);
                 _lastPointer = Pointer(Mouse.current); // Al volver, el ratón quieto no cambia lo elegido.
             }
             else if (_open)
             {
-                Navigate(keyboard, Mouse.current);
+                Navigate(Mouse.current);
             }
-            else if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && CanOpen())
+            else if ((Controls.PausePressed || Controls.PadLost) && CanOpen())
             {
                 SetOpen(true);
             }
@@ -179,28 +178,24 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Ratón y teclado
 
-        private void Navigate(Keyboard keyboard, Mouse mouse)
+        private void Navigate(Mouse mouse)
         {
-            if (keyboard != null)
+            if (Controls.BackPressed || Controls.PausePressed)
             {
-                if (keyboard.escapeKey.wasPressedThisFrame)
-                {
-                    SetOpen(false);
-                    return;
-                }
+                SetOpen(false);
+                return;
+            }
 
-                if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
-                {
-                    Choose(Rows[_selected]);
-                    return;
-                }
+            if (Controls.AcceptPressed)
+            {
+                Choose(Rows[_selected]);
+                return;
+            }
 
-                int step = (keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame ? 1 : 0)
-                           - (keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame ? 1 : 0);
-                if (step != 0)
-                {
-                    Select((_selected + step + Rows.Length) % Rows.Length);
-                }
+            int step = Controls.StepDown;
+            if (step != 0)
+            {
+                Select((_selected + step + Rows.Length) % Rows.Length);
             }
 
             if (mouse == null)

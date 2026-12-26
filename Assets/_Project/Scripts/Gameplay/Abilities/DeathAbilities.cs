@@ -162,11 +162,10 @@ namespace GranVia.Gameplay
 
         private void Update()
         {
-            Keyboard keyboard = Keyboard.current;
             Arsenal arsenal = Arsenal.Instance;
             int grenadesBefore = _grenadesBefore;
             _grenadesBefore = arsenal != null ? arsenal.Grenades : 0;
-            if (keyboard == null || arsenal == null || !arsenal.CanCast)
+            if (arsenal == null || !arsenal.CanCast)
             {
                 _breathPress = _dancePress = _wavePress = _hourPress = default;
                 _grenadeHeld = false;
@@ -174,22 +173,22 @@ namespace GranVia.Gameplay
             }
 
             Transform eye = arsenal.View.Eye;
-            if (_breathPress.Read(AbilityId.Breath, keyboard.cKey.wasPressedThisFrame, BreathLevel > 0, BreathLeft))
+            if (_breathPress.Read(AbilityId.Breath, Controls.BreathPressed, BreathLevel > 0, BreathLeft))
             {
                 Cast(AbilityId.Breath, BreathLeft <= 0f && TryBreath(eye));
             }
 
-            if (_dancePress.Read(AbilityId.Dance, keyboard.vKey.wasPressedThisFrame, DanceLevel > 0, DanceLeft))
+            if (_dancePress.Read(AbilityId.Dance, Controls.DancePressed, DanceLevel > 0, DanceLeft))
             {
                 Cast(AbilityId.Dance, DanceLeft <= 0f && TryDance(eye));
             }
 
-            if (_wavePress.Read(AbilityId.Wave, keyboard.xKey.wasPressedThisFrame, CityLife.ChargeShown, CityLife.ChargeLeft))
+            if (_wavePress.Read(AbilityId.Wave, Controls.WavePressed, CityLife.ChargeShown, CityLife.ChargeLeft))
             {
                 Cast(AbilityId.Wave, CityLife.TryCharge(eye));
             }
 
-            if (_hourPress.Read(AbilityId.Hour, keyboard.zKey.wasPressedThisFrame, HourLevel > 0, HourLeft))
+            if (_hourPress.Read(AbilityId.Hour, Controls.HourPressed, HourLevel > 0, HourLeft))
             {
                 Cast(AbilityId.Hour, HourLeft <= 0f && TryHour());
             }
@@ -199,12 +198,12 @@ namespace GranVia.Gameplay
             {
                 _grenadeHeld = !arsenal.ThrowGrenade(); // Con la mano aún lanzando la anterior, sale en cuanto acabe.
             }
-            else if (keyboard.gKey.wasPressedThisFrame && arsenal.Grenades > 0 && arsenal.Grenades >= grenadesBefore)
+            else if (Controls.GrenadePressed && arsenal.Grenades > 0 && arsenal.Grenades >= grenadesBefore)
             {
                 AbilityHud.Deny(AbilityId.Grenade); // Aún está lanzando la anterior.
             }
 
-            if (keyboard.qKey.wasPressedThisFrame && !(arsenal.WieldsScythe && arsenal.ScytheBoomerangOwned && Lab.ScytheBoomerang.Busy))
+            if (Controls.ScythePressed && !(arsenal.WieldsScythe && arsenal.ScytheBoomerangOwned && Lab.ScytheBoomerang.Busy))
             {
                 AbilityHud.Deny(AbilityId.Scythe); // Sin ella, con otra cosa en la mano o a mitad de un tajo: no ha salido.
             }

@@ -333,7 +333,10 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   jugada y elección de mapa (los tres abiertos), con seguir, empezar de cero y ajustes. `GameFlow.cs`: pantalla de carga,
   «Volver al menú» (en la pausa y en el final; guarda antes) y creación de lo de cada mapa. Lo que se crea solo al entrar
   en un mapa va en la lista de `GameFlow.CreateMapObjects`, no en un `RuntimeInitializeOnLoadMethod`, que solo salta al
-  arrancar. Al salir de un mapa se tira el mundo de Entities y se hace otro. Fuera por ahora: mando, logros y créditos.
+  arrancar. Al salir de un mapa se tira el mundo de Entities y se hace otro. Con créditos; los logros, fuera por ahora.
+- [x] **T15c.** Mando en todo el juego. `Controls.cs` reparte los botones (el reparto está en su cabecera) y es donde se
+  pregunta por lo que pide el jugador, sea con teclado, ratón o mando: nada de leer `Keyboard.current` por ahí suelto. Manda
+  lo último que se ha tocado, y con el mando los letreros se escriben igual (`[E] armas`) pero pasan por `Controls.Hint`.
 - [ ] **T16.** Audio: ciudad viva, campanadas, silencio final. Hay una primera versión generada por código
   (`CityAmbience`, `StreetSounds`); falta oírla jugando y ajustar volúmenes.
 - [ ] **T17.** Balance de la economía (curvas de coste y ritmo de la partida).

@@ -9,7 +9,25 @@ namespace GranVia.Gameplay
         /// <summary>Teclas de prueba (F, T, O, B, Shift+F9): solo en el editor y en versiones de desarrollo, no en el juego final.</summary>
         public static bool DevKeys => UnityEngine.Debug.isDebugBuild;
 
-        public static bool MenuOpen { get; set; }
+        private static bool _menuOpen;
+        private static int _menuClosed = -1;
+
+        public static bool MenuOpen
+        {
+            get => _menuOpen;
+            set
+            {
+                if (_menuOpen && !value)
+                {
+                    _menuClosed = UnityEngine.Time.frameCount;
+                }
+
+                _menuOpen = value;
+            }
+        }
+
+        /// <summary>Se ha cerrado un menú en este fotograma: el botón del mando que lo cierra no llega al juego.</summary>
+        public static bool MenuJustClosed => UnityEngine.Time.frameCount == _menuClosed;
 
         private static bool _paused;
         private static int _pauseChanged = -1;

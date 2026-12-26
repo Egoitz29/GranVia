@@ -154,14 +154,13 @@ namespace GranVia.Gameplay.Lab
         internal void Drive(bool canAct)
         {
             LabWeapon weapon = Current;
-            Mouse mouse = Mouse.current;
-            if (weapon == null || mouse == null || !Usable(weapon))
+            if (weapon == null || !Usable(weapon))
             {
                 return;
             }
 
             weapon.Tick();
-            if (_holding && !mouse.leftButton.isPressed)
+            if (_holding && !Controls.AttackHeld)
             {
                 _holding = false;
                 weapon.OnRelease();
@@ -172,7 +171,7 @@ namespace GranVia.Gameplay.Lab
                 return;
             }
 
-            if (mouse.rightButton.wasPressedThisFrame)
+            if (Controls.ShadowPressed)
             {
                 weapon.OnAltPress();
             }
@@ -182,13 +181,13 @@ namespace GranVia.Gameplay.Lab
                 return;
             }
 
-            if (mouse.leftButton.wasPressedThisFrame)
+            if (Controls.AttackPressed)
             {
                 _holding = true;
                 _nextUse = Time.time + weapon.Interval;
                 weapon.OnPress();
             }
-            else if (_holding && mouse.leftButton.isPressed)
+            else if (_holding && Controls.AttackHeld)
             {
                 _nextUse = Time.time + weapon.Interval;
                 weapon.OnHold();

@@ -651,21 +651,21 @@ namespace GranVia.Gameplay.Upgrades
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && !GameInput.Paused)
+            if (!GameInput.Paused && !GameFlow.Busy)
             {
-                if (keyboard.tabKey.wasPressedThisFrame && !GameInput.Cinematic)
+                if (Controls.TreePressed && !GameInput.Cinematic)
                 {
                     SetOpen(!_open);
                 }
-                else if (_open && keyboard.escapeKey.wasPressedThisFrame)
+                else if (_open && (Controls.BackPressed || Controls.PausePressed))
                 {
                     SetOpen(false);
                 }
-                else if (_open && keyboard.lKey.wasPressedThisFrame)
+                else if (_open && keyboard != null && keyboard.lKey.wasPressedThisFrame)
                 {
                     ToggleLanguage();
                 }
-                else if (_open && keyboard.cKey.wasPressedThisFrame)
+                else if (_open && ((keyboard != null && keyboard.cKey.wasPressedThisFrame) || Controls.PadCenter))
                 {
                     FitView(false);
                 }
@@ -706,6 +706,12 @@ namespace GranVia.Gameplay.Upgrades
         private void HandlePointer(float now, float dt)
         {
             Mouse mouse = Mouse.current;
+            if (Controls.PadActive && !_debugPointer.HasValue)
+            {
+                HandlePad(now, dt);
+                return;
+            }
+
             if (_debugPointer.HasValue)
             {
                 _pointer = _debugPointer.Value;
@@ -838,6 +844,148 @@ namespace GranVia.Gameplay.Upgrades
                 _zoomPivot = _pointer;
                 _panTarget = null;
             }
+        }
+
+        /// <summary>
+        /// El árbol con el mando: la palanca izquierda o la cruceta saltan al nodo más cercano hacia ese lado y la vista lo sigue;
+        /// la derecha mueve la vista y los gatillos la acercan.
+        /// </summary>
+        private void HandlePad(float now, float dt)
+        {
+            _closeHover = _languageHover = _dragging = false;
+            _pressClose = _pressLanguage = false;
+            if (_hover == null || _hover.Shown(now) == Visibility.Hidden)
+            {
+                PointAt(NearestNode(_pan, Vector2.zero, now), false);
+            }
+
+            Vector2Int step = Controls.PadStep;
+            if (step != Vector2Int.zero && _hover != null)
+            {
+                Node next = NearestNode(_hover.Position, step, now);
+                if (next != null)
+                {
+                    PointAt(next, true);
+                }
+            }
+
+            if (Controls.PadAccept)
+            {
+                _press = _hover;
+                _repeats = 0;
+                _nextRepeat = now + HoldDelay;
+            }
+            else if (_press != null && _press != _hover)
+            {
+                _press = null;
+            }
+            else if (_press != null && Controls.PadAcceptHeld)
+            {
+                // Mantener pulsado compra una y otra vez, como con el ratón.
+                if (now >= _nextRepeat)
+                {
+                    if (TryPurchase(_press, _repeats > 0))
+                    {
+                        _repeats++;
+                        _nextRepeat = now + Mathf.Max(0.05f, 0.17f - 0.012f * _repeats);
+                    }
+                    else
+                    {
+                        _press = null;
+                    }
+                }
+            }
+            else if (_press != null)
+            {
+                if (_repeats == 0)
+                {
+                    Click(_press);
+                }
+
+                _press = null;
+            }
+
+            Vector2 move = Controls.PadPan;
+            if (move != Vector2.zero)
+            {
+                _pan += move * (900f * _ui * dt / Scale);
+                _panVelocity = Vector2.zero;
+                _panTarget = null;
+                _viewTouched = true;
+            }
+
+            float zoom = Controls.PadZoom;
+            if (Mathf.Abs(zoom) > 0.05f)
+            {
+                _zoomTarget = Mathf.Clamp(_zoomTarget * Mathf.Exp(1.4f * zoom * dt), MinZoom, MaxZoom);
+                _zoomPivot = _hover != null ? ToScreen(_hover.Position) : ScreenCenter;
+                _panTarget = null;
+                _viewTouched = true;
+            }
+
+            if (_hover != null)
+            {
+                _pointer = ToScreen(_hover.Position);
+            }
+        }
+
+        private void PointAt(Node node, bool heard)
+        {
+            if (node == null || node == _hover)
+            {
+                return;
+            }
+
+            _hover = node;
+            _tooltipNode = node;
+            if (heard)
+            {
+                _audio?.Hover();
+            }
+
+            // Si queda cerca del borde, la vista va hacia él: que quepa también su ficha.
+            Vector2 away = ToScreen(node.Position) - ScreenCenter;
+            if (Mathf.Abs(away.x) > 0.27f * Screen.width || Mathf.Abs(away.y) > 0.27f * Screen.height)
+            {
+                _panTarget = node.Position;
+                _panVelocity = Vector2.zero;
+            }
+        }
+
+        /// <summary>El nodo a la vista más cercano a un punto; con <paramref name="side"/>, solo los que quedan hacia ese lado.</summary>
+        private Node NearestNode(Vector2 from, Vector2 side, float now)
+        {
+            Node best = null;
+            float bestScore = float.MaxValue;
+            foreach (Node node in _nodes)
+            {
+                if (node.Shown(now) == Visibility.Hidden)
+                {
+                    continue;
+                }
+
+                Vector2 to = node.Position - from;
+                float distance = to.magnitude;
+                float score = distance;
+                if (side != Vector2.zero)
+                {
+                    float along = Vector2.Dot(to, side);
+                    if (along < 0.35f * distance || distance < 1e-3f)
+                    {
+                        continue; // Se aparta demasiado (o es él mismo).
+                    }
+
+                    score = distance * (3f - 2f * along / distance); // Mejor de frente que algo más cerca y torcido.
+                }
+
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = node;
+                }
+            }
+
+            return best;
         }
 
         private void UpdateView(float dt)
@@ -1907,7 +2055,10 @@ namespace GranVia.Gameplay.Upgrades
             }
 
             Label(new Rect(Screen.width - 1024f * _ui, Screen.height - 40f * _ui, 1000f * _ui, 24f * _ui),
-                Loc.T("Clic: mejorar   ·   Mantén pulsado: varias   ·   Arrastra: moverte   ·   Rueda: acercar   ·   C: centrar   ·   L: English   ·   Tab: cerrar",
+                Controls.PadActive
+                    ? Loc.T($"{Controls.Accept}: mejorar   ·   Mantén pulsado: varias   ·   Palanca der.: moverte   ·   {Controls.Zoom}: acercar   ·   {Controls.Center}: centrar   ·   {Controls.Return}: cerrar",
+                            $"{Controls.Accept}: upgrade   ·   Hold: several   ·   Right stick: move   ·   {Controls.Zoom}: zoom   ·   {Controls.Center}: centre   ·   {Controls.Return}: close")
+                    : Loc.T("Clic: mejorar   ·   Mantén pulsado: varias   ·   Arrastra: moverte   ·   Rueda: acercar   ·   C: centrar   ·   L: English   ·   Tab: cerrar",
                       "Click: upgrade   ·   Hold: several   ·   Drag: move   ·   Wheel: zoom   ·   C: centre   ·   L: Español   ·   Tab: close"),
                 _footerStyle, dim, 1f);
 
@@ -1976,7 +2127,7 @@ namespace GranVia.Gameplay.Upgrades
                     : upgrade.HasMaxLevel ? Loc.T($"{branch} · nivel {node.Level} de {upgrade.MaxLevel}", $"{branch} · level {node.Level} of {upgrade.MaxLevel}")
                     : Loc.T($"{branch} · nivel {node.Level}", $"{branch} · level {node.Level}");
                 body = upgrade.Description;
-                string current = UpgradeText.FormatStat(upgrade.Stat, _upgrades.GetStat(upgrade.Stat));
+                string current = Controls.Hint(UpgradeText.FormatStat(upgrade.Stat, _upgrades.GetStat(upgrade.Stat)));
                 if (node.Availability == UpgradeAvailability.Maxed)
                 {
                     effect = $"<b>{current}</b>";
@@ -1984,7 +2135,7 @@ namespace GranVia.Gameplay.Upgrades
                 }
                 else
                 {
-                    string next = UpgradeText.FormatStat(upgrade.Stat, _upgrades.PreviewNextLevel(upgrade));
+                    string next = Controls.Hint(UpgradeText.FormatStat(upgrade.Stat, _upgrades.PreviewNextLevel(upgrade)));
                     effect = $"{current}   →   <b><color={TipRed}>{next}</color></b>";
                     double souls = SoulBank.Instance != null ? SoulBank.Instance.Souls : 0;
                     if (node.Availability == UpgradeAvailability.Locked)
@@ -1997,7 +2148,7 @@ namespace GranVia.Gameplay.Upgrades
                         string amount = $"<b>{GameHud.FormatAmount(node.Cost)}</b> {Loc.T("almas", "souls")}";
                         cost = node.Availability == UpgradeAvailability.NotEnoughSouls
                             ? $"<color={TipRed}>{amount}  ·  {Loc.T("te faltan", "short by")} {GameHud.FormatAmount(node.Cost - souls)}</color>"
-                            : $"<color={TipInk}>{amount}</color>   <color=#6b5848>· {Loc.T("clic para comprar", "click to buy")}</color>";
+                            : $"<color={TipInk}>{amount}</color>   <color=#6b5848>· {(Controls.PadActive ? Loc.T($"{Controls.Accept} para comprar", $"{Controls.Accept} to buy") : Loc.T("clic para comprar", "click to buy"))}</color>";
                     }
                 }
 

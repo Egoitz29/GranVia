@@ -466,12 +466,12 @@ namespace GranVia.Gameplay
                 _view.Show(VisibleWeapon()); // Ya: si no, la recién elegida actuaba un fotograma con la de antes aún en la mano.
             }
 
-            bool clicking = Mouse.current != null && Mouse.current.leftButton.isPressed;
+            bool clicking = Controls.AttackHeld;
             _captureClick = clicking && (_captureClick || Cursor.lockState != CursorLockMode.Locked);
             bool trigger = debugFire || (clicking && !_captureClick);
             _chainsaw.Tick(UsingChainsaw && playing, trigger && !blocked, Time.deltaTime);
             _knife.Tick(UsingKnife && playing, trigger && !blocked, Time.deltaTime);
-            bool reloadKey = !blocked && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
+            bool reloadKey = !blocked && Controls.ReloadPressed;
             _minigun.Tick(UsingMinigun && playing, trigger && !blocked, reloadKey, Time.deltaTime);
             _launcher.Tick(UsingLauncher && playing, trigger && !blocked, reloadKey);
             if (blocked)
@@ -493,20 +493,18 @@ namespace GranVia.Gameplay
             }
 
             gun = CurrentGun;
-            Mouse mouse = Mouse.current;
-            if (gun == null || mouse == null)
+            if (gun == null)
             {
                 return;
             }
 
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.rKey.wasPressedThisFrame)
+            if (reloadKey)
             {
                 TryReload(gun);
             }
 
-            bool pressed = mouse.leftButton.wasPressedThisFrame || debugFire;
-            if (mouse.leftButton.wasPressedThisFrame)
+            bool pressed = Controls.AttackPressed || debugFire;
+            if (Controls.AttackPressed)
             {
                 _shotAsked = Time.time + ClickMemory;
             }
@@ -657,7 +655,7 @@ namespace GranVia.Gameplay
             {
                 Select(WeaponId.Launcher);
             }
-            else if (keyboard.gKey.wasPressedThisFrame || keyboard.digit4Key.wasPressedThisFrame)
+            else if (Controls.GrenadePressed || keyboard.digit4Key.wasPressedThisFrame)
             {
                 if (!ThrowGrenade() && Grenades <= 0)
                 {
