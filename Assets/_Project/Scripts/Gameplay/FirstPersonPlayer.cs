@@ -5,6 +5,17 @@ using UnityEngine.InputSystem;
 
 namespace GranVia.Gameplay
 {
+    /// <summary>Dónde estaba el jugador al guardar (la altura la da el suelo) y hacia dónde miraba.</summary>
+    [System.Serializable]
+    public struct PlayerPlace
+    {
+        public bool known;
+        public float x;
+        public float z;
+        public float yaw;
+        public float pitch;
+    }
+
     /// <summary>
     /// La Muerte en primera persona: camina por la calle siguiendo el relieve (CharacterController
     /// sobre los colliders del suelo y los edificios) y mira con el ratón.
@@ -453,6 +464,32 @@ namespace GranVia.Gameplay
             _yaw = 90f; // La calle va de oeste a este (+X).
             _pitch = 0f;
             return true;
+        }
+
+        /// <summary>Dónde está y hacia dónde mira, para la partida guardada.</summary>
+        public PlayerPlace CurrentPlace => new PlayerPlace
+        {
+            known = _placed,
+            x = transform.position.x,
+            z = transform.position.z,
+            yaw = Mathf.Repeat(_yaw, 360f),
+            pitch = _pitch,
+        };
+
+        /// <summary>Vuelve al punto en el que se dejó la partida. Si no se sabe, o ya no cae en la calle, se queda donde está.</summary>
+        public void ReturnTo(PlayerPlace place)
+        {
+            var point = new Vector2(place.x, place.z);
+            if (!place.known || !CrowdCommands.TryGetWalkableBounds(out Rect bounds) || !bounds.Contains(point)
+                || !TryFindGround(point, out Vector3 ground))
+            {
+                return;
+            }
+
+            Teleport(ground);
+            _placed = true;
+            _yaw = place.yaw;
+            _pitch = Mathf.Clamp(place.pitch, -MaxPitch, MaxPitch);
         }
 
         private void Teleport(Vector3 feet)

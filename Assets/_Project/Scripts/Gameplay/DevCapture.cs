@@ -323,6 +323,19 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "volver": // volver X Z : guarda dónde está el jugador, lo lleva a X Z y lo devuelve, como al salir y volver a entrar
+                {
+                    var player = FindAnyObjectByType<FirstPersonPlayer>();
+                    string saved = JsonUtility.ToJson(player.CurrentPlace);
+                    player.DebugPlace(Number(parts[1]), Number(parts[2]), 0f, 0f);
+                    yield return new WaitForSeconds(0.5f);
+                    string away = JsonUtility.ToJson(player.CurrentPlace);
+                    player.ReturnTo(JsonUtility.FromJson<PlayerPlace>(saved));
+                    yield return new WaitForSeconds(0.5f);
+                    Log($"volver: guardado {saved}, fuera {away}, de vuelta {JsonUtility.ToJson(player.CurrentPlace)}, altura {player.transform.position.y:0.00}");
+                    break;
+                }
+
                 case "idioma": // idioma : cambia entre español e inglés (se queda guardado: llamarla otra vez al acabar)
                     Loc.Toggle();
                     Log($"idioma: {Loc.LanguageName}");

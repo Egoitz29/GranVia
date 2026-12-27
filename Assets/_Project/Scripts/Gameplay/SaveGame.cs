@@ -10,7 +10,7 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// Guardar y cargar la partida (T15). Se guarda en un JSON en la carpeta de datos del juego:
-    /// almas, mejoras, cuántos han muerto, los datos del resumen final y si la sangre está puesta.
+    /// almas, mejoras, cuántos han muerto, dónde estaba el jugador y hacia dónde miraba, los datos del resumen final y si la sangre está puesta.
     /// Cada mapa tiene la suya (<see cref="SaveFiles"/>): guardar, cargar y borrar solo tocan la del mapa en el que se está.
     /// Para saber qué partidas hay sin cargarlas, <see cref="TryGetSummary"/>.
     ///
@@ -18,7 +18,7 @@ namespace GranVia.Gameplay
     /// F5 guarda a mano y Shift+F9 borra la partida guardada. Al empezar, si hay partida, se carga:
     /// la calle se llena como siempre y se mata en silencio a los que ya habían muerto (con su cuerpo
     /// y su mancha, pero sin contagio, sin almas nuevas y sin sustos), y la luz pasa directamente a
-    /// la hora que le toca. No se guardan las posiciones exactas: los muertos quedan repartidos al azar.
+    /// la hora que le toca. No se guardan las posiciones de los muertos: quedan repartidos al azar.
     /// </summary>
     [DefaultExecutionOrder(80)]
     public sealed class SaveGame : MonoBehaviour
@@ -40,6 +40,7 @@ namespace GranVia.Gameplay
             public int errands;
             public int flockKills;
             public GameEnding.RunStats stats;
+            public PlayerPlace player; // Las partidas de antes no lo traen: se empieza al principio de la calle.
         }
 
         /// <summary>Lo básico de una partida guardada, para enseñarla sin cargarla.</summary>
@@ -268,6 +269,7 @@ namespace GranVia.Gameplay
             DeathList.Instance?.LoadState(data.errands);
             CityLife.RestoreHuntKills(data.flockKills);
             GameEnding.Instance?.RestoreStats(data.stats);
+            FindAnyObjectByType<FirstPersonPlayer>()?.ReturnTo(data.player);
             _restoreTime = Time.time;
             _state = LoadState.Restoring;
         }
@@ -319,6 +321,7 @@ namespace GranVia.Gameplay
                 return; // Mientras se carga no se pisa la partida guardada.
             }
 
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
             var data = new SaveData
             {
                 savedAt = DateTime.Now.ToString("o", CultureInfo.InvariantCulture),
@@ -331,6 +334,7 @@ namespace GranVia.Gameplay
                 errands = DeathList.Instance != null ? DeathList.Instance.Completed : 0,
                 flockKills = CityLife.HuntKills,
                 stats = GameEnding.Instance != null ? GameEnding.Instance.CaptureStats() : null,
+                player = player != null ? player.CurrentPlace : default,
             };
 
             // Una partida vacía no pisa otra con progreso, salvo al volver a empezar a propósito. Solo se mira el disco si está vacía.

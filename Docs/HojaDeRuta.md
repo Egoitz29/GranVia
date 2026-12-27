@@ -326,7 +326,7 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
 ## Fase 4 — Pulido
 
 - [x] **T15.** Guardar y cargar la partida. `SaveGame.cs`: JSON en la carpeta de datos del juego
-  (almas, mejoras, muertos, datos del resumen, sangre sí/no). Autoguardado cada 30 s, al comprar y
+  (almas, mejoras, muertos, dónde estaba el jugador y hacia dónde miraba, datos del resumen, sangre sí/no). Autoguardado cada 30 s, al comprar y
   al salir; F5 guarda, Shift+F9 borra. Al cargar, los muertos se restauran en silencio (repartidos
   al azar: no se guardan sus posiciones) y la luz salta a su hora. Cada mapa tiene su partida
   (`partida_<escena>.json`, ver `SaveFiles.cs`); la única de antes pasa a ser la de la Gran Vía.
