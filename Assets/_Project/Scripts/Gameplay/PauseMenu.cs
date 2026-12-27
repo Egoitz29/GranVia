@@ -154,6 +154,18 @@ namespace GranVia.Gameplay
             Cursor.visible = open;
         }
 
+        /// <summary>Se cierra para dejar paso al menú de inicio, con la calle en marcha detrás. El ratón sigue suelto.</summary>
+        internal void GiveWayToMenu()
+        {
+            if (_open)
+            {
+                _open = false;
+                GameInput.SetPaused(false);
+                AudioListener.pause = false;
+                Time.timeScale = _timeScale;
+            }
+        }
+
         private void Choose(Row row)
         {
             switch (row)

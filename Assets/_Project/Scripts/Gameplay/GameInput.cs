@@ -47,6 +47,12 @@ namespace GranVia.Gameplay
         /// <summary>La rueda de armas está abierta: el ratón elige arma (se sigue andando, pero ni se mira ni se dispara).</summary>
         public static bool WheelOpen { get; set; }
 
+        /// <summary>
+        /// El menú de inicio está delante, con la calle viva detrás (<see cref="MenuBackdrop"/>). Va junto con <see cref="MenuOpen"/>
+        /// y para lo que un menú normal deja seguir: el jugador ni anda ni lleva la cámara, y ni el final ni el reloj de la partida corren.
+        /// </summary>
+        public static bool AtMenu { get; set; }
+
         /// <summary>Secuencia final en pantalla: no se abre el árbol de mejoras.</summary>
         public static bool Cinematic { get; set; }
     }

@@ -234,6 +234,11 @@ namespace GranVia.Gameplay
                 }
             }
 
+            if (GameInput.AtMenu)
+            {
+                return; // Espera donde está hasta que se entre en la partida.
+            }
+
             if (GameInput.DevKeys && keyboard != null && keyboard.fKey.wasPressedThisFrame && !GameInput.MenuOpen)
             {
                 if (!_firstPerson && keyboard.shiftKey.isPressed)
@@ -269,9 +274,9 @@ namespace GranVia.Gameplay
         {
             // Los peatones esquivan al jugador y se apartan a su paso (también en cámara libre:
             // su cuerpo sigue en la calle).
-            CrowdCommands.SetPlayerObstacle(transform.position, _controller.velocity, radius, _placed && isActiveAndEnabled);
+            CrowdCommands.SetPlayerObstacle(transform.position, GameInput.AtMenu ? Vector3.zero : _controller.velocity, radius, _placed && isActiveAndEnabled);
 
-            if (!_firstPerson || _camera == null)
+            if (!_firstPerson || _camera == null || GameInput.AtMenu) // En el menú de inicio la cámara la lleva MenuBackdrop.
             {
                 return;
             }
@@ -476,6 +481,15 @@ namespace GranVia.Gameplay
             pitch = _pitch,
         };
 
+        /// <summary>Dónde tiene los ojos y hacia dónde mira (sin pasos ni sacudidas). Falso si aún no está en la calle.</summary>
+        internal bool TryGetEyes(out Vector3 position, out float yaw, out float pitch)
+        {
+            position = transform.position + Vector3.up * eyeHeight;
+            yaw = _yaw;
+            pitch = _pitch;
+            return _placed;
+        }
+
         /// <summary>Vuelve al punto en el que se dejó la partida. Si no se sabe, o ya no cae en la calle, se queda donde está.</summary>
         public void ReturnTo(PlayerPlace place)
         {
@@ -504,7 +518,7 @@ namespace GranVia.Gameplay
         /// Suelo bajo un punto: el primer impacto desde arriba que no sea un tejado (se ignoran los
         /// impactos en edificios buscando de nuevo justo por debajo).
         /// </summary>
-        private bool TryFindGround(Vector2 xz, out Vector3 ground)
+        internal bool TryFindGround(Vector2 xz, out Vector3 ground)
         {
             var origin = new Vector3(xz.x, GroundProbeHeight, xz.y);
             RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, 2f * GroundProbeHeight, ~0, QueryTriggerInteraction.Ignore);
@@ -839,6 +853,7 @@ namespace GranVia.Gameplay
 
         private static void SetCursorLocked(bool locked)
         {
+            locked &= !GameInput.AtMenu;
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !locked;
         }

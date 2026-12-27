@@ -14,7 +14,8 @@ namespace GranVia.Gameplay
     /// El paso del menú de inicio a los mapas y al revés: la pantalla de carga, y crear y retirar lo de cada partida.
     ///
     /// El marcador, las armas, el jugador y demás no están en las escenas: los crea <see cref="CreateMapObjects"/> al entrar
-    /// en un mapa (también al dar a Play en él desde el editor) y se van con su escena. Al salir se tira además el mundo de la
+    /// en un mapa (también al dar a Play en él desde el editor) y se van con su escena. Si el mapa ya se está viendo detrás del menú
+    /// (<see cref="MenuBackdrop"/>) no hay carga: la cámara vuela hasta el jugador, y al volver desde la pausa, al revés. Al salir se tira además el mundo de la
     /// multitud entero y se hace otro, para que nada de un mapa llegue al siguiente.
     /// </summary>
     public sealed class GameFlow : MonoBehaviour
@@ -59,6 +60,7 @@ namespace GranVia.Gameplay
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
             Busy = false;
+            GameInput.AtMenu = false;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -82,7 +84,7 @@ namespace GranVia.Gameplay
 
             else
             {
-                GameInput.MenuOpen = Busy; // Que nadie ande ni dispare detrás de la pantalla de carga.
+                GameInput.MenuOpen = Busy || GameInput.AtMenu; // Que nadie ande ni dispare detrás de la pantalla de carga o del menú.
             }
 
             CreateMapObjects(scene);
@@ -125,6 +127,7 @@ namespace GranVia.Gameplay
         {
             GameInput.SetPaused(false);
             GameInput.MenuOpen = false;
+            GameInput.AtMenu = false;
             GameInput.WheelOpen = false;
             GameInput.Cinematic = false;
             Time.timeScale = 1f;
@@ -158,6 +161,14 @@ namespace GranVia.Gameplay
 
             SaveGame.Instance?.Save(false);
             GameFlow flow = Prepare();
+            if (!fromScratch && MainMenu.Instance != null && MainMenu.Instance.Backdrop.Map == map)
+            {
+                flow._map = null;
+                flow._cover = 0f;
+                flow.StartCoroutine(flow.Land(MainMenu.Instance));
+                return;
+            }
+
             flow._map = map;
             flow._darkness = fromScratch ? 0f : darkness;
             flow._photos = new MenuPhotos(map.Scene);
@@ -177,7 +188,24 @@ namespace GranVia.Gameplay
             SaveGame.Instance?.Save(false);
             GameFlow flow = Prepare();
             flow._map = null;
-            flow.StartCoroutine(flow.Return());
+            GameMap map = Array.Find(GameMap.All, known => known.Scene == SceneManager.GetActiveScene().name);
+            if (map != null && CanTakeOff())
+            {
+                flow._cover = 0f;
+                flow.StartCoroutine(flow.TakeOff(map));
+            }
+            else
+            {
+                flow.StartCoroutine(flow.Return());
+            }
+        }
+
+        /// <summary>Jugando con normalidad se vuelve al menú sin salir del mapa. Desde el final no: el mapa se carga otra vez, sin él.</summary>
+        private static bool CanTakeOff()
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            return player != null && player.isActiveAndEnabled && player.IsFirstPerson && !Laboratorio.Active && !GameInput.Cinematic
+                   && SaveGame.Instance != null && SaveGame.Instance.Loaded && GameEnding.Instance != null && !GameEnding.Instance.IsOver;
         }
 
         private static GameFlow Prepare()
@@ -202,14 +230,26 @@ namespace GranVia.Gameplay
             yield return Fade(1f, FadeSeconds);
             float start = Time.realtimeSinceStartup;
             Cursor.visible = false;
-            if (fromScratch)
+            if (MainMenu.Instance != null)
             {
-                SaveGame.Delete(_map.Scene);
+                // Si aún se está cargando la calle del menú, que acabe: no se puede quitar a medias.
+                while (MainMenu.Instance.Backdrop.Loading && Time.realtimeSinceStartup - start < GiveUpSeconds)
+                {
+                    yield return null;
+                }
+
+                Destroy(MainMenu.Instance.gameObject); // Puede ir aparte de las escenas.
+                yield return null;
             }
 
             if (SceneManager.GetActiveScene().name != MenuScene)
             {
                 yield return LeaveMap(); // Siempre por el menú, tapado: allí se deja todo limpio.
+            }
+
+            if (fromScratch)
+            {
+                SaveGame.Delete(_map.Scene); // Con el mapa ya quitado: si no, su guardado automático podría devolverla.
             }
 
             yield return SceneManager.LoadSceneAsync(_map.Scene);
@@ -231,6 +271,40 @@ namespace GranVia.Gameplay
             Busy = false;
             yield return Fade(0f, RevealSeconds);
             ReleasePhotos();
+        }
+
+        /// <summary>Del menú a la partida que se ve detrás: se va el menú y la cámara baja hasta los ojos del jugador.</summary>
+        private IEnumerator Land(MainMenu menu)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            menu.Leave();
+            float start = Time.realtimeSinceStartup;
+            while (!menu.BackdropShown && Time.realtimeSinceStartup - start < GiveUpSeconds)
+            {
+                yield return null;
+            }
+
+            yield return menu.Backdrop.Fly(0f);
+            Destroy(menu.gameObject);
+            SaveGame.Instance?.Enter();
+            GameInput.AtMenu = false;
+            GameInput.MenuOpen = false;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            Busy = false;
+        }
+
+        /// <summary>De la pausa al menú sin salir del mapa: la calle sigue tal cual y la cámara se aleja del jugador.</summary>
+        private IEnumerator TakeOff(GameMap map)
+        {
+            GameInput.AtMenu = true;
+            PauseMenu.Instance?.GiveWayToMenu();
+            GameInput.MenuOpen = true;
+            MainMenu menu = new GameObject("Menú de inicio").AddComponent<MainMenu>();
+            menu.TakeOver(map);
+            yield return menu.Backdrop.Fly(1f);
+            Busy = false;
         }
 
         private IEnumerator Return()

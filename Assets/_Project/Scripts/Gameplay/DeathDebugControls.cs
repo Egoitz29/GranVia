@@ -39,7 +39,7 @@ namespace GranVia.Gameplay
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null)
+            if (keyboard == null || GameInput.AtMenu)
             {
                 return;
             }

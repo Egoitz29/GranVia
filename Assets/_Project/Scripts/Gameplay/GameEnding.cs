@@ -151,6 +151,12 @@ namespace GranVia.Gameplay
         private void LateUpdate()
         {
             CountDeaths();
+            if (GameInput.AtMenu)
+            {
+                _runStart += Time.deltaTime; // El rato en el menú de inicio no es de la partida, y el final espera a que se entre.
+                return;
+            }
+
             TrackQuarters();
             UpdatePhase();
         }

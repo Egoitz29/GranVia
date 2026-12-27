@@ -651,7 +651,7 @@ namespace GranVia.Gameplay.Upgrades
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (!GameInput.Paused && !GameFlow.Busy)
+            if (!GameInput.Paused && !GameInput.AtMenu && !GameFlow.Busy)
             {
                 if (Controls.TreePressed && !GameInput.Cinematic)
                 {

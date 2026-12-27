@@ -190,10 +190,25 @@ namespace GranVia.Gameplay
             UpgradeSystem upgrades = UpgradeSystem.Instance;
             switch (parts[0].ToLowerInvariant())
             {
-                case "menu": // menu partida N MUERTOS [TOTAL] (de mentira; -1 = sin partida) | menu entrar N [ya] | menu volver [ya] (con «ya», sin esperar) | menu portada|mapas|borrar|ajustes [N] : el menú de inicio (abrir antes su escena)
+                case "menu": // menu partida N MUERTOS [TOTAL] (de mentira; -1 = sin partida) | menu entrar N [ya] | menu volver [ya] (con «ya», sin esperar) | menu fondo N [MUERTOS] (la calle de verdad detrás) | menu portada|mapas|borrar|ajustes [N] : el menú de inicio (abrir antes su escena)
                     if (parts[1] == "partida")
                     {
                         MainMenu.Instance.DebugGame((int)Number(parts[2]), (int)Number(parts[3]), parts.Length > 4 ? (int)Number(parts[4]) : 50000);
+                    }
+                    else if (parts[1] == "fondo")
+                    {
+                        MainMenu.Instance.DebugBackdrop((int)Number(parts[2]));
+                        while (!MainMenu.Instance.BackdropShown)
+                        {
+                            yield return null;
+                        }
+
+                        if (parts.Length > 3)
+                        {
+                            CrowdCommands.KillSilently((int)Number(parts[3]), 1u);
+                            yield return new WaitForSecondsRealtime(1f);
+                            CityAtmosphere.Instance?.SnapToCurrent();
+                        }
                     }
                     else if (parts[1] == "entrar" || parts[1] == "volver")
                     {

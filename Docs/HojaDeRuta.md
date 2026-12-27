@@ -335,6 +335,9 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   «Volver al menú» (en la pausa y en el final; guarda antes) y creación de lo de cada mapa. Lo que se crea solo al entrar
   en un mapa va en la lista de `GameFlow.CreateMapObjects`, no en un `RuntimeInitializeOnLoadMethod`, que solo salta al
   arrancar. Al salir de un mapa se tira el mundo de Entities y se hace otro. Con créditos; los logros, fuera por ahora.
+  Detrás de la portada está la calle de verdad (`MenuBackdrop.cs`): el mapa de la última partida, como se dejó; la foto solo
+  se ve mientras carga. Al entrar, la cámara vuela hasta el jugador, y «Volver al menú» en la pausa hace el camino contrario sin
+  salir del mapa. Mientras, `GameInput.AtMenu` para al jugador, el reloj y el final, y no se guarda hasta haber entrado.
 - [x] **T15c.** Mando en todo el juego. `Controls.cs` reparte los botones (el reparto está en su cabecera) y es donde se
   pregunta por lo que pide el jugador, sea con teclado, ratón o mando: nada de leer `Keyboard.current` por ahí suelto. Manda
   lo último que se ha tocado, y con el mando los letreros se escriben igual (`[E] armas`) pero pasan por `Controls.Hint`.

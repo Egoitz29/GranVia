@@ -7,8 +7,8 @@ using UnityEngine.InputSystem;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Menú de inicio (escena <c>Menu</c>): la portada, con la ciudad de la última partida detrás, y la elección de mapa, con
-    /// una ficha por ciudad que se apaga según los muertos que lleva. Con el ratón, o con las flechas (o WASD) e Intro; Esc
+    /// Menú de inicio (escena <c>Menu</c>): la portada, con la calle de la última partida detrás (<see cref="MenuBackdrop"/>;
+    /// mientras se carga, una foto), y la elección de mapa, con una ficha por ciudad que se apaga según los muertos que lleva. Con el ratón, o con las flechas (o WASD) e Intro; Esc
     /// vuelve. Los ajustes son los de la pausa (<see cref="SettingsPanel"/>).
     /// Entrar en un mapa y volver aquí es cosa de <see cref="GameFlow"/>.
     /// </summary>
@@ -95,6 +95,16 @@ namespace GranVia.Gameplay
         private bool _confirming;
         private int _pressed = -1;
         private Vector2 _lastPointer;
+        private MenuBackdrop _backdrop;
+        private float _live; // 0 = la foto, 1 = la calle de verdad.
+        private float _gone; // 1 = el menú se ha ido para entrar en la partida.
+        private bool _leaving;
+        private bool _overGame; // Abierto sobre la partida: aparece encima de ella, no desde el negro.
+
+        internal MenuBackdrop Backdrop => _backdrop;
+
+        /// <summary>Ya no queda foto tapando la calle.</summary>
+        internal bool BackdropShown => _live >= 1f;
 
         public static MainMenu Instance { get; private set; }
 
@@ -103,6 +113,7 @@ namespace GranVia.Gameplay
         private void Awake()
         {
             Instance = this;
+            _backdrop = gameObject.AddComponent<MenuBackdrop>();
             _audio = new TreeAudio(gameObject);
             StartCoroutine(_audio.Build());
             foreach (City city in _cities)
@@ -146,11 +157,53 @@ namespace GranVia.Gameplay
                 }
             }
 
-            int last = LastPlayed;
-            _city = Mathf.Max(0, last);
+            _city = Home;
             FillRows();
             FillActions();
         }
+
+        /// <summary>La ciudad de fondo en la portada: la que ya está puesta o, si no, la última en la que se jugó, acabada o no.</summary>
+        private int Home
+        {
+            get
+            {
+                int home = -1;
+                for (int i = 0; i < _cities.Length; i++)
+                {
+                    if (_backdrop.Map != null
+                            ? _cities[i].Map == _backdrop.Map
+                            : _cities[i].HasGame && (home < 0 || _cities[i].SavedAt > _cities[home].SavedAt))
+                    {
+                        home = i;
+                    }
+                }
+
+                return Mathf.Max(0, home);
+            }
+        }
+
+        // ------------------------------------------------------------ La calle de detrás
+
+        /// <summary>Pone detrás la calle de una ciudad. El menú pasa a vivir fuera de las escenas.</summary>
+        private void LoadBackdrop(int city)
+        {
+            DontDestroyOnLoad(gameObject);
+            _backdrop.Load(_cities[city].Map);
+        }
+
+        /// <summary>Se abre sobre la partida que se está jugando, sin salir de su mapa.</summary>
+        internal void TakeOver(GameMap map)
+        {
+            DontDestroyOnLoad(gameObject);
+            _overGame = true;
+            _live = 1f;
+            _backdrop.TakeOver(map);
+            _city = Home;
+            FillActions();
+        }
+
+        /// <summary>Se aparta para entrar en la partida que se ve detrás. Lo retira <see cref="GameFlow"/>.</summary>
+        internal void Leave() => _leaving = true;
 
         /// <summary>El mapa de la última partida que queda por acabar, o -1.</summary>
         private int LastPlayed
@@ -289,7 +342,7 @@ namespace GranVia.Gameplay
             if (_screen != Screens.Cover)
             {
                 _screen = Screens.Cover;
-                _city = Mathf.Max(0, LastPlayed); // De fondo, la ciudad de «Continuar».
+                _city = Home;
                 _audio.Close();
             }
         }
@@ -326,7 +379,15 @@ namespace GranVia.Gameplay
                 TickMouse(mouse);
             }
 
+            // Con el menú ya a la vista: cargar la calle lo deja parado un momento.
+            if (_appear >= 1f && _backdrop.Map == null && !GameFlow.Busy && !DevCapture.Active)
+            {
+                LoadBackdrop(Home);
+            }
+
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            _live = Mathf.MoveTowards(_live, _backdrop.Ready ? 1f : 0f, dt / 0.8f);
+            _gone = Mathf.MoveTowards(_gone, _leaving ? 1f : 0f, dt / 0.6f);
             _appear = Mathf.MoveTowards(_appear, 1f, dt / 0.9f);
             _mapsAmount = Mathf.MoveTowards(_mapsAmount, _screen == Screens.Maps ? 1f : 0f, dt / FadeSeconds);
             _creditsAmount = Mathf.MoveTowards(_creditsAmount, _screen == Screens.Credits ? 1f : 0f, dt / FadeSeconds);
@@ -411,7 +472,7 @@ namespace GranVia.Gameplay
             }
 
             Vector2 pointer = Pointer(mouse);
-            if (Time.timeSinceLevelLoad < 0.5f)
+            if (_appear < 0.5f)
             {
                 _lastPointer = pointer; // Al llegar, el ratón quieto donde se quedó no elige nada (podría caer en «Salir»).
             }
@@ -560,15 +621,16 @@ namespace GranVia.Gameplay
             float settings = Mathf.SmoothStep(0f, 1f, _settingsAmount);
             float maps = Mathf.SmoothStep(0f, 1f, _mapsAmount);
             float credits = Mathf.SmoothStep(0f, 1f, _creditsAmount);
-            DrawBackground(Mathf.Max(maps, credits), settings);
+            float stay = Mathf.SmoothStep(0f, 1f, 1f - _gone);
+            DrawBackground(Mathf.Max(maps, credits), settings, _overGame ? appear * stay : stay);
 
-            float menu = appear * Mathf.SmoothStep(0f, 1f, 1f - 2f * _settingsAmount);
+            float menu = appear * stay * Mathf.SmoothStep(0f, 1f, 1f - 2f * _settingsAmount);
             DrawCover(menu * Mathf.SmoothStep(0f, 1f, 1f - 2f * Mathf.Max(_mapsAmount, _creditsAmount)));
             DrawCredits(menu * Mathf.SmoothStep(0f, 1f, 2f * _creditsAmount - 1f));
             DrawMaps(menu * Mathf.SmoothStep(0f, 1f, 2f * _mapsAmount - 1f));
             _settings.Draw(Mathf.SmoothStep(0f, 1f, 2f * _settingsAmount - 1f));
 
-            if (appear < 1f)
+            if (appear < 1f && !_overGame)
             {
                 Shade(new Rect(0f, 0f, Screen.width, Screen.height), 1f - appear);
             }
@@ -580,8 +642,12 @@ namespace GranVia.Gameplay
             MenuPhotos.Gradient(rect, color, color, false);
         }
 
-        /// <summary>La ciudad elegida llenando la pantalla, acercándose y alejándose muy despacio.</summary>
-        private void DrawBackground(float maps, float settings)
+        /// <summary>
+        /// La ciudad elegida llenando la pantalla. La de fondo es la calle de verdad en cuanto está lista; hasta entonces, y
+        /// en las demás, su foto, acercándose y alejándose muy despacio.
+        /// </summary>
+        /// <param name="shown">Lo que está puesto el menú: al entrar en la partida, sus sombras se van con él.</param>
+        private void DrawBackground(float maps, float settings, float shown)
         {
             var screen = new Rect(0f, 0f, Screen.width, Screen.height);
             float time = Time.unscaledTime;
@@ -590,18 +656,21 @@ namespace GranVia.Gameplay
             for (int i = 0; i < _cities.Length; i++)
             {
                 City city = _cities[i];
-                if (i == _city || city.Lit > 0f)
+                float alpha = _live <= 0f ? (i == _city ? 1f : city.Lit)
+                    : city.Map == _backdrop.Map ? (1f - _live) * city.Lit
+                    : city.Lit * shown;
+                if (alpha > 0f)
                 {
-                    city.Photos.Draw(screen, city.Darkness, focus, zoom, 1f, i == _city ? 1f : city.Lit);
+                    city.Photos.Draw(screen, city.Darkness, focus, zoom, 1f, alpha);
                 }
             }
 
-            Shade(screen, 0.82f * Mathf.Max(maps, settings));
-            float side = 0.94f * (1f - Mathf.Max(maps, settings));
+            Shade(screen, 0.82f * shown * Mathf.Max(maps, settings));
+            float side = 0.94f * shown * (1f - Mathf.Max(maps, settings));
             float flat = 0.2f * Screen.width; // Oscuro del todo bajo el menú y luego se abre a la ciudad.
             MenuPhotos.Gradient(new Rect(0f, 0f, flat, Screen.height), HudPainter.WithAlpha(Night, side), HudPainter.WithAlpha(Night, 0.86f * side), false);
             MenuPhotos.Gradient(new Rect(flat, 0f, 0.4f * Screen.width, Screen.height), HudPainter.WithAlpha(Night, 0.86f * side), HudPainter.WithAlpha(Night, 0f), false);
-            MenuPhotos.Gradient(new Rect(0f, 0.72f * Screen.height, Screen.width, 0.28f * Screen.height), HudPainter.WithAlpha(Night, 0f), HudPainter.WithAlpha(Night, 0.6f), true);
+            MenuPhotos.Gradient(new Rect(0f, 0.72f * Screen.height, Screen.width, 0.28f * Screen.height), HudPainter.WithAlpha(Night, 0f), HudPainter.WithAlpha(Night, 0.6f * shown), true);
         }
 
         private void DrawCover(float alpha)
@@ -614,6 +683,12 @@ namespace GranVia.Gameplay
             float u = U;
             float scale = u / HudPainter.Unit;
             DrawLogo(alpha, u, scale);
+            if (_backdrop.Loading)
+            {
+                HudPainter.Text(new Rect(Screen.width - 640f * u, Screen.height - 84f * u, 600f * u, 44f * u), Loc.T("Llenando la calle…", "Filling the street…"), 24f * scale,
+                    TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Bone, 0.7f * alpha), FontStyle.Italic);
+            }
+
             int last = LastPlayed;
             for (int i = 0; i < _rows.Count; i++)
             {
@@ -821,16 +896,23 @@ namespace GranVia.Gameplay
             _cities[city].Dead = Mathf.Max(0, dead);
             _cities[city].Total = total;
             _cities[city].SavedAt = DateTime.Now;
-            _city = Mathf.Max(0, LastPlayed);
+            _city = Home;
             FillRows();
             FillActions();
+        }
+
+        /// <summary>Pone detrás la calle de un mapa (0..2), que en las capturas no se carga sola.</summary>
+        internal void DebugBackdrop(int city)
+        {
+            LoadBackdrop(city);
+            _city = city;
         }
 
         /// <summary>«portada», «mapas N» (con la ficha N elegida), «borrar N» (con el aviso) o «ajustes», para las capturas.</summary>
         internal void DebugShow(string screen, int city)
         {
             _screen = screen == "mapas" || screen == "borrar" ? Screens.Maps : Screens.Cover;
-            _city = _screen == Screens.Maps ? city : Mathf.Max(0, LastPlayed);
+            _city = _screen == Screens.Maps ? city : Home;
             _confirming = screen == "borrar";
             FillActions();
             if (screen == "ajustes")

@@ -77,6 +77,7 @@ namespace GranVia.Gameplay
         private bool _savingPaused;
         private bool _untouchable;
         private bool _startedOver;
+        private bool _onlySeen; // De fondo en el menú de inicio, sin haber entrado: no hay nada que guardar.
         private UpgradeSystem _upgrades;
         private string _toast;
         private float _toastTime = -10f;
@@ -134,6 +135,7 @@ namespace GranVia.Gameplay
             // Capturas automáticas y laboratorio: la partida guardada ni se lee ni se escribe. Se decide aquí porque una
             // captura que se pasa de tiempo deja de estar activa justo antes del guardado de salida.
             _untouchable = DevCapture.Active || Laboratorio.Active;
+            _onlySeen = GameInput.AtMenu;
             SaveFiles.ConvertOldSave();
             _nextAutosave = Time.time + autosaveInterval;
             bool load = loadOnStart;
@@ -147,6 +149,13 @@ namespace GranVia.Gameplay
                 _pending = SaveFiles.Read(SavePath, ReadSave, out string source);
                 SaveFiles.Repair(SavePath, source);
             }
+        }
+
+        /// <summary>El jugador entra en la partida que se veía detrás del menú: desde ahora se guarda.</summary>
+        internal void Enter()
+        {
+            _onlySeen = false;
+            _nextAutosave = Time.time + autosaveInterval;
         }
 
         private void OnDestroy()
@@ -214,7 +223,7 @@ namespace GranVia.Gameplay
             }
 
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null || _state != LoadState.Done)
+            if (keyboard == null || _state != LoadState.Done || GameInput.AtMenu)
             {
                 return;
             }
@@ -303,7 +312,7 @@ namespace GranVia.Gameplay
         /// <summary>Guarda ahora. Con <paramref name="announce"/> lo dice en pantalla.</summary>
         public void Save(bool announce)
         {
-            if (_untouchable)
+            if (_untouchable || _onlySeen)
             {
                 return;
             }
