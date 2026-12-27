@@ -39,6 +39,7 @@ namespace GranVia.Gameplay
             Fps,
             Blood,
             PadSensitivity,
+            InvertPad,
             AimHelp,
             Vibration,
             Back,
@@ -49,7 +50,7 @@ namespace GranVia.Gameplay
             Row.Volume, Row.Sensitivity, Row.Pad, Row.FieldOfView, Row.Screen, Row.Resolution, Row.Graphics, Row.Language, Row.Fps, Row.Blood, Row.Back,
         };
 
-        private static readonly Row[] PadRows = { Row.PadSensitivity, Row.AimHelp, Row.Vibration, Row.Back };
+        private static readonly Row[] PadRows = { Row.PadSensitivity, Row.InvertPad, Row.AimHelp, Row.Vibration, Row.Back };
 
         private readonly Row[] _rows; // La última es siempre «Volver».
         private readonly float[] _highlight;
@@ -282,7 +283,7 @@ namespace GranVia.Gameplay
         private static bool IsSlider(Row row) => row == Row.Volume || row == Row.Sensitivity || row == Row.PadSensitivity || row == Row.FieldOfView;
 
         /// <summary>Solo tiene dos valores: cualquier flecha pasa al otro.</summary>
-        private static bool IsToggle(Row row) => row == Row.Screen || row == Row.Language || row == Row.Fps || row == Row.Blood || row == Row.AimHelp || row == Row.Vibration;
+        private static bool IsToggle(Row row) => row == Row.Screen || row == Row.Language || row == Row.Fps || row == Row.Blood || row == Row.InvertPad || row == Row.AimHelp || row == Row.Vibration;
 
         private void Select(int row)
         {
@@ -352,6 +353,10 @@ namespace GranVia.Gameplay
                     _pad.Open();
                     Audio?.Open();
                     return;
+
+                case Row.InvertPad:
+                    GameSettings.InvertPad = !GameSettings.InvertPad;
+                    break;
 
                 case Row.AimHelp:
                     GameSettings.AimHelp = !GameSettings.AimHelp;
@@ -537,6 +542,7 @@ namespace GranVia.Gameplay
             Row.Sensitivity => Loc.T("Sensibilidad del ratón", "Mouse sensitivity"),
             Row.Pad => Loc.T("Mando", "Controller"),
             Row.PadSensitivity => Loc.T("Sensibilidad", "Sensitivity"),
+            Row.InvertPad => Loc.T("Invertir la vista en vertical", "Invert vertical look"),
             Row.AimHelp => Loc.T("Ayuda al apuntar", "Aim assist"),
             Row.Vibration => Loc.T("Vibración", "Vibration"),
             Row.FieldOfView => Loc.T("Campo de visión", "Field of view"),
@@ -574,6 +580,8 @@ namespace GranVia.Gameplay
                     return YesNo(GameSettings.ShowFps);
                 case Row.Blood:
                     return YesNo(GameSettings.Blood);
+                case Row.InvertPad:
+                    return YesNo(GameSettings.InvertPad);
                 case Row.AimHelp:
                     return YesNo(GameSettings.AimHelp);
                 case Row.Vibration:

@@ -336,8 +336,10 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   arrancar. Al salir de un mapa se tira el mundo de Entities y se hace otro. Con créditos; los logros, fuera por ahora.
 - [x] **T15c.** Mando en todo el juego. `Controls.cs` reparte los botones (el reparto está en su cabecera) y es donde se
   pregunta por lo que pide el jugador, sea con teclado, ratón o mando: nada de leer `Keyboard.current` por ahí suelto. Manda
-  lo último que se ha tocado, y con el mando los letreros se escriben igual (`[E] armas`) pero pasan por `Controls.Hint`. `AimAssist.cs` frena la mira sobre quien va suelto y `Rumble.cs` vibra con
-  lo que ya mueve la vista (`AddRecoil`, `AddShake`): un arma nueva vibra sin hacer nada.
+  lo último que se ha tocado, y con el mando los letreros se escriben igual (`[E] armas`) pero pasan por `Controls.Hint`.
+  `AimAssist.cs` frena la mira sobre quien va suelto y `Rumble.cs` vibra con lo que ya mueve la vista (`AddRecoil`,
+  `AddShake`): un arma nueva vibra sin hacer nada. `ControlsPanel.cs` es la lista de teclas y botones de la pausa: lo que se
+  pueda pulsar nuevo, también ahí.
 - [ ] **T16.** Audio: ciudad viva, campanadas, silencio final. Hay una primera versión generada por código
   (`CityAmbience`, `StreetSounds`); falta oírla jugando y ajustar volúmenes.
 - [ ] **T17.** Balance de la economía (curvas de coste y ritmo de la partida).

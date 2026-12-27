@@ -26,6 +26,7 @@ namespace GranVia.Gameplay
         private const string FieldOfViewKey = Prefix + "CampoDeVision";
         private const string ShowFpsKey = Prefix + "MostrarFps";
         private const string AimHelpKey = Prefix + "AyudaApuntar";
+        private const string InvertPadKey = Prefix + "InvertirMando";
         private const string VibrationKey = Prefix + "Vibracion";
         private const string BloodKey = Prefix + "Sangre";
         private const string ScreenSizeKey = Prefix + "Pantalla";
@@ -35,6 +36,7 @@ namespace GranVia.Gameplay
         private static float _sensitivity = 1f;
         private static float _padSensitivity = 1f;
         private static bool _aimHelp = true;
+        private static bool _invertPad;
         private static bool _vibration = true;
         private static int _fieldOfView = DefaultFieldOfView;
         private static bool _showFps;
@@ -85,6 +87,17 @@ namespace GranVia.Gameplay
             {
                 _aimHelp = value;
                 Store(() => PlayerPrefs.SetInt(AimHelpKey, _aimHelp ? 1 : 0));
+            }
+        }
+
+        /// <summary>Con el mando, la palanca hacia arriba mira hacia abajo.</summary>
+        public static bool InvertPad
+        {
+            get => _invertPad;
+            set
+            {
+                _invertPad = value;
+                Store(() => PlayerPrefs.SetInt(InvertPadKey, _invertPad ? 1 : 0));
             }
         }
 
@@ -144,6 +157,7 @@ namespace GranVia.Gameplay
             _sensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(SensitivityKey, 1f), MinSensitivity, MaxSensitivity);
             _padSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(PadSensitivityKey, 1f), MinSensitivity, MaxSensitivity);
             _aimHelp = PlayerPrefs.GetInt(AimHelpKey, 1) != 0;
+            _invertPad = PlayerPrefs.GetInt(InvertPadKey, 0) != 0;
             _vibration = PlayerPrefs.GetInt(VibrationKey, 1) != 0;
             _fieldOfView = Mathf.Clamp(PlayerPrefs.GetInt(FieldOfViewKey, DefaultFieldOfView), MinFieldOfView, MaxFieldOfView);
             _showFps = PlayerPrefs.GetInt(ShowFpsKey, 0) != 0;

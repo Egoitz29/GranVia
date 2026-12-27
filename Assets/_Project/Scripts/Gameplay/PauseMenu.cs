@@ -23,15 +23,18 @@ namespace GranVia.Gameplay
         {
             Resume,
             Settings,
+            Controls,
             Menu,
             Quit,
         }
 
-        private static readonly Row[] Rows = { Row.Resume, Row.Settings, Row.Menu, Row.Quit };
+        private static readonly Row[] Rows = { Row.Resume, Row.Settings, Row.Controls, Row.Menu, Row.Quit };
 
         private readonly float[] _highlight = new float[Rows.Length];
         private readonly SettingsPanel _settings = new SettingsPanel();
-        private float _settingsAmount; // 0 el menú, 1 los ajustes: uno se va antes de que llegue el otro.
+        private readonly ControlsPanel _controls = new ControlsPanel();
+        private bool _controlsLast; // Cuál de las dos páginas se ha abierto: al cerrarla aún se está apagando.
+        private float _settingsAmount; // 0 el menú, 1 los ajustes o los controles: uno se va antes de que llegue el otro.
         private TreeBackdrop _backdrop;
         private FirstPersonPlayer _player;
         private bool _open;
@@ -87,6 +90,11 @@ namespace GranVia.Gameplay
                 _settings.Tick(Mouse.current);
                 _lastPointer = Pointer(Mouse.current); // Al volver, el ratón quieto no cambia lo elegido.
             }
+            else if (_controls.IsOpen)
+            {
+                _controls.Tick(Mouse.current);
+                _lastPointer = Pointer(Mouse.current);
+            }
             else if (_open)
             {
                 Navigate(Mouse.current);
@@ -98,7 +106,8 @@ namespace GranVia.Gameplay
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             _amount = Mathf.MoveTowards(_amount, _open ? 1f : 0f, dt / MenuStyle.FadeSeconds(_open));
-            _settingsAmount = Mathf.MoveTowards(_settingsAmount, _settings.IsOpen ? 1f : 0f, dt / MenuStyle.FadeSeconds(_settings.IsOpen));
+            bool page = _settings.IsOpen || _controls.IsOpen;
+            _settingsAmount = Mathf.MoveTowards(_settingsAmount, page ? 1f : 0f, dt / MenuStyle.FadeSeconds(page));
             _backdrop.SetAmount(Mathf.SmoothStep(0f, 1f, _amount));
             for (int i = 0; i < _highlight.Length; i++)
             {
@@ -157,6 +166,15 @@ namespace GranVia.Gameplay
                     _pressed = -1;
                     _held = false;
                     _settings.Open();
+                    _controlsLast = false;
+                    UpgradeTreeMenu.Instance?.Audio?.Open();
+                    break;
+
+                case Row.Controls:
+                    _pressed = -1;
+                    _held = false;
+                    _controls.Open();
+                    _controlsLast = true;
                     UpgradeTreeMenu.Instance?.Audio?.Open();
                     break;
 
@@ -258,7 +276,7 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Dibujo
 
-        private static float TitleY => Screen.height * 0.5f - 190f * HudPainter.Unit;
+        private static float TitleY => Screen.height * 0.5f - 222f * HudPainter.Unit;
 
         private static Rect RowRect(int row)
         {
@@ -270,6 +288,7 @@ namespace GranVia.Gameplay
         {
             Row.Resume => Loc.T("Continuar", "Resume"),
             Row.Settings => Loc.T("Ajustes", "Settings"),
+            Row.Controls => Loc.T("Controles", "Controls"),
             Row.Menu => Loc.T("Volver al menú", "Main menu"),
             _ => Loc.T("Salir del juego", "Quit game"),
         };
@@ -292,7 +311,16 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
-            _settings.Draw(alpha * Mathf.SmoothStep(0f, 1f, 2f * _settingsAmount - 1f));
+            float shown = alpha * Mathf.SmoothStep(0f, 1f, 2f * _settingsAmount - 1f);
+            if (_controlsLast)
+            {
+                _controls.Draw(shown);
+            }
+            else
+            {
+                _settings.Draw(shown);
+            }
+
             DrawMenu(alpha * Mathf.SmoothStep(0f, 1f, 1f - 2f * _settingsAmount), u);
         }
 

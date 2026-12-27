@@ -192,7 +192,7 @@ namespace GranVia.Gameplay
                 }
 
                 Vector2 stick = pad.rightStick.ReadValue();
-                return stick * stick.magnitude * new Vector2(LookYaw, LookPitch) * (GameSettings.PadSensitivity * Mathf.Min(Time.unscaledDeltaTime, 0.05f));
+                return stick * stick.magnitude * new Vector2(LookYaw, GameSettings.InvertPad ? -LookPitch : LookPitch) * (GameSettings.PadSensitivity * Mathf.Min(Time.unscaledDeltaTime, 0.05f));
             }
         }
 
@@ -365,7 +365,7 @@ namespace GranVia.Gameplay
             if (!Hints.TryGetValue(text, out string shown))
             {
                 shown = text.Replace("[Clic]", $"[{Attack}]").Replace("[Click]", $"[{Attack}]").Replace("[E]", $"[{Wheel}]").Replace("[R]", $"[{Name("X", "Cuadrado", "Square")}]")
-                    .Replace("[Tab]", $"[{Tree}]").Replace("[Esc]", PlayStation ? "[Options]" : "[Start]").Replace("[WASD]", Loc.T("[Palanca izq.]", "[Left stick]"))
+                    .Replace("[Tab]", $"[{Tree}]").Replace("[Esc]", $"[{Pause}]").Replace("[WASD]", Loc.T("[Palanca izq.]", "[Left stick]"))
                     .Replace("[Shift]", PlayStation ? "[L3]" : Loc.T("[Pulsarla]", "[Press it]")).Replace("[Intro]", $"[{Select}]").Replace("[Enter]", $"[{Select}]");
                 shown = Regex.Replace(shown, @"(tecla|key) G", GrenadeKey);
                 shown = Regex.Replace(shown, @"(tecla|key) \d", Wheel);
@@ -382,9 +382,10 @@ namespace GranVia.Gameplay
 
         private static string Name(string xbox, string spanish, string english) => PlayStation ? Loc.T(spanish, english) : xbox;
 
-        private static string Attack => PlayStation ? "R2" : "RT";
-        private static string Wheel => PlayStation ? "L1" : "LB";
+        internal static string Attack => PlayStation ? "R2" : "RT";
+        internal static string Wheel => PlayStation ? "L1" : "LB";
         private static string Select => PlayStation ? "Share" : "View";
+        internal static string Pause => PlayStation ? "Options" : "Start";
         public static string Tree => Name("Y", "Triángulo", "Triangle");
         public static string Accept => PlayStation ? "X" : "A";
         public static string Return => Name("B", "Círculo", "Circle");
