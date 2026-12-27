@@ -25,6 +25,8 @@ namespace GranVia.Gameplay
         private const string PadSensitivityKey = Prefix + "SensibilidadMando";
         private const string FieldOfViewKey = Prefix + "CampoDeVision";
         private const string ShowFpsKey = Prefix + "MostrarFps";
+        private const string AimHelpKey = Prefix + "AyudaApuntar";
+        private const string VibrationKey = Prefix + "Vibracion";
         private const string BloodKey = Prefix + "Sangre";
         private const string ScreenSizeKey = Prefix + "Pantalla";
         private const string WindowSizeKey = Prefix + "Ventana";
@@ -32,6 +34,8 @@ namespace GranVia.Gameplay
         private static float _volume = 1f;
         private static float _sensitivity = 1f;
         private static float _padSensitivity = 1f;
+        private static bool _aimHelp = true;
+        private static bool _vibration = true;
         private static int _fieldOfView = DefaultFieldOfView;
         private static bool _showFps;
         private static bool _blood = true;
@@ -70,6 +74,28 @@ namespace GranVia.Gameplay
             {
                 _padSensitivity = Mathf.Clamp(value, MinSensitivity, MaxSensitivity);
                 Store(() => PlayerPrefs.SetFloat(PadSensitivityKey, _padSensitivity));
+            }
+        }
+
+        /// <summary>Con el mando, la mira va más despacio al pasar por encima de alguien (<see cref="AimAssist"/>).</summary>
+        public static bool AimHelp
+        {
+            get => _aimHelp;
+            set
+            {
+                _aimHelp = value;
+                Store(() => PlayerPrefs.SetInt(AimHelpKey, _aimHelp ? 1 : 0));
+            }
+        }
+
+        /// <summary>La vibración del mando (<see cref="Rumble"/>).</summary>
+        public static bool Vibration
+        {
+            get => _vibration;
+            set
+            {
+                _vibration = value;
+                Store(() => PlayerPrefs.SetInt(VibrationKey, _vibration ? 1 : 0));
             }
         }
 
@@ -117,6 +143,8 @@ namespace GranVia.Gameplay
             _volume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumeKey, 1f));
             _sensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(SensitivityKey, 1f), MinSensitivity, MaxSensitivity);
             _padSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(PadSensitivityKey, 1f), MinSensitivity, MaxSensitivity);
+            _aimHelp = PlayerPrefs.GetInt(AimHelpKey, 1) != 0;
+            _vibration = PlayerPrefs.GetInt(VibrationKey, 1) != 0;
             _fieldOfView = Mathf.Clamp(PlayerPrefs.GetInt(FieldOfViewKey, DefaultFieldOfView), MinFieldOfView, MaxFieldOfView);
             _showFps = PlayerPrefs.GetInt(ShowFpsKey, 0) != 0;
             _blood = PlayerPrefs.GetInt(BloodKey, 1) != 0;

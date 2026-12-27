@@ -98,6 +98,8 @@ namespace GranVia.Gameplay
             {
                 _running = !_running;
             }
+
+            Rumble.Tick();
         }
 
         private static bool Touched(Gamepad pad)
@@ -193,6 +195,9 @@ namespace GranVia.Gameplay
                 return stick * stick.magnitude * new Vector2(LookYaw, LookPitch) * (GameSettings.PadSensitivity * Mathf.Min(Time.unscaledDeltaTime, 0.05f));
             }
         }
+
+        /// <summary>Cuánto se inclina la palanca de mirar, de 0 a 1.</summary>
+        public static float LookStick => Playing != null ? Mathf.Clamp01(Playing.rightStick.ReadValue().magnitude) : 0f;
 
         /// <summary>Hacia dónde señala la palanca derecha en la rueda de armas; con la izquierda se sigue andando.</summary>
         public static Vector2 WheelStick

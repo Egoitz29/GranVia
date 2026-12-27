@@ -261,6 +261,7 @@ namespace GranVia.Gameplay
         private IEnumerator Breath(Vector3 mouth, Vector3 forward)
         {
             Bells?.Open();
+            Rumble.Pulse(0.15f, 0.4f, 0.45f);
             InkFx ink = InkFx.Instance;
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             float spread = Mathf.Tan(BreathHalfAngle * Mathf.Deg2Rad);
@@ -323,6 +324,7 @@ namespace GranVia.Gameplay
                 // Cada compás renueva el baile un segundo, y la campana sube de tono: se oye venir el final.
                 CrowdCommands.Dance(center, radius, 1f);
                 Bells?.Buy(beat);
+                Rumble.Pulse(0.25f, 0.1f, 0.12f);
                 ink.Enso(center, 0.2f, radius * 0.35f, 0.16f, InkFx.ShadowViolet, 0.2f, 0f, 0.25f);
                 for (int i = 0; i < 4; i++)
                 {
@@ -370,6 +372,7 @@ namespace GranVia.Gameplay
             yield return new WaitForSeconds(HourWindup);
 
             player.AddShake(0.7f);
+            Rumble.Pulse(0.9f, 0.5f, 1.3f); // Largo, lo que tarda la ola en llegar al borde.
             ink.Splash(center + Vector3.up * 0.2f, Vector3.up, 30, new Vector2(3f, 7f), new Vector2(0.07f, 0.17f), InkFx.Ink, 1.1f);
             float front = 0f;
             float nextRing = 1.5f;

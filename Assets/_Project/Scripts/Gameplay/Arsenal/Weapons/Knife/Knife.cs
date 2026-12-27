@@ -336,6 +336,7 @@ namespace GranVia.Gameplay
                     AimAt(view.Knife, agent, position, feet);
                     view.Knife.BloodLevel++; // La hoja se mancha un poco más con cada muerte.
                     StabWounds.Open(wound, (toVictim + Vector3.down * 0.25f).normalized, true, view.Knife.Follow);
+                    Rumble.Pulse(0.35f, 0.6f, 0.12f);
                     _arsenal.Sounds.KnifeFlesh(true);
                     CrowdCommands.Scare(feet, ScareRadius);
                     SpectralEdge.Through(_arsenal, agent, position, toVictim, wound.y - position.y, Impulse);
@@ -357,6 +358,7 @@ namespace GranVia.Gameplay
             if (body)
             {
                 StabWounds.Open(hit.point, direction, false, view.Knife.Follow);
+                Rumble.Pulse(0.2f, 0.5f, 0.1f);
                 _arsenal.Sounds.KnifeFlesh(false);
             }
             else

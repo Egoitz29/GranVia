@@ -101,6 +101,7 @@ namespace GranVia.Gameplay
             if (Arsenal.Instance != null && Arsenal.Instance.Player != null)
             {
                 Arsenal.Instance.Player.AddShake(0.12f);
+                Rumble.Pulse(0.45f, 0.2f, 0.5f);
             }
         }
 

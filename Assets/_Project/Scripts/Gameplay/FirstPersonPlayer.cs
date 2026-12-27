@@ -89,6 +89,7 @@ namespace GranVia.Gameplay
         /// <summary>El arma levanta la vista: <paramref name="up"/> y <paramref name="side"/> en grados.</summary>
         public void AddRecoil(float up, float side)
         {
+            Rumble.Recoil(new Vector2(up, side).magnitude);
             _recoil += new Vector2(up, side) * 0.75f;
             _recoil.x = Mathf.Min(_recoil.x, 9f);
             _pitch = Mathf.Clamp(_pitch - up * 0.16f, -MaxPitch, MaxPitch);
@@ -101,12 +102,14 @@ namespace GranVia.Gameplay
         /// </summary>
         public void AddShake(float amount, float ceiling = 1f)
         {
+            Rumble.Shake(Mathf.Min(amount, ceiling));
             _shake = Mathf.Max(_shake, Mathf.Min(_shake + amount, Mathf.Clamp01(ceiling)));
         }
 
         /// <summary>Mantiene la sacudida como mínimo en este nivel (la motosierra en marcha).</summary>
         public void HoldShake(float level)
         {
+            Rumble.Hold(level);
             _shake = Mathf.Max(_shake, level);
         }
 
@@ -501,7 +504,7 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            Vector2 delta = Controls.PadLook;
+            Vector2 delta = Controls.PadLook * AimAssist.Factor(_camera);
             if (mouse != null)
             {
                 delta += mouse.delta.ReadValue() * (lookSensitivity * GameSettings.Sensitivity);

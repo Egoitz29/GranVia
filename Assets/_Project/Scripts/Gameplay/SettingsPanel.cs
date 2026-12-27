@@ -30,7 +30,7 @@ namespace GranVia.Gameplay
         {
             Volume,
             Sensitivity,
-            PadSensitivity,
+            Pad,
             FieldOfView,
             Screen,
             Resolution,
@@ -38,12 +38,22 @@ namespace GranVia.Gameplay
             Language,
             Fps,
             Blood,
+            PadSensitivity,
+            AimHelp,
+            Vibration,
             Back,
         }
 
-        private const int RowCount = (int)Row.Back + 1;
+        private static readonly Row[] MainRows =
+        {
+            Row.Volume, Row.Sensitivity, Row.Pad, Row.FieldOfView, Row.Screen, Row.Resolution, Row.Graphics, Row.Language, Row.Fps, Row.Blood, Row.Back,
+        };
 
-        private readonly float[] _highlight = new float[RowCount];
+        private static readonly Row[] PadRows = { Row.PadSensitivity, Row.AimHelp, Row.Vibration, Row.Back };
+
+        private readonly Row[] _rows; // La última es siempre «Volver».
+        private readonly float[] _highlight;
+        private readonly SettingsPanel _pad; // La página del mando. Ella no tiene otra dentro.
         private readonly GraphicsPanel _graphics = new GraphicsPanel();
         private List<Vector2Int> _sizes = new List<Vector2Int>();
         private bool _sizesFullscreen;
@@ -62,6 +72,20 @@ namespace GranVia.Gameplay
         private float _nextSample;
 
         public bool IsOpen { get; private set; }
+
+        public SettingsPanel()
+            : this(MainRows)
+        {
+            _pad = new SettingsPanel(PadRows);
+        }
+
+        private SettingsPanel(Row[] rows)
+        {
+            _rows = rows;
+            _highlight = new float[rows.Length];
+        }
+
+        private int RowCount => _rows.Length;
 
         private static TreeAudio Audio => UpgradeTreeMenu.Instance != null ? UpgradeTreeMenu.Instance.Audio : MainMenu.Instance != null ? MainMenu.Instance.Audio : null;
 
@@ -90,6 +114,13 @@ namespace GranVia.Gameplay
             if (_graphics.IsOpen)
             {
                 _graphics.Tick(mouse);
+                _lastPointer = Pointer(mouse);
+                return;
+            }
+
+            if (_pad != null && _pad.IsOpen)
+            {
+                _pad.Tick(mouse);
                 _lastPointer = Pointer(mouse);
                 return;
             }
@@ -128,7 +159,7 @@ namespace GranVia.Gameplay
 
             if (Controls.AcceptPressed)
             {
-                Activate((Row)_selected);
+                Activate(_rows[_selected]);
                 return;
             }
 
@@ -138,7 +169,7 @@ namespace GranVia.Gameplay
                 Select((_selected + step + RowCount) % RowCount);
             }
 
-            var row = (Row)_selected;
+            var row = _rows[_selected];
             int pressed = Controls.StepRight;
             int held = Controls.HeldRight;
             if (pressed != 0)
@@ -164,7 +195,7 @@ namespace GranVia.Gameplay
                 if (mouse.leftButton.isPressed)
                 {
                     _held = true;
-                    Slide((Row)_dragged, pointer);
+                    Slide(_rows[_dragged], pointer);
                 }
                 else
                 {
@@ -202,10 +233,10 @@ namespace GranVia.Gameplay
                 if (hover >= 0)
                 {
                     Select(hover);
-                    if (IsSlider((Row)hover) && Grab(hover).Contains(pointer))
+                    if (IsSlider(_rows[hover]) && Grab(hover).Contains(pointer))
                     {
                         _dragged = hover;
-                        Slide((Row)hover, pointer);
+                        Slide(_rows[hover], pointer);
                     }
                 }
             }
@@ -215,22 +246,22 @@ namespace GranVia.Gameplay
             {
                 bool chosen = hover >= 0 && hover == _pressed;
                 _pressed = -1;
-                if (!chosen || IsSlider((Row)hover))
+                if (!chosen || IsSlider(_rows[hover]))
                 {
                     return;
                 }
 
-                if (hover == (int)Row.Back)
+                if (_rows[hover] == Row.Back)
                 {
                     Close();
                 }
                 else if (Control(hover).Contains(pointer))
                 {
-                    Change((Row)hover, pointer.x < Control(hover).center.x ? -1 : 1, IsToggle((Row)hover));
+                    Change(_rows[hover], pointer.x < Control(hover).center.x ? -1 : 1, IsToggle(_rows[hover]));
                 }
                 else
                 {
-                    Activate((Row)hover);
+                    Activate(_rows[hover]);
                 }
             }
         }
@@ -251,7 +282,7 @@ namespace GranVia.Gameplay
         private static bool IsSlider(Row row) => row == Row.Volume || row == Row.Sensitivity || row == Row.PadSensitivity || row == Row.FieldOfView;
 
         /// <summary>Solo tiene dos valores: cualquier flecha pasa al otro.</summary>
-        private static bool IsToggle(Row row) => row == Row.Screen || row == Row.Language || row == Row.Fps || row == Row.Blood;
+        private static bool IsToggle(Row row) => row == Row.Screen || row == Row.Language || row == Row.Fps || row == Row.Blood || row == Row.AimHelp || row == Row.Vibration;
 
         private void Select(int row)
         {
@@ -303,7 +334,7 @@ namespace GranVia.Gameplay
                 case Row.Resolution:
                     if (!ChangeSize(step, around))
                     {
-                        _deniedRow = (int)row;
+                        _deniedRow = _selected;
                         _denied = 1f;
                         return;
                     }
@@ -315,6 +346,21 @@ namespace GranVia.Gameplay
                     _graphics.Open();
                     Audio?.Open();
                     return;
+
+                case Row.Pad:
+                    _held = false;
+                    _pad.Open();
+                    Audio?.Open();
+                    return;
+
+                case Row.AimHelp:
+                    GameSettings.AimHelp = !GameSettings.AimHelp;
+                    break;
+
+                case Row.Vibration:
+                    GameSettings.Vibration = !GameSettings.Vibration;
+                    Rumble.Sample();
+                    break;
 
                 case Row.Language:
                     Loc.Toggle();
@@ -338,7 +384,7 @@ namespace GranVia.Gameplay
         /// <summary>El valor que marca el puntero sobre la barra.</summary>
         private void Slide(Row row, Vector2 pointer)
         {
-            Rect bar = Bar((int)row);
+            Rect bar = Bar(_dragged);
             float t = Mathf.InverseLerp(bar.xMin, bar.xMax, pointer.x);
             switch (row)
             {
@@ -452,31 +498,32 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Dibujo
 
-        private static float Top => Screen.height * 0.5f - 408f * HudPainter.Unit;
+        /// <summary>El título y las filas, centrados en la pantalla.</summary>
+        private float Top => Screen.height * 0.5f - (118f + 0.5f * (RowCount - 1) * RowStep) * HudPainter.Unit;
 
-        private static Rect RowRect(int row)
+        private Rect RowRect(int row)
         {
             float u = HudPainter.Unit;
             float width = Mathf.Min(RowWidth * u, Screen.width - 80f * u);
-            float gap = row == (int)Row.Back ? 26f : 0f;
+            float gap = _rows[row] == Row.Back ? 26f : 0f;
             return new Rect(0.5f * (Screen.width - width), Top + (132f + row * RowStep + gap) * u, width, RowHeight * u);
         }
 
-        private static Rect Control(int row)
+        private Rect Control(int row)
         {
             Rect rect = RowRect(row);
             float width = ControlWidth * HudPainter.Unit;
             return new Rect(rect.xMax - width, rect.y, width, rect.height);
         }
 
-        private static Rect Bar(int row)
+        private Rect Bar(int row)
         {
             Rect control = Control(row);
             return new Rect(control.x + 14f * HudPainter.Unit, control.center.y, BarLength * HudPainter.Unit, 0f);
         }
 
         /// <summary>Donde se puede coger la barra.</summary>
-        private static Rect Grab(int row)
+        private Rect Grab(int row)
         {
             Rect control = Control(row);
             Rect bar = Bar(row);
@@ -488,7 +535,10 @@ namespace GranVia.Gameplay
         {
             Row.Volume => Loc.T("Volumen general", "Master volume"),
             Row.Sensitivity => Loc.T("Sensibilidad del ratón", "Mouse sensitivity"),
-            Row.PadSensitivity => Loc.T("Sensibilidad del mando", "Controller sensitivity"),
+            Row.Pad => Loc.T("Mando", "Controller"),
+            Row.PadSensitivity => Loc.T("Sensibilidad", "Sensitivity"),
+            Row.AimHelp => Loc.T("Ayuda al apuntar", "Aim assist"),
+            Row.Vibration => Loc.T("Vibración", "Vibration"),
             Row.FieldOfView => Loc.T("Campo de visión", "Field of view"),
             Row.Screen => Loc.T("Pantalla", "Display"),
             Row.Resolution => Loc.T("Resolución", "Resolution"),
@@ -524,6 +574,10 @@ namespace GranVia.Gameplay
                     return YesNo(GameSettings.ShowFps);
                 case Row.Blood:
                     return YesNo(GameSettings.Blood);
+                case Row.AimHelp:
+                    return YesNo(GameSettings.AimHelp);
+                case Row.Vibration:
+                    return YesNo(GameSettings.Vibration);
                 default:
                     return string.Empty;
             }
@@ -545,6 +599,12 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            if (_pad != null && _pad.IsOpen)
+            {
+                _pad.Draw(alpha);
+                return;
+            }
+
             float u = HudPainter.Unit;
             float middle = 0.5f * Screen.width;
             if (HudPainter.Begin())
@@ -558,11 +618,11 @@ namespace GranVia.Gameplay
                 HudPainter.End();
             }
 
-            HudPainter.Text(new Rect(0f, Top - 10f * u, Screen.width, 90f * u), Loc.T("Ajustes", "Settings"), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
+            HudPainter.Text(new Rect(0f, Top - 10f * u, Screen.width, 90f * u), _pad != null ? Loc.T("Ajustes", "Settings") : Loc.T("Mando", "Controller"), MenuStyle.TitleSize, TextAnchor.MiddleCenter,
                 HudPainter.WithAlpha(HudPainter.Bone, alpha), FontStyle.Bold);
             for (int i = 0; i < RowCount; i++)
             {
-                var row = (Row)i;
+                var row = _rows[i];
                 float lit = _highlight[i];
                 MenuStyle.Text(MenuStyle.Inside(RowRect(i)), Label(row), row == Row.Back ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft, lit, alpha, FontStyle.Bold);
                 if (IsSlider(row))
@@ -578,7 +638,7 @@ namespace GranVia.Gameplay
 
         private void DrawShapes(int i, float alpha, float u)
         {
-            var row = (Row)i;
+            var row = _rows[i];
             float lit = _highlight[i];
             MenuStyle.Plate(RowRect(i), lit, _held && i == (_dragged >= 0 ? _dragged : _pressed), i == _deniedRow ? _denied : 0f, alpha);
             if (row == Row.Back)
@@ -598,9 +658,9 @@ namespace GranVia.Gameplay
             MenuStyle.Arrow(control, 1, lit, ArrowAlpha(row, 1, lit) * alpha);
         }
 
-        /// <summary>Apagada si por ese lado no hay más. Los gráficos solo tienen la de entrar en su página.</summary>
+        /// <summary>Apagada si por ese lado no hay más. Los gráficos y el mando solo tienen la de entrar en su página.</summary>
         private float ArrowAlpha(Row row, int side, float lit) =>
-            row == Row.Graphics && side < 0 ? 0f :
+            (row == Row.Graphics || row == Row.Pad) && side < 0 ? 0f :
             row == Row.Resolution && NextSize(side) < 0 ? 0.15f : Mathf.Lerp(0.55f, 1f, lit);
     }
 }

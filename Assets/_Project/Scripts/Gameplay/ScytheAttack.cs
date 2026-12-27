@@ -428,7 +428,10 @@ namespace GranVia.Gameplay
             Vector3 toEye = Vector3.ProjectOnPlane(eye - chest, Vector3.up).normalized;
             Vector3 center = feet;
             TryProjectToGround(center, out center);
-            Strike(target, center, chest + toEye * TouchSurface);
+            if (Strike(target, center, chest + toEye * TouchSurface))
+            {
+                Rumble.Pulse(0.3f, 0.5f, 0.12f); // La vista no se mueve: el toque se nota en el mando.
+            }
         }
 
         // ------------------------------------------------------------ Golpe a distancia (cámara libre)

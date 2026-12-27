@@ -155,6 +155,7 @@ namespace GranVia.Gameplay
             }
 
             LaunchFromView(camera);
+            Rumble.Pulse(0.4f, 0.15f, 0.3f);
 
             // El soplo y el gesto de lo que se lleve en la mano, como las demás habilidades.
             if (Upgrades.UpgradeTreeMenu.Instance != null)
