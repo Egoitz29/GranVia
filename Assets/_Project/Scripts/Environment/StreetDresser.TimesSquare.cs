@@ -263,7 +263,7 @@ namespace GranVia.Environment
                         case 5:
                             if (_random.NextDouble() < 0.45)
                             {
-                                Single(_kit.utilityBox, x, z, side > 0 ? 0f : 180f, 0.5f);
+                                UtilityBox(x, z, side > 0 ? 0f : 180f);
                             }
 
                             break;

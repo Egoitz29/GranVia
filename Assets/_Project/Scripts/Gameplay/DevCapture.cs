@@ -1166,6 +1166,17 @@ namespace GranVia.Gameplay
                     break;
                 }
 
+                case "pisan": // pisan [MARGEN] [camara] : gente a menos de MARGEN metros de jardineras, bancos... y qué hace; con camara, la cámara libre mira al que más se mete en una jardinera
+                {
+                    Log("pisan: " + CrowdCommands.DescribeInsideObstacles(parts.Length > 1 ? Number(parts[1]) : 0f, out Vector3 intruder));
+                    if (parts.Length > 2 && intruder != default)
+                    {
+                        FindAnyObjectByType<FirstPersonPlayer>().DebugCamera(intruder + new Vector3(0f, 2.6f, -2.6f), 0f, 38f);
+                    }
+
+                    break;
+                }
+
                 case "reparto": // reparto [ETIQUETA] : vivos en cada décimo de la calle a lo largo y a lo ancho.
                 {
                     var along = new int[10];

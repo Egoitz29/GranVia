@@ -282,7 +282,7 @@ namespace GranVia.Environment
                     }
                     else if (_random.NextDouble() < 0.4)
                     {
-                        Single(_kit.utilityBox, x, z, side > 0 ? 0f : 180f, 0.5f);
+                        UtilityBox(x, z, side > 0 ? 0f : 180f);
                     }
                     else
                     {
@@ -636,6 +636,16 @@ namespace GranVia.Environment
             if (Free(x, z, radius) && Place(prefab, x, z, yaw) != null)
             {
                 Occupy(x, z, radius);
+            }
+        }
+
+        /// <summary>Armario de la luz: 0,98 × 0,52 m con el tejadillo (props.py). Con un círculo, las esquinas quedaban fuera.</summary>
+        private void UtilityBox(float x, float z, float yaw)
+        {
+            if (Free(x, z, 0.5f) && Place(_kit.utilityBox, x, z, yaw) != null)
+            {
+                Reserve(x, z, 0.5f);
+                Footprint(x, z, yaw, new Vector2(1f, 0.54f), 0.1f);
             }
         }
 

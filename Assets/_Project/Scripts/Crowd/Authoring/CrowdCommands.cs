@@ -1221,6 +1221,63 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
+        /// Para pruebas: vivos a menos de <paramref name="margin"/> metros de una pieza alargada (jardineras, bancos,
+        /// marquesinas...; los círculos no, que un corrillo está dentro del suyo), por lo que estén haciendo, y el que más
+        /// se mete en una jardinera (<paramref name="worst"/>).
+        /// </summary>
+        public static string DescribeInsideObstacles(float margin, out Vector3 worst, World world = null)
+        {
+            worst = default;
+            if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity))
+            {
+                return "no hay multitud";
+            }
+
+            entityManager.CompleteAllTrackedJobs();
+            ref GranVia.Core.WalkableHeightField surface = ref entityManager.GetComponentData<CrowdEnvironment>(stateEntity).HeightField.Value;
+            using EntityQuery query = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, LocalTransform, AgentActivity>()
+                .WithDisabled<AgentDeath>()
+                .Build(entityManager);
+            using NativeArray<LocalTransform> transforms = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            using NativeArray<AgentActivity> activities = query.ToComponentDataArray<AgentActivity>(Allocator.Temp);
+            var counts = new System.Collections.Generic.SortedDictionary<string, int>();
+            float deepest = float.PositiveInfinity;
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                float2 position = transforms[i].Position.xz;
+                if (!surface.TryGetObstacle(position, out GranVia.Core.WalkableObstacle obstacle) || math.all(obstacle.Half <= 0f))
+                {
+                    continue;
+                }
+
+                float gap = obstacle.Gap(position, out _);
+                if (gap >= margin)
+                {
+                    continue;
+                }
+
+                float2 size = 2f * (obstacle.Half + obstacle.Radius);
+                string key = $"{size.x:0.0}x{size.y:0.0} {activities[i].Stage}";
+                counts.TryGetValue(key, out int count);
+                counts[key] = count + 1;
+                if (size.x < 1.7f && gap < deepest)
+                {
+                    deepest = gap;
+                    worst = transforms[i].Position;
+                }
+            }
+
+            var text = new System.Text.StringBuilder($"a menos de {margin:0.00} m, de {transforms.Length}:");
+            foreach (var pair in counts)
+            {
+                text.Append($" [{pair.Key}: {pair.Value}]");
+            }
+
+            return text.Append($" | jardinera, el peor: {deepest:0.00} m en {worst}").ToString();
+        }
+
+        /// <summary>
         /// Cómo se mueve la gente: velocidad media respecto a la que querrían llevar, parte de atascados (sin contar a
         /// quien se ha parado porque quiere), parte de parados y cuánto se mezclan los dos sentidos en cada trozo de
         /// 12×12 m (0 = todos hacia el mismo lado, 1 = mitad y mitad). <paramref name="jams"/>: los trozos con más atascados.

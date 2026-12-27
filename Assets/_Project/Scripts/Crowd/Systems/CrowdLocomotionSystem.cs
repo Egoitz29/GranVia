@@ -131,6 +131,15 @@ namespace GranVia.Crowd
         /// <summary>Aceleración lateral (m/s²) al ir de cara a un obstáculo fijo.</summary>
         private const float ObstacleSidestep = 7f;
 
+        /// <summary>
+        /// Lo que abulta de verdad una persona frente a una pieza fija, respecto a su radio: faldas, abrigos y brazos salen
+        /// unos 35 cm. Entre personas se aprietan más, pero una falda metida en una jardinera parece que la pisa.
+        /// </summary>
+        private const float ObstacleBody = 1.4f;
+
+        /// <summary>Lo mismo para el esquive, un poco antes: que se aparte andando y no lo tenga que sacar el tope.</summary>
+        private const float ObstacleSoftBody = 1.6f;
+
         /// <summary>Cuánto se aparta un parado de quien le invade el espacio (los demás lo rodean a él).</summary>
         private const float StandingYield = 0.3f;
 
@@ -218,7 +227,7 @@ namespace GranVia.Crowd
             bool nearObstacle = surface.TryGetObstacle(position, out float3 obstacle);
             if (nearObstacle)
             {
-                AccumulateObstacle(slot.Value, position, currentVelocity, desiredDirection, radius, obstacle, ref acceleration, ref contactCorrection);
+                AccumulateObstacle(slot.Value, position, currentVelocity, desiredDirection, ObstacleSoftBody * radius, obstacle, ref acceleration, ref contactCorrection);
             }
 
             // 3. Bordes del área transitable.
@@ -311,7 +320,7 @@ namespace GranVia.Crowd
                     break;
                 }
 
-                float inside = 0.7f * radius - obstacle.Gap(position, out float2 outward);
+                float inside = ObstacleBody * radius - obstacle.Gap(position, out float2 outward);
                 if (inside <= 0f)
                 {
                     break;
