@@ -258,14 +258,7 @@ namespace GranVia.Crowd
 
             if (nearObstacle)
             {
-                // Pase lo que pase (empujones, apariciones), nadie acaba dentro de un árbol.
-                float2 fromObstacle = newPosition - obstacle.xy;
-                float clearance = obstacle.z + 0.7f * radius;
-                float distance = math.length(fromObstacle);
-                if (distance < clearance)
-                {
-                    newPosition = obstacle.xy + (distance > MinDistance ? fromObstacle / distance : CrowdSteering.DeterministicDirection(slot.Value, -1)) * clearance;
-                }
+                newPosition = KeepOut(ref surface, newPosition, radius);
             }
 
             // 5. Escribir resultado: posición sobre el relieve y orientación suavizada.
@@ -303,7 +296,31 @@ namespace GranVia.Crowd
             float lift = transform.Position.y - surface.SampleHeight(position);
             float2 inset = new float2(radius);
             float2 newPosition = math.clamp(position + velocity * DeltaTime, BoundsMin + inset, BoundsMax - inset);
+            newPosition = KeepOut(ref surface, newPosition, radius);
             transform.Position = new float3(newPosition.x, surface.SampleHeight(newPosition) + lift, newPosition.y);
+        }
+
+        /// <summary>Pase lo que pase (empujones, apariciones), nadie acaba dentro de un árbol o de un coche.</summary>
+        private static float2 KeepOut(ref WalkableHeightField surface, float2 position, float radius)
+        {
+            // Dos veces: al salir de uno se puede acabar dentro del de al lado.
+            for (int i = 0; i < 2; i++)
+            {
+                if (!surface.TryGetObstacle(position, out WalkableObstacle obstacle))
+                {
+                    break;
+                }
+
+                float inside = 0.7f * radius - obstacle.Gap(position, out float2 outward);
+                if (inside <= 0f)
+                {
+                    break;
+                }
+
+                position += outward * inside;
+            }
+
+            return position;
         }
 
         private void AccumulatePlayer(

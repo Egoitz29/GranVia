@@ -272,6 +272,9 @@ namespace GranVia.Environment
             Place(closing);
         }
 
+        /// <summary>Lo que se mete en la calle la torre de la bola, y su ancho: la gente la rodea (StreetDresser).</summary>
+        public const float BallTowerReach = 7f, BallTowerWidth = 26f;
+
         /// <summary>Lo que cierra cada punta: dos torres a los lados y, en medio, la torre de las pantallas (con la bola en +X).</summary>
         private void StreetEnd(float x, Vector3 normal, bool ball)
         {
@@ -295,9 +298,9 @@ namespace GranVia.Environment
 
             if (ball)
             {
-                var front = new Vector3(x - 7f, y, axis);
+                var front = new Vector3(x - BallTowerReach, y, axis);
                 int ballSeed = _random.Next();
-                Place("Torre de la bola", (mesh, detailed) => BallTower(mesh, front, normal, 26f, 24f, ballSeed, detailed));
+                Place("Torre de la bola", (mesh, detailed) => BallTower(mesh, front, normal, BallTowerWidth, 24f, ballSeed, detailed));
 
                 // Detrás, un edificio que tapa las dos rendijas entre la torre y sus vecinas. Más bajo que ella: la bola se
                 // sigue recortando contra el cielo.

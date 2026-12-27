@@ -27,6 +27,7 @@ namespace GranVia.Environment
                 _signal = _pieces.Template("Semáforo", TrafficSignal);
             }
 
+            ClosingTower(TimesBlocks.BallTowerReach + 0.5f, TimesBlocks.BallTowerWidth + 1f); // Con sus pilares y sus basas.
             TimesLandmarks(walkable);
             TimesPlaza(walkable);
             TimesSidewalks(walkable);
@@ -47,7 +48,9 @@ namespace GranVia.Environment
                 _pieces.Place("Escalinata roja", (mesh, detailed) => RedSteps(mesh, front, width, run, detailed), 0.1f);
             }
 
-            // La gente la rodea; el jugador y los cuerpos chocan con sus peldaños (cajas que suben).
+            // La gente la rodea (con la caseta de detrás); el jugador y los cuerpos chocan con sus peldaños (cajas que suben).
+            // Las hileras se abren al llegar, como ante la fuente: si no, a los lados se forma un tapón.
+            Footprint(stepsX - 0.5f * run - 0.3f, 0f, 0f, new Vector2(run + 0.7f, width + 0.5f), 0.1f, island: 0.5f * width + 1.5f);
             foreach (Vector3 circle in StepsRing)
             {
                 for (int corner = 0; corner < 4; corner++)
@@ -56,7 +59,7 @@ namespace GranVia.Environment
                     float sideZ = corner < 2 ? 1f : -1f;
                     if ((circle.x > 0f || sideX > 0f) && (circle.y > 0f || sideZ > 0f))
                     {
-                        Occupy(stepsX - 0.5f * run + sideX * circle.x, sideZ * circle.y, circle.z);
+                        Reserve(stepsX - 0.5f * run + sideX * circle.x, sideZ * circle.y, circle.z);
                     }
                 }
             }
@@ -78,7 +81,7 @@ namespace GranVia.Environment
             }
 
             Spot("La escalinata roja", stepsX + 4.5f, 0f);
-            Spot("La torre de la bola", walkable.xMax - 3f, 0f);
+            Spot("La torre de la bola", _towerFront - 3f, 0f);
 
             // Quioscos en la plaza y carritos de perritos (con su vapor) en la plaza y en las aceras.
             float[] kiosks = { -190f, 30f, 300f };
@@ -111,10 +114,7 @@ namespace GranVia.Environment
                 if (Place(_kit.metroEntrance, x, z, 90f) != null)
                 {
                     Spot("La boca del metro", x, z);
-                    for (int i = -2; i <= 2; i++)
-                    {
-                        Occupy(x + i * 1.15f, z, 1.6f);
-                    }
+                    MetroFootprint(x, z);
                 }
             }
         }
@@ -291,10 +291,7 @@ namespace GranVia.Environment
                 {
                     Spot("La parada del autobús", stopX, stopZ);
                     Places.BusStop(stop.transform.position, yaw);
-                    for (int i = -2; i <= 2; i++)
-                    {
-                        Occupy(stopX + i * 0.95f, stopZ, 0.75f);
-                    }
+                    BusStopFootprint(stopX, stopZ);
 
                     Seating(stop.transform.position, yaw, -0.32f, new Vector2(2.6f, 0.4f));
                 }
@@ -329,8 +326,9 @@ namespace GranVia.Environment
                     float heading = (side > 0 ? 90f : -90f) + Range(-4f, 4f); // Cada calzada, en un sentido.
                     GameObject cab = _pieces.Spawn(_cab, Ground(cx, cz), heading);
                     Vector3 along = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
-                    Occupy(cx + along.x * 1.25f, cz + along.z * 1.25f, 1.2f);
-                    Occupy(cx - along.x * 1.25f, cz - along.z * 1.25f, 1.2f);
+                    Reserve(cx + along.x * 1.25f, cz + along.z * 1.25f, 1.2f);
+                    Reserve(cx - along.x * 1.25f, cz - along.z * 1.25f, 1.2f);
+                    Footprint(cx, cz, heading, new Vector2(2.1f, 5f), 0.15f);
                     Block(cab.transform.position, heading, new Vector3(0f, 0.75f, 0f), new Vector3(1.9f, 1.5f, 4.9f), ~Bodies);
 
                     // Los muertos, con el capó y el techo a su altura: sobre esa caja flotarían medio metro por encima del capó.
@@ -388,10 +386,8 @@ namespace GranVia.Environment
         private const float StepRise = 0.33f;
 
         /// <summary>
-        /// Lo que ocupa la escalinata para la gente: círculos (x, z, radio) desde su centro, repetidos a los cuatro lados.
-        /// A cada uno lo empuja solo el más cercano, hasta su borde: con estos, quien aparece encima al empezar acaba fuera.
-        /// Con una rejilla de círculos iguales iba a parar a los huecos de en medio y ahí seguía toda la partida, sin que se le
-        /// viera. Ninguno llega a 5 m: las hileras se abrirían como ante la fuente (CrowdLanes).
+        /// El sitio que se le guarda a la escalinata entre lo demás de la plaza: círculos (x, z, radio) desde su centro,
+        /// repetidos a los cuatro lados.
         /// </summary>
         private static readonly Vector3[] StepsRing =
         {

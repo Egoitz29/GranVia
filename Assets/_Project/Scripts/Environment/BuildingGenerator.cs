@@ -1129,6 +1129,9 @@ namespace GranVia.Environment
 
         // ---------------------------------------------------------------- Torre del reloj
 
+        /// <summary>Lado de la planta de la torre del reloj.</summary>
+        public const float ClockTowerSide = 15.3f;
+
         /// <summary>
         /// La torre que cierra la avenida: se ve desde toda la calle. Arriba, en vez de reloj, el tambor
         /// redondeado con la pantalla de tónica envolviéndolo (<see cref="SignDrum"/>).
@@ -1136,7 +1139,7 @@ namespace GranVia.Environment
         public static void ClockTower(CityMesh mesh, Vector3 baseCenter, Vector3 normal, in BuildingSpec spec, bool detailed)
         {
             var random = new System.Random(spec.Seed);
-            const float side = 15.3f;
+            const float side = ClockTowerSide;
             const int floors = 12;
             float v = -PlinthDepth;
             float shaftTop = GroundFloorHeight + floors * FloorHeight;

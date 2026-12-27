@@ -24,10 +24,10 @@ namespace GranVia.Core
         /// <summary>Alturas en orden fila a fila: índice = z * Resolution.x + x.</summary>
         public BlobArray<float> Heights;
 
-        /// <summary>Obstáculos fijos (árboles, farolas, quioscos...) como círculos: x, z, radio.</summary>
-        public BlobArray<float3> Obstacles;
+        /// <summary>Obstáculos fijos: árboles, farolas, quioscos, coches...</summary>
+        public BlobArray<WalkableObstacle> Obstacles;
 
-        /// <summary>El obstáculo más grande (la fuente de la plaza): x, z, radio. Radio 0 = no hay ninguno.</summary>
+        /// <summary>El que más abre las hileras (la fuente de la plaza): x, z, radio. Radio 0 = no hay ninguno.</summary>
         public float3 LargestObstacle;
 
         /// <summary>Por muestra, el obstáculo más cercano (-1 = ninguno a menos de <see cref="ObstacleReach"/>).</summary>
@@ -36,10 +36,21 @@ namespace GranVia.Core
         /// <summary>A qué distancia de su borde se empieza a notar un obstáculo, en metros.</summary>
         public const float ObstacleReach = 2.5f;
 
-        /// <summary>El obstáculo más cercano a una posición, si hay alguno a menos de <see cref="ObstacleReach"/>.</summary>
+        /// <summary>
+        /// El obstáculo más cercano a una posición, si hay alguno a menos de <see cref="ObstacleReach"/>, como el círculo
+        /// (x, z, radio) que estorba lo mismo visto desde ahí. Vale para esa posición: desde otra, es otro círculo.
+        /// </summary>
         public bool TryGetObstacle(float2 worldPosition, out float3 circle)
         {
-            circle = default;
+            bool found = TryGetObstacle(worldPosition, out WalkableObstacle obstacle);
+            circle = found ? obstacle.CircleFrom(worldPosition) : default;
+            return found;
+        }
+
+        /// <summary>El obstáculo más cercano a una posición, con su forma.</summary>
+        public bool TryGetObstacle(float2 worldPosition, out WalkableObstacle obstacle)
+        {
+            obstacle = default;
             if (Obstacles.Length == 0)
             {
                 return false;
@@ -52,7 +63,7 @@ namespace GranVia.Core
                 return false;
             }
 
-            circle = Obstacles[index];
+            obstacle = Obstacles[index];
             return true;
         }
 
@@ -97,7 +108,7 @@ namespace GranVia.Core
         /// de la referencia devuelta y debe liberarla con Dispose().
         /// </summary>
         public static BlobAssetReference<WalkableHeightField> Create(
-            float2 origin, float cellSize, int2 resolution, NativeArray<float> heights, NativeArray<float3> obstacles)
+            float2 origin, float cellSize, int2 resolution, NativeArray<float> heights, NativeArray<WalkableObstacle> obstacles)
         {
             var builder = new BlobBuilder(Allocator.Temp);
             try
@@ -122,9 +133,9 @@ namespace GranVia.Core
             }
         }
 
-        private static void WriteObstacles(ref BlobBuilder builder, ref WalkableHeightField root, NativeArray<float3> obstacles)
+        private static void WriteObstacles(ref BlobBuilder builder, ref WalkableHeightField root, NativeArray<WalkableObstacle> obstacles)
         {
-            BlobBuilderArray<float3> circles = builder.Allocate(ref root.Obstacles, obstacles.Length);
+            BlobBuilderArray<WalkableObstacle> shapes = builder.Allocate(ref root.Obstacles, obstacles.Length);
             int2 resolution = root.Resolution;
             BlobBuilderArray<short> nearest = builder.Allocate(ref root.NearestObstacle, resolution.x * resolution.y);
             var gaps = new NativeArray<float>(nearest.Length, Allocator.Temp);
@@ -136,22 +147,22 @@ namespace GranVia.Core
 
             for (int i = 0; i < obstacles.Length; i++)
             {
-                float3 circle = obstacles[i];
-                circles[i] = circle;
-                if (circle.z > root.LargestObstacle.z)
+                WalkableObstacle shape = obstacles[i];
+                shapes[i] = shape;
+                if (shape.Island > root.LargestObstacle.z)
                 {
-                    root.LargestObstacle = circle;
+                    root.LargestObstacle = new float3(shape.Center, shape.Island);
                 }
 
-                float reach = circle.z + ObstacleReach;
-                int2 min = math.clamp((int2)math.floor((circle.xy - reach - root.Origin) / root.CellSize), int2.zero, resolution - 1);
-                int2 max = math.clamp((int2)math.ceil((circle.xy + reach - root.Origin) / root.CellSize), int2.zero, resolution - 1);
+                float2 reach = shape.Extents + ObstacleReach;
+                int2 min = math.clamp((int2)math.floor((shape.Center - reach - root.Origin) / root.CellSize), int2.zero, resolution - 1);
+                int2 max = math.clamp((int2)math.ceil((shape.Center + reach - root.Origin) / root.CellSize), int2.zero, resolution - 1);
                 for (int z = min.y; z <= max.y; z++)
                 {
                     for (int x = min.x; x <= max.x; x++)
                     {
                         int index = z * resolution.x + x;
-                        float gap = math.distance(root.Origin + new float2(x, z) * root.CellSize, circle.xy) - circle.z;
+                        float gap = shape.Gap(root.Origin + new float2(x, z) * root.CellSize, out _);
                         if (gap < gaps[index])
                         {
                             gaps[index] = gap;

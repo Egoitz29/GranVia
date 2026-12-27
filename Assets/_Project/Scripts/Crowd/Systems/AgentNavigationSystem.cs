@@ -141,6 +141,9 @@ namespace GranVia.Crowd
         /// <summary>Hueco que se deja entre el punto de destino y el mobiliario.</summary>
         private const float ObstacleMargin = 1f;
 
+        /// <summary>Franja (m) en la que se reparten, como poco, los que rodean una pieza.</summary>
+        private const float MinSpread = 3f;
+
         public void Execute(
             Entity entity,
             ref AgentNavigation navigation,
@@ -292,6 +295,12 @@ namespace GranVia.Crowd
             // Población inicial repartida por toda el área para que la escena arranque llena.
             float2 inset = new float2(locomotion.Radius);
             float2 position = random.Value.NextFloat2(BoundsMin + inset, BoundsMax - inset);
+            for (int i = 0; i < 4 && HeightField.Value.TryGetObstacle(position, out WalkableObstacle obstacle)
+                 && obstacle.Gap(position, out _) < locomotion.Radius; i++)
+            {
+                position = random.Value.NextFloat2(BoundsMin + inset, BoundsMax - inset); // Dentro de una pieza no.
+            }
+
             if (Settings.RecycleMode == CrowdRecycleMode.ClosedStreet)
             {
                 navigation.Lane = Lanes.FromWorld(position);
@@ -333,19 +342,16 @@ namespace GranVia.Crowd
         /// <summary>Si <paramref name="point"/> cae dentro de un obstáculo, pone el destino a su lado, por donde le pille más a mano.</summary>
         private bool TryGoAround(float2 point, float2 position, ref AgentNavigation navigation, ref Random random)
         {
-            if (!HeightField.Value.TryGetObstacle(point, out float3 obstacle))
+            if (!HeightField.Value.TryGetObstacle(point, out WalkableObstacle obstacle) || obstacle.Gap(point, out _) >= ObstacleMargin)
             {
                 return false;
             }
 
-            float clearance = obstacle.z + ObstacleMargin;
-            if (math.distancesq(point, obstacle.xy) >= clearance * clearance)
-            {
-                return false;
-            }
+            float side = 0.5f * (position.y + point.y) < obstacle.Center.y ? -1f : 1f;
 
-            float side = 0.5f * (position.y + point.y) < obstacle.y ? -1f : 1f;
-            float z = obstacle.y + side * (clearance + random.NextFloat(0f, 3f));
+            // Cuanto más ancho, más se reparten: todos por la misma franja, junto a la escalinata se formaba un tapón.
+            float spread = math.max(MinSpread, obstacle.Extents.y);
+            float z = obstacle.Center.y + side * (obstacle.Extents.y + ObstacleMargin + random.NextFloat(0f, spread));
             navigation.Target = new float2(
                 point.x,
                 math.clamp(z, BoundsMin.y + CrowdLanes.FacadeMargin, BoundsMax.y - CrowdLanes.FacadeMargin));
@@ -358,6 +364,11 @@ namespace GranVia.Crowd
             float direction = Lanes.Direction(lane);
             float toEnd = direction > 0f ? BoundsMax.x - position.x : position.x - BoundsMin.x;
             bool nearEnd = math.min(position.x - BoundsMin.x, BoundsMax.x - position.x) < EndZone;
+            if (nearEnd)
+            {
+                toEnd = math.min(toEnd, ToClosingFacade(position, direction));
+            }
+
             float step = random.NextFloat(StepLength.x, StepLength.y);
 
             float returnLane = Lanes.ReturnLane(lane, out float outside);
@@ -406,6 +417,22 @@ namespace GranVia.Crowd
                 BoundsMin.x + CrowdLanes.FacadeMargin, BoundsMax.x - CrowdLanes.FacadeMargin);
             navigation.Lane = lane;
             navigation.Target = new float2(x, Lanes.ToWorld(x, lane, position.y));
+        }
+
+        /// <summary>
+        /// Metros hasta la casa que cierra la calle, si a esa altura se mete en ella más que las demás (la torre del
+        /// fondo): ahí se da la vuelta antes. Infinito = no hay ninguna.
+        /// </summary>
+        private float ToClosingFacade(float2 position, float direction)
+        {
+            float end = direction > 0f ? BoundsMax.x : BoundsMin.x;
+            if (!HeightField.Value.TryGetObstacle(new float2(end - direction, position.y), out WalkableObstacle closing)
+                || direction * (closing.Center.x - end) + closing.Extents.x < 1f)
+            {
+                return float.PositiveInfinity; // Un banco o un árbol junto al final no cierran nada.
+            }
+
+            return direction * (closing.Center.x - position.x) - closing.Extents.x;
         }
 
         /// <summary>El carril más cercano que va en el otro sentido, metiéndose un poco en él.</summary>

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using GranVia.Core;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace GranVia.Environment
@@ -19,7 +20,8 @@ namespace GranVia.Environment
         private readonly Transform _root;
         private readonly System.Random _random;
         private readonly System.Random _placeRandom; // Aparte, para que los sitios de la gente no muevan el mobiliario.
-        private readonly List<Vector3> _obstacles = new List<Vector3>();
+        private readonly List<Vector3> _obstacles = new List<Vector3>(); // Sitio reservado: x, z, radio.
+        private readonly List<WalkableObstacle> _shapes = new List<WalkableObstacle>();
         private readonly List<Vector3> _lamps = new List<Vector3>();
         private readonly List<Vector3> _trees = new List<Vector3>();
         private readonly List<Collider> _colliders = new List<Collider>();
@@ -39,8 +41,8 @@ namespace GranVia.Environment
         /// <summary>Sitios que usa la gente: asientos, corrillos, escaparates.</summary>
         public StreetPlaces Places { get; }
 
-        /// <summary>Lo que ocupa cada pieza: x, z, radio.</summary>
-        public IReadOnlyList<Vector3> Obstacles => _obstacles;
+        /// <summary>Lo que ocupa cada pieza en el suelo, con su forma: es lo que rodea la gente.</summary>
+        public IReadOnlyList<WalkableObstacle> Obstacles => _shapes;
 
         /// <summary>Pie de cada farola.</summary>
         public IReadOnlyList<Vector3> Lamps => _lamps;
@@ -88,6 +90,7 @@ namespace GranVia.Environment
                 return;
             }
 
+            ClosingTower(CityBlocks.ClockTowerReach, CityBlocks.ClockTowerWidth);
             Monuments();
             Landmarks();
             Promenade();
@@ -197,10 +200,7 @@ namespace GranVia.Environment
                     {
                         Spot("La parada del autobús", shifted, z);
                         Places.BusStop(stop.transform.position, side > 0 ? 180f : 0f);
-                        for (int i = -2; i <= 2; i++)
-                        {
-                            Occupy(shifted + i * 0.95f, z, 0.75f);
-                        }
+                        BusStopFootprint(shifted, z);
 
                         Seating(stop.transform.position, side > 0 ? 180f : 0f, -0.32f, new Vector2(2.6f, 0.4f));
                     }
@@ -211,10 +211,7 @@ namespace GranVia.Environment
                 if (Place(_kit.metroEntrance, metroX, metroZ, 90f) != null)
                 {
                     Spot("La boca del metro", metroX, metroZ);
-                    for (int i = -2; i <= 2; i++)
-                    {
-                        Occupy(metroX + i * 1.15f, metroZ, 1.6f);
-                    }
+                    MetroFootprint(metroX, metroZ);
                 }
             }
         }
@@ -479,11 +476,13 @@ namespace GranVia.Environment
             // Y los de las casas que cierran la avenida, de acera a acera.
             foreach (int end in new[] { -1, 1 })
             {
-                float x = (end < 0 ? walkable.xMin : walkable.xMax) - end * 1.1f;
+                float edge = (end < 0 ? walkable.xMin : walkable.xMax) - end * 1.1f;
                 for (float z = walkable.height * -0.5f + 6f; z < 0.5f * walkable.height - 6f; z += Mathf.Lerp(5f, 11f, (float)_placeRandom.NextDouble()))
                 {
                     int group = Places.NextGroup();
                     int people = 1 + _placeRandom.Next(2);
+                    bool tower = end > 0 && Mathf.Abs(z) < _towerHalfWidth;
+                    float x = tower ? _towerFront - 1.1f : edge;
                     for (int i = 0; i < people; i++)
                     {
                         Stand(StreetPlaceKind.Look, x, z + 0.75f * i, new Vector3(end, 0f, 0.25f - 0.5f * i), group);
@@ -543,7 +542,7 @@ namespace GranVia.Environment
                     {
                         // Los que pasan lo rodean como a un árbol, sin meterse entre los que hablan ni frenarse contra
                         // ellos. Sin colisión: la Muerte y los disparos sí pasan.
-                        _obstacles.Add(new Vector3(cx, _layout.AxisZ + cz, radius + GatheringEdge));
+                        Occupy(cx, cz, radius + GatheringEdge);
                     }
                 }
             }
@@ -564,7 +563,7 @@ namespace GranVia.Environment
         }
 
         private bool Stand(StreetPlaceKind kind, float x, float z, Vector3 facing, int group, float access = 0f) =>
-            Free(x, z, 0.1f) && Places.Standing(kind, x, _layout.AxisZ + z, facing, group, access);
+            Free(x, z, 0.1f) && Clear(x, z, 0.25f) && Places.Standing(kind, x, _layout.AxisZ + z, facing, group, access);
 
         // ---------------------------------------------------------------- Ayudas
 
@@ -626,8 +625,10 @@ namespace GranVia.Environment
             Vector3 along = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
             for (int i = -1; i <= 1; i++)
             {
-                Occupy(x + along.x * 0.6f * i, z + along.z * 0.6f * i, 0.42f);
+                Reserve(x + along.x * 0.6f * i, z + along.z * 0.6f * i, 0.42f);
             }
+
+            Footprint(x, z, yaw, new Vector2(2.04f, 0.84f), 0.1f);
         }
 
         private void Single(GameObject prefab, float x, float z, float yaw, float radius)
@@ -640,8 +641,8 @@ namespace GranVia.Environment
 
         /// <summary>
         /// Jardinera (Tools/Blender/City/props.py): caja de piedra de 1,18 × 0,62 m y 0,53 m de alto con la mata
-        /// encima hasta 1,14 m. La gente la rodea por el círculo de <paramref name="radius"/>, pero lo que choca
-        /// (jugador, muertos, granadas) son dos cajas con su forma: el cilindro de <see cref="Occupy"/> sobresalía
+        /// encima hasta 1,14 m. <paramref name="radius"/>: el sitio que se le guarda. Lo que choca (jugador, muertos,
+        /// granadas) son dos cajas con su forma: el cilindro de <see cref="Occupy"/> sobresalía
         /// 0,3 m por delante y por detrás y subía hasta 3 m, y los cuerpos se quedaban flotando sobre la mata.
         /// </summary>
         private void Planter(float x, float z, float yaw, float radius)
@@ -652,7 +653,8 @@ namespace GranVia.Environment
                 return;
             }
 
-            _obstacles.Add(new Vector3(x, _layout.AxisZ + z, radius));
+            Reserve(x, z, radius);
+            Footprint(x, z, yaw, new Vector2(1.34f, 0.8f), 0.1f);
             Vector3 foot = planter.transform.position;
             Block(foot, yaw, new Vector3(0f, 0.265f, 0f), new Vector3(1.18f, 0.53f, 0.62f), ~0); // Piedra.
             Block(foot, yaw, new Vector3(0f, 0.84f, 0f), new Vector3(1.2f, 0.6f, 0.56f), ~0);    // Mata.
@@ -742,7 +744,81 @@ namespace GranVia.Environment
         /// </summary>
         private void Occupy(float x, float z, float radius)
         {
+            Reserve(x, z, radius);
+            _shapes.Add(WalkableObstacle.Circle(new float2(x, _layout.AxisZ + z), radius));
+        }
+
+        /// <summary>Guarda el sitio para que no se ponga nada encima. La gente no lo nota: ella rodea <see cref="Footprint"/>.</summary>
+        private void Reserve(float x, float z, float radius)
+        {
             _obstacles.Add(new Vector3(x, _layout.AxisZ + z, radius));
+        }
+
+        /// <summary>
+        /// Lo que ocupa para la gente una pieza alargada: un rectángulo de <paramref name="size"/> (a lo ancho y a lo
+        /// hondo de la pieza), con un poco de holgura.
+        /// </summary>
+        private void Footprint(float x, float z, float yaw, Vector2 size, float rounding, float island = 0f)
+        {
+            Vector3 right = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+            WalkableObstacle shape = WalkableObstacle.Box(
+                new float2(x, _layout.AxisZ + z), new float2(right.x, right.z), new float2(size.x, size.y), rounding);
+            shape.Island = island;
+            _shapes.Add(shape);
+        }
+
+        /// <summary>Marquesina, a lo largo de X: con el mupi de un lado y el poste de la parada del otro (landmarks.py).</summary>
+        private void BusStopFootprint(float x, float z)
+        {
+            for (int i = -2; i <= 2; i++)
+            {
+                Reserve(x + i * 0.95f, z, 0.75f);
+            }
+
+            Footprint(x, z, 0f, new Vector2(5.3f, 1.6f), 0.1f);
+        }
+
+        /// <summary>Boca de metro, a lo largo de X: el pretil, los pilares de la entrada y el poste del cartel (landmarks.py).</summary>
+        private void MetroFootprint(float x, float z)
+        {
+            for (int i = -2; i <= 2; i++)
+            {
+                Reserve(x + i * 1.15f, z, 1.6f);
+            }
+
+            Footprint(x, z, 0f, new Vector2(7.1f, 3.7f), 0.1f);
+        }
+
+        private float _towerFront, _towerHalfWidth;
+
+        /// <summary>
+        /// La torre que cierra la calle en +X se mete en ella más que las casas de al lado: ahí no se entra (ni la gente, ni
+        /// la Muerte, ni los cuerpos).
+        /// </summary>
+        /// <param name="reach">Metros que sobresale de la línea de las casas.</param>
+        private void ClosingTower(float reach, float width)
+        {
+            const float Depth = 40f; // De sobra: a quien aparezca dentro se le saca por delante o por un lado, no por detrás.
+            _towerFront = _layout.Street.xMax + StreetLayout.EndLength - reach;
+            _towerHalfWidth = 0.5f * width;
+            float middle = _towerFront + 0.5f * Depth;
+            Footprint(middle, 0f, 0f, new Vector2(Depth, width), 0.1f);
+            Block(Ground(_towerFront, 0f), 0f, new Vector3(0.5f * Depth, 5f, 0f), new Vector3(Depth, 12f, width), ~0);
+        }
+
+        /// <summary>¿Está fuera de todas las piezas, al menos a <paramref name="margin"/>?</summary>
+        private bool Clear(float x, float z, float margin)
+        {
+            var point = new float2(x, _layout.AxisZ + z);
+            foreach (WalkableObstacle shape in _shapes)
+            {
+                if (shape.Gap(point, out _) < margin)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Capa que se saltan los rayos (disparos, mirilla) pero contra la que sí se choca.</summary>

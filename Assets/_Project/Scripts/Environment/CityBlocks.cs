@@ -192,6 +192,10 @@ namespace GranVia.Environment
             Place(closing);
         }
 
+        /// <summary>Lo que se mete en la calle la torre del reloj, y su ancho: la gente la rodea (StreetDresser).</summary>
+        public const float ClockTowerReach = 0.5f * ClockTowerWidth - ClockTowerSetback, ClockTowerWidth = BuildingGenerator.ClockTowerSide;
+        private const float ClockTowerSetback = 3f;
+
         private void StreetEnd(float x, Vector3 normal, bool clock)
         {
             float axis = _layout.AxisZ;
@@ -221,7 +225,7 @@ namespace GranVia.Environment
             middle.Pilasters = true;
             if (clock)
             {
-                var center = new Vector3(x, y, axis) - normal * 3f;
+                var center = new Vector3(x, y, axis) - normal * ClockTowerSetback;
                 Place(middle, "Torre del Reloj", (mesh, detailed) => BuildingGenerator.ClockTower(mesh, center, normal, middle, detailed));
                 return;
             }

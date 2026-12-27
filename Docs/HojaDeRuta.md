@@ -308,7 +308,8 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
     y la torre del reloj del fondo, con dos niveles de detalle.
   - **Calle:** calzada, bordillo, aceras, pasos de cebra y charcos en el shader `StreetGround`.
     `StreetDresser` coloca árboles, farolas, bancos, terrazas, quioscos, paradas, bocas de metro, la fuente
-    y el monumento. La gente los esquiva (obstáculos en `WalkableHeightField`).
+    y el monumento. La gente los esquiva (`WalkableObstacle`: cada pieza alargada, un rectángulo con su forma; nada de hacerla con
+    varios círculos, que la gente se queda dentro).
   - **Luz:** `CityAtmosphere` pasa por seis momentos: día, tarde dorada, ocaso junto a la torre, hora azul,
     noche y medianoche. Las ventanas y farolas se van apagando con la gente (`CityState`, `CityLights`);
     un tercio de las farolas aguanta hasta el final.

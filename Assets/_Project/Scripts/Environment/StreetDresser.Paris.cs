@@ -64,11 +64,20 @@ namespace GranVia.Environment
             const float statueZ = -34f;
             if (Place(_kit.horseMonument, fountainX, statueZ, 90f) != null)
             {
-                Occupy(fountainX, statueZ, 6.6f); // Todo el cuadro: la gente lo rodea por fuera.
+                // Todo el cuadro de setos, con sus esquinas: la gente lo rodea por fuera, y las hileras se abren.
+                Reserve(fountainX, statueZ, 6.6f);
+                Footprint(fountainX, statueZ, 0f, new Vector2(12.9f, 12.9f), 0.3f, island: 6.6f);
                 Spot("La estatua del jardín", fountainX, statueZ);
                 if (_pieces != null)
                 {
                     Vector3 c = Ground(fountainX, statueZ);
+                    for (int s = 0; s < 4; s++)
+                    {
+                        // Los setos también chocan: la Muerte y los cuerpos los atravesaban.
+                        Block(c, 90f * s, new Vector3(-3.8f, 0.375f, 6f), new Vector3(4.4f, 0.75f, 0.7f), ~0);
+                        Block(c, 90f * s, new Vector3(3.8f, 0.375f, 6f), new Vector3(4.4f, 0.75f, 0.7f), ~0);
+                    }
+
                     _pieces.Place("Setos de la estatua", (mesh, detailed) =>
                     {
                         for (int s = 0; s < 4; s++)
@@ -171,10 +180,7 @@ namespace GranVia.Environment
 
                     Spot("La parada del autobús", shifted, z);
                     Places.BusStop(stop.transform.position, yaw);
-                    for (int i = -2; i <= 2; i++)
-                    {
-                        Occupy(shifted + i * 0.95f, z, 0.75f);
-                    }
+                    BusStopFootprint(shifted, z);
 
                     Seating(stop.transform.position, yaw, -0.32f, new Vector2(2.6f, 0.4f));
                 }
@@ -188,10 +194,7 @@ namespace GranVia.Environment
                 if (Place(_kit.metroEntrance, x, z, 90f) != null)
                 {
                     Spot("La boca del metro", x, z);
-                    for (int i = -2; i <= 2; i++)
-                    {
-                        Occupy(x + i * 1.15f, z, 1.6f);
-                    }
+                    MetroFootprint(x, z);
                 }
             }
         }
