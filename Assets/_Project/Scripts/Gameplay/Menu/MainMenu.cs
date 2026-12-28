@@ -714,28 +714,13 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>El logo de la tienda: «Gazillion» en hueso y «Souls» en violeta, en su recuadro un poco torcido.</summary>
+        /// <summary>El logo de la tienda: «Gazillion» en hueso y «Souls» en violeta, estampado con el sello de la calavera.</summary>
         private static void DrawLogo(float alpha, float u, float scale)
         {
             HudPainter.Text(new Rect(Left * u, Y(180f), 800f * u, 150f * u), "Gazillion", 138f * scale, TextAnchor.MiddleLeft,
                 HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Bold);
 
-            const float Tilt = -3f;
-            var center = new Vector2((Left + 235f) * u, Y(418f));
-            if (HudPainter.Begin())
-            {
-                HudPainter.Glow(center, new Vector2(720f, 330f) * u, HudPainter.WithAlpha(HudPainter.VioletDeep, 0.28f * alpha), 1f);
-                HudPainter.Sprite(TreeSprite.White, center, new Vector2(480f, 168f) * u, HudPainter.WithAlpha(HudPainter.Ink, 0.82f * alpha), Tilt);
-                HudPainter.Frame(center, new Vector2(240f, 84f) * u, Tilt, 5f * u, HudPainter.WithAlpha(HudPainter.Violet, alpha));
-                HudPainter.Frame(center, new Vector2(229f, 73f) * u, Tilt, 1.8f * u, HudPainter.WithAlpha(HudPainter.VioletDeep, alpha));
-                HudPainter.End();
-            }
-
-            Matrix4x4 previous = GUI.matrix;
-            GUIUtility.RotateAroundPivot(Tilt, center);
-            HudPainter.Text(new Rect(center.x - 300f * u, center.y - 90f * u, 600f * u, 190f * u), "Souls", 142f * scale, TextAnchor.MiddleCenter,
-                HudPainter.WithAlpha(HudPainter.Violet, alpha), FontStyle.Bold);
-            GUI.matrix = previous;
+            MenuPhotos.Stamp(new Vector2((Left + 235f) * u, Y(418f)), 626f * u, alpha); // Con el margen del brillo: el recuadro mide unos 480.
         }
 
         private void DrawCredits(float alpha)

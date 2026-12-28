@@ -16,6 +16,7 @@ namespace GranVia.Gameplay
 
         private readonly Material[] _photos = new Material[Moments.Length];
         private static Material _plain;
+        private static Material _stamp;
 
         public MenuPhotos(string map)
         {
@@ -78,6 +79,27 @@ namespace GranVia.Gameplay
             var uv = new Rect(Mathf.Clamp(focus.x - 0.5f * size.x, 0f, 1f - size.x), Mathf.Clamp(focus.y - 0.5f * size.y, 0f, 1f - size.y), size.x, size.y);
             var color = new Color(light, light, light, alpha);
             Quad(photo, rect, uv, color, color, false);
+        }
+
+        /// <summary>
+        /// El sello de «Souls» del logo, el mismo de las cápsulas de Steam, con el recuadro centrado en <paramref name="center"/>.
+        /// Lo saca <c>Marketing/Steam/generar.ps1</c>, ya torcido y con el alfa premultiplicado.
+        /// </summary>
+        public static void Stamp(Vector2 center, float width, float alpha)
+        {
+            if (_stamp == null)
+            {
+                _stamp = MakeMaterial(Resources.Load<Texture2D>("Menu/Sello"));
+            }
+
+            if (_stamp == null || alpha <= 0f)
+            {
+                return;
+            }
+
+            float height = width * _stamp.mainTexture.height / _stamp.mainTexture.width;
+            var color = new Color(1f, 1f, 1f, alpha);
+            Quad(_stamp, new Rect(center.x - 0.5f * width, center.y - 0.5f * height, width, height), new Rect(0f, 0f, 1f, 1f), color, color, false);
         }
 
         /// <summary>Un degradado de <paramref name="from"/> (izquierda o arriba) a <paramref name="to"/>.</summary>
