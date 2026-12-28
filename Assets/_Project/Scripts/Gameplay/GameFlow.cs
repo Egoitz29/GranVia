@@ -104,7 +104,6 @@ namespace GranVia.Gameplay
             UpgradeTreeMenu.CreateInstance();
             SaveGame.CreateInstance();
             CityAtmosphere.CreateInstance();
-            CityAmbience.CreateInstance();
             CityLife.CreateInstance();
             BloodStains.CreateInstance();
             SoulCollectFx.CreateInstance();
