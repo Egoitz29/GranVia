@@ -323,7 +323,7 @@ namespace GranVia.Gameplay
 
             void AddWeapon(WeaponId id, string name, UpgradeGlyph glyph) => Add(id, name, glyph, _arsenal.IsUnlocked(id));
 
-            // Las del laboratorio: la guadaña que vuelve es de cuerpo a cuerpo; las demás, magia. Las que se compran, también sin comprar.
+            // Las del laboratorio: la guadaña que vuelve es de cuerpo a cuerpo; las demás, magia. El báculo se compra: también sale sin comprar.
             void AddLab(bool melee)
             {
                 Lab.LabArsenal lab = Lab.LabArsenal.Instance;
@@ -331,7 +331,7 @@ namespace GranVia.Gameplay
                 {
                     Lab.LabWeapon weapon = lab.Weapons[i];
                     bool usable = Lab.LabArsenal.Usable(weapon);
-                    if (weapon is Lab.ScytheBoomerang == melee && (usable || weapon is Lab.SoulMagnet || weapon is Lab.PlagueChain))
+                    if (weapon is Lab.ScytheBoomerang == melee && (usable || weapon is Lab.PlagueChain))
                     {
                         Add(WeaponId.Lab, LabName(weapon), weapon.Glyph, usable, i, melee ? -70f : 0f);
                     }

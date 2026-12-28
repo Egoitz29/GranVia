@@ -22,7 +22,7 @@ namespace GranVia.Gameplay.Upgrades
     {
         public const string ResourcePath = "UpgradeCatalog";
 
-        /// <summary>El árbol nuevo, en pruebas: solo en la escena del laboratorio (ver <see cref="Laboratorio"/>).</summary>
+        /// <summary>La lista de la escena del laboratorio (ver <see cref="Laboratorio"/>), para probar mejoras antes de pasarlas a la partida.</summary>
         public const string LabResourcePath = "UpgradeCatalogLab";
 
         [SerializeField] private List<UpgradeStatBase> baseStats = new List<UpgradeStatBase>

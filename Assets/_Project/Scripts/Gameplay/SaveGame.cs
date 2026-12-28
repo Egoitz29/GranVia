@@ -24,6 +24,13 @@ namespace GranVia.Gameplay
     public sealed class SaveGame : MonoBehaviour
     {
         private const int CurrentVersion = 1;
+
+        /// <summary>
+        /// Árbol de mejoras con el que se guardó: 0, el de seis ramas de antes; 1, el de cuatro. Aparte de la versión para que
+        /// un juego más antiguo siga pudiendo leer la partida.
+        /// </summary>
+        private const int CurrentTree = 1;
+
         private static CultureInfo Culture => Loc.Culture;
 
         [Serializable]
@@ -34,6 +41,7 @@ namespace GranVia.Gameplay
             public double souls;
             public double totalEarned;
             public string upgrades;
+            public int tree; // Las partidas de antes no lo traen: 0.
             public int spawned;
             public int dead;
             public int maxStreak;
@@ -77,6 +85,7 @@ namespace GranVia.Gameplay
         private bool _savingPaused;
         private bool _untouchable;
         private bool _startedOver;
+        private bool _refunded; // La partida venía del árbol de antes: hay que decir que las almas han vuelto.
         private bool _onlySeen; // De fondo en el menú de inicio, sin haber entrado: no hay nada que guardar.
         private UpgradeSystem _upgrades;
         private string _toast;
@@ -156,6 +165,7 @@ namespace GranVia.Gameplay
         {
             _onlySeen = false;
             _nextAutosave = Time.time + autosaveInterval;
+            AnnounceRefund();
         }
 
         private void OnDestroy()
@@ -209,6 +219,7 @@ namespace GranVia.Gameplay
                     {
                         CityAtmosphere.Instance?.SnapToCurrent();
                         _state = LoadState.Done;
+                        AnnounceRefund();
                     }
 
                     break;
@@ -266,6 +277,14 @@ namespace GranVia.Gameplay
 
             SoulBank.Instance.SuspendCounting(1f);
             CrowdCommands.KillSilently(dead, (uint)System.Environment.TickCount | 1u);
+            if (data.tree < CurrentTree)
+            {
+                // Las mejoras del árbol de antes no valen en este (otros precios, niveles y nombres): vuelven todas las almas ganadas.
+                _refunded = data.totalEarned > data.souls;
+                data.souls = Math.Max(data.souls, data.totalEarned);
+                data.upgrades = null;
+            }
+
             SoulBank.Instance.LoadState(data.souls, data.totalEarned);
             UpgradeSystem.Instance.LoadProgress(string.IsNullOrEmpty(data.upgrades) ? new UpgradeProgress() : UpgradeProgress.FromJson(data.upgrades));
 
@@ -281,6 +300,16 @@ namespace GranVia.Gameplay
             FindAnyObjectByType<FirstPersonPlayer>()?.ReturnTo(data.player);
             _restoreTime = Time.time;
             _state = LoadState.Restoring;
+        }
+
+        /// <summary>Dice una vez que el árbol ha cambiado; si la partida está de fondo en el menú, al entrar en ella.</summary>
+        private void AnnounceRefund()
+        {
+            if (_refunded && !_onlySeen && _state == LoadState.Done)
+            {
+                _refunded = false;
+                ShowToast(Loc.T("El árbol de mejoras ha cambiado: has recuperado tus almas", "The upgrade tree has changed: your souls are back"));
+            }
         }
 
         private static SaveData ReadSave(string path)
@@ -337,6 +366,7 @@ namespace GranVia.Gameplay
                 souls = SoulBank.Instance.Souls,
                 totalEarned = SoulBank.Instance.TotalEarned,
                 upgrades = UpgradeSystem.Instance != null ? UpgradeSystem.Instance.Progress.ToJson() : null,
+                tree = CurrentTree,
                 spawned = population.Spawned,
                 dead = population.Dead,
                 maxStreak = SoulCollectFx.Instance != null ? SoulCollectFx.Instance.MaxStreak : 0,

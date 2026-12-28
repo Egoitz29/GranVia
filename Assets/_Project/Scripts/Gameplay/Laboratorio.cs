@@ -15,7 +15,7 @@ namespace GranVia.Gameplay
     ///  - Munición y granadas infinitas.
     ///  - No se carga ni se guarda la partida (la de verdad no se toca) y la partida no se acaba al matar a todos.
     ///  - F1 abre el panel: mejoras una a una, velocidad del tiempo, repoblar la calle y los interruptores de prueba.
-    ///  - El árbol es el nuevo, en pruebas (<see cref="UpgradeCatalog.LabResourcePath"/>); el de la partida es otro.
+    ///  - El árbol tiene su propia lista (<see cref="UpgradeCatalog.LabResourcePath"/>) con las mismas mejoras que la partida: para probar una nueva, se añade solo a esa.
     ///  - Las armas se compran en el árbol; con «Armas sin comprar» en el panel están todas.
     ///  - 4: las armas experimentales (<see cref="LabArsenal"/>; una clase por arma en Arsenal/Lab/Weapons).
     /// Se crea sola en esa escena; en la del juego no hace nada.

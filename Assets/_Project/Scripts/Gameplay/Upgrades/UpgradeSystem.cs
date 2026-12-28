@@ -18,7 +18,7 @@ namespace GranVia.Gameplay.Upgrades
     /// de <see cref="SoulBank"/> y aplica los valores a la siega (<see cref="ScytheAttack"/>) y a las
     /// almas por muerte. Lo usará el árbol de mejoras (T6).
     ///
-    /// Carga <see cref="UpgradeCatalog"/> de Resources (en el laboratorio, el del árbol nuevo). Se crea sola al cargar la escena.
+    /// Carga <see cref="UpgradeCatalog"/> de Resources (en el laboratorio, el suyo). Se crea sola al cargar la escena.
     /// </summary>
     [DefaultExecutionOrder(-20)]
     public sealed class UpgradeSystem : MonoBehaviour

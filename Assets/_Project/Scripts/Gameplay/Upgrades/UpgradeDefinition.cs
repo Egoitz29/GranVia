@@ -16,7 +16,7 @@ namespace GranVia.Gameplay.Upgrades
         Aura = 4,
         Arsenal = 5,
 
-        // Las cuatro ramas del árbol nuevo (el del laboratorio).
+        // Las cuatro ramas del árbol de ahora. Las de arriba son del de antes.
         CuerpoACuerpo = 6,
         Distancia = 7,
         Magia = 8,

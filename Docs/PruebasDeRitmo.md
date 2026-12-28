@@ -1,6 +1,6 @@
 # Pruebas de ritmo: qué falla en la partida y cómo arreglarlo
 
-23 de diciembre de 2026. Árbol de habilidades nuevo, en el Laboratorio. La partida normal no se ha tocado.
+23 de diciembre de 2026. Árbol de habilidades nuevo, en el Laboratorio. **Desde el 28 de diciembre es también el de la partida normal.**
 
 > **24 de diciembre: el árbol del Laboratorio ha cambiado y estas medidas ya no valen para él.** Hay tres pactos (36.780 almas cada uno)
 > y tres conjuros, y han bajado las mejoras que no se podían pagar: Guadaña errante y Oleada negra, 95.000 cada una; Minigun

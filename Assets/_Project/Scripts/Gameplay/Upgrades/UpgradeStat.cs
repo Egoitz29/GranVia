@@ -103,7 +103,7 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Segundos entre las cazas de la Bandada de la Muerte. 0 = sin bandada.</summary>
         FlockInterval = 32,
 
-        // ---- Árbol nuevo (el del laboratorio). En el catálogo de la partida se quedan en su valor neutro.
+        // ---- Del árbol de cuatro ramas.
 
         /// <summary>
         /// Gente que muere con cada toque de la mano. 0 = como siempre: la mano comparte radio y recarga con la guadaña.

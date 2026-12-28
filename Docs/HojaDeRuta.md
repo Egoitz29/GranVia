@@ -72,7 +72,14 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   - **Cámara:** arrastrar para moverse, rueda para zoom hacia el cursor, C para centrar y botón X para
     cerrar. Mientras no la muevas, se encuadra sola: al abrir y cuando el árbol crece fuera de la
     pantalla (al soltar el ratón, para no quitarte el nodo de debajo).
-  - **Ramas y posiciones** (unidades del árbol: calavera en 0,0; la y sube; * = mejora nueva;
+  - **El árbol de ahora (28 de diciembre de 2026):** el de cuatro ramas que se probó en el Laboratorio: cuerpo a cuerpo, a distancia, magia
+    y jugador. 29 mejoras, 6 de ellas piedras angulares. Sus datos están en `ScriptableObjects/UpgradesLab` y la lista de la partida, en
+    `Resources/UpgradeCatalog`. El Laboratorio tiene su propia lista (`UpgradeCatalogLab`) con las mismas mejoras: cambiar un precio
+    cambia los dos; para probar una mejora nueva, se añade solo a la del Laboratorio.
+    - Ya no se compran: granadas de mano, imán de almas, aura, siega continua, Diezmo y las mejoras sueltas de la sombra. Su código
+      y sus datos (`ScriptableObjects/Upgrades`) siguen en el proyecto.
+    - Las partidas del árbol de antes recuperan todas las almas ganadas y empiezan el árbol a cero (`SaveGame`, campo `tree`).
+  - **Ramas y posiciones del árbol de antes** (unidades del árbol: calavera en 0,0; la y sube; * = mejora nueva;
     ★ = piedra angular):
     - **Siega** (arriba):
       - Guadaña ancha (−0,55, 1,23)
@@ -105,12 +112,12 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
       - ★Silencio sepulcral* (−2,7, −2,89)
   - **Efectos de las mejoras nuevas:**
     - Tajo devastador: el radio de los críticos pasa de ×2 a ×5.
-    - ★Guadaña errante: con la guadaña en la mano, Q la lanza como un búmeran; corta a la ida y a la vuelta. Cinco niveles: cada uno, 4 m más de alcance y un 15 % más grande.
-    - ★Oleada negra (rama de magia del árbol nuevo, solo en el Laboratorio; pide la Bandada de la Muerte): con cualquier
-      arma, X lanza la bandada entera hacia donde miras y mata a quien cruza. Cinco niveles: de 25 m × 6 m de
-      ancho a 65 m × 14 m. Los cuervos tardan 1,5–2,7 s en llegar desde el corro. Recarga: 12 s.
+    - ★Guadaña errante: con la guadaña en la mano, Q la lanza como un búmeran; corta a la ida y a la vuelta. Tres niveles: cada uno, 4 m más de alcance y un 15 % más grande.
+    - ★Oleada negra (pide la Bandada de la Muerte; 20.000 almas el primer nivel): con cualquier
+      arma, X lanza la bandada entera hacia donde miras y mata a quien cruza. Tres niveles: de 25 m × 6 m de
+      ancho a 45 m × 10 m. Los cuervos tardan 1,5–2,7 s en llegar desde el corro. Recarga: 12 s.
       «Mancha que crece» la ensancha y «Sin aliento» acorta la recarga. Script: `CityLife.Charge.cs`; en las capturas, `oleada`.
-    - **Conjuros** (los dos árboles): con cualquier arma, cada uno con su tecla. Script: `Abilities/DeathAbilities.cs`.
+    - **Conjuros**: con cualquier arma, cada uno con su tecla. Script: `Abilities/DeathAbilities.cs`.
       «Sin aliento» les acorta la recarga y «Mancha que crece» amplía los dos primeros.
       - Hálito helado (inicio), C: un soplo de 9 m hacia delante que se lleva a 6 personas, +3 por nivel. Cinco niveles. Recarga: 9 s.
       - Danza macabra (media partida), V: quienes estén donde apuntas (5 m, +1 por nivel) bailan 3 s y caen con la última campanada. Cuatro niveles. Recarga: 24 s.
@@ -161,8 +168,8 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
 
 ## Fase 2 — La muerte se propaga (el corazón del juego)
 
-- [x] **Los tres pactos.** Una mejora por rama que mejora todas sus armas a la vez. Tres niveles cada una, en los dos árboles;
-  basta con tener la segunda arma de la rama (en la partida normal, la Marca pide «Sombra errante»).
+- [x] **Los tres pactos.** Una mejora por rama que mejora todas sus armas a la vez. Tres niveles cada una;
+  basta con tener la segunda arma de la rama.
   - **Filo espectral** (cuerpo a cuerpo): cuchillo y motosierra se llevan a 1, 2 o 4 más de detrás; la guadaña suelta una media
     luna que avanza 2, 4 o 6 m y mata a 4 por metro como mucho. Script: `Arsenal/SpectralEdge.cs`.
   - **Plomo maldito** (a distancia): cada bala estalla a 0,9, 1,3 o 1,7 m, y cada granada suelta 1, 2 o 3 más pequeñas, que ya
@@ -314,7 +321,7 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
     noche y medianoche. Las ventanas y farolas se van apagando con la gente (`CityState`, `CityLights`);
     un tercio de las farolas aguanta hasta el final.
   - **Vida** (`CityLife`): palomas que se vuelven cuervos y siguen a la Muerte, hojas que caen, chorros de
-    la fuente y vapor del café. `CityAmbience`: murmullo de gente que se calla y viento.
+    la fuente y vapor del café.
   - **Muertes masivas:** los muertos a más de 45 m, o cuando no quedan ragdolls, caen rígidos en vez de
     esperar de pie; los cuerpos quietos se dibujan como malla fija.
   - **Para cambiarlo:** los modelos salen de `Tools/Blender/City`, los shaders de `Tools/Shaders` (editar los
@@ -345,7 +352,7 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
   `AddShake`): un arma nueva vibra sin hacer nada. `ControlsPanel.cs` es la lista de teclas y botones de la pausa: lo que se
   pueda pulsar nuevo, también ahí.
 - [ ] **T16.** Audio: ciudad viva, campanadas, silencio final. Hay una primera versión generada por código
-  (`CityAmbience`, `StreetSounds`); falta oírla jugando y ajustar volúmenes.
+  (`StreetSounds`; el murmullo, el viento, el zumbido y los lamentos de fondo se quitaron el 2026-12-28); falta oírla jugando y ajustar volúmenes.
 - [ ] **T17.** Balance de la economía (curvas de coste y ritmo de la partida).
 - [ ] **T18.** Primeros minutos guiados (que el comienzo no sea lento).
 - [ ] **T19.** Narrativa ambiental propia: objetos y notas repartidos por la calle.
