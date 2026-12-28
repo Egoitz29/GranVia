@@ -89,6 +89,7 @@ namespace GranVia.Gameplay
         private static readonly int CapacityId = Shader.PropertyToID("_Capacity");
         private static readonly int FullId = Shader.PropertyToID("_Full");
         private int _raycastsLeft;
+        private int _dropRaycastsLeft = DropRaycasts;
         private uint _seed = 1;
         private CrowdBloodEventSystem _events;
 
@@ -194,8 +195,8 @@ namespace GranVia.Gameplay
             float splashDistanceSq = splashDistance * splashDistance;
             int splashes = 0;
 
-            // Con miles de muertes en un frame no se hace un raycast por mancha: las de más allá
-            // de estas se quedan planas a la altura de los pies.
+            // Con miles de muertes en un frame no se hace un raycast por mancha: las de más allá de estas se quedan planas, a
+            // la altura de la calle que trae el aviso (que suaviza el bordillo). Una parte se guarda para las de cerca.
             _raycastsLeft = 1500;
 
             for (int i = 0; i < events.Length; i++)
@@ -213,11 +214,18 @@ namespace GranVia.Gameplay
                     continue;
                 }
 
-                AddStain(position, bloodEvent.Scale);
+                bool near = (position - cameraPosition).sqrMagnitude < NearStain * NearStain;
+                AddStain(position, bloodEvent.Scale, near ? 0 : RaycastsForNear);
             }
         }
 
         private readonly RaycastHit[] _hits = new RaycastHit[8];
+
+        /// <summary>
+        /// Rayos por fotograma para las gotas, aparte de los de los charcos: en una matanza los gastaban ellos y las gotas caían a la
+        /// altura de quien las soltaba, a veces subido a otro muerto.
+        /// </summary>
+        private const int DropRaycasts = 600;
 
         /// <summary>Por debajo de esto (coseno con la vertical) la superficie es una pared o un tronco, no suelo.</summary>
         private const float MinGroundNormalY = 0.7f;
@@ -229,20 +237,35 @@ namespace GranVia.Gameplay
         /// <summary>Los muertos no son suelo: ni se miran (en un montón, además, llenaban <see cref="_hits"/> y la gota no lo encontraba).</summary>
         private const int GroundLayers = Physics.DefaultRaycastLayers & ~(1 << CrowdRagdoll.BodyLayer);
 
+        /// <summary>La forma del mobiliario, los árboles y las estatuas para los disparos (StreetDresser).</summary>
+        private static int FurnitureLayer => _furnitureLayer ??= LayerMask.NameToLayer("Impactos");
+
+        private static int? _furnitureLayer;
+
         private bool TryFindGround(Vector3 position, out RaycastHit ground)
         {
             int count = Physics.RaycastNonAlloc(position + Vector3.up * GroundRayLift, Vector3.down, _hits, GroundRayLength, GroundLayers, QueryTriggerInteraction.Ignore);
-            return NearestGround(_hits, count, out ground);
+            return NearestGround(_hits, count, false, out ground);
         }
 
-        private static bool NearestGround(System.ReadOnlySpan<RaycastHit> hits, int count, out RaycastHit ground)
+        /// <summary>
+        /// El más alto de los que valen. El jugador no es suelo: la gota que le caía encima se quedaba en el aire al irse él. Con
+        /// <paramref name="street"/>, tampoco el mobiliario: un charco es más ancho que una papelera y asomaba como un disco flotando.
+        /// </summary>
+        private static bool NearestGround(System.ReadOnlySpan<RaycastHit> hits, int count, bool street, out RaycastHit ground)
         {
             ground = default;
             float best = float.MaxValue;
             for (int i = 0; i < count; i++)
             {
-                if (hits[i].distance < best && hits[i].normal.y >= MinGroundNormalY && hits[i].collider.attachedRigidbody == null)
+                if (hits[i].distance < best && hits[i].normal.y >= MinGroundNormalY)
                 {
+                    Collider shape = hits[i].collider;
+                    if (shape.attachedRigidbody != null || shape is CharacterController || (street && shape.gameObject.layer == FurnitureLayer))
+                    {
+                        continue;
+                    }
+
                     best = hits[i].distance;
                     ground = hits[i];
                 }
@@ -251,13 +274,19 @@ namespace GranVia.Gameplay
             return best < float.MaxValue;
         }
 
-        /// <summary>El charco de un cuerpo.</summary>
-        private void AddStain(Vector3 position, float scale)
+        /// <summary>Los charcos a menos de estos metros de la cámara tienen reservados <see cref="RaycastsForNear"/> rayos.</summary>
+        private const float NearStain = 40f;
+        private const int RaycastsForNear = 1000;
+
+        /// <summary>El charco de un cuerpo. Busca el suelo si quedan más rayos que los <paramref name="reserved"/> para otros.</summary>
+        private void AddStain(Vector3 position, float scale, int reserved)
         {
+            bool findsGround = _raycastsLeft > reserved;
+            _raycastsLeft -= findsGround ? 1 : 0;
             _falling.Add(new Falling
             {
                 HasStain = true,
-                FindsGround = _raycastsLeft-- > 0,
+                FindsGround = findsGround,
                 Stain = new Stain
                 {
                     Position = position,
@@ -331,7 +360,7 @@ namespace GranVia.Gameplay
                         length++; // El primero vacío cierra los de este rayo.
                     }
 
-                    if (NearestGround(found, length, out RaycastHit ground))
+                    if (NearestGround(found, length, !item.HasDrop, out RaycastHit ground))
                     {
                         Settle(ref item, ground);
                     }
@@ -352,6 +381,7 @@ namespace GranVia.Gameplay
             rays.Dispose();
             hits.Dispose();
             _falling.Clear();
+            _dropRaycastsLeft = DropRaycasts;
         }
 
         /// <summary>El charco, en el suelo que tiene debajo; la gota, hasta el suelo que hay donde iba a caer.</summary>
@@ -444,7 +474,6 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            _raycastsLeft = Mathf.Max(_raycastsLeft, 32);
             float feet = TryFindGround(wound, out RaycastHit ground) ? ground.point.y : wound.y - 1.2f;
             int drops = Mathf.RoundToInt(Random(dropsPerSplash.x, dropsPerSplash.y));
             for (int i = 0; i < drops; i++)
@@ -463,7 +492,6 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            _raycastsLeft = Mathf.Max(_raycastsLeft, 32);
             float feet = TryFindGround(position, out RaycastHit ground) ? ground.point.y : position.y - 1.2f;
             int drops = Mathf.Max(1, Mathf.RoundToInt(5f * amount));
             for (int i = 0; i < drops; i++)
@@ -485,7 +513,6 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            _raycastsLeft = Mathf.Max(_raycastsLeft, 16);
             float feet = TryFindGround(position, out RaycastHit ground) ? ground.point.y : position.y - 1.2f;
             for (int i = 0; i < drops; i++)
             {
@@ -545,6 +572,11 @@ namespace GranVia.Gameplay
         /// </summary>
         private void BleedGibs()
         {
+            if (Time.deltaTime <= 0f)
+            {
+                return; // En pausa los trozos están quietos, pero conservan su velocidad: seguían soltando gotas en cada fotograma.
+            }
+
             int budget = GibDropsPerFrame;
             for (int i = _gibs.Count - 1; i >= 0; i--)
             {
@@ -599,7 +631,7 @@ namespace GranVia.Gameplay
             {
                 HasDrop = true,
                 HasStain = stain,
-                FindsGround = stain && _raycastsLeft-- > 0,
+                FindsGround = stain && _dropRaycastsLeft-- > 0,
                 Drop = new Drop
                 {
                     Start = start,

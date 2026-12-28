@@ -1,3 +1,4 @@
+using GranVia.Core;
 using Unity.Burst;
 using Unity.Burst.Intrinsics;
 using Unity.Collections;
@@ -141,6 +142,7 @@ namespace GranVia.Crowd
 
             Dependency = new CollectBloodJob
             {
+                Street = SystemAPI.TryGetSingleton(out CrowdEnvironment environment) ? environment.HeightField : default,
                 Events = _events,
                 Landings = _landings,
                 EntityHandle = GetEntityTypeHandle(),
@@ -179,6 +181,7 @@ namespace GranVia.Crowd
         {
             public NativeList<CrowdBloodEvent> Events;
             public Landings Landings;
+            [ReadOnly] public BlobAssetReference<WalkableHeightField> Street;
             [ReadOnly] public EntityTypeHandle EntityHandle;
             public ComponentTypeHandle<AgentDeath> DeathHandle;
             [ReadOnly] public ComponentTypeHandle<LocalTransform> TransformHandle;
@@ -187,6 +190,13 @@ namespace GranVia.Crowd
             public float StainDelay;
             public float BodyCenterDistance;
             public bool CollectStains;
+
+            /// <summary>
+            /// Un punto del suelo. No vale la altura a la que tenía los pies al morir: quien anda sobre otros muertos va hasta 18 cm
+            /// más alto, y su charco se quedaba en el aire, cruzando los cuerpos.
+            /// </summary>
+            private float3 OnStreet(float2 point, float feet) =>
+                new float3(point.x, Street.IsCreated ? Street.Value.SampleHeight(point) : feet, point.y);
 
             public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
             {
@@ -264,7 +274,7 @@ namespace GranVia.Crowd
                         Events.Add(new CrowdBloodEvent
                         {
                             Agent = entities[i],
-                            Position = new float3(center.x, death.StartHeight, center.y),
+                            Position = OnStreet(center, death.StartHeight),
                             Scale = stainScale,
                             IsStain = true,
                         });
@@ -274,7 +284,7 @@ namespace GranVia.Crowd
                             Events.Add(new CrowdBloodEvent
                             {
                                 Agent = entities[i],
-                                Position = new float3(death.LandedUpperCenter.x, death.StartHeight, death.LandedUpperCenter.z),
+                                Position = OnStreet(death.LandedUpperCenter.xz, death.StartHeight),
                                 Scale = stainScale,
                                 IsStain = true,
                             });
