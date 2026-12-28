@@ -87,6 +87,9 @@ namespace GranVia.Gameplay
         /// <summary>Hasta que la hoja sale y se puede encadenar otra (lo que queda de la toma es la vuelta a la guardia).</summary>
         public bool IsStabbing => _takes.Is(StabTake) && _takes.Time < _takes.Moment(StabTake, "sigue");
 
+        /// <summary>Lo que lleva de la puñalada: 0 al empezarla, 1 cuando se puede encadenar otra (o si no está dando ninguna).</summary>
+        public float StabProgress => IsStabbing ? Mathf.Clamp01(_takes.Time / _takes.Moment(StabTake, "sigue")) : 1f;
+
         /// <summary>La hoja aún no ha llegado abajo: se puede seguir apuntando.</summary>
         public bool IsStriking => IsStabbing && !_hitDone;
 

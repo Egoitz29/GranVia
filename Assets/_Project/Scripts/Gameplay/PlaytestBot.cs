@@ -333,7 +333,8 @@ namespace GranVia.Gameplay
             }
         }
 
-        private static bool Automatic(WeaponId weapon) => weapon == WeaponId.Smg || weapon == WeaponId.Minigun || weapon == WeaponId.Knife || weapon == WeaponId.Chainsaw;
+        private static bool Automatic(WeaponId weapon) => weapon == WeaponId.Smg || weapon == WeaponId.Minigun
+            || ((weapon == WeaponId.Knife || weapon == WeaponId.Chainsaw) && Arsenal.Instance.HoldToAttack);
 
         private static float Range(WeaponId weapon) => weapon switch
         {

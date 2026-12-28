@@ -277,8 +277,8 @@ namespace GranVia.Gameplay
         /// <summary>Plomo maldito, el pacto a distancia: cada bala que acierta estalla y cada granada suelta otras más pequeñas. 0 = sin él.</summary>
         public int CursedLevel { get; set; }
 
-        /// <summary>Filo espectral, el pacto de cuerpo a cuerpo: el golpe alcanza a los de detrás. 0 = sin él.</summary>
-        public int SpectralEdge { get; set; }
+        /// <summary>«Siega continua»: mantener el clic sigue atacando, con cualquier arma que vaya clic a clic (mano, cuchillo, motosierra, guadaña, pistola y báculo).</summary>
+        public bool HoldToAttack => _scythe != null && _scythe.HoldToReap;
 
         private bool CursedRounds => CursedLevel > 0;
 
@@ -292,6 +292,7 @@ namespace GranVia.Gameplay
         internal float Spread => UsingMinigun && _minigun != null ? _minigun.Spread : _spread;
         internal float HitMarker => _hitMarker;
         internal Chainsaw Chainsaw => _chainsaw;
+        internal Knife Knife => _knife;
         internal Minigun Minigun => _minigun;
         internal bool IsUnlocked(WeaponId weapon) => weapon switch
         {
@@ -469,8 +470,9 @@ namespace GranVia.Gameplay
             bool clicking = Controls.AttackHeld;
             _captureClick = clicking && (_captureClick || Cursor.lockState != CursorLockMode.Locked);
             bool trigger = debugFire || (clicking && !_captureClick);
-            _chainsaw.Tick(UsingChainsaw && playing, trigger && !blocked, Time.deltaTime);
-            _knife.Tick(UsingKnife && playing, trigger && !blocked, Time.deltaTime);
+            bool repeat = HoldToAttack || debugFire; // En las capturas se mantiene apretado sin tener la mejora.
+            _chainsaw.Tick(UsingChainsaw && playing, trigger && !blocked, repeat, Time.deltaTime);
+            _knife.Tick(UsingKnife && playing, trigger && !blocked, repeat, Time.deltaTime);
             bool reloadKey = !blocked && Controls.ReloadPressed;
             _minigun.Tick(UsingMinigun && playing, trigger && !blocked, reloadKey, Time.deltaTime);
             _launcher.Tick(UsingLauncher && playing, trigger && !blocked, reloadKey);
@@ -509,7 +511,7 @@ namespace GranVia.Gameplay
                 _shotAsked = Time.time + ClickMemory;
             }
 
-            bool automatic = gun.Automatic || (_scythe != null && _scythe.HoldToReap);
+            bool automatic = gun.Automatic || HoldToAttack;
             if (!pressed && !(automatic && trigger) && Time.time >= _shotAsked)
             {
                 return;

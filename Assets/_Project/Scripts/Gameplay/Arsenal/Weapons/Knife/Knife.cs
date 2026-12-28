@@ -6,8 +6,8 @@ using UnityEngine;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// El cuchillo de caza (arma de prueba, tecla 6; no está en el árbol de mejoras): manteniendo el clic apuñala de
-    /// arriba abajo una y otra vez. Al empezar cada puñalada busca al que tenga delante y, si está a unos pasos, la
+    /// El cuchillo de caza (tecla 6): cada clic, una puñalada de arriba abajo; con <see cref="Arsenal.HoldToAttack"/>,
+    /// manteniéndolo apuñala una y otra vez. Al empezar cada puñalada busca al que tenga delante y, si está a unos pasos, la
     /// Muerte se le echa encima. La primera que entra lo mata (cae como muñeco empujado hacia abajo y atrás); las
     /// siguientes se ensañan con el cuerpo. Sin nadie delante, remata a los caídos o saca chispas a la pared.
     /// Mientras baja, le va diciendo al rig dónde tiene que entrar la hoja. La cámara no se mueve con él.
@@ -101,6 +101,7 @@ namespace GranVia.Gameplay
         private float _lungeLeft;
         private bool _wasInHand;
         private bool _held;
+        private bool _recovering;
         private float _asked; // Hasta cuándo vale el último clic (ver Arsenal.ClickMemory).
 
         public Knife(Arsenal arsenal, FirstPersonPlayer player)
@@ -110,9 +111,16 @@ namespace GranVia.Gameplay
             _controller = player.GetComponent<CharacterController>();
         }
 
+        /// <summary>0 al empezar la puñalada, 1 cuando se puede dar otra: lo que pinta el anillo del punto de mira.</summary>
+        public float Readiness => _arsenal.View.Knife.StabProgress;
+
+        /// <summary>Momento (<c>Time.time</c>) en que se pudo volver a apuñalar.</summary>
+        public float RecoveredAt { get; private set; } = -10f;
+
         /// <param name="inHand">Es el arma elegida y se puede jugar (sin menús ni cinemáticas).</param>
         /// <param name="trigger">Clic apretado.</param>
-        public void Tick(bool inHand, bool trigger, float deltaTime)
+        /// <param name="repeat">Mantenerlo apretado sigue apuñalando (ver <see cref="Arsenal.HoldToAttack"/>).</param>
+        public void Tick(bool inHand, bool trigger, bool repeat, float deltaTime)
         {
             WeaponView view = _arsenal.View;
             KnifeRig rig = view.Knife;
@@ -134,10 +142,17 @@ namespace GranVia.Gameplay
             {
                 _asked = 0f;
                 _lungeLeft = 0f;
+                _recovering = false;
                 return;
             }
 
-            if ((trigger || Time.time < _asked) && view.CanAct && !rig.IsStabbing)
+            if (_recovering && !rig.IsStabbing)
+            {
+                _recovering = false;
+                RecoveredAt = Time.time;
+            }
+
+            if (((trigger && repeat) || Time.time < _asked) && view.CanAct && !rig.IsStabbing)
             {
                 _asked = 0f;
                 Begin(view, rig);
@@ -272,6 +287,7 @@ namespace GranVia.Gameplay
                 }
             }
 
+            _recovering = true;
             rig.Stab(StabDuration, () => Hit(view));
         }
 
@@ -338,7 +354,6 @@ namespace GranVia.Gameplay
                     Rumble.Pulse(0.35f, 0.6f, 0.12f);
                     _arsenal.Sounds.KnifeStab(true);
                     CrowdCommands.Scare(feet, ScareRadius);
-                    SpectralEdge.Through(_arsenal, agent, position, toVictim, wound.y - position.y, Impulse);
                     _target = Entity.Null;
                     return KnifeImpact.Flesh;
                 }

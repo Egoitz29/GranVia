@@ -321,7 +321,6 @@ namespace GranVia.Gameplay
             Vector3 bladeNormal = Quaternion.AngleAxis(_lastTilt, eye.forward) * eye.up;
             CrowdCommands.KillInArc(feet, forward, length, halfAngle, sweep, sweepImpulse, feet.y + 1.1f, cutNormal,
                 eye.position, bladeNormal, maxVictims: MaxVictims(radius));
-            SpectralEdge.Wave(Arsenal.Instance, feet, forward, length, sweep, sweepImpulse, cutNormal, eye.position, bladeNormal);
             if (someone)
             {
                 Arsenal.Instance.Sounds.ScytheFlesh();

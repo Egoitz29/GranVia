@@ -742,7 +742,7 @@ namespace GranVia.Gameplay
         private ScytheAttack _scythe;
 
         /// <summary>
-        /// La recarga de la mano o la guadaña: un anillo alrededor del punto que se llena en el sentido de las agujas
+        /// La recarga de la mano, la guadaña o el cuchillo: un anillo alrededor del punto que se llena en el sentido de las agujas
         /// del reloj desde arriba, trazado como la letra del HUD (pluma ancha: gruesos y finos, la cola afilada y un
         /// rombo de tinta en la punta, como en las barras). Aparece con un pequeño salto y, al cerrarse, se abre y se desvanece.
         /// </summary>
@@ -754,7 +754,9 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            float readiness = _scythe.Readiness;
+            // Con el cuchillo en la mano, lo que falta para la siguiente puñalada.
+            Knife knife = Arsenal.Instance != null && Arsenal.Instance.UsingKnife ? Arsenal.Instance.Knife : null;
+            float readiness = knife != null ? knife.Readiness : _scythe.Readiness;
             float radius = ReapRingRadius * u;
             float thick = ReapRingThick * u;
             float thin = ReapRingThin * u;
@@ -779,7 +781,7 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            float flash = (Time.time - _scythe.RecoveredAt) / ReapRingFlash;
+            float flash = (Time.time - (knife != null ? knife.RecoveredAt : _scythe.RecoveredAt)) / ReapRingFlash;
             if (flash < 0f || flash >= 1f)
             {
                 return;
@@ -797,9 +799,10 @@ namespace GranVia.Gameplay
 
         private static string PrimaryHint()
         {
+            bool hold = Arsenal.Instance != null && Arsenal.Instance.HoldToAttack;
             if (Arsenal.Instance != null && Arsenal.Instance.UsingChainsaw)
             {
-                return Loc.T("[Clic] tajo; mantener para cortar sin parar   ", "[Click] swing; hold to keep cutting   ");
+                return hold ? Loc.T("[Clic] mantener para dar tajos   ", "[Click] hold to keep swinging   ") : Loc.T("[Clic] dar un tajo   ", "[Click] swing   ");
             }
 
             if (Arsenal.Instance != null && Arsenal.Instance.UsingMinigun)
@@ -814,7 +817,7 @@ namespace GranVia.Gameplay
 
             if (Arsenal.Instance != null && Arsenal.Instance.UsingKnife)
             {
-                return Loc.T("[Clic] mantener para apuñalar   ", "[Click] hold to stab   ");
+                return hold ? Loc.T("[Clic] mantener para apuñalar   ", "[Click] hold to stab   ") : Loc.T("[Clic] apuñalar   ", "[Click] stab   ");
             }
 
             if (Arsenal.Instance != null && Arsenal.Instance.Current == WeaponId.Lab)

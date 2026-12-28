@@ -64,8 +64,8 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeStat.SoulsPerDeath => Loc.T($"{Number(value)} {(value == 1f ? "alma" : "almas")} por muerte",
                                                    $"{Number(value)} {(value == 1f ? "soul" : "souls")} per death"),
                 UpgradeStat.HoldToReap => value >= 1f
-                    ? Loc.T("Mantener pulsado: sí", "Hold to reap: yes")
-                    : Loc.T("Mantener pulsado: no", "Hold to reap: no"),
+                    ? Loc.T("Mantener el clic: ataca sin parar", "Hold the click: keeps attacking")
+                    : Loc.T("Un ataque por clic", "One attack per click"),
                 UpgradeStat.ContagionChance => value <= 0f
                     ? Loc.T("Sin marca", "No mark")
                     : Loc.T($"Infecta a cada vecino: {F(100f * value, "0")} %", $"Infects each neighbour: {F(100f * value, "0")}%"),
@@ -109,10 +109,6 @@ namespace GranVia.Gameplay.Upgrades
                     ? Loc.T($"Estalla a {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · granadas hijas: {F(value, "0")}",
                             $"Bursts {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · small grenades: {F(value, "0")}")
                     : Loc.T("Balas corrientes", "Ordinary bullets"),
-                UpgradeStat.SpectralEdge => value >= 1f
-                    ? Loc.T($"+{SpectralEdge.VictimsAt((int)value)} por golpe · guadaña +{F(SpectralEdge.MetersAt((int)value), "0")} m",
-                            $"+{SpectralEdge.VictimsAt((int)value)} per strike · scythe +{F(SpectralEdge.MetersAt((int)value), "0")} m")
-                    : Loc.T("El golpe acaba en la hoja", "The strike ends at the blade"),
                 UpgradeStat.Knife => value >= 1f
                     ? Loc.T("Cuchillo: tecla 6", "Knife: key 6")
                     : Loc.T("Sin cuchillo", "No knife"),
@@ -207,16 +203,15 @@ namespace GranVia.Gameplay.Upgrades
             }
 
             bool boomerang = upgrades.GetStat(UpgradeStat.ScytheBoomerang) >= 1f;
-            if (upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f || boomerang)
+            if (upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f)
             {
-                string extras = upgrades.GetStat(UpgradeStat.HoldToReap) >= 1f ? Loc.T("siega continua", "nonstop reaping") : string.Empty;
-                if (boomerang)
-                {
-                    extras += (extras.Length > 0 ? " · " : string.Empty) + Loc.T("errante (Q)", "wandering (Q)")
-                        + $" {F(Lab.ScytheBoomerang.ReachAt((int)upgrades.GetStat(UpgradeStat.ScytheBoomerang)), "0")} m";
-                }
+                Line(text, Loc.T("Ataque", "Attack"), Loc.T("sin parar al mantener el clic", "nonstop while holding the click"));
+            }
 
-                Line(text, Loc.T("Guadaña", "Scythe"), extras);
+            if (boomerang)
+            {
+                Line(text, Loc.T("Guadaña", "Scythe"), Loc.T("errante (Q)", "wandering (Q)")
+                    + $" {F(Lab.ScytheBoomerang.ReachAt((int)upgrades.GetStat(UpgradeStat.ScytheBoomerang)), "0")} m");
             }
 
             float hand = upgrades.GetStat(UpgradeStat.HandVictims);
@@ -233,12 +228,6 @@ namespace GranVia.Gameplay.Upgrades
             if (mark > 0f)
             {
                 Line(text, Loc.T("Marca", "Mark"), $"{F(100f * mark, "0")}{Loc.T(" %", "%")} · {F(upgrades.GetStat(UpgradeStat.ContagionRadius), "0.0")} m");
-            }
-
-            int edge = (int)upgrades.GetStat(UpgradeStat.SpectralEdge);
-            if (edge > 0)
-            {
-                Line(text, Loc.T("Filo", "Edge"), FormatStat(UpgradeStat.SpectralEdge, edge));
             }
 
             float cursed = upgrades.GetStat(UpgradeStat.CursedRounds);

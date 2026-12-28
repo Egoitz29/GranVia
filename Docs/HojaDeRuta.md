@@ -73,11 +73,14 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
     cerrar. Mientras no la muevas, se encuadra sola: al abrir y cuando el árbol crece fuera de la
     pantalla (al soltar el ratón, para no quitarte el nodo de debajo).
   - **El árbol de ahora (28 de diciembre de 2026):** el de cuatro ramas que se probó en el Laboratorio: cuerpo a cuerpo, a distancia, magia
-    y jugador. 29 mejoras, 6 de ellas piedras angulares. Sus datos están en `ScriptableObjects/UpgradesLab` y la lista de la partida, en
+    y jugador. 30 mejoras, 6 de ellas piedras angulares. Sus datos están en `ScriptableObjects/UpgradesLab` y la lista de la partida, en
     `Resources/UpgradeCatalog`. El Laboratorio tiene su propia lista (`UpgradeCatalogLab`) con las mismas mejoras: cambiar un precio
     cambia los dos; para probar una mejora nueva, se añade solo a la del Laboratorio.
-    - Ya no se compran: granadas de mano, imán de almas, aura, siega continua, Diezmo y las mejoras sueltas de la sombra. Su código
+    - Ya no se compran: granadas de mano, imán de almas, aura, Diezmo y las mejoras sueltas de la sombra. Su código
       y sus datos (`ScriptableObjects/Upgrades`) siguen en el proyecto.
+    - **Siega continua** (250 almas, encima de la calavera, sin requisitos): mantener el clic ataca sin parar con la mano, el cuchillo, la motosierra,
+      la guadaña, la pistola y el báculo. Sin ella, un ataque por clic. La motosierra da los mismos tajos manteniendo que clicando y se
+      calienta siempre al mismo paso (10 s seguidos hasta sobrecalentarse), mate o no.
     - Las partidas del árbol de antes recuperan todas las almas ganadas y empiezan el árbol a cero (`SaveGame`, campo `tree`).
   - **Ramas y posiciones del árbol de antes** (unidades del árbol: calavera en 0,0; la y sube; * = mejora nueva;
     ★ = piedra angular):
@@ -168,10 +171,10 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
 
 ## Fase 2 — La muerte se propaga (el corazón del juego)
 
-- [x] **Los tres pactos.** Una mejora por rama que mejora todas sus armas a la vez. Tres niveles cada una;
+- [x] **Los pactos.** Una mejora que refuerza a la vez todas las armas de su rama (la de cuerpo a cuerpo ya no tiene). Tres niveles cada una;
   basta con tener la segunda arma de la rama.
-  - **Filo espectral** (cuerpo a cuerpo): cuchillo y motosierra se llevan a 1, 2 o 4 más de detrás; la guadaña suelta una media
-    luna que avanza 2, 4 o 6 m y mata a 4 por metro como mucho. Script: `Arsenal/SpectralEdge.cs`.
+  - **Filo espectral** (cuerpo a cuerpo): quitado el 28 de diciembre. A cambio, cada tajo de la motosierra corta de serie a todos
+    los que haya delante a su alcance (2,8 m, 40° a cada lado), sin tope.
   - **Plomo maldito** (a distancia): cada bala estalla a 0,9, 1,3 o 1,7 m, y cada granada suelta 1, 2 o 3 más pequeñas, que ya
     no sueltan otras. En las capturas, `balas ATRAVESAR NIVEL`.
   - **Marca de la muerte** (magia): quien muere por la magia infecta a cada vecino a menos de 2 m con un 12, 21 o 30 %.

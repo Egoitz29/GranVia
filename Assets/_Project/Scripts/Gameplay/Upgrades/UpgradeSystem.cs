@@ -278,7 +278,6 @@ namespace GranVia.Gameplay.Upgrades
                 Arsenal.Instance.ReloadScale = GetStat(UpgradeStat.ReloadScale);
                 Arsenal.Instance.BlastRadius = GetStat(UpgradeStat.BlastRadius);
                 Arsenal.Instance.CursedLevel = Mathf.RoundToInt(GetStat(UpgradeStat.CursedRounds));
-                Arsenal.Instance.SpectralEdge = Mathf.RoundToInt(GetStat(UpgradeStat.SpectralEdge));
             }
 
             CityLife.ApplyUpgrade(GetStat(UpgradeStat.FlockInterval) * magicWait, magicPower);

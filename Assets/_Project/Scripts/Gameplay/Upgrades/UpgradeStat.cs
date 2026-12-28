@@ -19,7 +19,7 @@ namespace GranVia.Gameplay.Upgrades
 
         // 3 era CritChance (crítico de la guadaña, quitado): no reutilizar el número.
 
-        /// <summary>1 o más = se puede mantener pulsado para segar sin hacer clic cada vez.</summary>
+        /// <summary>1 o más = se puede mantener pulsado para atacar sin hacer clic cada vez (ver <see cref="GranVia.Gameplay.Arsenal.HoldToAttack"/>).</summary>
         HoldToReap = 4,
 
         /// <summary>Marca de la muerte, el pacto de la magia: probabilidad (0..1) de que un muerto por la magia marque a cada vivo cercano. Los marcados no infectan.</summary>
@@ -141,8 +141,7 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Niveles de la hora final (tecla Z): 0 = sin ella; cada nivel llega más lejos.</summary>
         FinalHour = 43,
 
-        /// <summary>Filo espectral, el pacto de cuerpo a cuerpo: niveles (ver <see cref="GranVia.Gameplay.SpectralEdge"/>).</summary>
-        SpectralEdge = 44,
+        // 44 era SpectralEdge (Filo espectral, quitada: la motosierra ya corta de serie a todos los que alcanza): no reutilizar el número.
     }
 
     /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>
