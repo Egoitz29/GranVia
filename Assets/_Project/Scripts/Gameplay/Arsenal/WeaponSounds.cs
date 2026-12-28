@@ -68,8 +68,12 @@ namespace GranVia.Gameplay
         private int _lastKnifeMiss;
         private readonly AudioClip _launcher;
         private readonly AudioClip _cylinder;
-        private readonly AudioClip _plagueShot;
-        private readonly AudioClip _plagueHop;
+        private readonly AudioClip[] _plagueShots;
+        private readonly AudioClip[] _plagueHops;
+        private int _lastPlagueShot;
+        private int _lastPlagueHop;
+        private readonly AudioClip[] _handTouches;
+        private int _lastHandTouch;
         private readonly AudioClip _plagueDraw;
 
         public WeaponSounds(GameObject host)
@@ -134,8 +138,10 @@ namespace GranVia.Gameplay
             _knifeClink = Clicks("Cuchillo en piedra", 0.3f, (0f, 3900f, 0.8f), (0.004f, 2650f, 0.6f), (0.012f, 5200f, 0.3f));
             _launcher = Shot("Lanzagranadas", 0.75f, 16f, 70f, 1.3f, 3); // Un golpe grave y hueco, más que un estampido.
             _cylinder = Recorded("Arsenal/Reload/Click") ?? Clicks("Tambor", 0.18f, (0f, 1900f, 0.8f), (0.012f, 1150f, 0.6f));
-            _plagueShot = PlagueZap("Rayo de la plaga", 0.6f, 7f, 74f, 41);
-            _plagueHop = PlagueZap("Salto de la plaga", 0.2f, 20f, 165f, 43);
+            _handTouches = RecordedSet("Arsenal/Touch/HandTouch", 10, Cut); // Tools/Sonido/mano.js.
+            // Los de la magia los escribe Tools/Sonido/toque.js.
+            _plagueShots = RecordedSet("Arsenal/Plague/PlagueCast", 3, () => PlagueZap("Rayo de la plaga", 0.6f, 7f, 74f, 41));
+            _plagueHops = RecordedSet("Arsenal/Plague/PlagueHop", 5, () => PlagueZap("Salto de la plaga", 0.2f, 20f, 165f, 43));
             _plagueDraw = PlagueDrawClip();
         }
 
@@ -195,7 +201,7 @@ namespace GranVia.Gameplay
         public AudioClip ScytheSpin() => Another(_spins, ref _lastSpin);
 
         /// <summary>Uno al azar, pero no el último que sonó.</summary>
-        private static AudioClip Another(AudioClip[] clips, ref int last)
+        internal static AudioClip Another(AudioClip[] clips, ref int last)
         {
             if (clips.Length > 1)
             {
@@ -253,14 +259,27 @@ namespace GranVia.Gameplay
 
         public void KnifeClink() => Play(_knifeClink, 0.35f, 0.08f);
 
+        /// <summary>Cuándo mató la mano por última vez: ese desgarro del alma se calla, ya suena el jadeo (<see cref="SoulCollectFx"/>).</summary>
+        internal float HandTouchTime { get; private set; } = -10f;
+
+        /// <summary>El mismo jadeo, para quien muere por la magia: lo toca <see cref="SoulCollectFx"/>, según lo lejos que esté.</summary>
+        internal AudioClip HandTouchClip() => Another(_handTouches, ref _lastHandTouch);
+
+        /// <summary>El dedo toca a alguien: un jadeo que se corta y se vacía.</summary>
+        public void HandTouch()
+        {
+            HandTouchTime = Time.time;
+            PlayHit(Another(_handTouches, ref _lastHandTouch), 0.42f * UnityEngine.Random.Range(0.88f, 1.08f), 0.05f, 0f);
+        }
+
         /// <summary>El báculo de la plaga suelta el rayo.</summary>
-        public void PlagueShot() => Play(_plagueShot, 0.5f, 0.05f);
+        public void PlagueShot() => Play(Another(_plagueShots, ref _lastPlagueShot), 0.45f, 0.05f);
 
         /// <summary>El rayo salta de uno a otro: cada salto, un poco más agudo; de lejos, más bajo.</summary>
         public void PlagueHop(int hop, float distance)
         {
-            _source.pitch = Mathf.Min(1f + hop * 0.055f, 1.9f) + UnityEngine.Random.Range(-0.03f, 0.03f);
-            _source.PlayOneShot(_plagueHop, 0.34f * Mathf.Clamp(1.15f - distance / 45f, 0.25f, 1f));
+            // Con las voces de los impactos: su tono no tuerce la cola del rayo.
+            PlayHit(Another(_plagueHops, ref _lastPlagueHop), 0.26f * Mathf.Clamp(1.15f - distance / 45f, 0.25f, 1f), 0.04f, 0f, Mathf.Min(1f + hop * 0.03f, 1.35f));
         }
 
         /// <summary>El cristal del báculo se despierta al sacarlo.</summary>
@@ -313,7 +332,7 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>Las grabaciones numeradas desde 1 que haya; si no hay ninguna, el sonido sintético.</summary>
-        private static AudioClip[] RecordedSet(string path, int count, Func<AudioClip> synthetic)
+        internal static AudioClip[] RecordedSet(string path, int count, Func<AudioClip> synthetic)
         {
             var clips = new System.Collections.Generic.List<AudioClip>();
             for (int i = 1; i <= count; i++)

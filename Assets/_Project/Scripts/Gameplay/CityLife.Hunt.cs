@@ -13,7 +13,7 @@ namespace GranVia.Gameplay
     /// cuervos de tinta que hacen corro sobre el jugador y, cada <see cref="HuntInterval"/> segundos, uno caza a un peatón de
     /// cualquier punto de la calle, empezando por los que están más solos; una de cada <see cref="NearEvery"/> cazas es delante de
     /// la cámara, si hay alguien, para que se las vea trabajar. Para que se entienda qué pasa:
-    ///  1. aviso: el cuervo se para en el aire y suelta un graznido (sin marca en el suelo);
+    ///  1. aviso: el cuervo se para en el aire, callado y sin marca en el suelo;
     ///  2. picado: el cuervo baja en curva con las alas recogidas;
     ///  3. caza: la presa sale despedida con una salpicadura de tinta y el cuervo vuelve al corro.
     /// </summary>
@@ -85,8 +85,6 @@ namespace GranVia.Gameplay
         private readonly List<Entity> _hunted = new List<Entity>();
         private int _huntTurn;
         private float _nextHunt;
-        private AudioSource _cawSource;
-        private AudioClip _caw;
 
         /// <summary>0..1: cuánto se han vuelto cuervos cazadores (sube y baja en dos segundos al encender o apagar).</summary>
         private float HuntBlend => _huntBlend;
@@ -185,8 +183,6 @@ namespace GranVia.Gameplay
             hunter.Point = (Vector3)feet + Vector3.up * 1.1f;
             hunter.From = _birdPosition[best];
             _hunters[best] = hunter;
-
-            Caw(hunter.From);
         }
 
         /// <summary>A por quién va el siguiente: cada <see cref="NearEvery"/>, alguien de delante; si no, uno de los más solos de toda la calle.</summary>
@@ -313,6 +309,32 @@ namespace GranVia.Gameplay
             return position;
         }
 
+        /// <summary>Hasta dónde (m) de la presa y cuánto después (s) una muerte por magia es de esa caza: los de más y sus contagiados.</summary>
+        private const float QuietRadius = 6f;
+
+        private const float QuietTime = 0.15f;
+
+        /// <summary>Las últimas cazas: dónde (xyz) y cuándo (w).</summary>
+        private static readonly Vector4[] _quietHunts = new Vector4[8];
+
+        private static int _nextQuiet;
+
+        /// <summary>Si quien acaba de morir ahí por la magia es de un cuervo que caza por su cuenta: esas muertes no suenan (las de la oleada sí).</summary>
+        internal static bool QuietDeath(Vector3 position)
+        {
+            foreach (Vector4 hunt in _quietHunts)
+            {
+                float since = Time.time - hunt.w;
+                float x = position.x - hunt.x, z = position.z - hunt.z;
+                if (hunt.w > 0f && since >= 0f && since < QuietTime && x * x + z * z < QuietRadius * QuietRadius)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void Strike(Hunter hunter, Vector3 point)
         {
             Vector3 dive = hunter.Point - hunter.From;
@@ -322,6 +344,8 @@ namespace GranVia.Gameplay
                 return; // Ya estaba muerta: el cuervo pasa de largo.
             }
 
+            _quietHunts[_nextQuiet] = new Vector4(point.x, point.y, point.z, Time.time);
+            _nextQuiet = (_nextQuiet + 1) % _quietHunts.Length;
             HuntKills++;
             if (_extraPrey > 0)
             {
@@ -342,63 +366,6 @@ namespace GranVia.Gameplay
         {
             float u = 1f - t;
             return u * u * a + 2f * u * t * b + t * t * c;
-        }
-
-        // ------------------------------------------------------------ Graznido
-
-        private void Caw(Vector3 position)
-        {
-            if (_cawSource == null)
-            {
-                var host = new GameObject("Graznido");
-                host.transform.SetParent(transform, false);
-                _cawSource = host.AddComponent<AudioSource>();
-                _cawSource.playOnAwake = false;
-                _cawSource.spatialBlend = 0.85f;
-                _cawSource.rolloffMode = AudioRolloffMode.Linear;
-                _cawSource.minDistance = 6f;
-                _cawSource.maxDistance = 90f;
-                _caw = CawClip();
-            }
-
-            _cawSource.transform.position = position;
-            _cawSource.pitch = Random.Range(0.88f, 1.12f);
-            _cawSource.PlayOneShot(_caw, 0.75f);
-        }
-
-        /// <summary>Dos «craa» roncos hechos por código: diente de sierra que baja de tono, con carraspeo y algo de ruido.</summary>
-        private static AudioClip CawClip()
-        {
-            const int rate = 44100;
-            const float call = 0.24f;
-            const float gap = 0.09f;
-            int length = Mathf.CeilToInt(rate * (call * 2f + gap));
-            var samples = new float[length];
-            var random = new System.Random(7);
-            float phase = 0f;
-            for (int i = 0; i < length; i++)
-            {
-                float time = i / (float)rate;
-                int which = time < call ? 0 : time >= call + gap ? 1 : -1;
-                if (which < 0)
-                {
-                    continue;
-                }
-
-                float local = time - which * (call + gap);
-                float k = local / call;
-                float pitch = Mathf.Lerp(which == 0 ? 780f : 700f, 520f, k);
-                phase += pitch / rate;
-                float saw = 2f * (phase - Mathf.Floor(phase)) - 1f;
-                float rasp = 0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 72f * local); // carraspeo
-                float noise = (float)random.NextDouble() * 2f - 1f;
-                float envelope = Mathf.Clamp01(local / 0.015f) * Mathf.Pow(1f - k, 0.7f);
-                samples[i] = (saw * 0.75f * rasp + noise * 0.25f) * envelope * 0.6f;
-            }
-
-            AudioClip clip = AudioClip.Create("Graznido", length, 1, rate, false);
-            clip.SetData(samples, 0);
-            return clip;
         }
     }
 }

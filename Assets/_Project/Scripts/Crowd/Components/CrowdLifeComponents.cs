@@ -215,6 +215,9 @@ namespace GranVia.Crowd
         /// </summary>
         public bool Bloodless;
 
+        /// <summary>Lo ha matado la mano o la magia (contagio incluido), no un arma: para el sonido.</summary>
+        public bool Magic;
+
         /// <summary>La salpicadura ya la pone el arma en la herida (<see cref="AgentDeath.OwnSplash"/>).</summary>
         public bool OwnSplash;
     }

@@ -71,7 +71,6 @@ namespace GranVia.Gameplay
                 _instance = null;
             }
 
-            Destroy(_wings);
             DestroyWave();
             DestroyBirds();
             Destroy(_waterMaterial);

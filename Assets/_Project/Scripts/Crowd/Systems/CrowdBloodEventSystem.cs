@@ -214,6 +214,7 @@ namespace GranVia.Crowd
                             IsStain = false,
                             Generation = death.ContagionGeneration,
                             Bloodless = death.Bloodless,
+                            Magic = death.Infects || death.Bloodless, // Las armas ni infectan ni matan sin sangre.
                             OwnSplash = death.OwnSplash,
                         });
                         death.BloodStage = 1;

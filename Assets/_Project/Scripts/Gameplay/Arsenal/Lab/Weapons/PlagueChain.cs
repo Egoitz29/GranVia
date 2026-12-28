@@ -46,6 +46,34 @@ namespace GranVia.Gameplay.Lab
         /// <summary>Para las capturas (<see cref="DevCapture"/>): cómo fue la última cadena, salto a salto.</summary>
         internal static string LastReport { get; private set; } = string.Empty;
 
+        /// <summary>Muertos por el rayo que aún no han soltado el alma: suenan a báculo y no a la mano (ver <see cref="KilledByStaff"/>).</summary>
+        private static readonly HashSet<Entity> Zapped = new HashSet<Entity>();
+
+        private static float _lastZap = -10f;
+
+        /// <summary>Si a este lo ha matado el rayo, o se lo acaba de contagiar uno de los suyos. Se pregunta una vez por muerto.</summary>
+        internal static bool KilledByStaff(Entity agent, bool contagion)
+        {
+            return Zapped.Remove(agent) || (contagion && Mathf.Abs(Time.time - _lastZap) < 0.15f);
+        }
+
+        private static bool Zap(Entity agent, Vector3 chest)
+        {
+            if (!KillTouch(agent, chest))
+            {
+                return false;
+            }
+
+            if (Zapped.Count > 256)
+            {
+                Zapped.Clear(); // Restos de otra partida.
+            }
+
+            Zapped.Add(agent);
+            _lastZap = Time.time;
+            return true;
+        }
+
         /// <summary>Hay una cadena saltando.</summary>
         internal static bool Running { get; private set; }
 
@@ -66,7 +94,7 @@ namespace GranVia.Gameplay.Lab
             staff.Fire();
             Recoil(staff.Motion.modelKick, staff.Motion.cameraKick);
             Arsenal.Sounds.PlagueShot();
-            if (!PickAgent(_range, out Entity agent, out Vector3 chest) || !Clear(Eye.position, chest) || !KillTouch(agent, chest))
+            if (!PickAgent(_range, out Entity agent, out Vector3 chest) || !Clear(Eye.position, chest) || !Zap(agent, chest))
             {
                 // Al aire: el rayo sale igual y muere donde pega.
                 bool solid = AimPoint(_range, out RaycastHit hit);
@@ -85,6 +113,14 @@ namespace GranVia.Gameplay.Lab
             LabBolt.Spawn(() => Muzzle, () => first.Position, InkFx.ShadowViolet, 0.4f, BoltWidth, true);
             LabBolt.Hit(chest);
             Run(Chain(first));
+        }
+
+        public override void OnHold()
+        {
+            if (Arsenal.HoldToAttack)
+            {
+                OnPress();
+            }
         }
 
         /// <summary>De uno a otro: siempre al vivo más cercano al último. Los eslabones se ven a la vez y se apagan juntos.</summary>
@@ -136,7 +172,7 @@ namespace GranVia.Gameplay.Lab
                 {
                     _blocked++;
                 }
-                else if (KillTouch(near.Agent, chest))
+                else if (Zap(near.Agent, chest))
                 {
                     return true;
                 }

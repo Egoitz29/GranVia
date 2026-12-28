@@ -182,7 +182,8 @@ namespace GranVia.Gameplay
         private Texture2D _threadTexture;
         private AudioSource _audio;
         private AudioClip[] _absorbClips;
-        private AudioClip _ripClip;
+        private AudioClip[] _ripClips;
+        private int _lastRipClip;
         private uint _nextId = 1;
         private CrowdBloodEventSystem _events;
         private CrowdRagdollSystem _ragdolls;
@@ -196,14 +197,21 @@ namespace GranVia.Gameplay
         private float _lastArrival = -10f;
         private float _lastNote = -10f;
         private float _lastRip = -10f;
+        private float _lastMagicTouch = -10f;
+
+        /// <summary>El desgarro de los que mueren por un arma que no es mágica: a la mitad, que ya suena el arma.</summary>
+        private const float WeaponDeathVolume = 0.5f;
+
+        /// <summary>Como el de la mano al tocar (<see cref="WeaponSounds.HandTouch"/>).</summary>
+        private const float MagicTouchVolume = 0.42f;
 
         /// <summary>Absorciones que suenan a la vez como mucho, y segundos entre una y otra (y con la racha ya larga).</summary>
         private const int MaxVoices = 6;
         private const float NoteGap = 0.07f;
         private const float TopNoteGap = 0.12f;
 
-        /// <summary>Lo que ocupa una voz: después, la cola ya casi no se oye. Seis a su paso caben justas, sin cortes.</summary>
-        private const float VoiceTime = 0.41f;
+        /// <summary>Lo que ocupa una voz: después, la cola ya casi no se oye. Seis a su paso caben de sobra, sin cortes.</summary>
+        private const float VoiceTime = 0.2f;
 
         private readonly float[] _voiceEnds = new float[MaxVoices];
         private int _note; // Notas que ya han sonado en esta racha.
@@ -286,7 +294,6 @@ namespace GranVia.Gameplay
             Destroy(_gasTexture);
             Destroy(_threadMaterial);
             Destroy(_threadTexture);
-            Destroy(_ripClip);
             if (_absorbClips != null)
             {
                 foreach (AudioClip clip in _absorbClips)
@@ -357,6 +364,8 @@ namespace GranVia.Gameplay
             int spawnedNow = 0;
             double direct = 0;
             float nearest = float.MaxValue;
+            float nearestStaff = float.MaxValue;
+            float nearestMagic = float.MaxValue;
 
             for (int i = 0; i < events.Length; i++)
             {
@@ -365,6 +374,9 @@ namespace GranVia.Gameplay
                     continue;
                 }
 
+                // Antes de descartarlo por lejano: el báculo olvida así a sus muertos.
+                bool staff = events[i].Magic && Lab.PlagueChain.KilledByStaff(events[i].Agent, events[i].Generation > 0);
+                bool magic = events[i].Magic && !staff;
                 Vector3 origin = events[i].Position;
                 float distanceSq = (origin - eye).sqrMagnitude;
                 if (!canFly || _orbs.Length >= maxInFlight || spawnedNow >= maxSpawnsPerFrame || distanceSq > maxDistanceSq)
@@ -374,14 +386,40 @@ namespace GranVia.Gameplay
                 }
 
                 SpawnOrb(events[i].Agent, origin, perDeath, spawned);
-                nearest = Mathf.Min(nearest, distanceSq);
+                if (magic)
+                {
+                    if (!CityLife.QuietDeath(origin))
+                    {
+                        nearestMagic = Mathf.Min(nearestMagic, distanceSq);
+                    }
+                }
+                else if (staff)
+                {
+                    nearestStaff = Mathf.Min(nearestStaff, distanceSq);
+                }
+                else
+                {
+                    nearest = Mathf.Min(nearest, distanceSq);
+                }
+
                 spawned++;
                 spawnedNow++;
             }
 
-            if (spawned > 0)
+            // El báculo, primero: si coincide con un arma, manda el suyo.
+            if (nearestStaff < float.MaxValue)
             {
-                PlayRip(Mathf.Sqrt(nearest));
+                PlayRip(Mathf.Sqrt(nearestStaff), 1f);
+            }
+
+            if (nearest < float.MaxValue)
+            {
+                PlayRip(Mathf.Sqrt(nearest), WeaponDeathVolume);
+            }
+
+            if (nearestMagic < float.MaxValue)
+            {
+                PlayMagicTouch(Mathf.Sqrt(nearestMagic));
             }
 
             if (direct > 0)
@@ -844,7 +882,7 @@ namespace GranVia.Gameplay
                 return; // Todas las voces ocupadas: esta alma llega callada.
             }
 
-            // Escalera infinita: al acabar la octava vuelve a la primera nota, que suena como el siguiente paso hacia arriba.
+            // Escalera infinita: al acabar la octava vuelve al primer sonido, que se oye como el siguiente paso hacia arriba.
             int step = _note % _absorbClips.Length;
             float loudness = (_note == 0 ? 1f : _note < _absorbClips.Length ? 0.85f : 0.7f) * Mathf.Lerp(1f, 0.6f, (float)busy / _voiceEnds.Length);
             _lastNote = real;
@@ -853,17 +891,34 @@ namespace GranVia.Gameplay
             _audio.PlayOneShot(_absorbClips[step], volume * arrivalVolume * loudness * UnityEngine.Random.Range(0.9f, 1f));
         }
 
-        private void PlayRip(float distance)
+        /// <summary>Muertos por la magia: el jadeo de la mano. En una matanza no suenan todos, y más bajos.</summary>
+        private void PlayMagicTouch(float distance)
         {
             float now = Time.time;
-            if (_ripClip == null || now - _lastRip < 0.07f)
+            WeaponSounds sounds = WeaponSounds.Current;
+            if (sounds == null || now - _lastMagicTouch < 0.1f || now - sounds.HandTouchTime < 0.15f)
+            {
+                return; // A los que acaba de tocar la mano ya les suena el suyo.
+            }
+
+            float crowded = now - _lastMagicTouch < 0.3f ? 0.65f : 1f;
+            _lastMagicTouch = now;
+            float loudness = Mathf.Clamp01(1f - distance / maxDistance);
+            _audio.PlayOneShot(sounds.HandTouchClip(), MagicTouchVolume * crowded * loudness * loudness * UnityEngine.Random.Range(0.88f, 1.08f));
+        }
+
+        /// <param name="gain">1 con el báculo; con las armas que no son mágicas, <see cref="WeaponDeathVolume"/>.</param>
+        private void PlayRip(float distance, float gain)
+        {
+            float now = Time.time;
+            if (_ripClips == null || now - _lastRip < 0.07f)
             {
                 return;
             }
 
             _lastRip = now;
             float loudness = Mathf.Clamp01(1f - distance / maxDistance);
-            _audio.PlayOneShot(_ripClip, volume * 0.55f * loudness * loudness);
+            _audio.PlayOneShot(WeaponSounds.Another(_ripClips, ref _lastRipClip), volume * 0.5f * gain * loudness * loudness * UnityEngine.Random.Range(0.88f, 1.05f));
         }
 
         private void UpdateShownSouls()
@@ -1215,10 +1270,10 @@ namespace GranVia.Gameplay
         // ------------------------------------------------------------ Sonido
 
         /// <summary>
-        /// Sonidos generados al empezar:
-        ///  - «arrancar»: un desgarro corto y sordo al morir (ruido grave que se corta),
-        ///  - «absorber»: una aspiración que sube y acaba en una nota; cada paso de la racha sube
-        ///    un semitono sin fin (<see cref="AddShepard"/>), con una tercera menor encima para que suene oscuro.
+        /// Sonidos del alma:
+        ///  - «arrancar»: al morir, un golpe mullido y el aliento que se escapa (grabado en Resources, varios para no repetirse),
+        ///  - «absorber»: una aspiración sin nota ninguna; con la racha es ella misma la que suena cada vez más aguda, sin fin
+        ///    (<see cref="AbsorbSamples"/>).
         /// </summary>
         private void CreateAudio()
         {
@@ -1230,89 +1285,95 @@ namespace GranVia.Gameplay
             const int sampleRate = 44100;
             var random = new System.Random(1234);
 
-            // Desgarro.
-            {
-                int length = Mathf.CeilToInt(sampleRate * 0.35f);
-                var samples = new float[length];
-                float low = 0f;
-                for (int i = 0; i < length; i++)
-                {
-                    float t = (float)i / sampleRate;
-                    float noise = (float)(random.NextDouble() * 2.0 - 1.0);
-                    low += (noise - low) * 0.08f; // Ruido grave.
-                    float envelope = Mathf.Clamp01(t / 0.006f) * Mathf.Exp(-t * 11f);
-                    float crack = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(95f, 45f, t / 0.35f) * t) * Mathf.Exp(-t * 16f);
-                    samples[i] = 0.9f * (low * 2.2f * envelope + 0.55f * crack);
-                }
-
-                _ripClip = AudioClip.Create("Arrancar alma", length, 1, sampleRate, false);
-                _ripClip.SetData(samples, 0);
-            }
+            // Desgarro: el golpe mullido y el aliento que se escapa (Tools/Sonido/toque.js).
+            _ripClips = WeaponSounds.RecordedSet("Arsenal/Touch/SoulTouch", 5, RipClip);
 
             // Absorción.
-            const int steps = 12; // Una octava entera a semitonos: tras la última, la primera suena otra vez un paso más arriba.
-            const float swell = 0.09f; // El golpe llega justo después: casi a la vez que el alma.
-            int absorbLength = Mathf.CeilToInt(sampleRate * 0.7f);
+            const int steps = 8; // Una octava entera: tras el último, el primero suena otra vez un paso más arriba.
+            var hiss = new float[Mathf.CeilToInt(sampleRate * 0.25f)]; // El mismo soplido en todos: solo cambia lo agudo que es.
+            for (int i = 0; i < hiss.Length; i++)
+            {
+                hiss[i] = (float)(random.NextDouble() * 2.0 - 1.0);
+            }
+
             _absorbClips = new AudioClip[steps];
-            var absorb = new float[absorbLength];
-            int swellSamples = Mathf.RoundToInt(swell * sampleRate);
-            var note = new float[absorbLength - swellSamples];
             for (int n = 0; n < steps; n++)
             {
-                float cutoff = Mathf.Clamp01(1300f * 2f * Mathf.PI / sampleRate); // El soplido no sube: delataría la vuelta.
-                float filtered = 0f;
-                Array.Clear(note, 0, note.Length);
-                AddShepard(note, n / 12f, 0.7f, sampleRate);
-                AddShepard(note, (n + 3) / 12f, 0.18f, sampleRate);
-                for (int i = 0; i < absorbLength; i++)
-                {
-                    float t = (float)i / sampleRate;
-                    float noise = (float)(random.NextDouble() * 2.0 - 1.0);
-                    filtered += (noise - filtered) * cutoff;
-
-                    // Aspiración: el ruido crece y se corta de golpe al tragar.
-                    float inhale = t < swell ? Mathf.Pow(t / swell, 2.5f) : Mathf.Exp(-(t - swell) * 40f);
-                    float sweep = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(160f, 420f, Mathf.Clamp01(t / swell)) * t) * (t < swell ? t / swell : 0f);
-
-                    // La nota, en todas sus octavas, con una tercera menor suave encima.
-                    float tt = t - swell;
-                    float hit = 0f;
-                    if (i >= swellSamples)
-                    {
-                        float envelope = Mathf.Clamp01(tt / 0.004f) * Mathf.Exp(-tt * 7f);
-                        hit = note[i - swellSamples] * envelope;
-                    }
-
-                    absorb[i] = 0.5f * (filtered * 1.9f * inhale + 0.15f * sweep + 0.85f * hit);
-                }
-
-                _absorbClips[n] = AudioClip.Create($"Absorber alma {n}", absorbLength, 1, sampleRate, false);
+                float[] absorb = AbsorbSamples(hiss, (float)n / steps, sampleRate);
+                _absorbClips[n] = AudioClip.Create($"Absorber alma {n}", absorb.Length, 1, sampleRate, false);
                 _absorbClips[n].SetData(absorb, 0);
             }
         }
 
-        /// <summary>
-        /// Tono de Shepard: la misma nota en ocho octavas, más fuertes las del centro. Al subir, las agudas se apagan y entran
-        /// otras por debajo, así que subir una octava (<paramref name="octave"/> 1) es volver a 0 y parece que nunca deja de subir.
-        /// </summary>
-        private static void AddShepard(float[] samples, float octave, float gain, int sampleRate)
+        /// <summary>El desgarro sintético, por si faltan los archivos: ruido grave que se corta.</summary>
+        private static AudioClip RipClip()
         {
-            for (int k = 0; k < 8; k++)
+            const int sampleRate = 44100;
+            var random = new System.Random(1234);
+            int length = Mathf.CeilToInt(sampleRate * 0.35f);
+            var samples = new float[length];
+            float low = 0f;
+            for (int i = 0; i < length; i++)
             {
-                float height = k + octave;
-                float away = (height - 3f) / 0.9f; // El centro, 220 Hz.
-                double loudness = gain * Math.Exp(-0.5 * away * away);
+                float t = (float)i / sampleRate;
+                float noise = (float)(random.NextDouble() * 2.0 - 1.0);
+                low += (noise - low) * 0.08f; // Ruido grave.
+                float envelope = Mathf.Clamp01(t / 0.006f) * Mathf.Exp(-t * 11f);
+                float crack = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(95f, 45f, t / 0.35f) * t) * Mathf.Exp(-t * 16f);
+                samples[i] = 0.9f * (low * 2.2f * envelope + 0.55f * crack);
+            }
 
-                // El seno, girando un vector un paso por muestra: sin un Sin por muestra y octava, que se notaría al cargar.
-                double turn = 2.0 * Math.PI * 27.5 * Math.Pow(2.0, height) / sampleRate;
-                double cos = Math.Cos(turn), sin = Math.Sin(turn), x = 1.0, y = 0.0;
-                for (int i = 0; i < samples.Length; i++)
-                {
-                    samples[i] += (float)(loudness * y);
-                    double next = x * cos - y * sin;
-                    y = x * sin + y * cos;
-                    x = next;
-                }
+            AudioClip clip = AudioClip.Create("Arrancar alma", length, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        /// <summary>
+        /// La aspiración, <paramref name="octave"/> octavas (0 a 1) más aguda y con el mismo ritmo. En la segunda mitad de la
+        /// octava entra por debajo la misma aspiración una octava más grave, hasta quedarse sola: así el paso siguiente al
+        /// último es otra vez el primero y no se nota la vuelta.
+        /// </summary>
+        private static float[] AbsorbSamples(float[] noise, float octave, int sampleRate)
+        {
+            var samples = new float[noise.Length];
+            float pitch = Mathf.Pow(2f, octave);
+            float high = Mathf.Clamp01((1f - octave) * 2f);
+            AddInhale(samples, noise, pitch, high, sampleRate);
+            AddInhale(samples, noise, pitch * 0.5f, 1f - high, sampleRate);
+
+            // Más aguda sería también más fuerte: todas con la fuerza de la primera.
+            var first = new float[noise.Length];
+            AddInhale(first, noise, 1f, 1f, sampleRate);
+            float energy = 0f;
+            float target = 0f;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                energy += samples[i] * samples[i];
+                target += first[i] * first[i];
+            }
+
+            float gain = Mathf.Sqrt(target / energy);
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] *= gain;
+            }
+
+            return samples;
+        }
+
+        /// <summary>Aspiración: el ruido crece y se corta de golpe al tragar, con un silbido grave que sube por dentro.</summary>
+        private static void AddInhale(float[] samples, float[] noise, float pitch, float gain, int sampleRate)
+        {
+            const float swell = 0.09f; // El golpe llega justo después: casi a la vez que el alma.
+            float cutoff = Mathf.Clamp01(1300f * pitch * 2f * Mathf.PI / sampleRate);
+            float filtered = 0f;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float t = (float)i / sampleRate;
+                filtered += (noise[i] - filtered) * cutoff;
+                float inhale = t < swell ? Mathf.Pow(t / swell, 2.5f) : Mathf.Exp(-(t - swell) * 40f);
+                float sweep = Mathf.Sin(2f * Mathf.PI * pitch * Mathf.Lerp(160f, 420f, Mathf.Clamp01(t / swell)) * t) * (t < swell ? t / swell : 0f);
+                samples[i] += gain * 0.5f * (filtered * 1.9f * inhale + 0.15f * sweep);
             }
         }
 

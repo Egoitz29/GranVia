@@ -433,6 +433,7 @@ namespace GranVia.Gameplay
             TryProjectToGround(center, out center);
             if (Strike(target, center, chest + toEye * TouchSurface))
             {
+                WeaponSounds.Current?.HandTouch();
                 Rumble.Pulse(0.3f, 0.5f, 0.12f); // La vista no se mueve: el toque se nota en el mando.
             }
         }

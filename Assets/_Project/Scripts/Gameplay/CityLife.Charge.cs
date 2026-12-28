@@ -12,7 +12,7 @@ namespace GranVia.Gameplay
     /// bandada entera hacia donde se mira. El sitio y la dirección son los del momento de pulsarla: después da igual hacia
     /// dónde se mire o se ande.
     ///  1. llamada: una ola de sombras sale de los pies y marca de una pasada rápida por dónde van a ir (CityLife.Wave.cs);
-    ///     mientras, graznan y, uno tras otro, dejan el corro y vienen volando en curva por detrás del jugador;
+    ///     mientras, en silencio (lo único que suena es la ola), uno tras otro dejan el corro y vienen volando en curva por detrás del jugador;
     ///  2. pasada: le pasan por encima, bajan a la altura de la gente y barren la calle; quien cruza el frente muere;
     ///  3. vuelta: cada uno remonta al llegar al final y vuelve planeando al corro.
     /// Cada nivel llega más lejos y es más ancho (ver <see cref="ChargeRangeAt"/> y <see cref="ChargeWidthAt"/>).
@@ -89,21 +89,17 @@ namespace GranVia.Gameplay
         private readonly List<(Entity agent, float3 point, float along)> _chargeSwept = new List<(Entity agent, float3 point, float along)>();
         private bool _charging;
         private float _chargeGather;
-        private bool _chargeWings; // Ya suenan las alas.
         private bool _chargeLoose; // Ya han salido.
         private float _chargeTime;
         private float _chargeFront; // Metros del frente por delante del jugador.
         private float _chargeReach;
         private float _chargeReady;
         private float _nextChargeSmoke;
-        private float _nextChargeCaw;
         private Transform _chargeEye;
         private Vector3 _chargeOrigin;
         private Vector3 _chargeForward = Vector3.forward;
         private bool _chargeWalled;
         private Rect _chargeStreet;
-        private AudioSource _wingSource;
-        private AudioClip _wings;
 
         /// <summary>Muertos de la última oleada (para las capturas de prueba).</summary>
         internal static int LastChargeKills { get; private set; }
@@ -176,14 +172,12 @@ namespace GranVia.Gameplay
         {
             bool wasReturning = _charging;
             _charging = true;
-            _chargeWings = false;
             _chargeLoose = false;
             _chargeTime = 0f;
             _chargeFront = -ChargeBehind;
             _chargeReady = Time.time + ChargeCooldown;
             _chargeEye = eye;
             _nextChargeSmoke = 0f;
-            _nextChargeCaw = 0f;
             LastChargeKills = 0;
             AimCharge();
 
@@ -215,20 +209,6 @@ namespace GranVia.Gameplay
             }
 
             _chargeGather = Mathf.Clamp(longest, ChargeGatherMin, ChargeGatherMax);
-            if (_wingSource == null)
-            {
-                var host = new GameObject("Aleteo");
-                host.transform.SetParent(transform, false);
-                _wingSource = host.AddComponent<AudioSource>();
-                _wingSource.playOnAwake = false;
-                _wingSource.spatialBlend = 0.8f;
-                _wingSource.rolloffMode = AudioRolloffMode.Linear;
-                _wingSource.minDistance = 8f;
-                _wingSource.maxDistance = 80f;
-                _wings = WingsClip();
-                _wingSource.clip = _wings;
-            }
-
             StartWave();
         }
 
@@ -268,18 +248,6 @@ namespace GranVia.Gameplay
 
             _chargeTime += Time.deltaTime;
             UpdateWave();
-            if (_chargeTime >= _nextChargeCaw && _chargeTime < _chargeGather + 0.6f)
-            {
-                _nextChargeCaw = _chargeTime + Random.Range(0.2f, 0.45f);
-                Caw(_birdPosition[Random.Range(0, _chargeBirds.Length)]);
-            }
-
-            if (!_chargeWings && _chargeTime >= _chargeGather - 1.1f)
-            {
-                _chargeWings = true; // Se las oye llegar por la espalda.
-                _wingSource.transform.position = ChargePoint(-6f, 0f, 4f);
-                _wingSource.Play();
-            }
 
             float before = _chargeFront;
             if (!_chargeLoose)
@@ -301,7 +269,6 @@ namespace GranVia.Gameplay
             if (before < _chargeReach)
             {
                 float front = Mathf.Min(_chargeFront, _chargeReach);
-                _wingSource.transform.position = ChargePoint(front, 0f, 1.5f);
                 Reap(before, front);
                 TrailSmoke(front);
             }
@@ -521,33 +488,6 @@ namespace GranVia.Gameplay
 
             point.y = _street.Layout.GroundHeight(point.x, point.z) + height;
             return point;
-        }
-
-        /// <summary>Muchas alas a la vez, hechas por código: ruido sordo troceado por varios aleteos que no van a la par.</summary>
-        private static AudioClip WingsClip()
-        {
-            const int rate = 22050;
-            const float seconds = 5f;
-            var samples = new float[Mathf.CeilToInt(rate * seconds)];
-            var random = new System.Random(11);
-            float smooth = 0f;
-            for (int i = 0; i < samples.Length; i++)
-            {
-                float time = i / (float)rate;
-                smooth += ((float)random.NextDouble() * 2f - 1f - smooth) * 0.16f;
-                float beat = 0f;
-                for (int wing = 0; wing < 4; wing++)
-                {
-                    beat += Mathf.Pow(0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * (8.3f + 1.7f * wing) * time + wing * 1.9f), 3f);
-                }
-
-                float envelope = Mathf.Clamp01(time / 1.2f) * Mathf.Clamp01((seconds - time) / 2.5f);
-                samples[i] = Mathf.Clamp(smooth * (0.35f + 0.8f * beat) * envelope * 1.3f, -1f, 1f);
-            }
-
-            AudioClip clip = AudioClip.Create("Aleteo", samples.Length, 1, rate, false);
-            clip.SetData(samples, 0);
-            return clip;
         }
     }
 }
