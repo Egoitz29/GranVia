@@ -133,9 +133,9 @@ namespace GranVia.Gameplay
 
         /// <summary>
         /// Metros desde el centro en los que una bala maldita revienta a un cadáver: se mide a su cadera y tumbado ocupa casi
-        /// dos metros, así que basta con apuntarle a la cabeza o a los pies.
+        /// dos metros, así que basta con apuntarle a la cabeza o a los pies, o con que la bala dé al lado.
         /// </summary>
-        private const float CursedBodyReach = 1f;
+        private const float CursedBodyReach = 1.5f;
 
         /// <summary>Lo que se mete entre la gente (m) una granada que acierta de lleno a alguien antes de estallar (ver <see cref="IntoCrowd"/>).</summary>
         private const float CrowdDepth = 1.2f;
@@ -888,8 +888,8 @@ namespace GranVia.Gameplay
         /// <paramref name="center"/> y no hay onda de polvo en el suelo. Con <paramref name="shot"/> (la onda de una bala)
         /// los muertos caen siempre como ragdoll, igual que el que recibe el disparo. Los de cerca del centro salen en
         /// trozos (ver <see cref="GibRadius"/>), sea cual sea el arma. De los ya caídos, una granada o una bala maldita revienta a unos
-        /// pocos de los más cercanos (ver <see cref="CrowdCommands.GibBodies"/>); los demás saltan en el sitio, sin física
-        /// (<see cref="CrowdRagdollSystem.JoltBodies"/>).
+        /// pocos de los más cercanos (ver <see cref="CrowdCommands.GibBodies"/>); los demás, con una granada, saltan en el sitio, sin física
+        /// (<see cref="CrowdRagdollSystem.JoltBodies"/>); con una bala no se mueven.
         /// </summary>
         public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false, bool gibBodies = true, float loudness = 1f)
         {
@@ -916,7 +916,10 @@ namespace GranVia.Gameplay
                 CrowdCommands.GibBodies(ground, shot ? Mathf.Max(gibs, CursedBodyReach) : gibs, impulse, big ? BlastLift : 0.5f, shot);
             }
 
-            CrowdRagdollSystem.JoltBodies(ground, radius, impulse);
+            if (!shot)
+            {
+                CrowdRagdollSystem.JoltBodies(ground, radius, impulse);
+            }
 
             if (victims)
             {

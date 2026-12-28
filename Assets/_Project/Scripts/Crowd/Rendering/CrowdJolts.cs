@@ -5,7 +5,7 @@ using UnityEngine;
 namespace GranVia.Crowd
 {
     /// <summary>
-    /// La onda de las explosiones en los muertos: los de alrededor saltan del sitio al momento, más cuanto más cerca, y vuelven a
+    /// La onda de las granadas en los muertos (las balas malditas no la levantan): los de alrededor saltan del sitio al momento, más cuanto más cerca, y vuelven a
     /// caer donde estaban.
     ///
     /// Es solo dibujo. Aquí se apuntan las explosiones que aún tienen a alguien en el aire y se le dicen al shader de la multitud
@@ -26,7 +26,7 @@ namespace GranVia.Crowd
         private const float Reach = 1.4f;
         private const float MinReach = 2.2f;
 
-        // Cuánto levanta a los del centro (m/s) según la fuerza de la explosión. Una bala maldita, 3,2: medio metro. Una granada, 4,4: uno.
+        // Cuánto levanta a los del centro (m/s) según la fuerza de la explosión. Una granada, 4,4: un metro.
         private const float BaseSpeed = 1.4f;
         private const float SpeedPerImpulse = 0.3f;
 
@@ -88,8 +88,8 @@ namespace GranVia.Crowd
         }
 
         /// <summary>
-        /// Lo de ese sitio aún está en el aire por otra igual de fuerte: hasta que caiga no vuelve a saltar. Con la minigun, a 40
-        /// explosiones por segundo, los cuerpos se quedaban flotando.
+        /// Lo de ese sitio aún está en el aire por otra igual de fuerte: hasta que caiga no vuelve a saltar. Con muchas
+        /// explosiones seguidas, los cuerpos se quedaban flotando.
         /// </summary>
         private bool Airborne(in Jolt next, float now)
         {

@@ -23,7 +23,7 @@ namespace GranVia.Crowd
     ///  2. Se congela en el suelo para siempre: sin colliders ni física, pero sigue viéndose. Nada vuelve a moverlo: ni
     ///     balas ni explosiones (antes cada explosión despertaba decenas de cuerpos y hundía los fotogramas). Excepción:
     ///     una granada o una bala maldita revienta en trozos a unos pocos de los más cercanos, una sola vez cada uno (<see cref="GibBodies"/>).
-    ///     Los demás saltan en el sitio, pero solo en el dibujo (<see cref="CrowdJolts"/>).
+    ///     Con una granada, los demás saltan en el sitio, pero solo en el dibujo (<see cref="CrowdJolts"/>).
     ///  3. Si los cuerpos se conservan, se queda ahí. Cuando se llega a
     ///     <see cref="CrowdRenderConfig.MaxRagdolls"/>, el cuerpo en el suelo más lejano a la cámara
     ///     cede su ragdoll a la muerte nueva y pasa a ser una malla VAT tumbada en el mismo sitio.
@@ -1589,11 +1589,11 @@ namespace GranVia.Crowd
 
         /// <summary>
         /// Lo mismo para cada bala maldita. Son más de diez por segundo: pocos por bala y, con tantos cuerpos cayendo ya
-        /// (<see cref="MaxFallingForShotBodies"/>), ninguno: saltan en el sitio (<see cref="CrowdJolts"/>), que no cuesta. Así disparar a un
-        /// montón de muertos no hunde los fotogramas. Eran 24 cuando tardaban cinco segundos en poder reventar.
+        /// (<see cref="MaxFallingForShotBodies"/>), ninguno: se quedan quietos. Así disparar a un
+        /// montón de muertos no hunde los fotogramas. Eran 2 y 16: se subieron para que revienten más a menudo.
         /// </summary>
-        private const int MaxBodiesPerShot = 2;
-        private const int MaxFallingForShotBodies = 16;
+        private const int MaxBodiesPerShot = 3;
+        private const int MaxFallingForShotBodies = 24;
 
         /// <summary>Muertos sin ragdoll (malla VAT tumbada) a los que se les pone uno como mucho por frame para reventarlos.</summary>
         private const int MaxLyingPerFrame = 6;

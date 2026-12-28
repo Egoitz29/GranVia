@@ -5,7 +5,7 @@ using UnityEngine;
 namespace GranVia.Crowd
 {
     /// <summary>
-    /// Las explosiones y los cadáveres que no revientan: la onda que los hace saltar en el sitio y a cuál le da una bala. Nada de
+    /// Las explosiones y los cadáveres que no revientan: la onda de las granadas, que los hace saltar en el sitio, y a cuál le da una bala. Nada de
     /// esto les despierta la física. Los que salen en trozos, en <see cref="GibBodies"/>.
     /// </summary>
     public sealed partial class CrowdRagdollSystem
@@ -13,7 +13,7 @@ namespace GranVia.Crowd
         private readonly CrowdJolts _jolts = new CrowdJolts();
 
         /// <summary>
-        /// La onda de una explosión de <paramref name="radius"/> metros: los muertos de alrededor saltan del sitio al momento y vuelven a
+        /// La onda de una granada (las balas no la levantan) de <paramref name="radius"/> metros: los muertos de alrededor saltan del sitio al momento y vuelven a
         /// caer en él. Es solo dibujo (ver <see cref="CrowdJolts"/>), así que no tiene tope.
         /// </summary>
         /// <param name="impulse">La fuerza con la que lanza a los que mata (m/s).</param>
