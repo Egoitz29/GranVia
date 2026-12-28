@@ -287,7 +287,7 @@ namespace GranVia.Gameplay
             BeginRecovery(Mathf.Max(cooldown, 0.05f));
             float tilt = (_swings++ % 3) switch { 0 => -6f, 1 => 16f, _ => -20f };
             _lastTilt = tilt;
-            Arsenal.Instance.Sounds.SwingBlade();
+            Arsenal.Instance.Sounds.ScytheSlash(duration * view.Scythe.Motion.hitMoment);
             view.Swing(duration, tilt, OnSwingHit);
         }
 
@@ -324,9 +324,13 @@ namespace GranVia.Gameplay
             SpectralEdge.Wave(Arsenal.Instance, feet, forward, length, sweep, sweepImpulse, cutNormal, eye.position, bladeNormal);
             if (someone)
             {
-                Arsenal.Instance.Sounds.CutBody();
+                Arsenal.Instance.Sounds.ScytheFlesh();
                 Arsenal.Instance.View.Scythe.Stain(CountInArc(feet, forward, length, halfAngle, MaxVictims(radius))); // Una mancha más por cada muerto.
                 _player.AddRecoil(0.25f, -0.8f);
+            }
+            else
+            {
+                Arsenal.Instance.Sounds.ScytheMiss();
             }
         }
 

@@ -273,7 +273,6 @@ namespace GranVia.Gameplay
             }
 
             rig.Stab(StabDuration, () => Hit(view));
-            _arsenal.Sounds.KnifeSwish();
         }
 
         /// <summary>Se echa encima de la víctima elegida al empezar la puñalada (si sigue viva).</summary>
@@ -337,7 +336,7 @@ namespace GranVia.Gameplay
                     view.Knife.BloodLevel++; // La hoja se mancha un poco más con cada muerte.
                     StabWounds.Open(wound, (toVictim + Vector3.down * 0.25f).normalized, true, view.Knife.Follow);
                     Rumble.Pulse(0.35f, 0.6f, 0.12f);
-                    _arsenal.Sounds.KnifeFlesh(true);
+                    _arsenal.Sounds.KnifeStab(true);
                     CrowdCommands.Scare(feet, ScareRadius);
                     SpectralEdge.Through(_arsenal, agent, position, toVictim, wound.y - position.y, Impulse);
                     _target = Entity.Null;
@@ -350,6 +349,7 @@ namespace GranVia.Gameplay
             if (!TryFindSolid(eye, out RaycastHit hit, out Vector3 direction, out bool body))
             {
                 view.Knife.ClearAim();
+                _arsenal.Sounds.KnifeMiss();
                 return KnifeImpact.Miss;
             }
 
@@ -359,7 +359,7 @@ namespace GranVia.Gameplay
             {
                 StabWounds.Open(hit.point, direction, false, view.Knife.Follow);
                 Rumble.Pulse(0.2f, 0.5f, 0.1f);
-                _arsenal.Sounds.KnifeFlesh(false);
+                _arsenal.Sounds.KnifeStab(false);
             }
             else
             {

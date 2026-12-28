@@ -9,21 +9,21 @@ namespace GranVia.Gameplay
     {
         internal const int Rate = 44100;
 
-        /// <summary>Voces solo para impactos y casquillos: como mucho estos suenan a la vez, y su tono no tuerce el de los disparos.</summary>
+        /// <summary>Voces solo para impactos y silbidos de la guadaña: como mucho estos suenan a la vez, y su tono no tuerce el de los disparos.</summary>
         private const int HitVoices = 5;
 
-        /// <summary>Segundos entre dos impactos (o dos casquillos): con la minigun no hace falta oírlos todos.</summary>
+        /// <summary>Segundos entre dos impactos: con la minigun no hace falta oírlos todos.</summary>
         private const float HitGap = 0.05f;
-        private const float CasingGap = 0.11f;
+
+        /// <summary>Lo que tardan los silbidos del tajo en llegar a su cima (s).</summary>
+        private const float SlashPeak = 0.12f;
 
         private readonly AudioSource[] _hitVoices = new AudioSource[HitVoices];
         private readonly AudioClip[] _stoneHits;
         private readonly AudioClip[] _bodyHits;
         private readonly AudioClip _ricochet;
-        private readonly AudioClip _casingDrop;
         private int _nextVoice;
         private float _nextHit;
-        private float _nextCasing;
 
         /// <summary>Los de la partida, para quien sabe dónde pega la bala (<see cref="WeaponEffects.StoneHit"/>).</summary>
         internal static WeaponSounds Current { get; private set; }
@@ -32,7 +32,22 @@ namespace GranVia.Gameplay
         private readonly AudioClip _pistol;
         private readonly AudioClip _smg;
         private readonly AudioClip _explosion;
-        private readonly AudioClip _swing;
+        private readonly AudioClip[] _slashes;
+        private readonly AudioClip[] _misses;
+        private readonly AudioClip[] _spins;
+        private readonly AudioClip[] _scytheFlesh;
+        private int _lastFlesh;
+
+        /// <summary>Segundos entre dos explosiones de bala: con la minigun, seguidas, serían un ruido continuo.</summary>
+        private const float SmallBlastGap = 0.08f;
+
+        private readonly AudioSource _blastSource; // Aparte: su tono no tuerce el de los disparos.
+        private readonly AudioClip[] _smallBlasts;
+        private int _lastSmallBlast;
+        private float _smallBlastTime = -1f;
+        private int _lastSlash;
+        private int _lastMiss;
+        private int _lastSpin;
         private readonly AudioClip _cut;
         private readonly AudioClip _empty;
         private readonly AudioClip _magOut;
@@ -46,9 +61,11 @@ namespace GranVia.Gameplay
         private readonly AudioClip _knifeDraw;
         private readonly AudioClip _knifeToss;
         private readonly AudioClip _knifeCatch;
-        private readonly AudioClip _knifeSwish;
-        private readonly AudioClip _knifeStab;
         private readonly AudioClip _knifeClink;
+        private readonly AudioClip[] _knifeStabs;
+        private readonly AudioClip[] _knifeMisses;
+        private int _lastStab;
+        private int _lastKnifeMiss;
         private readonly AudioClip _launcher;
         private readonly AudioClip _cylinder;
         private readonly AudioClip _plagueShot;
@@ -73,31 +90,50 @@ namespace GranVia.Gameplay
             _stoneHits = new[] { StoneHitClip(1, 150f, 1900f), StoneHitClip(2, 185f, 2500f), StoneHitClip(3, 125f, 1500f) };
             _bodyHits = new[] { BodyHitClip(1, 96f, 520f), BodyHitClip(2, 118f, 680f), BodyHitClip(3, 82f, 430f) };
             _ricochet = RicochetClip();
-            _casingDrop = Clicks("Casquillo en el suelo", 0.4f, (0f, 5200f, 0.6f), (0.075f, 5900f, 0.35f), (0.125f, 5500f, 0.2f));
 
-            _pistol = Shot("Pistola", 0.55f, 46f, 190f, 1f, 1);
-            _smg = Shot("Metralleta", 0.32f, 70f, 230f, 0.7f, 2);
+            // Grabación retocada (sin el silencio inicial, con más pegada); si faltara, el disparo sintético de antes.
+            _pistol = Recorded("Arsenal/Pistol/PistolShot");
+            if (_pistol == null)
+            {
+                _pistol = Shot("Pistola", 0.55f, 46f, 190f, 1f, 1);
+            }
+
+            _smg = Recorded("Arsenal/Smg/SmgShot");
+            if (_smg == null)
+            {
+                _smg = Shot("Metralleta", 0.32f, 70f, 230f, 0.7f, 2);
+            }
+
             _explosion = Explosion();
-            _swing = Swing();
+            _smallBlasts = RecordedSet("Arsenal/Blast/SmallBlast", 4, Explosion);
+            _blastSource = host.AddComponent<AudioSource>();
+            _blastSource.playOnAwake = false;
+            _blastSource.spatialBlend = 0f;
+            _blastSource.priority = 64;
+            // Los silbidos de la guadaña los escribe Tools/Sonido/guadana.js.
+            _slashes = RecordedSet("Arsenal/Scythe/ScytheSlash", 6, Swing);
+            _misses = RecordedSet("Arsenal/Scythe/ScytheMiss", 4, Swing);
+            _scytheFlesh = RecordedSet("Arsenal/Scythe/ScytheFlesh", 5, Cut);
+            _spins = RecordedSet("Arsenal/Scythe/ScytheSpin", 7, Swing);
             _cut = Cut();
-            _empty = Clicks("Vacía", 0.08f, (0f, 2600f, 0.6f));
-            _magOut = Clicks("Cargador fuera", 0.22f, (0f, 1500f, 0.7f), (0.05f, 900f, 0.5f));
-            _magIn = Clicks("Cargador dentro", 0.34f, (0f, 1100f, 0.9f), (0.16f, 2100f, 0.7f), (0.21f, 1600f, 0.8f));
+            _empty = Recorded("Arsenal/Reload/Click") ?? Clicks("Vacía", 0.08f, (0f, 2600f, 0.6f));
+            _magOut = Recorded("Arsenal/Reload/MagazineOut") ?? Clicks("Cargador fuera", 0.22f, (0f, 1500f, 0.7f), (0.05f, 900f, 0.5f));
+            _magIn = Recorded("Arsenal/Reload/MagazineIn") ?? Clicks("Cargador dentro", 0.34f, (0f, 1100f, 0.9f), (0.16f, 2100f, 0.7f), (0.21f, 1600f, 0.8f));
             // Empieza a la vez que el lanzamiento (GrenadeThrow): la anilla sale a 0,2 s y la palanca salta al soltarla.
             _pin = Clicks("Anilla", 0.75f, (0.19f, 4100f, 0.4f), (0.21f, 5300f, 0.5f), (0.435f, 6200f, 0.22f), (0.455f, 3700f, 0.18f));
             _bounce = Clicks("Rebote", 0.16f, (0f, 620f, 0.9f), (0.004f, 1480f, 0.4f));
-            _boltBack = Clicks("Palanca atrás", 0.2f, (0f, 1250f, 0.5f), (0.07f, 760f, 0.6f));
-            _boltHome = Clicks("Palanca suelta", 0.3f, (0f, 1750f, 1f), (0.006f, 880f, 0.9f), (0.05f, 2300f, 0.35f));
-            _slap = Clicks("Palmada", 0.24f, (0f, 360f, 1f), (0.003f, 980f, 0.55f), (0.011f, 2450f, 0.3f), (0.022f, 1700f, 0.2f));
+            _boltBack = Recorded("Arsenal/Reload/BoltBack") ?? Clicks("Palanca atrás", 0.2f, (0f, 1250f, 0.5f), (0.07f, 760f, 0.6f));
+            _boltHome = Recorded("Arsenal/Reload/BoltHome") ?? Clicks("Palanca suelta", 0.3f, (0f, 1750f, 1f), (0.006f, 880f, 0.9f), (0.05f, 2300f, 0.35f));
+            _slap = Recorded("Arsenal/Reload/Slap") ?? Clicks("Palmada", 0.24f, (0f, 360f, 1f), (0.003f, 980f, 0.55f), (0.011f, 2450f, 0.3f), (0.022f, 1700f, 0.2f));
             _scytheGrab = ScytheGrabClip();
             _knifeDraw = KnifeDrawClip();
             _knifeToss = KnifeTossClip();
             _knifeCatch = KnifeCatchClip();
-            _knifeSwish = KnifeSwishClip();
-            _knifeStab = KnifeStabClip();
+            _knifeStabs = RecordedSet("Arsenal/Knife/KnifeStab", 4, Cut);
+            _knifeMisses = RecordedSet("Arsenal/Knife/KnifeMiss", 4, KnifeTossClip);
             _knifeClink = Clicks("Cuchillo en piedra", 0.3f, (0f, 3900f, 0.8f), (0.004f, 2650f, 0.6f), (0.012f, 5200f, 0.3f));
             _launcher = Shot("Lanzagranadas", 0.75f, 16f, 70f, 1.3f, 3); // Un golpe grave y hueco, más que un estampido.
-            _cylinder = Clicks("Tambor", 0.18f, (0f, 1900f, 0.8f), (0.012f, 1150f, 0.6f));
+            _cylinder = Recorded("Arsenal/Reload/Click") ?? Clicks("Tambor", 0.18f, (0f, 1900f, 0.8f), (0.012f, 1150f, 0.6f));
             _plagueShot = PlagueZap("Rayo de la plaga", 0.6f, 7f, 74f, 41);
             _plagueHop = PlagueZap("Salto de la plaga", 0.2f, 20f, 165f, 43);
             _plagueDraw = PlagueDrawClip();
@@ -105,12 +141,7 @@ namespace GranVia.Gameplay
 
         public void Shoot(bool automatic)
         {
-            Play(automatic ? _smg : _pistol, (automatic ? 0.34f : 0.5f) * UnityEngine.Random.Range(0.92f, 1.06f), 0.06f);
-            if (Time.time >= _nextCasing)
-            {
-                _nextCasing = Time.time + CasingGap;
-                PlayHit(_casingDrop, UnityEngine.Random.Range(0.05f, 0.09f), 0.12f, UnityEngine.Random.Range(0.42f, 0.55f)); // Lo que tarda en caer.
-            }
+            Play(automatic ? _smg : _pistol, (automatic ? 0.36f : 0.62f) * UnityEngine.Random.Range(0.92f, 1.06f), 0.06f);
         }
 
         /// <summary>Una bala en piedra o asfalto: un chasquido seco, distinto cada vez; de vez en cuando rebota y silba.</summary>
@@ -133,15 +164,58 @@ namespace GranVia.Gameplay
         /// <summary>El tambor del lanzagranadas encaja en una recámara (al recargar).</summary>
         public void CylinderClick() => Play(_cylinder, 0.4f, 0.06f);
 
-        public void Explode(float distance) => Play(_explosion, Mathf.Clamp(1.15f - distance / 70f, 0.15f, 1f), 0.08f);
+        /// <summary>Una bala explosiva estalla: un petardazo grave y corto. En ráfaga, más bajo, para que se sigan oyendo los tiros.</summary>
+        public void SmallBlast(float distance)
+        {
+            float since = Time.time - _smallBlastTime;
+            if (_smallBlastTime >= 0f && since < SmallBlastGap)
+            {
+                return;
+            }
 
-        public void SwingBlade() => Play(_swing, 0.4f, 0.1f);
+            float volume = _smallBlastTime < 0f || since > 0.15f ? 0.5f : 0.3f;
+            _smallBlastTime = Time.time;
+            _blastSource.pitch = 1f + UnityEngine.Random.Range(-0.1f, 0.1f);
+            _blastSource.PlayOneShot(Another(_smallBlasts, ref _lastSmallBlast),
+                volume * Mathf.Clamp(1.1f - distance / 60f, 0.2f, 1f) * UnityEngine.Random.Range(0.88f, 1.08f));
+        }
+
+        public void Explode(float distance, float loudness = 1f) => Play(_explosion, Mathf.Clamp(1.15f - distance / 70f, 0.15f, 1f) * loudness, 0.08f);
+
+        /// <summary>El tajo de la guadaña: el silbido llega a su cima cuando pasa la hoja, dentro de <paramref name="passesIn"/> segundos.</summary>
+        public void ScytheSlash(float passesIn) => PlayHit(Another(_slashes, ref _lastSlash), 0.5f * UnityEngine.Random.Range(0.85f, 1.1f), 0.1f, Mathf.Max(0f, passesIn - SlashPeak));
+
+        /// <summary>El tajo no ha dado a nadie: el aire que arrastra la hoja.</summary>
+        public void ScytheMiss() => PlayHit(Another(_misses, ref _lastMiss), 0.24f * UnityEngine.Random.Range(0.8f, 1.15f), 0.12f, 0f);
+
+        /// <summary>Sale volando de las manos: el tajo, más grave.</summary>
+        public void ScytheThrow() => PlayHit(Another(_slashes, ref _lastSlash), 0.5f, 0.04f, 0f, 0.86f);
+
+        /// <summary>El silbido de una vuelta de la guadaña en el aire: lo toca ella misma, que es la que se mueve.</summary>
+        public AudioClip ScytheSpin() => Another(_spins, ref _lastSpin);
+
+        /// <summary>Uno al azar, pero no el último que sonó.</summary>
+        private static AudioClip Another(AudioClip[] clips, ref int last)
+        {
+            if (clips.Length > 1)
+            {
+                last = (last + UnityEngine.Random.Range(1, clips.Length)) % clips.Length;
+            }
+
+            return clips[last];
+        }
 
         /// <summary>La guadaña entra barriendo al sacarla: el silbido del tajo, más bajo.</summary>
-        public void ScytheDraw() => Play(_swing, 0.2f, 0.05f);
+        public void ScytheDraw() => Play(_slashes[0], 0.2f, 0.05f);
 
         /// <summary>La mano de hueso agarra el mástil.</summary>
         public void ScytheGrab() => Play(_scytheGrab, 0.34f, 0.05f);
+
+        /// <summary>El tajo da en alguien: la hoja entra en la carne (la grabación de la puñalada, más grave), sobre el silbido del tajo.</summary>
+        public void ScytheFlesh() => PlayHit(Another(_scytheFlesh, ref _lastFlesh), 0.85f * UnityEngine.Random.Range(0.9f, 1.08f), 0.07f, 0f);
+
+        /// <summary>Corta a alguien en vuelo: lo toca la propia guadaña.</summary>
+        public AudioClip ScytheCut() => Another(_scytheFlesh, ref _lastFlesh);
 
         public void CutBody() => Play(_cut, 0.35f, 0.12f);
 
@@ -171,10 +245,11 @@ namespace GranVia.Gameplay
         /// <summary>Los dedos lo cogen al vuelo: el mango en la palma y la hoja que tintinea.</summary>
         public void KnifeCatch() => Play(_knifeCatch, 0.38f, 0.05f);
 
-        public void KnifeSwish() => Play(_knifeSwish, 0.32f, 0.12f);
-
         /// <summary>La hoja entra en carne: más fuerte la que mata que las que se ensañan con el cuerpo.</summary>
-        public void KnifeFlesh(bool kill) => Play(_knifeStab, kill ? 0.55f : 0.38f, 0.14f);
+        public void KnifeStab(bool kill) => PlayHit(Another(_knifeStabs, ref _lastStab), (kill ? 0.85f : 0.6f) * UnityEngine.Random.Range(0.9f, 1.08f), 0.06f, 0f);
+
+        /// <summary>La puñalada no encuentra nada: solo el aire.</summary>
+        public void KnifeMiss() => PlayHit(Another(_knifeMisses, ref _lastKnifeMiss), 0.24f * UnityEngine.Random.Range(0.85f, 1.1f), 0.08f, 0f);
 
         public void KnifeClink() => Play(_knifeClink, 0.35f, 0.08f);
 
@@ -204,7 +279,7 @@ namespace GranVia.Gameplay
             PlayHit(_bodyHits[UnityEngine.Random.Range(0, _bodyHits.Length)], 0.34f * near * UnityEngine.Random.Range(0.85f, 1.1f), 0.1f, distance / 340f);
         }
 
-        private void PlayHit(AudioClip clip, float volume, float pitchJitter, float delay)
+        private void PlayHit(AudioClip clip, float volume, float pitchJitter, float delay, float pitch = 1f)
         {
             AudioSource voice = _hitVoices[_nextVoice];
             if (voice == null)
@@ -215,7 +290,7 @@ namespace GranVia.Gameplay
             _nextVoice = (_nextVoice + 1) % HitVoices;
             voice.clip = clip;
             voice.volume = volume;
-            voice.pitch = 1f + UnityEngine.Random.Range(-pitchJitter, pitchJitter);
+            voice.pitch = pitch + UnityEngine.Random.Range(-pitchJitter, pitchJitter);
             voice.PlayDelayed(delay);
         }
 
@@ -223,6 +298,39 @@ namespace GranVia.Gameplay
         {
             _source.pitch = 1f + UnityEngine.Random.Range(-pitchJitter, pitchJitter);
             _source.PlayOneShot(clip, volume);
+        }
+
+        /// <summary>Un sonido grabado, ya en memoria para que el primer tiro no llegue tarde (null si no está).</summary>
+        internal static AudioClip Recorded(string path)
+        {
+            var clip = Resources.Load<AudioClip>(path);
+            if (clip != null)
+            {
+                clip.LoadAudioData();
+            }
+
+            return clip;
+        }
+
+        /// <summary>Las grabaciones numeradas desde 1 que haya; si no hay ninguna, el sonido sintético.</summary>
+        private static AudioClip[] RecordedSet(string path, int count, Func<AudioClip> synthetic)
+        {
+            var clips = new System.Collections.Generic.List<AudioClip>();
+            for (int i = 1; i <= count; i++)
+            {
+                AudioClip clip = Recorded(path + i);
+                if (clip != null)
+                {
+                    clips.Add(clip);
+                }
+            }
+
+            if (clips.Count == 0)
+            {
+                clips.Add(synthetic());
+            }
+
+            return clips.ToArray();
         }
 
         internal static AudioClip Make(string name, float seconds, Func<float, float> sample)
@@ -258,13 +366,13 @@ namespace GranVia.Gameplay
         private static AudioClip Shot(string name, float seconds, float decay, float thump, float tail, int seed)
         {
             var random = new Random(seed);
-            float body = 0f, room = 0f;
+            float body = 0f, room = 0f, deep = 0f;
             return Make(name, seconds, t =>
             {
                 float noise = Noise(random);
                 float crack = noise * Mathf.Exp(-t * 420f) * 1.3f;
                 float blast = Low(ref body, noise, 3400f) * Mathf.Exp(-t * decay) * 2.2f;
-                float low = Mathf.Sin(2f * Mathf.PI * (thump * t - thump * 0.9f * t * t)) * Mathf.Exp(-t * decay * 0.6f) * 0.9f;
+                float low = Low(ref deep, noise, thump * 1.5f) * Mathf.Exp(-t * decay * 0.6f) * 8f; // Ruido grave, sin tono.
                 float echo = Low(ref room, noise, 900f) * tail
                              * (Mathf.Exp(-t * 9f) * Mathf.Clamp01(t * 40f) + 0.5f * Mathf.Exp(-Mathf.Abs(t - 0.13f) * 30f));
                 return (float)Math.Tanh(1.6f * (crack + blast + low) + echo * 1.4f);
@@ -301,16 +409,18 @@ namespace GranVia.Gameplay
             });
         }
 
-        /// <summary>Bala rebotada: el chasquido y un silbido que baja de tono.</summary>
+        /// <summary>Bala rebotada: el chasquido y un siseo que se va apagando, sin silbido afinado.</summary>
         private static AudioClip RicochetClip()
         {
             var random = new Random(61);
-            float a = 0f;
+            float a = 0f, b = 0f, c = 0f;
             return Make("Bala rebotada", 0.5f, t =>
             {
-                float crack = Low(ref a, Noise(random), 4200f) * Mathf.Exp(-t * 120f) * 1.6f;
-                float whine = Mathf.Sin(2f * Mathf.PI * (2700f * t - 1500f * t * t)) * Mathf.Clamp01(t * 60f) * Mathf.Exp(-t * 8f) * 0.4f;
-                return crack + whine;
+                float noise = Noise(random);
+                float crack = Low(ref a, noise, 4200f) * Mathf.Exp(-t * 120f) * 1.6f;
+                float hiss = Low(ref b, noise, Mathf.Lerp(5200f, 1800f, t / 0.5f));
+                hiss -= Low(ref c, hiss, 1200f);
+                return crack + hiss * Mathf.Clamp01(t * 60f) * Mathf.Exp(-t * 12f) * 0.5f;
             });
         }
 
@@ -420,35 +530,6 @@ namespace GranVia.Gameplay
                 float thud = Mathf.Sin(2f * Mathf.PI * 205f * t) * Mathf.Exp(-t * 38f) * 0.8f;
                 float ring = (Mathf.Sin(2f * Mathf.PI * 3720f * t) + 0.6f * Mathf.Sin(2f * Mathf.PI * 5480f * t)) * Mathf.Exp(-t * 17f) * 0.16f;
                 return (float)Math.Tanh(slap + thud + ring);
-            });
-        }
-
-        /// <summary>Corta el aire de arriba abajo: corto y más agudo que la guadaña.</summary>
-        private static AudioClip KnifeSwishClip()
-        {
-            var random = new Random(23);
-            float a = 0f, b = 0f;
-            return Make("Cuchillo al aire", 0.22f, t =>
-            {
-                float p = t / 0.22f;
-                float shape = Mathf.Pow(Mathf.Max(Mathf.Sin(Mathf.PI * Mathf.Pow(p, 1.6f)), 0f), 2f);
-                float high = Low(ref a, Noise(random), 1400f + 4200f * shape);
-                return (high - Low(ref b, high, 900f)) * shape;
-            });
-        }
-
-        /// <summary>La hoja entra en carne: golpe sordo y húmedo, con un chasquido al principio.</summary>
-        private static AudioClip KnifeStabClip()
-        {
-            var random = new Random(29);
-            float a = 0f, b = 0f, c = 0f;
-            return Make("Puñalada", 0.32f, t =>
-            {
-                float noise = Noise(random);
-                float tick = (noise - Low(ref a, noise, 3000f)) * Mathf.Exp(-t * 90f) * 0.6f;
-                float thud = Low(ref b, noise, 300f) * Mathf.Exp(-t * 20f) * 4f + Mathf.Sin(2f * Mathf.PI * (110f * t - 60f * t * t)) * Mathf.Exp(-t * 16f) * 0.9f;
-                float wet = Low(ref c, noise, 1200f) * Mathf.Exp(-Mathf.Abs(t - 0.06f) * 30f) * (0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 38f * t)) * 1.6f;
-                return (float)Math.Tanh(tick + thud + wet);
             });
         }
 

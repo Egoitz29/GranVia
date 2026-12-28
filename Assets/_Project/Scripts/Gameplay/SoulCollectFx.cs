@@ -31,7 +31,7 @@ namespace GranVia.Gameplay
     public sealed class SoulCollectFx : MonoBehaviour
     {
         /// <summary>El violeta del contagio, oscurecido: la tinta del alma lo deja ver sin brillar.</summary>
-        private static readonly Color SoulViolet = Color.Lerp(InkFx.Ink, InkFx.ShadowViolet, 0.55f);
+        private static readonly Color SoulViolet = Color.Lerp(InkFx.Ink, InkFx.ShadowViolet, 0.75f);
 
         /// <summary>Tinta con un toque violeta al azar (0..<paramref name="most"/>), para que no todo sea igual.</summary>
         private static Color InkTint(float most, float alpha)
@@ -97,10 +97,10 @@ namespace GranVia.Gameplay
         [SerializeField, Min(0.1f)] private float maxSettleWait = 3f;
 
         [Tooltip("Grosor (m) del hilo de humo; de lejos engorda un poco para que se siga viendo.")]
-        [SerializeField, Min(0.005f)] private float threadWidth = 0.04f;
+        [SerializeField, Min(0.005f)] private float threadWidth = 0.1f;
 
         [Tooltip("Segundos que tarda en disiparse la cola del hilo.")]
-        [SerializeField, Min(0.05f)] private float threadTail = 0.45f;
+        [SerializeField, Min(0.05f)] private float threadTail = 0.6f;
 
         [Tooltip("Cuánto sube la estela en su arco (m); de lejos sube algo más para que se siga viendo.")]
         [SerializeField, Min(0f)] private float arc = 1.5f;
@@ -119,10 +119,10 @@ namespace GranVia.Gameplay
 
         [Header("Gas")]
         [Tooltip("Metros de recorrido entre voluta y voluta (más = estela más rala). Se abre sola de lejos y con muchas almas a la vez.")]
-        [SerializeField, Min(0.02f)] private float wispSpacing = 0.11f;
+        [SerializeField, Min(0.02f)] private float wispSpacing = 0.14f;
 
         [Tooltip("Tamaño (m) de cada voluta al soltarse; luego se hincha (ver gasGrowth).")]
-        [SerializeField, Min(0.02f)] private float wispSize = 0.08f;
+        [SerializeField, Min(0.02f)] private float wispSize = 0.15f;
 
         [Tooltip("Cuánto crece una voluta a lo largo de su vida (veces su tamaño inicial).")]
         [SerializeField, Min(1f)] private float gasGrowth = 3f;
@@ -131,7 +131,7 @@ namespace GranVia.Gameplay
         [SerializeField, Min(0.1f)] private float wispLife = 0.6f;
 
         [Tooltip("Opacidad máxima de cada voluta (se suman al solaparse).")]
-        [SerializeField, Range(0.02f, 1f)] private float wispAlpha = 0.2f;
+        [SerializeField, Range(0.02f, 1f)] private float wispAlpha = 0.34f;
 
         [Tooltip("Fuerza del remolino (turbulencia) que deshilacha el gas.")]
         [SerializeField, Min(0f)] private float turbulence = 0.5f;
@@ -157,10 +157,13 @@ namespace GranVia.Gameplay
         [SerializeField, Min(0)] private int releasePuffs = 2;
 
         [Tooltip("Tamaño (m) de esas bocanadas.")]
-        [SerializeField, Min(0.05f)] private float releaseSize = 0.3f;
+        [SerializeField, Min(0.05f)] private float releaseSize = 0.42f;
 
         [Header("Llegada")]
         [SerializeField, Range(0f, 1f)] private float volume = 0.45f;
+
+        [Tooltip("Volumen del alma al llegar, respecto al general (el desgarro al morir no cambia).")]
+        [SerializeField, Range(0f, 1f)] private float arrivalVolume = 0.7f;
 
         [Tooltip("Segundos entre almas para que cuente como racha (el sonido sube).")]
         [SerializeField, Min(0.05f)] private float streakWindow = 0.8f;
@@ -194,7 +197,7 @@ namespace GranVia.Gameplay
         private float _lastNote = -10f;
         private float _lastRip = -10f;
 
-        /// <summary>Absorciones que suenan a la vez como mucho, y segundos entre una y otra (y con la racha ya arriba del todo).</summary>
+        /// <summary>Absorciones que suenan a la vez como mucho, y segundos entre una y otra (y con la racha ya larga).</summary>
         private const int MaxVoices = 6;
         private const float NoteGap = 0.07f;
         private const float TopNoteGap = 0.12f;
@@ -662,6 +665,12 @@ namespace GranVia.Gameplay
                 }
             }
 
+            /// <summary>Grosor del hilo: engorda de lejos para que se vea, y se afina junto a la cámara para no tapar la vista.</summary>
+            private float ThreadSize(float distance)
+            {
+                return (ThreadWidth + 0.016f * distance) * Mathf.Clamp(distance / 3f, 0.4f, 1f);
+            }
+
             private void Fly(ref Orb orb, ref ParticleSystem.Particle particle)
             {
                 Vector3 eye = View.Eye;
@@ -681,7 +690,7 @@ namespace GranVia.Gameplay
                     position = orb.Origin
                         + Vector3.up * (orb.Lift * ease)
                         + new Vector3(Mathf.Sin(Time * 61f + orb.Id), Mathf.Sin(Time * 47f + orb.Id * 3f), Mathf.Cos(Time * 53f + orb.Id)) * shake;
-                    size = (ThreadWidth + 0.008f * Vector3.Distance(position, eye)) * k * orb.Scale;
+                    size = ThreadSize(Vector3.Distance(position, eye)) * k * orb.Scale;
 
                     // El cuerpo exhala volutas que suben (por tiempo: aún casi no se mueve).
                     if (Hash01(orb.Id * 31u + Frame) < RiseWispsPerSecond * orb.SplashShare * DeltaTime / Crowd)
@@ -707,7 +716,7 @@ namespace GranVia.Gameplay
                     control1 += new Vector3(-flat.z, 0f, flat.x) * (orb.Bend * Mathf.Min(0.18f, 2f / (1f + flat.magnitude)));
                     position = Bezier(start, control1, control2, target, u);
                     float distance = Vector3.Distance(position, eye);
-                    size = (ThreadWidth + 0.008f * distance) * orb.Scale;
+                    size = ThreadSize(distance) * orb.Scale;
 
                     // El trago: al entrar en la vista por abajo, un remolino de humo que se mete hacia la Muerte.
                     if (!orb.Gulped && u >= 0.73f)
@@ -808,7 +817,7 @@ namespace GranVia.Gameplay
             }
 
             // Con un chorro de almas no suena cada una: lo justo para que se oiga subir. La escala avanza con lo que suena, no
-            // con las almas (en una matanza se la comería en un instante), y arriba del todo se espacia.
+            // con las almas (en una matanza se la comería en un instante), y pasada la primera octava se espacia.
             // En tiempo real: a cámara lenta los sonidos duran lo mismo.
             float real = Time.unscaledTime;
             if (_absorbClips == null || real - _lastNote < (_note < _absorbClips.Length ? NoteGap : TopNoteGap))
@@ -835,14 +844,13 @@ namespace GranVia.Gameplay
                 return; // Todas las voces ocupadas: esta alma llega callada.
             }
 
-            // Al llegar arriba se queda rondando las tres últimas notas en vez de repetir siempre la misma.
-            int top = _absorbClips.Length - 1;
-            int step = _note <= top ? _note : top - (_note - top) % 3;
-            float loudness = (_note == 0 ? 1f : _note <= top ? 0.85f : 0.6f) * Mathf.Lerp(1f, 0.6f, (float)busy / _voiceEnds.Length);
+            // Escalera infinita: al acabar la octava vuelve a la primera nota, que suena como el siguiente paso hacia arriba.
+            int step = _note % _absorbClips.Length;
+            float loudness = (_note == 0 ? 1f : _note < _absorbClips.Length ? 0.85f : 0.7f) * Mathf.Lerp(1f, 0.6f, (float)busy / _voiceEnds.Length);
             _lastNote = real;
             _voiceEnds[voice] = real + VoiceTime;
             _note++;
-            _audio.PlayOneShot(_absorbClips[step], volume * loudness * UnityEngine.Random.Range(0.9f, 1f));
+            _audio.PlayOneShot(_absorbClips[step], volume * arrivalVolume * loudness * UnityEngine.Random.Range(0.9f, 1f));
         }
 
         private void PlayRip(float distance)
@@ -1013,7 +1021,7 @@ namespace GranVia.Gameplay
             var trailGradient = new Gradient();
             trailGradient.SetKeys(
                 new[] { new GradientColorKey(InkFx.Ink, 0f), new GradientColorKey(Color.Lerp(InkFx.Ink, SoulViolet, 0.5f), 0.3f), new GradientColorKey(SoulViolet, 0.75f) },
-                new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0.7f, 0.35f), new GradientAlphaKey(0.35f, 0.7f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.92f, 0.35f), new GradientAlphaKey(0.6f, 0.7f), new GradientAlphaKey(0f, 1f) });
             trails.colorOverTrail = trailGradient;
 
             var renderer = system.GetComponent<ParticleSystemRenderer>();
@@ -1185,7 +1193,7 @@ namespace GranVia.Gameplay
                     float across = (v - wobble * 0.6f) / Mathf.Max(0.2f, halfWidth);
                     float core = Mathf.Exp(-across * across * 2.2f);
                     float strands = Fbm(cx * 2.2f + v * 2.5f + 40f, cy * 2.2f - v * 1.5f + 13f);
-                    float alpha = Mathf.Clamp01(core * (0.35f + 0.95f * strands) - 0.04f);
+                    float alpha = Mathf.Clamp01(core * (0.6f + 0.95f * strands) - 0.04f);
                     alpha *= Mathf.Clamp01((1f - Mathf.Abs(v)) * 5f);
                     pixels[y * width + x] = new Color32(255, 255, 255, (byte)(255f * alpha));
                 }
@@ -1209,8 +1217,8 @@ namespace GranVia.Gameplay
         /// <summary>
         /// Sonidos generados al empezar:
         ///  - «arrancar»: un desgarro corto y sordo al morir (ruido grave que se corta),
-        ///  - «absorber»: una aspiración que sube y acaba en un golpe grave; cada paso de la racha sube
-        ///    un tono, con una tercera menor encima para que suene oscuro.
+        ///  - «absorber»: una aspiración que sube y acaba en una nota; cada paso de la racha sube
+        ///    un semitono sin fin (<see cref="AddShepard"/>), con una tercera menor encima para que suene oscuro.
         /// </summary>
         private void CreateAudio()
         {
@@ -1242,17 +1250,20 @@ namespace GranVia.Gameplay
             }
 
             // Absorción.
-            const int steps = 11;
+            const int steps = 12; // Una octava entera a semitonos: tras la última, la primera suena otra vez un paso más arriba.
             const float swell = 0.09f; // El golpe llega justo después: casi a la vez que el alma.
             int absorbLength = Mathf.CeilToInt(sampleRate * 0.7f);
             _absorbClips = new AudioClip[steps];
             var absorb = new float[absorbLength];
+            int swellSamples = Mathf.RoundToInt(swell * sampleRate);
+            var note = new float[absorbLength - swellSamples];
             for (int n = 0; n < steps; n++)
             {
-                float ratio = Mathf.Pow(2f, n * 2f / 12f);
-                float thump = 58f * ratio;
-                float cutoff = Mathf.Clamp01((900f * ratio) * 2f * Mathf.PI / sampleRate);
+                float cutoff = Mathf.Clamp01(1300f * 2f * Mathf.PI / sampleRate); // El soplido no sube: delataría la vuelta.
                 float filtered = 0f;
+                Array.Clear(note, 0, note.Length);
+                AddShepard(note, n / 12f, 0.7f, sampleRate);
+                AddShepard(note, (n + 3) / 12f, 0.18f, sampleRate);
                 for (int i = 0; i < absorbLength; i++)
                 {
                     float t = (float)i / sampleRate;
@@ -1261,24 +1272,47 @@ namespace GranVia.Gameplay
 
                     // Aspiración: el ruido crece y se corta de golpe al tragar.
                     float inhale = t < swell ? Mathf.Pow(t / swell, 2.5f) : Mathf.Exp(-(t - swell) * 40f);
-                    float sweep = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(160f, 420f, Mathf.Clamp01(t / swell)) * ratio * t) * (t < swell ? t / swell : 0f);
+                    float sweep = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(160f, 420f, Mathf.Clamp01(t / swell)) * t) * (t < swell ? t / swell : 0f);
 
-                    // Golpe grave con una tercera menor encima.
+                    // La nota, en todas sus octavas, con una tercera menor suave encima.
                     float tt = t - swell;
                     float hit = 0f;
-                    if (tt > 0f)
+                    if (i >= swellSamples)
                     {
                         float envelope = Mathf.Clamp01(tt / 0.004f) * Mathf.Exp(-tt * 7f);
-                        hit = (Mathf.Sin(2f * Mathf.PI * thump * tt)
-                            + 0.45f * Mathf.Sin(2f * Mathf.PI * thump * 1.189f * tt)
-                            + 0.25f * Mathf.Sin(2f * Mathf.PI * thump * 2f * tt) * Mathf.Exp(-tt * 10f)) * envelope;
+                        hit = note[i - swellSamples] * envelope;
                     }
 
-                    absorb[i] = 0.5f * (filtered * 2.4f * inhale + 0.18f * sweep + 0.75f * hit);
+                    absorb[i] = 0.5f * (filtered * 1.9f * inhale + 0.15f * sweep + 0.85f * hit);
                 }
 
                 _absorbClips[n] = AudioClip.Create($"Absorber alma {n}", absorbLength, 1, sampleRate, false);
                 _absorbClips[n].SetData(absorb, 0);
+            }
+        }
+
+        /// <summary>
+        /// Tono de Shepard: la misma nota en ocho octavas, más fuertes las del centro. Al subir, las agudas se apagan y entran
+        /// otras por debajo, así que subir una octava (<paramref name="octave"/> 1) es volver a 0 y parece que nunca deja de subir.
+        /// </summary>
+        private static void AddShepard(float[] samples, float octave, float gain, int sampleRate)
+        {
+            for (int k = 0; k < 8; k++)
+            {
+                float height = k + octave;
+                float away = (height - 3f) / 0.9f; // El centro, 220 Hz.
+                double loudness = gain * Math.Exp(-0.5 * away * away);
+
+                // El seno, girando un vector un paso por muestra: sin un Sin por muestra y octava, que se notaría al cargar.
+                double turn = 2.0 * Math.PI * 27.5 * Math.Pow(2.0, height) / sampleRate;
+                double cos = Math.Cos(turn), sin = Math.Sin(turn), x = 1.0, y = 0.0;
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    samples[i] += (float)(loudness * y);
+                    double next = x * cos - y * sin;
+                    y = x * sin + y * cos;
+                    x = next;
+                }
             }
         }
 

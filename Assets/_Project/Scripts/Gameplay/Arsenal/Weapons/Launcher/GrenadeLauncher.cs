@@ -146,7 +146,7 @@ namespace GranVia.Gameplay
             shell.AddComponent<LauncherShell>().Launch(velocity, m.shellGravity, m.shellFuse, _player.transform, _arsenal.Effects,
                 (point, grounded) =>
                 {
-                    _arsenal.Blast(point, _arsenal.BlastRadius * m.blastScale, m.blastImpulse, grounded);
+                    _arsenal.Blast(point, _arsenal.BlastRadius * m.blastScale, m.blastImpulse, grounded, loudness: m.blastLoudness);
                     Scatter(point);
                 });
 
@@ -181,7 +181,7 @@ namespace GranVia.Gameplay
                 Vector3 outward = Quaternion.AngleAxis(turn + 360f * i / count, Vector3.up) * Vector3.forward;
                 Vector3 velocity = outward * Random.Range(5f, 6.5f) + Vector3.up * Random.Range(4.5f, 5.5f);
                 MakeShell(point + Vector3.up * 0.4f).AddComponent<LauncherShell>().Launch(velocity, 1f, 3f, _player.transform, _arsenal.Effects,
-                    (at, grounded) => _arsenal.Blast(at, radius, m.blastImpulse * 0.8f, grounded), unarmed: 0.35f);
+                    (at, grounded) => _arsenal.Blast(at, radius, m.blastImpulse * 0.8f, grounded, loudness: m.blastLoudness * 0.8f), unarmed: 0.35f);
             }
         }
 

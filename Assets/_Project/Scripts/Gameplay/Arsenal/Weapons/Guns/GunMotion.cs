@@ -265,6 +265,12 @@ namespace GranVia.Gameplay
         [Tooltip("Cuándo encaja el nuevo (suena y da un golpe).")]
         [Range(0f, 1f)] public float animMagazineInAt = 0.424f;
 
+        [Tooltip("Al sacarla, los fotogramas en que suena la corredera: al tirar de ella (un poco antes del tope, que es donde cae el golpe) y al cerrarse.")]
+        public Vector2 animDrawSlideFrames = new Vector2(103f, 130f);
+
+        [Tooltip("Lo mismo al final de la recarga.")]
+        public Vector2 animReloadSlideFrames = new Vector2(391f, 407f);
+
         [Tooltip("Lo que tarda en llegar a la mano al sacarla (segundos; en VHS dura 1 s).")]
         [Min(0.05f)] public float drawTime = 0.32f;
 

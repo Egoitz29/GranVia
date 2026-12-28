@@ -92,7 +92,7 @@ namespace GranVia.Gameplay.Lab
             }
 
             _windingUntil = Time.time + ReleaseTime + 0.1f;
-            Arsenal.Sounds.SwingBlade();
+            Arsenal.Sounds.ScytheDraw(); // Coge impulso; el silbido fuerte, al soltarla.
             Arsenal.View.Scythe.Throw(ReleaseTime, () => Release(curveSide));
         }
 
@@ -126,7 +126,7 @@ namespace GranVia.Gameplay.Lab
             Vector3 direction = (target - start).normalized;
             _flight = ScytheBoomerangFlight.Launch(model, tip, heel, bounds, start, direction * Speed, Eye, Arsenal.Sounds, curveSide, reach, Caught, Arriving);
             Arsenal.View.Scythe.LetGo();
-            Arsenal.Sounds.SwingBlade();
+            Arsenal.Sounds.ScytheThrow();
             Recoil(0.35f, 0.6f);
             Shake(0.06f);
         }
@@ -313,7 +313,10 @@ namespace GranVia.Gameplay.Lab
         private float _nextCutSound;
         private static readonly Color BladeEdge = new Color(0.5f, 0.2f, 1f); // El morado del filo de la estela.
 
-        private float _nextWhoosh;
+        private float _sinceWhoosh; // Grados girados desde el último silbido.
+        private AudioSource _voice; // Va pegada a la guadaña: el giro se oye donde está.
+        private AudioLowPassFilter _muffle;
+        private float _approach; // Lo deprisa que viene hacia ti (m/s, suavizado; negativo si se aleja).
 
         /// <summary>Ya llega: las manos están subiendo a por ella.</summary>
         internal bool Arriving { get; private set; }
@@ -350,7 +353,39 @@ namespace GranVia.Gameplay.Lab
             flight._width = Mathf.Min(flight._reach * ScytheBoomerang.Curve, 9f);
             flight._scale = ScytheBoomerang.CurrentScale;
             flight.Build(model, tip, heel, bounds);
+            flight.AddVoice();
             return flight;
+        }
+
+        private void AddVoice()
+        {
+            _voice = gameObject.AddComponent<AudioSource>();
+            _voice.playOnAwake = false;
+            _voice.spatialBlend = 1f;
+            _voice.spread = 50f; // Al pasar junto a la cabeza no salta de un oído a otro.
+            _voice.dopplerLevel = 0f; // Lo lleva Hum, sin tirones al cortar.
+            _voice.rolloffMode = AudioRolloffMode.Logarithmic;
+            _voice.minDistance = 3.5f;
+            _voice.maxDistance = 80f;
+            _voice.priority = 24;
+            _muffle = gameObject.AddComponent<AudioLowPassFilter>();
+            Hum(0f);
+        }
+
+        /// <summary>El giro acompaña a la guadaña: al alejarse se apaga, se ensordece y baja de tono; al volver, crece, se aclara y sube.</summary>
+        private void Hum(float dt)
+        {
+            if (_voice == null)
+            {
+                return;
+            }
+
+            Vector3 toHand = _hand.position - transform.position;
+            float distance = toHand.magnitude;
+            float approach = distance > 0.5f ? Vector3.Dot(_velocity, toHand / distance) : 0f;
+            _approach = dt > 0f ? Mathf.Lerp(_approach, approach, 1f - Mathf.Exp(-10f * dt)) : approach;
+            _voice.pitch = Mathf.Clamp(1f + _approach / 130f, 0.75f, 1.35f);
+            _muffle.cutoffFrequency = Mathf.Lerp(16000f, 2200f, Mathf.Sqrt(Mathf.InverseLerp(3f, 30f, distance)));
         }
 
         public void Recall()
@@ -595,12 +630,6 @@ namespace GranVia.Gameplay.Lab
             Cut(from, to, direction, Physics.DefaultRaycastLayers & ~(1 << CrowdRagdoll.BodyLayer));
             transform.position = to;
 
-            if (Time.time >= _nextWhoosh)
-            {
-                _sounds?.SwingBlade(); // El zumbido del giro: más seguido cuanto más rápido va.
-                _nextWhoosh = Time.time + Mathf.Lerp(0.5f, 0.22f, Mathf.InverseLerp(10f, 45f, _velocity.magnitude));
-            }
-
             Spin(realDt);
         }
 
@@ -720,7 +749,20 @@ namespace GranVia.Gameplay.Lab
         {
             Lay();
             // Más vueltas cuanto más rápido: a la vuelta, cuando acelera, zumba.
-            _angle -= Mathf.Lerp(900f, 1700f, Mathf.InverseLerp(10f, 45f, _velocity.magnitude)) * dt;
+            Hum(dt);
+            float turned = Mathf.Lerp(900f, 1700f, Mathf.InverseLerp(10f, 45f, _velocity.magnitude)) * dt;
+            _angle -= turned;
+            _sinceWhoosh += turned;
+            if (_sinceWhoosh >= 360f)
+            {
+                // Un silbido por vuelta: va con la hoja, y se acelera con ella.
+                _sinceWhoosh %= 360f;
+                if (_voice != null && _sounds != null)
+                {
+                    _voice.PlayOneShot(_sounds.ScytheSpin(), UnityEngine.Random.Range(0.62f, 0.85f));
+                }
+            }
+
             Quaternion inHand = Quaternion.Slerp(_released, Quaternion.identity, Mathf.SmoothStep(0f, 1f, _age / LayTime));
             _spinner.rotation = inHand * transform.rotation * Quaternion.Euler(0f, _angle, 0f);
 
@@ -819,10 +861,10 @@ namespace GranVia.Gameplay.Lab
                     // Chispas violetas del filo.
                     InkFx.Instance?.Splash(point, -direction, 6, new Vector2(2f, 4f), new Vector2(0.015f, 0.03f), InkFx.ShadowViolet * 1.8f, 0.6f);
 
-                    if (Time.time >= _nextCutSound)
+                    if (Time.time >= _nextCutSound && _voice != null && _sounds != null)
                     {
-                        _sounds?.CutBody();
-                        _nextCutSound = Time.time + 0.05f;
+                        _voice.PlayOneShot(_sounds.ScytheCut(), UnityEngine.Random.Range(0.8f, 1f));
+                        _nextCutSound = Time.time + 0.07f;
                     }
 
                     ShakeNear(point, 0.05f);

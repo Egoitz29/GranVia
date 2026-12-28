@@ -47,6 +47,7 @@ namespace GranVia.Gameplay
         private float _fade = 1f; // 0 recién cambiado, 1 ya solo lo de ahora.
         private float _attackClock = 10f;
         private float _settleClock = 10f;
+        private float _lastFrame; // El de la toma en el fotograma anterior, para saber por dónde acaba de pasar.
         private Vector3 _slideBack; // Hacia atrás en el espacio del padre de la corredera.
 
         // Sin animación: sacudidas con muelle (al sacar y meter el cargador, al soltar la palanca).
@@ -587,7 +588,19 @@ namespace GranVia.Gameplay
                 bool continues = (pose == Pose.Draw && raise <= 0.001f) || (pose == Pose.Settle && _pose == Pose.Draw);
                 _fade = m.animBlendTime > 0f && !continues ? 0f : 1f;
                 _pose = pose;
+                _lastFrame = 0f;
             }
+
+            if (pose == Pose.Settle)
+            {
+                SlideSounds(m.animDrawSlideFrames, frame);
+            }
+            else if (pose == Pose.Reload)
+            {
+                SlideSounds(m.animReloadSlideFrames, frame);
+            }
+
+            _lastFrame = frame;
 
             _fade = m.animBlendTime > 0f ? Mathf.MoveTowards(_fade, 1f, deltaTime / m.animBlendTime) : 1f;
             _current.SetTime(FrameTime(frame));
@@ -609,6 +622,20 @@ namespace GranVia.Gameplay
             _mixer.SetInputWeight(1, (1f - shot) * (1f - fade));
             _mixer.SetInputWeight(2, shot);
             _graph.Evaluate();
+        }
+
+        /// <summary>Amartillarla: suena la corredera al ir atrás (x) y al cerrarse (y). Si se dispara a medias, la toma se corta y no suena.</summary>
+        private void SlideSounds(Vector2 frames, float frame)
+        {
+            if (_lastFrame < frames.x && frame >= frames.x)
+            {
+                View.NotifyBoltBack();
+            }
+
+            if (_lastFrame < frames.y && frame >= frames.y)
+            {
+                View.NotifyBoltHome();
+            }
         }
 
         private double FrameTime(float frame) => Mathf.Max(frame - 1f, 0f) / Mathf.Max(_motion.animFps, 1f);

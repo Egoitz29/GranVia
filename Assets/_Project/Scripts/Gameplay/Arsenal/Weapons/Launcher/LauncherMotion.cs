@@ -54,6 +54,9 @@ namespace GranVia.Gameplay
 
         [Min(0f)] public float blastImpulse = 11f;
 
+        [Tooltip("Volumen de la explosión, respecto a la de la granada de mano.")]
+        [Range(0f, 1f)] public float blastLoudness = 0.4f;
+
         [Tooltip("Retroceso: el arma (fuerza del golpe) y la cámara (grados).")]
         [Min(0f)] public float modelKick = 1.9f;
 

@@ -891,7 +891,7 @@ namespace GranVia.Gameplay
         /// pocos de los más cercanos (ver <see cref="CrowdCommands.GibBodies"/>); los demás saltan en el sitio, sin física
         /// (<see cref="CrowdRagdollSystem.JoltBodies"/>).
         /// </summary>
-        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false, bool gibBodies = true)
+        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false, bool gibBodies = true, float loudness = 1f)
         {
             Vector3 ground = center;
             int count = RayAll(center + Vector3.up * 0.3f, Vector3.down, 12f);
@@ -927,7 +927,11 @@ namespace GranVia.Gameplay
             float distance = Vector3.Distance(_view.Eye.position, ground);
             if (big)
             {
-                _sounds.Explode(distance);
+                _sounds.Explode(distance, loudness);
+            }
+            else
+            {
+                _sounds.SmallBlast(distance);
             }
 
             float near = Mathf.Clamp01(1.2f - distance / 35f);
