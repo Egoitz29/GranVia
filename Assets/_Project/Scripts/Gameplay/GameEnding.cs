@@ -15,11 +15,12 @@ namespace GranVia.Gameplay
     /// muertes por tu mano y por la marca, mayor masacre en un segundo, racha de
     /// almas, mejoras y cuándo cayó cada cuarto de la ciudad. Desde ahí se puede volver a empezar
     /// (la calle se llena otra vez y amanece), seguir paseando por la calle vacía o pasar al siguiente mapa (<see cref="GameFlow"/>).
+    /// En la demo (<see cref="Demo"/>) acaba antes: a medianoche, tras un rato con todo el árbol, y sin poder seguir.
     /// </summary>
     [DefaultExecutionOrder(70)]
     public sealed class GameEnding : MonoBehaviour
     {
-        private enum Phase { Playing, Waiting, Sequence, Summary, Wandering, Restarting }
+        private enum Phase { Playing, Midnight, Waiting, Sequence, Summary, Wandering, Restarting }
 
         private static CultureInfo Culture => Loc.Culture;
         private static readonly float[] Quarters = { 0.25f, 0.5f, 0.75f, 1f };
@@ -64,9 +65,20 @@ namespace GranVia.Gameplay
         private bool _nextStarted; // Ya hay una partida empezada en él.
         private float _nextDarkness;
 
+        private UpgradeProgress _own; // Las mejoras del jugador mientras dura la medianoche de la demo, que las presta todas.
+
         public static GameEnding Instance { get; private set; }
 
         public bool IsOver => _phase != Phase.Playing;
+
+        /// <summary>Segundos que quedan de la medianoche de la demo, o -1 si no es el momento.</summary>
+        public float MidnightLeft => _phase == Phase.Midnight ? Mathf.Max(0f, Demo.MidnightSeconds - _phaseTime) : -1f;
+
+        /// <summary>Hay botón ancho encima de los demás: el siguiente mapa o, en la demo, la lista de deseados.</summary>
+        private bool HasWide => _nextMap != null || Demo.ShowsWishlist;
+
+        /// <summary>Para las capturas: deja la medianoche a falta de esos segundos.</summary>
+        internal void DebugMidnight(float left) => _phaseTime = Demo.MidnightSeconds - left;
 
         internal static void CreateInstance()
         {
@@ -236,9 +248,29 @@ namespace GranVia.Gameplay
             switch (_phase)
             {
                 case Phase.Playing:
-                    if (!Laboratorio.Active && CrowdCommands.TryGetPopulation(out CrowdPopulation population) && population.Spawned > 0 && population.Alive == 0)
+                    if (!Laboratorio.Active && CrowdCommands.TryGetPopulation(out CrowdPopulation population) && population.Spawned > 0
+                        && population.Dead >= Demo.Goal(population.Spawned))
                     {
-                        SetPhase(Phase.Waiting);
+                        if (Demo.Active)
+                        {
+                            StartMidnight();
+                        }
+                        else
+                        {
+                            SetPhase(Phase.Waiting);
+                        }
+                    }
+
+                    break;
+
+                case Phase.Midnight:
+                    if (GameInput.MenuOpen)
+                    {
+                        _phaseTime -= Time.deltaTime; // Mirando el árbol no corre.
+                    }
+                    else if (MidnightLeft <= 0f || (CrowdCommands.TryGetPopulation(out CrowdPopulation left) && left.Spawned > 0 && left.Alive == 0))
+                    {
+                        StartSequence();
                     }
 
                     break;
@@ -248,13 +280,7 @@ namespace GranVia.Gameplay
                     bool soulsLanded = SoulCollectFx.Instance == null || SoulCollectFx.Instance.Pending <= 0;
                     if ((Time.time - _lastDeathTime >= delayAfterLastDeath && soulsLanded) || _phaseTime > delayAfterLastDeath + 6f)
                     {
-                        BuildSummary();
-                        UpgradeTreeMenu.Instance?.SetOpen(false); // Antes de soltar el ratón: al cerrarse, el árbol lo captura.
-                        GameInput.Cinematic = true;
-                        GameInput.MenuOpen = true;
-                        Cursor.lockState = CursorLockMode.None;
-                        Cursor.visible = true;
-                        SetPhase(Phase.Sequence);
+                        StartSequence();
                     }
 
                     break;
@@ -263,6 +289,7 @@ namespace GranVia.Gameplay
                     _black = Mathf.Clamp01(_phaseTime / fadeToBlackTime);
                     if (_phaseTime > fadeToBlackTime + 4.5f || (_phaseTime > fadeToBlackTime + 0.5f && SkipPressed()))
                     {
+                        ReturnTree();
                         SetPhase(Phase.Summary);
                     }
 
@@ -292,6 +319,44 @@ namespace GranVia.Gameplay
 
                     break;
 
+            }
+        }
+
+        private void StartSequence()
+        {
+            BuildSummary();
+            UpgradeTreeMenu.Instance?.SetOpen(false); // Antes de soltar el ratón: al cerrarse, el árbol lo captura.
+            GameInput.Cinematic = true;
+            GameInput.MenuOpen = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            SetPhase(Phase.Sequence);
+        }
+
+        /// <summary>La medianoche de la demo: se guarda la partida y se presta el árbol entero, con la minigun ya en la mano.</summary>
+        private void StartMidnight()
+        {
+            SaveGame.Instance?.Hold(); // Antes de prestarlo: cada cambio del árbol guarda.
+            UpgradeSystem upgrades = UpgradeSystem.Instance;
+            if (upgrades != null && upgrades.Catalog != null)
+            {
+                _own = upgrades.Progress;
+                upgrades.LoadProgress(Demo.WholeTree(upgrades.Catalog));
+                Arsenal.Instance?.Select(WeaponId.Minigun);
+                Arsenal.Instance?.Minigun?.Refill(); // La caja acaba de crecer con el árbol.
+            }
+
+            Audio?.Keystone();
+            SetPhase(Phase.Midnight);
+        }
+
+        /// <summary>Ya en negro, el árbol vuelve a ser el del jugador.</summary>
+        private void ReturnTree()
+        {
+            if (_own != null)
+            {
+                UpgradeSystem.Instance?.LoadProgress(_own);
+                _own = null;
             }
         }
 
@@ -329,7 +394,7 @@ namespace GranVia.Gameplay
                 if (before && _buttonsTime >= ButtonsGuard)
                 {
                     Audio?.Open();
-                    _padButton = _nextMap != null ? 2 : 3; // Nunca de entrada «Volver a empezar», que borra la partida.
+                    _padButton = HasWide ? 2 : 3; // Nunca de entrada «Volver a empezar», que borra la partida.
                 }
                 else if (!before && Controls.PadActive && !GameFlow.Busy)
                 {
@@ -348,18 +413,22 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Los botones con el mando: los tres de abajo en fila y, encima, el siguiente mapa.</summary>
+        /// <summary>Los botones con el mando: los de abajo en fila (en la demo, sin el de seguir) y, encima, el ancho.</summary>
         private void TickPad()
         {
             int button = _padButton;
             int down = Controls.StepDown, right = Controls.StepRight;
             if (button == 2)
             {
-                button = down > 0 ? 1 : button;
+                button = down > 0 ? (Demo.Active ? 3 : 1) : button;
             }
-            else if (down < 0 && _nextMap != null)
+            else if (down < 0 && HasWide)
             {
                 button = 2;
+            }
+            else if (right != 0 && Demo.Active)
+            {
+                button = right > 0 ? 3 : 0;
             }
             else if (right != 0)
             {
@@ -392,7 +461,7 @@ namespace GranVia.Gameplay
                     break;
 
                 case 2:
-                    LeaveToNextMap();
+                    PressWide();
                     break;
 
                 default:
@@ -416,13 +485,21 @@ namespace GranVia.Gameplay
             SetPhase(Phase.Wandering);
         }
 
-        private void LeaveToNextMap()
+        private void PressWide()
         {
-            GameFlow.EnterMap(_nextMap, _nextDarkness, false);
+            if (_nextMap != null)
+            {
+                GameFlow.EnterMap(_nextMap, _nextDarkness, false);
+            }
+            else
+            {
+                Demo.OpenWishlist();
+            }
         }
 
         private void Restart()
         {
+            _own = null;
             FindAnyObjectByType<CrowdSimulationBootstrap>()?.RespawnPopulation();
             SoulBank.Instance?.ResetSouls();
             UpgradeSystem.Instance?.LoadProgress(new UpgradeProgress());
@@ -449,7 +526,7 @@ namespace GranVia.Gameplay
             {
                 foreach (UpgradeDefinition upgrade in upgrades.Catalog.Upgrades)
                 {
-                    upgradeLevels += upgrade != null ? upgrades.GetLevel(upgrade) : 0;
+                    upgradeLevels += upgrade != null ? (_own ?? upgrades.Progress).GetLevel(upgrade.Id) : 0;
                 }
             }
 
@@ -461,7 +538,7 @@ namespace GranVia.Gameplay
             {
                 (Loc.T("Tiempo", "Time"), FormatTime(total)),
                 (Loc.T("Almas recogidas", "Souls collected"), GameHud.FormatAmount(souls)),
-                (Loc.T("Muertos", "Dead"), population.Spawned.ToString("N0", Culture)),
+                (Loc.T("Muertos", "Dead"), population.Dead.ToString("N0", Culture)),
                 (Loc.T("Por tu mano", "By your hand"), _byYou.ToString("N0", Culture)),
                 (Loc.T("Por la marca", "By the mark"), _byMark.ToString("N0", Culture)),
                 (Loc.T("Mayor masacre", "Biggest massacre"), $"{_bestSecond.ToString("N0", Culture)} {Loc.T("en un segundo", "in one second")}"),
@@ -474,7 +551,7 @@ namespace GranVia.Gameplay
                 : new[] { "Un cuarto de la ciudad", "Media ciudad", "Tres cuartos", "Toda la ciudad" };
             for (int i = 0; i < Quarters.Length; i++)
             {
-                if (_quarterTimes[i] >= 0f)
+                if (_quarterTimes[i] >= 0f && !Demo.Active) // En la demo son cuartos de su meta, no de la ciudad.
                 {
                     lines.Add((quarterNames[i], FormatTime(_quarterTimes[i])));
                 }
@@ -497,6 +574,12 @@ namespace GranVia.Gameplay
             }
         }
 
+        private static string Title => Demo.Active ? Loc.T("Medianoche", "Midnight") : GameMap.Current.EndTitle;
+
+        private static string Epitaph(int spawned) => Demo.Active
+            ? Loc.T("La noche no ha hecho más que empezar.", "The night has only just begun.")
+            : Loc.T($"{spawned.ToString("N0", Culture)} almas. Ni una sola queda en pie.", $"{spawned.ToString("N0", Culture)} souls. Not a single one left standing.");
+
         private static string FormatTime(float seconds)
         {
             int total = Mathf.Max(0, Mathf.FloorToInt(seconds));
@@ -517,6 +600,11 @@ namespace GranVia.Gameplay
             {
                 HudPainter.Text(new Rect(0f, Screen.height - 76f * u, Screen.width, 26f * u), Controls.Hint(Loc.T("[Intro] volver a empezar de cero", "[Enter] start again from scratch")), 17f, TextAnchor.MiddleCenter,
                     HudPainter.WithAlpha(HudPainter.Bone, 0.6f), FontStyle.Italic);
+            }
+
+            if (_phase == Phase.Midnight && repaint && !GameInput.MenuOpen && !FirstPersonPlayer.FreeCameraActive)
+            {
+                DrawMidnight();
             }
 
             if (_black <= 0f && _phase != Phase.Sequence && _phase != Phase.Summary)
@@ -557,12 +645,37 @@ namespace GranVia.Gameplay
             {
                 float start = fadeToBlackTime * 0.7f;
                 float y = Screen.height * 0.4f;
-                HudPainter.Text(new Rect(0f, y - 30f * u, Screen.width, 60f * u), GameMap.Current.EndTitle + ".", MenuStyle.TitleSize, TextAnchor.MiddleCenter,
+                HudPainter.Text(new Rect(0f, y - 30f * u, Screen.width, 60f * u), Title + ".", MenuStyle.TitleSize, TextAnchor.MiddleCenter,
                     HudPainter.WithAlpha(HudPainter.BoneWarm, Fade(_phaseTime - start, 1.2f)), FontStyle.Bold, 0f);
                 CrowdCommands.TryGetPopulation(out CrowdPopulation population);
-                HudPainter.Text(new Rect(0f, y + 82f * u, Screen.width, 34f * u), Loc.T($"{population.Spawned.ToString("N0", Culture)} almas. Ni una sola queda en pie.", $"{population.Spawned.ToString("N0", Culture)} souls. Not a single one left standing."),
+                HudPainter.Text(new Rect(0f, y + 82f * u, Screen.width, 34f * u), Epitaph(population.Spawned),
                     25f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.8f * Fade(_phaseTime - start - 2f, 1.2f)), FontStyle.Italic, 0f);
             }
+        }
+
+        /// <summary>El rótulo con el que empieza la medianoche: se va solo y no tapa el punto de mira.</summary>
+        private void DrawMidnight()
+        {
+            float alpha = Fade(_phaseTime - 0.4f, 0.8f) * (1f - Fade(_phaseTime - 6f, 1.2f));
+            if (alpha <= 0f)
+            {
+                return;
+            }
+
+            float u = HudPainter.Unit;
+            float y = Screen.height * 0.2f;
+            float middle = 0.5f * Screen.width;
+            if (HudPainter.Begin())
+            {
+                HudPainter.Glow(new Vector2(middle, y + 30f * u), new Vector2(1000f, 330f) * u, HudPainter.WithAlpha(HudPainter.Ink, 0.7f * alpha));
+                HudPainter.Ornament(new Vector2(middle, y + MenuStyle.OrnamentDrop * u), 220f * u, HudPainter.WithAlpha(HudPainter.Violet, 0.5f * alpha));
+                HudPainter.End();
+            }
+
+            HudPainter.Text(new Rect(0f, y - 50f * u, Screen.width, 100f * u), Title, MenuStyle.TitleSize, TextAnchor.MiddleCenter,
+                HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Bold);
+            HudPainter.Text(new Rect(0f, y + 82f * u, Screen.width, 34f * u), Loc.T("Hasta que acabe, todo el árbol es tuyo.", "Until it ends, the whole tree is yours."),
+                25f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.9f * alpha), FontStyle.Italic);
         }
 
         // Las medidas del resumen (para 1080 de alto).
@@ -583,7 +696,7 @@ namespace GranVia.Gameplay
             return new Rect(0.5f * (Screen.width - width), SummaryTitleY + (98f + row * SummaryRowStep) * u, width, SummaryRowHeight * u);
         }
 
-        /// <summary>0, volver a empezar; 1, seguir paseando; 2, el siguiente mapa, encima de los demás y de lado a lado; 3, volver al menú.</summary>
+        /// <summary>0, volver a empezar; 1, seguir paseando (en la demo no está); 2, el siguiente mapa o la lista de deseados, encima de los demás y de lado a lado; 3, volver al menú.</summary>
         private Rect SummaryButton(int button)
         {
             float u = HudPainter.Unit;
@@ -596,9 +709,10 @@ namespace GranVia.Gameplay
                 return new Rect(left, top, all, ButtonHeight * u);
             }
 
-            float width = (all - 2f * ButtonGap * u) / 3f;
-            int column = button == 3 ? 2 : button;
-            float below = _nextMap != null ? (ButtonHeight + ButtonGap) * u : 0f;
+            int columns = Demo.Active ? 2 : 3;
+            float width = (all - (columns - 1) * ButtonGap * u) / columns;
+            int column = button == 3 ? columns - 1 : button;
+            float below = HasWide ? (ButtonHeight + ButtonGap) * u : 0f;
             return new Rect(left + column * (width + ButtonGap * u), top + below, width, ButtonHeight * u);
         }
 
@@ -609,8 +723,8 @@ namespace GranVia.Gameplay
             float middle = 0.5f * Screen.width;
             float titleY = SummaryTitleY;
             Rect restart = SummaryButton(0);
-            Rect wander = SummaryButton(1);
-            Rect next = _nextMap != null ? SummaryButton(2) : default;
+            Rect wander = Demo.Active ? default : SummaryButton(1);
+            Rect next = HasWide ? SummaryButton(2) : default;
             Rect menu = SummaryButton(3);
             bool active = _buttonsTime >= ButtonsGuard && !GameFlow.Busy;
             if (repaint)
@@ -649,9 +763,13 @@ namespace GranVia.Gameplay
                     {
                         bool held = UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
                         MenuStyle.Plate(restart, _buttonLit[0], held && hover == 0, 0f, buttons);
-                        MenuStyle.Plate(wander, _buttonLit[1], held && hover == 1, 0f, buttons);
+                        if (!Demo.Active)
+                        {
+                            MenuStyle.Plate(wander, _buttonLit[1], held && hover == 1, 0f, buttons);
+                        }
+
                         MenuStyle.Plate(menu, _buttonLit[3], held && hover == 3, 0f, buttons);
-                        if (_nextMap != null)
+                        if (HasWide)
                         {
                             MenuStyle.Plate(next, _buttonLit[2], held && hover == 2, 0f, buttons);
                         }
@@ -660,7 +778,7 @@ namespace GranVia.Gameplay
                     HudPainter.End();
                 }
 
-                HudPainter.Text(new Rect(0f, titleY - 50f * u, Screen.width, 100f * u), GameMap.Current.EndTitle, MenuStyle.TitleSize, TextAnchor.MiddleCenter,
+                HudPainter.Text(new Rect(0f, titleY - 50f * u, Screen.width, 100f * u), Title, MenuStyle.TitleSize, TextAnchor.MiddleCenter,
                     HudPainter.WithAlpha(HudPainter.Bone, alpha), FontStyle.Bold);
                 for (int i = 0; i < _rowsIn; i++)
                 {
@@ -670,9 +788,19 @@ namespace GranVia.Gameplay
                 }
 
                 MenuStyle.Text(restart, Loc.T("Volver a empezar", "Start again"), TextAnchor.MiddleCenter, _buttonLit[0], buttons, FontStyle.Bold);
-                MenuStyle.Text(wander, Loc.T("Seguir paseando", "Keep wandering"), TextAnchor.MiddleCenter, _buttonLit[1], buttons, FontStyle.Bold);
+                if (!Demo.Active)
+                {
+                    MenuStyle.Text(wander, Loc.T("Seguir paseando", "Keep wandering"), TextAnchor.MiddleCenter, _buttonLit[1], buttons, FontStyle.Bold);
+                }
+                else if (HasWide)
+                {
+                    MenuStyle.Text(next, Loc.T("Añadir a la lista de deseados", "Add to your wishlist"), TextAnchor.MiddleCenter, _buttonLit[2], buttons, FontStyle.Bold);
+                }
+
                 MenuStyle.Text(menu, Loc.T("Volver al menú", "Main menu"), TextAnchor.MiddleCenter, _buttonLit[3], buttons, FontStyle.Bold);
-                HudPainter.Text(new Rect(0f, restart.yMax + 20f * u, Screen.width, 28f * u), Controls.Hint(Loc.T("Se empieza de cero, sin almas ni mejoras. Si sigues paseando, la calle se queda vacía y a oscuras, y [Intro] vuelve a empezar.", "You start from scratch, with no souls or upgrades. If you keep wandering, the street stays empty and dark, and [Enter] starts again.")),
+                HudPainter.Text(new Rect(0f, restart.yMax + 20f * u, Screen.width, 28f * u), Controls.Hint(Demo.Active
+                        ? Loc.T("Aquí acaba la demo. Si vuelves a empezar, es de cero, sin almas ni mejoras.", "This is where the demo ends. Starting again is from scratch, with no souls or upgrades.")
+                        : Loc.T("Se empieza de cero, sin almas ni mejoras. Si sigues paseando, la calle se queda vacía y a oscuras, y [Intro] vuelve a empezar.", "You start from scratch, with no souls or upgrades. If you keep wandering, the street stays empty and dark, and [Enter] starts again.")),
                     19f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.BoneDim, 0.8f * buttons), FontStyle.Italic);
                 if (_nextMap != null)
                 {
@@ -691,14 +819,14 @@ namespace GranVia.Gameplay
                 Restart();
             }
 
-            if (GUI.Button(wander, GUIContent.none, GUIStyle.none))
+            if (!Demo.Active && GUI.Button(wander, GUIContent.none, GUIStyle.none))
             {
                 KeepWandering();
             }
 
-            if (_nextMap != null && GUI.Button(next, GUIContent.none, GUIStyle.none))
+            if (HasWide && GUI.Button(next, GUIContent.none, GUIStyle.none))
             {
-                LeaveToNextMap();
+                PressWide();
             }
 
             if (GUI.Button(menu, GUIContent.none, GUIStyle.none))

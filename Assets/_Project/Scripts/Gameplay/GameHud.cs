@@ -58,6 +58,9 @@ namespace GranVia.Gameplay
         private int _lastLeft;
         private int _lastMeters;
         private bool _lastEnglish;
+        private string _midnightText;
+        private int _midnightShown;
+        private bool _midnightEnglish;
 
         /// <summary><see cref="FormatAmount"/> con un prefijo, guardado mientras no cambien la cifra (redondeada) ni el idioma.</summary>
         private sealed class AmountText
@@ -90,10 +93,28 @@ namespace GranVia.Gameplay
                 _deadShown = dead;
                 _spawnedShown = spawned;
                 _deadEnglish = Loc.English;
-                _deadText = $"{Loc.T("Muertos", "Dead")}  {dead.ToString("N0", Culture)} / {spawned.ToString("N0", Culture)}";
+                _deadText = $"{Loc.T("Muertos", "Dead")}  {dead.ToString("N0", Culture)}";
+                if (spawned > 0)
+                {
+                    _deadText += $" / {spawned.ToString("N0", Culture)}";
+                }
             }
 
             return _deadText;
+        }
+
+        /// <summary>Lo que queda de la medianoche de la demo.</summary>
+        private string MidnightLine(float left)
+        {
+            int seconds = Mathf.CeilToInt(left);
+            if (_midnightText == null || seconds != _midnightShown || _midnightEnglish != Loc.English)
+            {
+                _midnightShown = seconds;
+                _midnightEnglish = Loc.English;
+                _midnightText = $"{Loc.T("Medianoche", "Midnight")}  {seconds / 60}:{seconds % 60:00}";
+            }
+
+            return _midnightText;
         }
 
         internal static void CreateInstance()
@@ -200,7 +221,7 @@ namespace GranVia.Gameplay
             _lastGainTime = Time.time;
         }
 
-        /// <summary>Fracción de la ciudad apagada (0 = todos vivos, 1 = no queda nadie), o -1 si aún no hay multitud.</summary>
+        /// <summary>Fracción de la ciudad apagada (0 = todos vivos, 1 = no queda nadie; en la demo, se ha llegado a su meta), o -1 si aún no hay multitud.</summary>
         public static float CityFadedFraction()
         {
             if (!CrowdCommands.TryGetPopulation(out CrowdPopulation population) || population.Spawned <= 0)
@@ -208,7 +229,7 @@ namespace GranVia.Gameplay
                 return -1f;
             }
 
-            return Mathf.Clamp01((float)population.Dead / population.Spawned);
+            return Mathf.Clamp01((float)population.Dead / Demo.Goal(population.Spawned));
         }
 
         /// <summary>Número corto en español: 1.234, 12.345, 1,23 M, 4,5 mil M...</summary>
@@ -259,7 +280,16 @@ namespace GranVia.Gameplay
             double shownSouls = _fx != null ? _fx.ShownSouls : _bank != null ? _bank.Souls : 0;
             string souls = _soulsText.Get(shownSouls);
             float bump = _fx != null ? _fx.Bump : 0f; // Al llegar un alma el número da un salto y destella.
-            float faded = Mathf.Clamp01((float)population.Dead / population.Spawned);
+            int goal = Demo.Goal(population.Spawned);
+            float faded = Mathf.Clamp01((float)population.Dead / goal);
+
+            // En la medianoche de la demo la meta ya está: la barra pasa a ser el tiempo que queda.
+            float midnight = GameEnding.Instance != null ? GameEnding.Instance.MidnightLeft : -1f;
+            if (midnight >= 0f)
+            {
+                faded = midnight / Demo.MidnightSeconds;
+                goal = 0;
+            }
 
             var medal = new Vector2(70f, 70f) * u;
             float medalSize = 86f * u * (1f + 0.07f * bump * bump);
@@ -315,9 +345,13 @@ namespace GranVia.Gameplay
             }
 
             HudPainter.Text(new Rect(crowdIcon.x + 24f * u, crowdIcon.y - 13f * u, 300f * u, 26f * u),
-                DeadLine(population.Dead, population.Spawned),
+                DeadLine(population.Dead, goal),
                 20f, TextAnchor.MiddleLeft, HudPainter.Bone, FontStyle.Bold, TextShadow);
-            if (_lastText != null && population.Alive > 0)
+            if (midnight >= 0f)
+            {
+                HudPainter.Text(new Rect(41f * u, 192f * u, 360f * u, 24f * u), MidnightLine(midnight), 18f, TextAnchor.MiddleLeft, TextViolet, FontStyle.Bold, TextShadow);
+            }
+            else if (_lastText != null && population.Alive > 0)
             {
                 HudPainter.Text(new Rect(41f * u, 192f * u, 360f * u, 24f * u), _lastText, 18f, TextAnchor.MiddleLeft, TextViolet, FontStyle.Bold, TextShadow);
             }

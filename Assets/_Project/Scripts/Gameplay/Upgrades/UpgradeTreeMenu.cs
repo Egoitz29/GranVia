@@ -587,6 +587,21 @@ namespace GranVia.Gameplay.Upgrades
                 node.Next = node.Level > 0 ? Visibility.Owned : revealed ? Visibility.Revealed : Visibility.Hidden;
             }
 
+            // En la demo, detrás de lo que lleva candado no hay nada que descubrir comprando: se ve la rama entera.
+            for (bool changed = Demo.Active; changed;)
+            {
+                changed = false;
+                foreach (Edge edge in _edges)
+                {
+                    if (edge.To.Next == Visibility.Hidden && !edge.From.IsRoot && edge.From.Level == 0
+                        && edge.From.Availability == UpgradeAvailability.FullGame && edge.From.Next == Visibility.Revealed)
+                    {
+                        edge.To.Next = Visibility.Revealed;
+                        changed = true;
+                    }
+                }
+            }
+
             foreach (Node node in _nodes)
             {
                 if (node.Next != Visibility.Hidden)
@@ -1743,7 +1758,8 @@ namespace GranVia.Gameplay.Upgrades
 
             bool owned = node.Level > 0;
             bool maxed = node.Availability == UpgradeAvailability.Maxed;
-            bool locked = node.Availability == UpgradeAvailability.Locked;
+            bool fullGame = node.Availability == UpgradeAvailability.FullGame;
+            bool locked = node.Availability == UpgradeAvailability.Locked || (fullGame && !owned);
             bool affordable = node.Availability == UpgradeAvailability.Available;
             TreeSprite face = node.Keystone ? TreeSprite.DiamondFace : TreeSprite.TileFace;
             TreeSprite border = node.Keystone ? TreeSprite.DiamondBorder : TreeSprite.TileBorder;
@@ -1791,7 +1807,7 @@ namespace GranVia.Gameplay.Upgrades
             Color glyphColor = locked ? new Color(Bone.r, Bone.g, Bone.b, 0.32f * a) : new Color(Ink.r, Ink.g, Ink.b, 0.93f * a);
             _batch.Glyph(node.Upgrade.Glyph, center, size * (node.Keystone ? 0.5f : 0.6f), glyphColor);
 
-            if (locked)
+            if (locked || fullGame)
             {
                 Vector2 corner = center + new Vector2(0.36f, -0.36f) * size;
                 _batch.Sprite(TreeSprite.Medallion, corner, size * 0.36f, new Color(0.1f, 0.09f, 0.09f, a));
@@ -2138,7 +2154,11 @@ namespace GranVia.Gameplay.Upgrades
                     string next = Controls.Hint(UpgradeText.FormatStat(upgrade.Stat, _upgrades.PreviewNextLevel(upgrade)));
                     effect = $"{current}   →   <b><color={TipRed}>{next}</color></b>";
                     double souls = SoulBank.Instance != null ? SoulBank.Instance.Souls : 0;
-                    if (node.Availability == UpgradeAvailability.Locked)
+                    if (node.Availability == UpgradeAvailability.FullGame)
+                    {
+                        cost = $"<color={TipViolet}><b>{(node.Level > 0 ? Loc.T("Más niveles en el juego completo", "More levels in the full game") : Demo.OnlyInFullGame)}</b></color>";
+                    }
+                    else if (node.Availability == UpgradeAvailability.Locked)
                     {
                         cost = $"<color={TipRed}><b>{Loc.T("Requiere", "Requires")} {MissingRequirements(node)}</b></color>";
                     }

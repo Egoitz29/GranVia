@@ -423,7 +423,7 @@ namespace GranVia.Gameplay
             get
             {
                 int next = Array.IndexOf(All, this) + 1;
-                return next < All.Length && Application.CanStreamedLevelBeLoaded(All[next].Scene) ? All[next] : null;
+                return next < All.Length && !Demo.Blocks(All[next]) && Application.CanStreamedLevelBeLoaded(All[next].Scene) ? All[next] : null;
             }
         }
 

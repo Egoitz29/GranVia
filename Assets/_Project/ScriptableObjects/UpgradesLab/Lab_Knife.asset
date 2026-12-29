@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Last Rites"
   descriptionEn: "A hunting knife on key 6. Hold the click and stab without rest: every stab leaves its wound."
   flavorEn: "The last sacraments, up close."
-  baseCost: 90
+  baseCost: 50
   costGrowth: 1
   maxLevel: 1
   stat: 26

@@ -42,11 +42,14 @@ namespace GranVia.Core
         /// </summary>
         public static float LampsAlive => Mathf.Max(Alive * 1.6f, 0.34f * Mathf.Clamp01(Alive * 30f));
 
-        public static void SetPeople(float alive)
+        public static void SetPeople(float alive) => SetPeople(alive, 1f - Mathf.Clamp01(alive));
+
+        /// <summary>Con la hora de los relojes aparte (0 = mañana, 1 = medianoche): en la demo da la medianoche con la calle llena.</summary>
+        public static void SetPeople(float alive, float clock)
         {
             Alive = Mathf.Clamp01(alive);
             Shader.SetGlobalFloat(AliveId, Alive);
-            Shader.SetGlobalFloat(ClockId, 1f - Alive);
+            Shader.SetGlobalFloat(ClockId, Mathf.Clamp01(clock));
         }
 
         public static void SetLight(float night, float wet, Color skyTop, Color skyHorizon)

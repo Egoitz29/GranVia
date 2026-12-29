@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Cold Iron"
   descriptionEn: "A pistol on key 2. It kills from afar and the body flies the way the bullet goes."
   flavorEn: "For those who run faster than you."
-  baseCost: 90
+  baseCost: 50
   costGrowth: 1
   maxLevel: 1
   stat: 19

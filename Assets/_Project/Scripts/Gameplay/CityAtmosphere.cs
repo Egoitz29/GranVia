@@ -308,7 +308,7 @@ namespace GranVia.Gameplay
             }
 
             _applied = _darkness;
-            CityState.SetPeople(1f - _darkness);
+            CityState.SetPeople(Mathf.Max(1f - _darkness, Demo.LightsLeft), _darkness);
             Apply(_darkness);
         }
 

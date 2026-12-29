@@ -152,7 +152,7 @@ namespace GranVia.Gameplay
                 {
                     city.HasGame = true;
                     city.Dead = summary.Dead;
-                    city.Total = summary.Total;
+                    city.Total = Demo.Goal(summary.Total);
                     city.SavedAt = summary.SavedAt;
                 }
             }
@@ -242,7 +242,11 @@ namespace GranVia.Gameplay
         {
             _actions.Clear();
             City city = _cities[_city];
-            if (_confirming)
+            if (Demo.Blocks(city.Map))
+            {
+                // Con candado: no se puede entrar.
+            }
+            else if (_confirming)
             {
                 _actions.Add(Action.CancelRestart); // Primero la que no borra nada.
                 _actions.Add(Action.ConfirmRestart);
@@ -439,13 +443,20 @@ namespace GranVia.Gameplay
             }
             else if (enter)
             {
-                Choose(_actions[_action]);
+                if (_actions.Count > 0)
+                {
+                    Choose(_actions[_action]);
+                }
+                else
+                {
+                    _audio.Error();
+                }
             }
             else if (right != 0)
             {
                 SelectCity((_city + right + _cities.Length) % _cities.Length);
             }
-            else if (down != 0)
+            else if (down != 0 && _actions.Count > 0)
             {
                 Pick(ref _action, (_action + down + _actions.Count) % _actions.Count);
             }
@@ -798,6 +809,11 @@ namespace GranVia.Gameplay
                     HudPainter.WithAlpha(Color.Lerp(HudPainter.BoneDim, HudPainter.Violet, lit), Mathf.Lerp(0.45f, 1f, lit) * alpha));
                 HudPainter.Bar(new Vector2(card.x + inset, bottom - 4f * u), card.width - 2f * inset, city.Darkness, 3.2f * u,
                     Color.Lerp(HudPainter.VioletDeep, HudPainter.Violet, lit), alpha);
+                if (Demo.Blocks(city.Map))
+                {
+                    HudPainter.Glyph(UpgradeGlyph.Lock, new Vector2(card.xMax - inset - 14f * u, bottom - 36f * u), 34f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.85f * alpha));
+                }
+
                 if (chosen)
                 {
                     for (int i = 0; i < _actions.Count; i++)
@@ -846,12 +862,17 @@ namespace GranVia.Gameplay
 
         private static string State(City city)
         {
+            if (Demo.Blocks(city.Map))
+            {
+                return Demo.OnlyInFullGame;
+            }
+
             if (!city.HasGame)
             {
                 return Loc.T("Todos vivos", "Everyone alive");
             }
 
-            return city.Finished ? Loc.T("No queda nadie", "Nobody left") : Deaths(city.Dead);
+            return !city.Finished ? Deaths(city.Dead) : Demo.Active ? Loc.T("Medianoche", "Midnight") : Loc.T("No queda nadie", "Nobody left");
         }
 
         private static string Label(Row row) => row switch

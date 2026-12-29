@@ -242,6 +242,47 @@ flojo le ayudan mucho más que a los otros dos.
 
 ---
 
+## La demo: tres partidas hasta los 5.000 muertos (29 de diciembre)
+
+Con el árbol de ahora, las reglas de `Demo.cs` y los precios de siempre. Una partida por perfil (semilla 1), en la copia
+compilada. El bot juega hasta la meta; no cuenta los 90 segundos del final, que aún no están hechos.
+
+| | Rápido | Medio | Lento |
+|---|---|---|---|
+| Duración | 27 min | 35 min | 65 min |
+| 1.000 muertos | min 11 | min 17 | min 30 |
+| Motosierra | min 9 | min 13 | min 33 |
+| Metralleta | min 10 | min 16 | min 44 |
+| Sombra | min 11 | min 18 | min 39 |
+| Guadaña | min 22 | min 26 | no llega |
+| Almas ganadas | 50.476 | 48.157 | 36.040 |
+| Niveles de la demo sin comprar | 2 | 3 | 8 |
+
+- La meta de 5.000 encaja con el rápido y el medio: casi acaban el árbol de la demo justo a medianoche.
+- El lento tarda la mitad de la partida en los primeros 1.000 muertos (es la tarea 5) y se queda sin la guadaña.
+- Los datos están en `C:\GranVia-bot\demo_PERFIL_1.csv`.
+
+### Con las primeras armas más baratas (el mismo día)
+
+Rango 1 de 90 a **50** almas y rango 2 de 800 a **500**, en la demo y en el juego completo (comparten fichas). Misma semilla.
+
+| Antes → ahora | Rápido | Medio | Lento |
+|---|---|---|---|
+| Duración | 27 → 24 min | 35 → 33 min | 65 → 55 min |
+| 1.000 muertos | 11 → 9 | 17 → 14 | 30 → 27 |
+| Motosierra | 9 → 6 | 13 → 9 | 33 → 19 |
+| Metralleta | 10 → 8 | 16 → 11 | 44 → 27 |
+| Guadaña | 22 → 19 | 26 → 31 | no llega → no llega |
+| Niveles de la demo sin comprar | 2 → 0 | 3 → 3 | 8 → 4 |
+
+- Al lento le quita diez minutos y le da las armas de rango 2 entre 10 y 17 minutos antes.
+- El lento sigue sin guadaña, pero en su última visita al árbol le llegaba y compró otras cosas (compra casi al azar).
+- El medio la compra cinco minutos más tarde y solo la usa los dos últimos. Con una partida por perfil no se sabe si es por
+  los precios o por azar.
+- Datos: `C:\GranVia-bot\demo_precios_PERFIL_1.csv`.
+
+---
+
 ## Lo que funciona y no tocaría
 
 - **El salto al rango 3 a distancia y en magia.** Con el lanzagranadas y el báculo se pasa de 145 a 416 muertos por minuto.

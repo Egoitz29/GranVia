@@ -24,7 +24,7 @@ MonoBehaviour:
   displayNameEn: "Black Hand"
   descriptionEn: "The hand's touch also kills the two closest people. The hand comes out with key 1."
   flavorEn: "Pointing is enough."
-  baseCost: 90
+  baseCost: 50
   costGrowth: 1
   maxLevel: 1
   stat: 33
