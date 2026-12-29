@@ -245,7 +245,7 @@ flojo le ayudan mucho más que a los otros dos.
 ## La demo: tres partidas hasta los 5.000 muertos (29 de diciembre)
 
 Con el árbol de ahora, las reglas de `Demo.cs` y los precios de siempre. Una partida por perfil (semilla 1), en la copia
-compilada. El bot juega hasta la meta; no cuenta los 90 segundos del final, que aún no están hechos.
+compilada. El bot juega hasta la meta.
 
 | | Rápido | Medio | Lento |
 |---|---|---|---|

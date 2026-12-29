@@ -33,9 +33,6 @@ namespace GranVia.Gameplay
 
         public int Ammo { get; private set; } = -1;
 
-        /// <summary>La caja llena, con el tamaño que tenga ahora.</summary>
-        internal void Refill() => Ammo = Magazine;
-
         public int Magazine => _arsenal.Scaled(Motion.magazine);
 
         /// <summary>Desvío actual de las balas (grados): la mira se abre con él.</summary>

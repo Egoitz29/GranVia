@@ -282,10 +282,6 @@ namespace GranVia.Gameplay
                     UpgradeSystem.Instance?.LoadProgress(UpgradeSystem.Instance.Progress); // Para que el árbol se entere.
                     break;
 
-                case "medianoche": // medianoche SEGUNDOS : deja la medianoche de la demo a falta de esos segundos
-                    GameEnding.Instance?.DebugMidnight(Number(parts[1]));
-                    break;
-
                 case "mejoras": // mejoras : los niveles que hay puestos ahora
                     Log($"mejoras: {UpgradeSystem.Instance.Progress.ToJson()}");
                     break;

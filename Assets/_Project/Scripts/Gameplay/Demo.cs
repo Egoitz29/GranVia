@@ -10,8 +10,7 @@ namespace GranVia.Gameplay
     ///  - La noche avanza con los muertos sobre esa meta, no sobre toda la población (<see cref="Goal"/>).
     ///  - Del árbol se compra una parte (<see cref="Levels"/>), a los precios de siempre; el resto se ve con candado.
     ///  - Los otros mapas salen en el menú con candado.
-    ///  - A medianoche se guarda la partida y, durante <see cref="MidnightSeconds"/>, se juega con todo el árbol; luego, el cierre
-    ///    (<see cref="GameEnding"/>). Lo de esos segundos no se guarda: al continuar esa partida, vuelve a dar la medianoche.
+    ///  - A medianoche se guarda la partida y sale el cierre (<see cref="GameEnding"/>). Al continuar esa partida, vuelve a salir.
     ///  - La partida va en su propio archivo (<see cref="SaveFiles.PathFor"/>).
     ///
     /// En la versión compilada la pone GRANVIA_DEMO (menú GranVia > Demo > Compilar la demo). En el editor, GranVia > Demo >
@@ -21,9 +20,6 @@ namespace GranVia.Gameplay
     {
         /// <summary>Muertos con los que da la medianoche y se acaba.</summary>
         public const int DeathGoal = 5000;
-
-        /// <summary>Lo que dura la medianoche: con todo el árbol, hasta el final.</summary>
-        public const float MidnightSeconds = 90f;
 
         /// <summary>Página de Steam del juego, para el botón de la lista de deseados. Vacía, el botón solo sale en el editor.</summary>
         public static readonly string StorePage = string.Empty;
@@ -96,21 +92,6 @@ namespace GranVia.Gameplay
             {
                 Debug.LogWarning("Demo: falta la página de Steam (Demo.StorePage).");
             }
-        }
-
-        /// <summary>Todas las mejoras del árbol, al máximo.</summary>
-        public static UpgradeProgress WholeTree(UpgradeCatalog catalog)
-        {
-            var progress = new UpgradeProgress();
-            foreach (UpgradeDefinition upgrade in catalog.Upgrades)
-            {
-                if (upgrade != null && upgrade.HasMaxLevel)
-                {
-                    progress.SetLevel(upgrade.Id, upgrade.MaxLevel);
-                }
-            }
-
-            return progress;
         }
 
         /// <summary>Lo que se lee en todo lo que lleva candado.</summary>

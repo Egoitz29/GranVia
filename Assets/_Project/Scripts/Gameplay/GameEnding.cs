@@ -15,12 +15,12 @@ namespace GranVia.Gameplay
     /// muertes por tu mano y por la marca, mayor masacre en un segundo, racha de
     /// almas, mejoras y cuándo cayó cada cuarto de la ciudad. Desde ahí se puede volver a empezar
     /// (la calle se llena otra vez y amanece), seguir paseando por la calle vacía o pasar al siguiente mapa (<see cref="GameFlow"/>).
-    /// En la demo (<see cref="Demo"/>) acaba antes: a medianoche, tras un rato con todo el árbol, y sin poder seguir.
+    /// En la demo (<see cref="Demo"/>) acaba antes: a medianoche, y sin poder seguir.
     /// </summary>
     [DefaultExecutionOrder(70)]
     public sealed class GameEnding : MonoBehaviour
     {
-        private enum Phase { Playing, Midnight, Waiting, Sequence, Summary, Wandering, Restarting }
+        private enum Phase { Playing, Waiting, Sequence, Summary, Wandering, Restarting }
 
         private static CultureInfo Culture => Loc.Culture;
         private static readonly float[] Quarters = { 0.25f, 0.5f, 0.75f, 1f };
@@ -65,20 +65,12 @@ namespace GranVia.Gameplay
         private bool _nextStarted; // Ya hay una partida empezada en él.
         private float _nextDarkness;
 
-        private UpgradeProgress _own; // Las mejoras del jugador mientras dura la medianoche de la demo, que las presta todas.
-
         public static GameEnding Instance { get; private set; }
 
         public bool IsOver => _phase != Phase.Playing;
 
-        /// <summary>Segundos que quedan de la medianoche de la demo, o -1 si no es el momento.</summary>
-        public float MidnightLeft => _phase == Phase.Midnight ? Mathf.Max(0f, Demo.MidnightSeconds - _phaseTime) : -1f;
-
         /// <summary>Hay botón ancho encima de los demás: el siguiente mapa o, en la demo, la lista de deseados.</summary>
         private bool HasWide => _nextMap != null || Demo.ShowsWishlist;
-
-        /// <summary>Para las capturas: deja la medianoche a falta de esos segundos.</summary>
-        internal void DebugMidnight(float left) => _phaseTime = Demo.MidnightSeconds - left;
 
         internal static void CreateInstance()
         {
@@ -253,24 +245,10 @@ namespace GranVia.Gameplay
                     {
                         if (Demo.Active)
                         {
-                            StartMidnight();
+                            SaveGame.Instance?.Hold(); // Lo que caiga mientras funde a negro ya no cuenta.
                         }
-                        else
-                        {
-                            SetPhase(Phase.Waiting);
-                        }
-                    }
 
-                    break;
-
-                case Phase.Midnight:
-                    if (GameInput.MenuOpen)
-                    {
-                        _phaseTime -= Time.deltaTime; // Mirando el árbol no corre.
-                    }
-                    else if (MidnightLeft <= 0f || (CrowdCommands.TryGetPopulation(out CrowdPopulation left) && left.Spawned > 0 && left.Alive == 0))
-                    {
-                        StartSequence();
+                        SetPhase(Phase.Waiting);
                     }
 
                     break;
@@ -289,7 +267,6 @@ namespace GranVia.Gameplay
                     _black = Mathf.Clamp01(_phaseTime / fadeToBlackTime);
                     if (_phaseTime > fadeToBlackTime + 4.5f || (_phaseTime > fadeToBlackTime + 0.5f && SkipPressed()))
                     {
-                        ReturnTree();
                         SetPhase(Phase.Summary);
                     }
 
@@ -331,33 +308,6 @@ namespace GranVia.Gameplay
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             SetPhase(Phase.Sequence);
-        }
-
-        /// <summary>La medianoche de la demo: se guarda la partida y se presta el árbol entero, con la minigun ya en la mano.</summary>
-        private void StartMidnight()
-        {
-            SaveGame.Instance?.Hold(); // Antes de prestarlo: cada cambio del árbol guarda.
-            UpgradeSystem upgrades = UpgradeSystem.Instance;
-            if (upgrades != null && upgrades.Catalog != null)
-            {
-                _own = upgrades.Progress;
-                upgrades.LoadProgress(Demo.WholeTree(upgrades.Catalog));
-                Arsenal.Instance?.Select(WeaponId.Minigun);
-                Arsenal.Instance?.Minigun?.Refill(); // La caja acaba de crecer con el árbol.
-            }
-
-            Audio?.Keystone();
-            SetPhase(Phase.Midnight);
-        }
-
-        /// <summary>Ya en negro, el árbol vuelve a ser el del jugador.</summary>
-        private void ReturnTree()
-        {
-            if (_own != null)
-            {
-                UpgradeSystem.Instance?.LoadProgress(_own);
-                _own = null;
-            }
         }
 
         private static TreeAudio Audio => UpgradeTreeMenu.Instance != null ? UpgradeTreeMenu.Instance.Audio : null;
@@ -499,7 +449,6 @@ namespace GranVia.Gameplay
 
         private void Restart()
         {
-            _own = null;
             FindAnyObjectByType<CrowdSimulationBootstrap>()?.RespawnPopulation();
             SoulBank.Instance?.ResetSouls();
             UpgradeSystem.Instance?.LoadProgress(new UpgradeProgress());
@@ -526,7 +475,7 @@ namespace GranVia.Gameplay
             {
                 foreach (UpgradeDefinition upgrade in upgrades.Catalog.Upgrades)
                 {
-                    upgradeLevels += upgrade != null ? (_own ?? upgrades.Progress).GetLevel(upgrade.Id) : 0;
+                    upgradeLevels += upgrade != null ? upgrades.GetLevel(upgrade) : 0;
                 }
             }
 
@@ -602,11 +551,6 @@ namespace GranVia.Gameplay
                     HudPainter.WithAlpha(HudPainter.Bone, 0.6f), FontStyle.Italic);
             }
 
-            if (_phase == Phase.Midnight && repaint && !GameInput.MenuOpen && !FirstPersonPlayer.FreeCameraActive)
-            {
-                DrawMidnight();
-            }
-
             if (_black <= 0f && _phase != Phase.Sequence && _phase != Phase.Summary)
             {
                 return;
@@ -651,31 +595,6 @@ namespace GranVia.Gameplay
                 HudPainter.Text(new Rect(0f, y + 82f * u, Screen.width, 34f * u), Epitaph(population.Spawned),
                     25f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.8f * Fade(_phaseTime - start - 2f, 1.2f)), FontStyle.Italic, 0f);
             }
-        }
-
-        /// <summary>El rótulo con el que empieza la medianoche: se va solo y no tapa el punto de mira.</summary>
-        private void DrawMidnight()
-        {
-            float alpha = Fade(_phaseTime - 0.4f, 0.8f) * (1f - Fade(_phaseTime - 6f, 1.2f));
-            if (alpha <= 0f)
-            {
-                return;
-            }
-
-            float u = HudPainter.Unit;
-            float y = Screen.height * 0.2f;
-            float middle = 0.5f * Screen.width;
-            if (HudPainter.Begin())
-            {
-                HudPainter.Glow(new Vector2(middle, y + 30f * u), new Vector2(1000f, 330f) * u, HudPainter.WithAlpha(HudPainter.Ink, 0.7f * alpha));
-                HudPainter.Ornament(new Vector2(middle, y + MenuStyle.OrnamentDrop * u), 220f * u, HudPainter.WithAlpha(HudPainter.Violet, 0.5f * alpha));
-                HudPainter.End();
-            }
-
-            HudPainter.Text(new Rect(0f, y - 50f * u, Screen.width, 100f * u), Title, MenuStyle.TitleSize, TextAnchor.MiddleCenter,
-                HudPainter.WithAlpha(HudPainter.BoneWarm, alpha), FontStyle.Bold);
-            HudPainter.Text(new Rect(0f, y + 82f * u, Screen.width, 34f * u), Loc.T("Hasta que acabe, todo el árbol es tuyo.", "Until it ends, the whole tree is yours."),
-                25f, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, 0.9f * alpha), FontStyle.Italic);
         }
 
         // Las medidas del resumen (para 1080 de alto).
