@@ -246,7 +246,7 @@ namespace GranVia.Gameplay.Upgrades
             }
 
             float shadow = upgrades.GetStat(UpgradeStat.ShadowDuration);
-            if (shadow > 0f)
+            if (shadow > 0f && !upgrades.ShadowEvolved)
             {
                 string shadowCooldown = F(upgrades.GetStat(UpgradeStat.ShadowCooldown) * upgrades.GetStat(UpgradeStat.MagicWait), "0");
                 Line(text, Loc.T("Sombra", "Shadow"), $"{F(shadow, "0")} s · {F(upgrades.GetStat(UpgradeStat.ShadowRadius) + upgrades.GetStat(UpgradeStat.MagicPower), "0")} m"

@@ -172,13 +172,14 @@ namespace GranVia.Gameplay
                 return;
             }
 
+            // El hálito, la danza y la hora final ya no están en el árbol (2026-12-29): sin nivel, sus teclas ni suenan.
             Transform eye = arsenal.View.Eye;
-            if (_breathPress.Read(AbilityId.Breath, Controls.BreathPressed, BreathLevel > 0, BreathLeft))
+            if (_breathPress.Read(AbilityId.Breath, BreathLevel > 0 && Controls.BreathPressed, BreathLevel > 0, BreathLeft))
             {
                 Cast(AbilityId.Breath, BreathLeft <= 0f && TryBreath(eye));
             }
 
-            if (_dancePress.Read(AbilityId.Dance, Controls.DancePressed, DanceLevel > 0, DanceLeft))
+            if (_dancePress.Read(AbilityId.Dance, DanceLevel > 0 && Controls.DancePressed, DanceLevel > 0, DanceLeft))
             {
                 Cast(AbilityId.Dance, DanceLeft <= 0f && TryDance(eye));
             }
@@ -188,7 +189,7 @@ namespace GranVia.Gameplay
                 Cast(AbilityId.Wave, CityLife.TryCharge(eye));
             }
 
-            if (_hourPress.Read(AbilityId.Hour, Controls.HourPressed, HourLevel > 0, HourLeft))
+            if (_hourPress.Read(AbilityId.Hour, HourLevel > 0 && Controls.HourPressed, HourLevel > 0, HourLeft))
             {
                 Cast(AbilityId.Hour, HourLeft <= 0f && TryHour());
             }

@@ -143,6 +143,11 @@ namespace GranVia.Gameplay
                 pressed = false; // Ahí el clic derecho es también del arma.
             }
 
+            if (!IsUnlocked && Upgrades.UpgradeSystem.Instance != null && Upgrades.UpgradeSystem.Instance.ShadowEvolved)
+            {
+                pressed = false; // Ya es la bandada: el clic derecho no hace nada, ni suena a «no la tienes».
+            }
+
             if (!_press.Read(AbilityId.Shadow, pressed, IsUnlocked, SecondsLeft))
             {
                 return;

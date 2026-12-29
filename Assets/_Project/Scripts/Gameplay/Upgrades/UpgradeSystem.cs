@@ -124,6 +124,9 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Valor final de <paramref name="stat"/>: la base con todas las mejoras compradas (sumas y luego productos).</summary>
         public float GetStat(UpgradeStat stat) => ComputeStat(stat, null, 0);
 
+        /// <summary>El charco de sombra ya ha evolucionado en la Bandada de la Muerte y no se puede lanzar.</summary>
+        internal bool ShadowEvolved => GetStat(UpgradeStat.FlockInterval) > 0f;
+
         /// <summary>Valor que tendría el stat de <paramref name="upgrade"/> si se comprara un nivel más.</summary>
         public float PreviewNextLevel(UpgradeDefinition upgrade) => ComputeStat(upgrade.Stat, upgrade, GetLevel(upgrade) + 1);
 
@@ -248,7 +251,8 @@ namespace GranVia.Gameplay.Upgrades
 
             if (ShadowPower.Instance != null)
             {
-                ShadowPower.Instance.Duration = GetStat(UpgradeStat.ShadowDuration);
+                // La bandada es la evolución del charco: al comprarla, ocupa su lugar.
+                ShadowPower.Instance.Duration = ShadowEvolved ? 0f : GetStat(UpgradeStat.ShadowDuration);
                 ShadowPower.Instance.Radius = GetStat(UpgradeStat.ShadowRadius) + magicPower;
                 ShadowPower.Instance.Cooldown = GetStat(UpgradeStat.ShadowCooldown) * magicWait;
                 ShadowPower.Instance.KillInterval = GetStat(UpgradeStat.ShadowKillInterval);

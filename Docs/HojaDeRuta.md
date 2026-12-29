@@ -120,7 +120,9 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
       arma, X lanza la bandada entera hacia donde miras y mata a quien cruza. Tres niveles: de 25 m × 6 m de
       ancho a 45 m × 10 m. Los cuervos tardan 1,5–2,7 s en llegar desde el corro. Recarga: 12 s.
       «Mancha que crece» la ensancha y «Sin aliento» acorta la recarga. Script: `CityLife.Charge.cs`; en las capturas, `oleada`.
-    - **Conjuros**: con cualquier arma, cada uno con su tecla. Script: `Abilities/DeathAbilities.cs`.
+    - **Bandada de la Muerte**: evolución del Charco de sombra. Pide el charco al nivel máximo (hoy, uno) y, al comprarla, lo sustituye:
+      el clic derecho deja de lanzarlo.
+    - **Conjuros** (fuera del árbol desde el 29 de diciembre; a quien los tenía se le devuelven sus almas): con cualquier arma, cada uno con su tecla. Script: `Abilities/DeathAbilities.cs`.
       «Sin aliento» les acorta la recarga y «Mancha que crece» amplía los dos primeros.
       - Hálito helado (inicio), C: un soplo de 9 m hacia delante que se lleva a 6 personas, +3 por nivel. Cinco niveles. Recarga: 9 s.
       - Danza macabra (media partida), V: quienes estén donde apuntas (5 m, +1 por nivel) bailan 3 s y caen con la última campanada. Cuatro niveles. Recarga: 24 s.

@@ -26,10 +26,18 @@ namespace GranVia.Gameplay
         private const int CurrentVersion = 1;
 
         /// <summary>
-        /// Árbol de mejoras con el que se guardó: 0, el de seis ramas de antes; 1, el de cuatro. Aparte de la versión para que
+        /// Árbol de mejoras con el que se guardó: 0, el de seis ramas de antes; 1, el de cuatro; 2, sin los tres conjuros. Aparte de la versión para que
         /// un juego más antiguo siga pudiendo leer la partida.
         /// </summary>
-        private const int CurrentTree = 1;
+        private const int CurrentTree = 2;
+
+        /// <summary>Lo que se quitó del árbol 1, con lo que costaba: a quien lo tuviera se le devuelven esas almas.</summary>
+        private static readonly (string Id, float BaseCost, float CostGrowth)[] RemovedFromTree1 =
+        {
+            ("cold_breath", 250f, 2.6f),
+            ("danse_macabre", 3000f, 2f),
+            ("final_hour", 15000f, 1.6f),
+        };
 
         private static CultureInfo Culture => Loc.Culture;
 
@@ -277,7 +285,7 @@ namespace GranVia.Gameplay
 
             SoulBank.Instance.SuspendCounting(1f);
             CrowdCommands.KillSilently(dead, (uint)System.Environment.TickCount | 1u);
-            if (data.tree < CurrentTree)
+            if (data.tree < 1)
             {
                 // Las mejoras del árbol de antes no valen en este (otros precios, niveles y nombres): vuelven todas las almas ganadas.
                 _refunded = data.totalEarned > data.souls;
@@ -285,8 +293,16 @@ namespace GranVia.Gameplay
                 data.upgrades = null;
             }
 
+            UpgradeProgress progress = string.IsNullOrEmpty(data.upgrades) ? new UpgradeProgress() : UpgradeProgress.FromJson(data.upgrades);
+            if (data.tree < 2)
+            {
+                double back = RefundRemoved(progress);
+                data.souls += back;
+                _refunded |= back > 0;
+            }
+
             SoulBank.Instance.LoadState(data.souls, data.totalEarned);
-            UpgradeSystem.Instance.LoadProgress(string.IsNullOrEmpty(data.upgrades) ? new UpgradeProgress() : UpgradeProgress.FromJson(data.upgrades));
+            UpgradeSystem.Instance.LoadProgress(progress);
 
             if (SoulCollectFx.Instance != null)
             {
@@ -302,13 +318,36 @@ namespace GranVia.Gameplay
             _state = LoadState.Restoring;
         }
 
+        /// <summary>Quita de <paramref name="progress"/> lo que ya no está en el árbol y devuelve las almas que costó.</summary>
+        private static double RefundRemoved(UpgradeProgress progress)
+        {
+            double back = 0;
+            foreach ((string id, float baseCost, float costGrowth) in RemovedFromTree1)
+            {
+                int level = progress.GetLevel(id);
+                if (level <= 0)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < level; i++)
+                {
+                    back += Math.Ceiling(baseCost * Math.Pow(costGrowth, i)); // Como UpgradeDefinition.CostAtLevel.
+                }
+
+                progress.SetLevel(id, 0);
+            }
+
+            return back;
+        }
+
         /// <summary>Dice una vez que el árbol ha cambiado; si la partida está de fondo en el menú, al entrar en ella.</summary>
         private void AnnounceRefund()
         {
             if (_refunded && !_onlySeen && _state == LoadState.Done)
             {
                 _refunded = false;
-                ShowToast(Loc.T("El árbol de mejoras ha cambiado: has recuperado tus almas", "The upgrade tree has changed: your souls are back"));
+                ShowToast(Loc.T("El árbol de mejoras ha cambiado: has recuperado almas", "The upgrade tree has changed: you got souls back"));
             }
         }
 
