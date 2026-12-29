@@ -152,7 +152,7 @@ namespace GranVia.Gameplay
                 {
                     city.HasGame = true;
                     city.Dead = summary.Dead;
-                    city.Total = summary.Total;
+                    city.Total = Demo.Goal(summary.Total);
                     city.SavedAt = summary.SavedAt;
                 }
             }
@@ -242,7 +242,11 @@ namespace GranVia.Gameplay
         {
             _actions.Clear();
             City city = _cities[_city];
-            if (_confirming)
+            if (Demo.Blocks(city.Map))
+            {
+                // Con candado: no se puede entrar.
+            }
+            else if (_confirming)
             {
                 _actions.Add(Action.CancelRestart); // Primero la que no borra nada.
                 _actions.Add(Action.ConfirmRestart);
@@ -439,13 +443,20 @@ namespace GranVia.Gameplay
             }
             else if (enter)
             {
-                Choose(_actions[_action]);
+                if (_actions.Count > 0)
+                {
+                    Choose(_actions[_action]);
+                }
+                else
+                {
+                    _audio.Error();
+                }
             }
             else if (right != 0)
             {
                 SelectCity((_city + right + _cities.Length) % _cities.Length);
             }
-            else if (down != 0)
+            else if (down != 0 && _actions.Count > 0)
             {
                 Pick(ref _action, (_action + down + _actions.Count) % _actions.Count);
             }
@@ -748,10 +759,11 @@ namespace GranVia.Gameplay
             Line(462f, Loc.T("Letras", "Typefaces"), 26f, dim, FontStyle.Italic);
             Line(508f, Loc.T("New Rocker, de Pablo Impallari, Brenda Gallo y Rodrigo Fuenzalida", "New Rocker, by Pablo Impallari, Brenda Gallo and Rodrigo Fuenzalida"), 28f, HudPainter.Bone);
             Line(548f, Loc.T("Grenze, de The Grenze Project Authors (Omnibus-Type)", "Grenze, by The Grenze Project Authors (Omnibus-Type)"), 28f, HudPainter.Bone);
-            Line(588f, Loc.T("Las dos, con licencia SIL Open Font License 1.1", "Both under the SIL Open Font License 1.1"), 22f, dim);
-            Line(676f, Loc.T("Hecho con Unity", "Made with Unity"), 28f, HudPainter.Bone);
-            Line(752f, Loc.T("Si alguien de la calle te suena, es una parodia. Nadie de verdad ha posado para esto.", "If someone on the street looks familiar, it's a parody. Nobody real posed for this."), 24f, dim);
-            Line(822f, Loc.T("Y gracias a los 150.000 que pasaban por allí.", "And thanks to the 150,000 who were just passing by."), 28f, HudPainter.Violet, FontStyle.Italic);
+            Line(588f, Loc.T("Noto Sans, de The Noto Project Authors y Adobe", "Noto Sans, by The Noto Project Authors and Adobe"), 28f, HudPainter.Bone);
+            Line(628f, Loc.T("Todas, con licencia SIL Open Font License 1.1", "All under the SIL Open Font License 1.1"), 22f, dim);
+            Line(696f, Loc.T("Hecho con Unity", "Made with Unity"), 28f, HudPainter.Bone);
+            Line(766f, Loc.T("Si alguien de la calle te suena, es una parodia. Nadie de verdad ha posado para esto.", "If someone on the street looks familiar, it's a parody. Nobody real posed for this."), 24f, dim);
+            Line(830f, Loc.T("Y gracias a los 150.000 que pasaban por allí.", "And thanks to the 150,000 who were just passing by."), 28f, HudPainter.Violet, FontStyle.Italic);
             HudPainter.Text(BackRect, Loc.T("Volver", "Back"), 30f * scale, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, alpha));
         }
 
@@ -798,6 +810,11 @@ namespace GranVia.Gameplay
                     HudPainter.WithAlpha(Color.Lerp(HudPainter.BoneDim, HudPainter.Violet, lit), Mathf.Lerp(0.45f, 1f, lit) * alpha));
                 HudPainter.Bar(new Vector2(card.x + inset, bottom - 4f * u), card.width - 2f * inset, city.Darkness, 3.2f * u,
                     Color.Lerp(HudPainter.VioletDeep, HudPainter.Violet, lit), alpha);
+                if (Demo.Blocks(city.Map))
+                {
+                    HudPainter.Glyph(UpgradeGlyph.Lock, new Vector2(card.xMax - inset - 14f * u, bottom - 36f * u), 34f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.85f * alpha));
+                }
+
                 if (chosen)
                 {
                     for (int i = 0; i < _actions.Count; i++)
@@ -815,9 +832,11 @@ namespace GranVia.Gameplay
 
             float bright = Mathf.Lerp(0.75f, 1f, lit) * alpha;
             var state = new Rect(card.x + inset, bottom - 54f * u, card.width - 2f * inset, 36f * u);
-            HudPainter.Text(new Rect(state.x, state.y - 64f * u, state.width, 64f * u), city.Name, 50f * scale, TextAnchor.MiddleLeft,
+            float nameSize = 50f * scale;
+            nameSize *= Mathf.Min(1f, state.width / HudPainter.Measure(city.Name, nameSize, FontStyle.Bold).x); // Hay idiomas en los que no cabe.
+            HudPainter.Text(new Rect(state.x, state.y - 64f * u, state.width, 64f * u), city.Name, nameSize, TextAnchor.MiddleLeft,
                 HudPainter.WithAlpha(HudPainter.BoneWarm, bright), FontStyle.Bold);
-            HudPainter.Text(state, chosen && _confirming ? Loc.T($"Se borrarán {Deaths(city.Dead)}", $"{Deaths(city.Dead)} will be erased") : State(city), 26f * scale,
+            HudPainter.Text(state, chosen && _confirming ? Loc.F($"Se borrarán {Deaths(city.Dead)}", $"{Deaths(city.Dead)} will be erased") : State(city), 26f * scale,
                 TextAnchor.MiddleLeft, HudPainter.WithAlpha(chosen && _confirming ? HudPainter.Ember : HudPainter.Bone, bright));
             if (city.HasGame && !city.Finished && !(chosen && _confirming))
             {
@@ -838,20 +857,25 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Textos
 
-        private static string Deaths(int dead) => dead == 1 ? Loc.T("1 muerto", "1 dead") : Loc.T($"{dead.ToString("N0", Loc.Culture)} muertos", $"{dead.ToString("N0", Loc.Culture)} dead");
+        private static string Deaths(int dead) => dead == 1 ? Loc.T("1 muerto", "1 dead") : Loc.F($"{dead.ToString("N0", Loc.Culture)} muertos", $"{dead.ToString("N0", Loc.Culture)} dead");
 
         /// <summary>Hacia abajo: el 100 % es solo cuando no queda nadie.</summary>
         private static string Percent(float darkness) =>
-            darkness < 0.01f ? Loc.T("<1 %", "<1%") : Loc.T($"{Mathf.FloorToInt(100f * darkness)} %", $"{Mathf.FloorToInt(100f * darkness)}%");
+            darkness < 0.01f ? Loc.T("<1 %", "<1%") : Loc.F($"{Mathf.FloorToInt(100f * darkness)} %", $"{Mathf.FloorToInt(100f * darkness)}%");
 
         private static string State(City city)
         {
+            if (Demo.Blocks(city.Map))
+            {
+                return Demo.OnlyInFullGame;
+            }
+
             if (!city.HasGame)
             {
                 return Loc.T("Todos vivos", "Everyone alive");
             }
 
-            return city.Finished ? Loc.T("No queda nadie", "Nobody left") : Deaths(city.Dead);
+            return !city.Finished ? Deaths(city.Dead) : Demo.Active ? Loc.T("Medianoche", "Midnight") : Loc.T("No queda nadie", "Nobody left");
         }
 
         private static string Label(Row row) => row switch

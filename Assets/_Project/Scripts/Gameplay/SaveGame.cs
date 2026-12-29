@@ -92,12 +92,15 @@ namespace GranVia.Gameplay
         private float _nextAutosave;
         private bool _savingPaused;
         private bool _untouchable;
+        private bool _held; // La medianoche de la demo: la partida se queda como estaba al llegar.
         private bool _startedOver;
         private bool _refunded; // La partida venía del árbol de antes: hay que decir que las almas han vuelto.
+        private static bool _fromDemo; // Se acaba de traer la partida de la demo: hay que decirlo al entrar en ella.
         private bool _onlySeen; // De fondo en el menú de inicio, sin haber entrado: no hay nada que guardar.
         private UpgradeSystem _upgrades;
         private string _toast;
         private float _toastTime = -10f;
+        private float _toastSeconds;
 
         public static SaveGame Instance { get; private set; }
 
@@ -122,6 +125,7 @@ namespace GranVia.Gameplay
         {
             summary = default;
             SaveFiles.ConvertOldSave();
+            BringDemoSave();
             SaveData data = SaveFiles.Read(SaveFiles.PathFor(map), ReadSave, out string path);
             if (data == null)
             {
@@ -135,6 +139,50 @@ namespace GranVia.Gameplay
 
             summary = new Summary(data.dead, data.spawned, savedAt);
             return true;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => _fromDemo = false;
+
+        /// <summary>
+        /// En el juego completo, quien jugó a la demo sigue desde donde la dejó: su partida se copia como la de la Gran Vía. Solo
+        /// una vez, y solo si aún no tiene una suya. La de la demo se queda como está.
+        /// </summary>
+        private static void BringDemoSave()
+        {
+            string target = SaveFiles.PathFor(SaveFiles.OriginalMap);
+            string demo = SaveFiles.DemoPathFor(SaveFiles.OriginalMap);
+            if (Demo.Active || DevCapture.Active || Laboratorio.Active || !SaveFiles.Exists(demo) || SaveFiles.Exists(target) || SaveFiles.DemoTaken)
+            {
+                return;
+            }
+
+            SaveData data = SaveFiles.Read(demo, ReadSave, out _);
+            if (!HasProgress(data))
+            {
+                return;
+            }
+
+            if (data.stats?.quarterTimes != null)
+            {
+                // Eran cuartos de la meta de la demo: los de la ciudad entera están por llegar.
+                for (int i = 0; i < data.stats.quarterTimes.Length; i++)
+                {
+                    data.stats.quarterTimes[i] = -1f;
+                }
+            }
+
+            try
+            {
+                SaveFiles.Write(target, JsonUtility.ToJson(data, true));
+                SaveFiles.MarkDemoTaken();
+                _fromDemo = true;
+                Debug.Log($"SaveGame: la partida de la demo sigue ahora en el juego completo ({target}).");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"SaveGame: no se pudo traer la partida de la demo {demo}: {exception.Message}");
+            }
         }
 
         internal static void CreateInstance()
@@ -154,6 +202,7 @@ namespace GranVia.Gameplay
             _untouchable = DevCapture.Active || Laboratorio.Active;
             _onlySeen = GameInput.AtMenu;
             SaveFiles.ConvertOldSave();
+            BringDemoSave();
             _nextAutosave = Time.time + autosaveInterval;
             bool load = loadOnStart;
 #if UNITY_EDITOR
@@ -173,7 +222,6 @@ namespace GranVia.Gameplay
         {
             _onlySeen = false;
             _nextAutosave = Time.time + autosaveInterval;
-            AnnounceRefund();
         }
 
         private void OnDestroy()
@@ -227,12 +275,17 @@ namespace GranVia.Gameplay
                     {
                         CityAtmosphere.Instance?.SnapToCurrent();
                         _state = LoadState.Done;
-                        AnnounceRefund();
                     }
 
                     break;
 
                 case LoadState.Done:
+                    // Ya jugando y con el juego suelto: en los tirones de la carga el aviso se gastaría sin verse.
+                    if ((_refunded || _fromDemo) && !_onlySeen && !GameFlow.Busy && !GameInput.MenuOpen && Time.unscaledDeltaTime < 0.1f)
+                    {
+                        Announce();
+                    }
+
                     if (Time.time >= _nextAutosave)
                     {
                         Save(false);
@@ -341,13 +394,18 @@ namespace GranVia.Gameplay
             return back;
         }
 
-        /// <summary>Dice una vez que el árbol ha cambiado; si la partida está de fondo en el menú, al entrar en ella.</summary>
-        private void AnnounceRefund()
+        /// <summary>Dice una vez que el árbol ha cambiado o que la partida viene de la demo.</summary>
+        private void Announce()
         {
-            if (_refunded && !_onlySeen && _state == LoadState.Done)
+            if (_refunded)
             {
                 _refunded = false;
-                ShowToast(Loc.T("El árbol de mejoras ha cambiado: has recuperado almas", "The upgrade tree has changed: you got souls back"));
+                ShowToast(Loc.T("El árbol de mejoras ha cambiado: has recuperado almas", "The upgrade tree has changed: you got souls back"), 5f);
+            }
+            else if (Map == SaveFiles.OriginalMap)
+            {
+                _fromDemo = false;
+                ShowToast(Loc.T("Sigues donde lo dejaste en la demo", "You pick up where you left off in the demo"), 5f);
             }
         }
 
@@ -377,11 +435,28 @@ namespace GranVia.Gameplay
         private static bool HasProgress(SaveData data) =>
             data != null && (data.dead > 0 || data.totalEarned > 0 || data.souls > 0 || data.errands > 0);
 
+        /// <summary>Guarda por última vez: lo que pase después no cuenta, hasta que se empiece otra (<see cref="DeleteSave"/>).</summary>
+        internal void Hold()
+        {
+            Save(false);
+            _held = true;
+        }
+
         /// <summary>Guarda ahora. Con <paramref name="announce"/> lo dice en pantalla.</summary>
         public void Save(bool announce)
         {
             if (_untouchable || _onlySeen)
             {
+                return;
+            }
+
+            if (_held)
+            {
+                if (announce)
+                {
+                    ShowToast(Loc.T("La partida ya se guardó a medianoche", "Your game was already saved at midnight"));
+                }
+
                 return;
             }
 
@@ -447,6 +522,7 @@ namespace GranVia.Gameplay
         /// <summary>Borra la partida guardada de este mapa y su copia (al empezar otra desde el final, o con Shift+F9).</summary>
         public void DeleteSave()
         {
+            _held = false;
             if (_untouchable)
             {
                 return;
@@ -480,22 +556,23 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Aviso en pantalla
 
-        private void ShowToast(string text)
+        private void ShowToast(string text, float seconds = 2.5f)
         {
             _toast = text;
+            _toastSeconds = seconds;
             _toastTime = Time.time;
         }
 
         private void OnGUI()
         {
             float age = Time.time - _toastTime;
-            if (string.IsNullOrEmpty(_toast) || age > 2.5f || Event.current.type != EventType.Repaint || FirstPersonPlayer.FreeCameraActive)
+            if (string.IsNullOrEmpty(_toast) || age > _toastSeconds || Event.current.type != EventType.Repaint || FirstPersonPlayer.FreeCameraActive)
             {
                 return;
             }
 
             float u = HudPainter.Unit;
-            float alpha = Mathf.Clamp01((2.5f - age) / 0.6f);
+            float alpha = Mathf.Clamp01((_toastSeconds - age) / 0.6f);
             float y = Screen.height - 112f * u;
             if (HudPainter.Begin())
             {

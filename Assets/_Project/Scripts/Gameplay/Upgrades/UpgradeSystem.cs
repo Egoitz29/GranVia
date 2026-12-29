@@ -11,6 +11,9 @@ namespace GranVia.Gameplay.Upgrades
         Maxed = 1,
         Locked = 2,
         NotEnoughSouls = 3,
+
+        /// <summary>En la demo: el siguiente nivel solo está en el juego completo.</summary>
+        FullGame = 4,
     }
 
     /// <summary>
@@ -110,6 +113,11 @@ namespace GranVia.Gameplay.Upgrades
             if (upgrade.IsMaxed(GetLevel(upgrade)))
             {
                 return UpgradeAvailability.Maxed;
+            }
+
+            if (Demo.Blocks(upgrade, GetLevel(upgrade)))
+            {
+                return UpgradeAvailability.FullGame;
             }
 
             if (!MeetsRequirements(upgrade))

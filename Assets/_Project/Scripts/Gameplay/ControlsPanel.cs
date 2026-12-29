@@ -105,8 +105,8 @@ namespace GranVia.Gameplay
             Add(Loc.T("Mirar", "Look"), Loc.T("Ratón", "Mouse"), Loc.T("Palanca derecha", "Right stick"));
             Add(Loc.T("Atacar", "Attack"), Loc.T("Clic", "Click"), Controls.Attack);
             Add(Loc.T("Recargar", "Reload"), "R", Controls.Center);
-            Add(Loc.T("Elegir arma", "Choose a weapon"), Loc.T("Mantener E, o del 1 al 8", "Hold E, or 1 to 8"), Loc.T($"Mantener {Controls.Wheel}", $"Hold {Controls.Wheel}"));
-            Add(Loc.T("Otra arma del mismo tipo", "Next weapon of that kind"), Loc.T("E y rueda del ratón", "E and mouse wheel"), Loc.T($"{Controls.Wheel} y cruceta", $"{Controls.Wheel} and D-pad"));
+            Add(Loc.T("Elegir arma", "Choose a weapon"), Loc.T("Mantener E, o del 1 al 8", "Hold E, or 1 to 8"), Loc.F($"Mantener {Controls.Wheel}", $"Hold {Controls.Wheel}"));
+            Add(Loc.T("Otra arma del mismo tipo", "Next weapon of that kind"), Loc.T("E y rueda del ratón", "E and mouse wheel"), Loc.F($"{Controls.Wheel} y cruceta", $"{Controls.Wheel} and D-pad"));
             if (Arsenal.Instance != null && Arsenal.Instance.GrenadeCapacity > 0)
             {
                 Add(Loc.T("Granada", "Grenade"), "G", Controls.GrenadeKey);

@@ -29,7 +29,36 @@ namespace GranVia.Gameplay
         private static CultureInfo Culture => Loc.Culture;
 
         private static readonly string[] EnglishSuffixes = { "M", "B", "T", "Qa", "Qi" };
+        private static readonly string[] FrenchSuffixes = { "M", "Md", "Bn", "Brd", "Tn" };
+        private static readonly string[] GermanSuffixes = { "Mio.", "Mrd.", "Bio.", "Brd.", "Trio." };
+        private static readonly string[] PortugueseSuffixes = { "mi", "bi", "tri", "quatri", "quinti" };
+        private static readonly string[] RussianSuffixes = { "млн", "млрд", "трлн", "квадрлн", "квинтлн" };
+        private static readonly string[] PolishSuffixes = { "mln", "mld", "bln", "bld", "trln" };
+
+        private static string[] Suffixes() => Loc.Language switch
+        {
+            GameLanguage.Spanish => SpanishSuffixes,
+            GameLanguage.French => FrenchSuffixes,
+            GameLanguage.German => GermanSuffixes,
+            GameLanguage.BrazilianPortuguese => PortugueseSuffixes,
+            GameLanguage.Russian => RussianSuffixes,
+            GameLanguage.Polish => PolishSuffixes,
+            _ => EnglishSuffixes,
+        };
         private static readonly string[] SpanishSuffixes = { "M", "mil M", "B", "mil B", "T" };
+
+        private static readonly string[] ChineseMyriads = { "万", "亿", "兆" };
+        private static readonly string[] JapaneseMyriads = { "万", "億", "兆", "京" };
+        private static readonly string[] KoreanMyriads = { "만", "억", "조", "경" };
+
+        /// <summary>Los que cuentan de diez mil en diez mil; null en los demás idiomas.</summary>
+        private static string[] Myriads() => Loc.Language switch
+        {
+            GameLanguage.SimplifiedChinese => ChineseMyriads,
+            GameLanguage.Japanese => JapaneseMyriads,
+            GameLanguage.Korean => KoreanMyriads,
+            _ => null,
+        };
 
         private SoulBank _bank;
         private SoulCollectFx _fx;
@@ -44,7 +73,7 @@ namespace GranVia.Gameplay
         private string _deadText;
         private int _deadShown = -1;
         private int _spawnedShown = -1;
-        private bool _deadEnglish;
+        private GameLanguage _deadLanguage;
 
         /// <summary>Con esta parte de la gente viva, o menos, se dice cuántos quedan y a cuánto está el más cercano.</summary>
         private const float LastFraction = 0.01f;
@@ -57,7 +86,7 @@ namespace GranVia.Gameplay
         private string _lastText; // Nulo si aún quedan muchos, o nadie.
         private int _lastLeft;
         private int _lastMeters;
-        private bool _lastEnglish;
+        private GameLanguage _lastLanguage;
 
         /// <summary><see cref="FormatAmount"/> con un prefijo, guardado mientras no cambien la cifra (redondeada) ni el idioma.</summary>
         private sealed class AmountText
@@ -65,17 +94,17 @@ namespace GranVia.Gameplay
             private readonly string _prefix;
             private string _text;
             private double _shown = double.NaN;
-            private bool _english;
+            private GameLanguage _language;
 
             public AmountText(string prefix) => _prefix = prefix;
 
             public string Get(double value)
             {
                 double floor = System.Math.Floor(value);
-                if (_text == null || floor != _shown || _english != Loc.English)
+                if (_text == null || floor != _shown || _language != Loc.Language)
                 {
                     _shown = floor;
-                    _english = Loc.English;
+                    _language = Loc.Language;
                     _text = _prefix + FormatAmount(floor);
                 }
 
@@ -85,11 +114,11 @@ namespace GranVia.Gameplay
 
         private string DeadLine(int dead, int spawned)
         {
-            if (_deadText == null || dead != _deadShown || spawned != _spawnedShown || _deadEnglish != Loc.English)
+            if (_deadText == null || dead != _deadShown || spawned != _spawnedShown || _deadLanguage != Loc.Language)
             {
                 _deadShown = dead;
                 _spawnedShown = spawned;
-                _deadEnglish = Loc.English;
+                _deadLanguage = Loc.Language;
                 _deadText = $"{Loc.T("Muertos", "Dead")}  {dead.ToString("N0", Culture)} / {spawned.ToString("N0", Culture)}";
             }
 
@@ -175,17 +204,17 @@ namespace GranVia.Gameplay
 
             int left = _last.Count;
             int meters = Mathf.Max(1, Mathf.RoundToInt(Mathf.Sqrt(_last[0].DistanceSq)));
-            if (_lastText != null && left == _lastLeft && meters == _lastMeters && _lastEnglish == Loc.English)
+            if (_lastText != null && left == _lastLeft && meters == _lastMeters && _lastLanguage == Loc.Language)
             {
                 return;
             }
 
             _lastLeft = left;
             _lastMeters = meters;
-            _lastEnglish = Loc.English;
+            _lastLanguage = Loc.Language;
             _lastText = left == 1
-                ? Loc.T($"Queda uno, a {meters} m", $"One left, {meters} m away")
-                : Loc.T($"Quedan {left}, el más cercano a {meters} m", $"{left} left, the nearest {meters} m away");
+                ? Loc.F($"Queda uno, a {meters} m", $"One left, {meters} m away")
+                : Loc.F($"Quedan {left}, el más cercano a {meters} m", $"{left} left, the nearest {meters} m away");
         }
 
         private void OnSoulsGained(double amount)
@@ -200,7 +229,7 @@ namespace GranVia.Gameplay
             _lastGainTime = Time.time;
         }
 
-        /// <summary>Fracción de la ciudad apagada (0 = todos vivos, 1 = no queda nadie), o -1 si aún no hay multitud.</summary>
+        /// <summary>Fracción de la ciudad apagada (0 = todos vivos, 1 = no queda nadie; en la demo, se ha llegado a su meta), o -1 si aún no hay multitud.</summary>
         public static float CityFadedFraction()
         {
             if (!CrowdCommands.TryGetPopulation(out CrowdPopulation population) || population.Spawned <= 0)
@@ -208,10 +237,10 @@ namespace GranVia.Gameplay
                 return -1f;
             }
 
-            return Mathf.Clamp01((float)population.Dead / population.Spawned);
+            return Mathf.Clamp01((float)population.Dead / Demo.Goal(population.Spawned));
         }
 
-        /// <summary>Número corto en español: 1.234, 12.345, 1,23 M, 4,5 mil M...</summary>
+        /// <summary>Número corto: 1.234, 12.345, 1,23 M, 4,5 mil M... En chino, japonés y coreano, por decenas de millar (万) y cientos de millón (亿).</summary>
         public static string FormatAmount(double value)
         {
             value = System.Math.Floor(value);
@@ -220,7 +249,21 @@ namespace GranVia.Gameplay
                 return value.ToString("N0", Culture);
             }
 
-            string[] suffixes = Loc.English ? EnglishSuffixes : SpanishSuffixes;
+            string[] myriads = Myriads();
+            if (myriads != null)
+            {
+                int step = 0;
+                double amount = value / 1e4;
+                while (amount >= 1e4 && step < myriads.Length - 1)
+                {
+                    amount /= 1e4;
+                    step++;
+                }
+
+                return amount.ToString(step == 0 || amount >= 100 ? "N0" : "N2", Culture) + myriads[step];
+            }
+
+            string[] suffixes = Suffixes();
             double scaled = value / 1e6;
             int index = 0;
             while (scaled >= 1000 && index < suffixes.Length - 1)
@@ -259,7 +302,8 @@ namespace GranVia.Gameplay
             double shownSouls = _fx != null ? _fx.ShownSouls : _bank != null ? _bank.Souls : 0;
             string souls = _soulsText.Get(shownSouls);
             float bump = _fx != null ? _fx.Bump : 0f; // Al llegar un alma el número da un salto y destella.
-            float faded = Mathf.Clamp01((float)population.Dead / population.Spawned);
+            int goal = Demo.Goal(population.Spawned);
+            float faded = Mathf.Clamp01((float)population.Dead / goal);
 
             var medal = new Vector2(70f, 70f) * u;
             float medalSize = 86f * u * (1f + 0.07f * bump * bump);
@@ -315,7 +359,7 @@ namespace GranVia.Gameplay
             }
 
             HudPainter.Text(new Rect(crowdIcon.x + 24f * u, crowdIcon.y - 13f * u, 300f * u, 26f * u),
-                DeadLine(population.Dead, population.Spawned),
+                DeadLine(population.Dead, goal),
                 20f, TextAnchor.MiddleLeft, HudPainter.Bone, FontStyle.Bold, TextShadow);
             if (_lastText != null && population.Alive > 0)
             {

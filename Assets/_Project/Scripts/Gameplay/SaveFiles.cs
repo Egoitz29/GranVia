@@ -22,14 +22,26 @@ namespace GranVia.Gameplay
 
         private const string OldName = "partida.json";
         private const string BackupName = "partida_antigua";
+        private const string DemoTakenName = "partida_demo.traida";
 
         public static string Folder => Application.persistentDataPath;
 
         /// <summary>La partida única de antes, si aún no se ha convertido.</summary>
         public static string OldPath => Path.Combine(Folder, OldName);
 
-        /// <summary>Archivo de la partida de un mapa, por el nombre de su escena.</summary>
-        public static string PathFor(string map) => Path.Combine(Folder, $"partida_{map}.json");
+        /// <summary>Archivo de la partida de un mapa, por el nombre de su escena. La demo lleva la suya aparte.</summary>
+        public static string PathFor(string map) => Demo.Active ? DemoPathFor(map) : Path.Combine(Folder, $"partida_{map}.json");
+
+        /// <summary>La partida de la demo: la misma carpeta, porque el juego se llama igual.</summary>
+        public static string DemoPathFor(string map) => Path.Combine(Folder, $"partida_demo_{map}.json");
+
+        /// <summary>
+        /// La partida de la demo ya se trajo al juego completo, o el jugador ha borrado la suya para empezar de cero: no se trae
+        /// otra vez. Es un archivo vacío junto a las partidas.
+        /// </summary>
+        public static bool DemoTaken => File.Exists(Path.Combine(Folder, DemoTakenName));
+
+        public static void MarkDemoTaken() => File.WriteAllText(Path.Combine(Folder, DemoTakenName), string.Empty);
 
         /// <summary>La copia de una partida: cómo estaba antes del último guardado.</summary>
         public static string BackupFor(string path) => path + ".bak";
@@ -114,6 +126,11 @@ namespace GranVia.Gameplay
         /// <summary>Borra la partida y su copia. La copia primero: si se corta en medio, no vuelve una más vieja.</summary>
         public static void Delete(string path)
         {
+            if (!Demo.Active && path == PathFor(OriginalMap) && Exists(DemoPathFor(OriginalMap)))
+            {
+                MarkDemoTaken();
+            }
+
             File.Delete(TemporaryFor(path)); // Si no están, File.Delete no hace nada.
             File.Delete(BackupFor(path));
             File.Delete(path);
@@ -125,7 +142,7 @@ namespace GranVia.Gameplay
         /// </summary>
         public static void ConvertOldSave()
         {
-            if (DevCapture.Active || Laboratorio.Active || !File.Exists(OldPath))
+            if (DevCapture.Active || Laboratorio.Active || Demo.Active || !File.Exists(OldPath))
             {
                 return;
             }

@@ -274,9 +274,10 @@ namespace GranVia.Gameplay
             _infoHeight = Screen.height;
             _lines.Clear();
             string line = string.Empty;
-            foreach (string word in info.Split(' '))
+            foreach (string piece in Pieces(info))
             {
-                string longer = line.Length == 0 ? word : line + " " + word;
+                string word = piece.TrimStart(' ');
+                string longer = line.Length == 0 ? word : line + piece;
                 if (line.Length > 0 && HudPainter.Measure(longer, InfoSize).x > width)
                 {
                     _lines.Add(line);
@@ -289,6 +290,26 @@ namespace GranVia.Gameplay
             _lines.Add(line);
             return _lines;
         }
+
+        /// <summary>El texto en los trozos por los que se puede partir: por palabras (con su espacio delante) y, en chino y japonés, letra a letra, sin dejar un signo al empezar renglón.</summary>
+        private static IEnumerable<string> Pieces(string text)
+        {
+            int start = 0;
+            for (int i = 1; i < text.Length; i++)
+            {
+                bool loose = Loose(text[i]) || Loose(text[i - 1]);
+                if (text[i] == ' ' || (loose && "“（「".IndexOf(text[i - 1]) < 0 && "，。；：、？！”）」ーぁぃぅぇぉっゃゅょァィゥェォッャュョ".IndexOf(text[i]) < 0))
+                {
+                    yield return text.Substring(start, i - start);
+                    start = i;
+                }
+            }
+
+            yield return text.Substring(start);
+        }
+
+        /// <summary>Letra china o japonesa, que se puede separar de la siguiente. El coreano (desde U+AC00) sí lleva espacios.</summary>
+        private static bool Loose(char letter) => letter >= '\u2E80' && (letter < '\uAC00' || letter > '\uD7A3');
 
         // ------------------------------------------------------------ Dibujo
 

@@ -364,11 +364,11 @@ namespace GranVia.Gameplay
 
             if (!Hints.TryGetValue(text, out string shown))
             {
-                shown = text.Replace("[Clic]", $"[{Attack}]").Replace("[Click]", $"[{Attack}]").Replace("[E]", $"[{Wheel}]").Replace("[R]", $"[{Name("X", "Cuadrado", "Square")}]")
+                shown = text.Replace("[Clic]", $"[{Attack}]").Replace(Loc.T("[Clic]", "[Click]"), $"[{Attack}]").Replace("[E]", $"[{Wheel}]").Replace("[R]", $"[{Name("X", "Cuadrado", "Square")}]")
                     .Replace("[Tab]", $"[{Tree}]").Replace("[Esc]", $"[{Pause}]").Replace("[WASD]", Loc.T("[Palanca izq.]", "[Left stick]"))
-                    .Replace("[Shift]", PlayStation ? "[L3]" : Loc.T("[Pulsarla]", "[Press it]")).Replace("[Intro]", $"[{Select}]").Replace("[Enter]", $"[{Select}]");
-                shown = Regex.Replace(shown, @"(tecla|key) G", GrenadeKey);
-                shown = Regex.Replace(shown, @"(tecla|key) \d", Wheel);
+                    .Replace("[Shift]", PlayStation ? "[L3]" : Loc.T("[Pulsarla]", "[Press it]")).Replace("[Intro]", $"[{Select}]").Replace(Loc.T("[Intro]", "[Enter]"), $"[{Select}]");
+                shown = Regex.Replace(shown, @"([Tt]ecla|[Kk]ey|[Tt]ouche|Taste|按键|[Кк]лавиша|キー|키|[Kk]lawisz) G", GrenadeKey);
+                shown = Regex.Replace(shown, @"([Tt]ecla|[Kk]ey|[Tt]ouche|Taste|按键|[Кк]лавиша|キー|키|[Kk]lawisz) \d", Wheel);
                 if (Hints.Count > 200)
                 {
                     Hints.Clear();

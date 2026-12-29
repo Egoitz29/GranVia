@@ -121,9 +121,9 @@ namespace GranVia.Gameplay.Upgrades
             return Math.Ceiling(baseCost * Math.Pow(costGrowth, currentLevel));
         }
 
-        /// <summary>El texto en inglés si el juego está en inglés y lo hay; si no, el español.</summary>
+        /// <summary>El texto en el idioma del juego. Si no hay inglés, que es por el que se buscan los demás, el español.</summary>
         private static string Pick(string spanish, string english) =>
-            Loc.English && !string.IsNullOrEmpty(english) ? english : spanish;
+            string.IsNullOrEmpty(english) ? spanish : Loc.T(spanish, english);
 
         public bool IsMaxed(int level) => HasMaxLevel && level >= maxLevel;
 

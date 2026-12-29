@@ -277,6 +277,15 @@ namespace GranVia.Gameplay
                     Laboratorio.FreeWeapons = parts[1] == "on";
                     break;
 
+                case "demo": // demo on|off : las reglas de la demo (en las capturas, apagadas)
+                    Demo.Force(parts[1] == "on");
+                    UpgradeSystem.Instance?.LoadProgress(UpgradeSystem.Instance.Progress); // Para que el árbol se entere.
+                    break;
+
+                case "mejoras": // mejoras : los niveles que hay puestos ahora
+                    Log($"mejoras: {UpgradeSystem.Instance.Progress.ToJson()}");
+                    break;
+
                 case "kill":
                     CrowdCommands.KillRandom(int.Parse(parts[1], CultureInfo.InvariantCulture));
                     break;
