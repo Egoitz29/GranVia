@@ -472,7 +472,7 @@ namespace GranVia.Gameplay
             bool trigger = debugFire || (clicking && !_captureClick);
             bool repeat = HoldToAttack || debugFire; // En las capturas se mantiene apretado sin tener la mejora.
             _chainsaw.Tick(UsingChainsaw && playing, trigger && !blocked, repeat, Time.deltaTime);
-            _knife.Tick(UsingKnife && playing, trigger && !blocked, repeat, Time.deltaTime);
+            _knife.Tick(UsingKnife && playing, trigger && !blocked, repeat);
             bool reloadKey = !blocked && Controls.ReloadPressed;
             _minigun.Tick(UsingMinigun && playing, trigger && !blocked, reloadKey, Time.deltaTime);
             _launcher.Tick(UsingLauncher && playing, trigger && !blocked, reloadKey);

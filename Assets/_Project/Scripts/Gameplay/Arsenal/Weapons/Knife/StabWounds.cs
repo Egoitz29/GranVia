@@ -18,8 +18,8 @@ namespace GranVia.Gameplay
     {
         private const float SearchTime = 0.5f;
         private const float SearchRadius = 0.45f;
-        private const float KillBleed = 3.4f;
-        private const float BodyBleed = 1.3f;
+        private const float KillBleed = 4.5f;
+        private const float BodyBleed = 2f;
         private const float Heartbeat = 0.42f;
         private const float WoundLife = 60f;
         private const int MaxWounds = 80;
@@ -127,11 +127,12 @@ namespace GranVia.Gameplay
             }
 
             pending.Bled = true;
-            float amount = pending.Kill ? 1.6f : 0.8f;
+            float amount = pending.Kill ? 4.5f : 2.4f;
             blood.Spray(wound, (normal + Vector3.up * 0.4f).normalized, amount);
             blood.Spray(wound, (normal + Vector3.down * 0.5f).normalized, amount * 0.7f);
             if (pending.Kill)
             {
+                blood.SplashFrom(wound, normal);
                 blood.SplashFrom(wound, normal);
             }
         }
@@ -265,8 +266,12 @@ namespace GranVia.Gameplay
                 float strength = 1f - age / wound.Bleed;
                 wound.NextPulse = now + Heartbeat * Random.Range(0.85f, 1.15f);
                 Vector3 jet = (normal + Vector3.up * 0.35f).normalized;
-                int drops = 3 + Mathf.RoundToInt(7f * strength);
-                blood.Jet(mouth, jet, drops, new Vector2(1.4f, 3.4f) * (0.45f + 0.55f * strength), 0.16f, new Vector2(0.018f, 0.045f));
+                int drops = 4 + Mathf.RoundToInt(8f * strength);
+                Vector2 speed = new Vector2(1.6f, 4.2f) * (0.45f + 0.55f * strength);
+                blood.Jet(mouth, jet, drops, speed, 0.18f, new Vector2(0.024f, 0.06f));
+
+                // Otras tantas sin mancha: dan cuerpo al chorro sin gastar las del suelo, que son contadas.
+                blood.Jet(mouth, jet, drops, speed, 0.12f, new Vector2(0.02f, 0.05f), false);
             }
 
             if (age < wound.Bleed + 6f && now >= wound.NextDrip)

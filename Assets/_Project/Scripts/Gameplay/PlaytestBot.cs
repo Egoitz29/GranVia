@@ -339,7 +339,7 @@ namespace GranVia.Gameplay
         private static float Range(WeaponId weapon) => weapon switch
         {
             WeaponId.None => 2.1f,
-            WeaponId.Knife => 2.6f,
+            WeaponId.Knife => 1.7f,
             WeaponId.Chainsaw => 1.8f,
             WeaponId.Scythe => 2.4f,
             WeaponId.Launcher => 24f,

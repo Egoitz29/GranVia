@@ -7,8 +7,8 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// El cuchillo de caza (tecla 6): cada clic, una puñalada de arriba abajo; con <see cref="Arsenal.HoldToAttack"/>,
-    /// manteniéndolo apuñala una y otra vez. Al empezar cada puñalada busca al que tenga delante y, si está a unos pasos, la
-    /// Muerte se le echa encima. La primera que entra lo mata (cae como muñeco empujado hacia abajo y atrás); las
+    /// manteniéndolo apuñala una y otra vez. Al empezar cada puñalada elige al que tenga delante y a mano; al jugador no lo
+    /// mueve nunca: acercarse es cosa suya. La primera que entra lo mata (cae como muñeco empujado hacia abajo y atrás); las
     /// siguientes se ensañan con el cuerpo. Sin nadie delante, remata a los caídos o saca chispas a la pared.
     /// Mientras baja, le va diciendo al rig dónde tiene que entrar la hoja. La cámara no se mueve con él.
     /// La maneja <see cref="Arsenal"/>; cómo se ve lo lleva <see cref="KnifeRig"/>.
@@ -17,32 +17,14 @@ namespace GranVia.Gameplay
     {
         private const float BaseStabDuration = 0.36f;
 
-        /// <summary>A quién se le echa encima al empezar la puñalada: hasta dónde (m, desde los pies) y en qué ángulo.</summary>
-        private const float LungeReach = 3.1f;
-
-        private const float LungeHalfAngle = 24f;
-
         /// <summary>Cada metro a un lado cuenta como estos más lejos: se elige al de enfrente, no al que pasa rozando.</summary>
         private const float SideWeight = 2.5f;
 
-        /// <summary>Distancia (m, pies a pies) a la que se queda de la víctima: con sitio para verla morir, no pegado a su cara.</summary>
-        private const float LungeStop = 1.2f;
-
-        private const float LungeMaxSpeed = 7f;
-
-        /// <summary>Lo que corre de más (m/s) por cada metro de alcance mejorado: si no, no llegaría a tiempo.</summary>
-        private const float LungeSpeedPerMeter = 5f;
-
-        /// <summary>Más cerca que esto (m) no se le ve morir: se retrocede hasta ahí mientras baja la hoja, a esta velocidad (m/s).</summary>
-        private const float TooClose = 0.85f;
-
-        private const float BackStepSpeed = 3f;
-
         /// <summary>
-        /// Lo que alcanza la hoja al llegar abajo (m, desde los pies) y su ángulo. La pantalla llega a unos 43 grados por lado
+        /// Lo que alcanza la hoja (m, desde los pies, sin mejoras) y su ángulo. La pantalla llega a unos 43 grados por lado
         /// (16:9): con menos, a quien muere siempre se le ve.
         /// </summary>
-        private const float HitReach = 1.9f;
+        private const float BaseReach = 1.9f;
 
         private const float HitHalfAngle = 26f;
 
@@ -91,14 +73,14 @@ namespace GranVia.Gameplay
 
         private readonly Arsenal _arsenal;
 
+        private float Reach => BaseReach + _arsenal.MeleeReach;
+
         private float StabDuration => BaseStabDuration * _arsenal.MeleeTime;
 
         private readonly FirstPersonPlayer _player;
-        private readonly CharacterController _controller;
         private Entity _target;
         private int _zone = -1;
         private Vector2 _woundOffset = new Vector2(0f, 1.3f); // A un lado y altura (m), en alguien de estatura normal.
-        private float _lungeLeft;
         private bool _wasInHand;
         private bool _held;
         private bool _recovering;
@@ -108,7 +90,6 @@ namespace GranVia.Gameplay
         {
             _arsenal = arsenal;
             _player = player;
-            _controller = player.GetComponent<CharacterController>();
         }
 
         /// <summary>0 al empezar la puñalada, 1 cuando se puede dar otra: lo que pinta el anillo del punto de mira.</summary>
@@ -120,7 +101,7 @@ namespace GranVia.Gameplay
         /// <param name="inHand">Es el arma elegida y se puede jugar (sin menús ni cinemáticas).</param>
         /// <param name="trigger">Clic apretado.</param>
         /// <param name="repeat">Mantenerlo apretado sigue apuñalando (ver <see cref="Arsenal.HoldToAttack"/>).</param>
-        public void Tick(bool inHand, bool trigger, bool repeat, float deltaTime)
+        public void Tick(bool inHand, bool trigger, bool repeat)
         {
             WeaponView view = _arsenal.View;
             KnifeRig rig = view.Knife;
@@ -141,7 +122,6 @@ namespace GranVia.Gameplay
             if (!inHand)
             {
                 _asked = 0f;
-                _lungeLeft = 0f;
                 _recovering = false;
                 return;
             }
@@ -158,37 +138,18 @@ namespace GranVia.Gameplay
                 Begin(view, rig);
             }
 
-            Lunge(deltaTime);
             if (rig.IsStriking)
             {
-                StepBack(deltaTime);
                 Aim(view, rig);
             }
         }
 
-        /// <summary>Con la víctima encima da un paso atrás, para que se la vea caer. La cámara no se toca.</summary>
-        private void StepBack(float deltaTime)
-        {
-            if (!CrowdCommands.TryGetLivingAgentPosition(_target, out float3 victim))
-            {
-                return;
-            }
-
-            Vector3 offset = (Vector3)victim - _player.transform.position;
-            offset.y = 0f;
-            float close = TooClose - offset.magnitude;
-            if (close > 0f && _controller != null && _controller.enabled)
-            {
-                _controller.Move(Flat(offset) * -Mathf.Min(close, BackStepSpeed * deltaTime));
-            }
-        }
-
         /// <summary>¿Llega la hoja hasta él y está delante, a la vista?</summary>
-        private static bool InReach(Vector3 victim, Vector3 feet, Vector3 forward)
+        private bool InReach(Vector3 victim, Vector3 feet, Vector3 forward)
         {
             Vector3 offset = victim - feet;
             offset.y = 0f;
-            return offset.magnitude <= HitReach && Vector3.Angle(forward, Flat(offset)) <= HitHalfAngle;
+            return offset.magnitude <= Reach && Vector3.Angle(forward, Flat(offset)) <= HitHalfAngle;
         }
 
         /// <summary>Mientras baja la hoja: la herida de la víctima o, sin víctima, el cuerpo o la pared que haya delante.</summary>
@@ -218,7 +179,7 @@ namespace GranVia.Gameplay
             Vector3 offset = victim - eye.position;
             float feet = offset.y;
             offset.y = 0f;
-            float distance = Mathf.Clamp(offset.magnitude, TooClose, LungeStop);
+            float distance = Mathf.Max(offset.magnitude, 0.3f);
             float lookDown = -Mathf.Asin(Mathf.Clamp(eye.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
             var weights = new float[Zones.Length];
             float total = 0f, closest = float.MaxValue;
@@ -275,49 +236,14 @@ namespace GranVia.Gameplay
             Vector3 feet = _player.transform.position;
             Vector3 forward = Flat(view.Eye.forward);
             _target = Entity.Null;
-            _lungeLeft = 0f;
-            if (CrowdCommands.TryFindAgentInCone(feet, forward, LungeReach + _arsenal.MeleeReach, LungeHalfAngle, out Entity agent, out float3 position, sideWeight: SideWeight))
+            if (CrowdCommands.TryFindAgentInCone(feet, forward, Reach, HitHalfAngle, out Entity agent, out float3 position, sideWeight: SideWeight))
             {
                 _target = agent;
                 ChooseZone(view.Eye, agent, position);
-                float distance = Vector2.Distance(new Vector2(position.x, position.z), new Vector2(feet.x, feet.z));
-                if (distance > LungeStop + 0.1f)
-                {
-                    _lungeLeft = rig.TimeToHit(StabDuration); // Llega justo cuando baja la hoja.
-                }
             }
 
             _recovering = true;
             rig.Stab(StabDuration, () => Hit(view));
-        }
-
-        /// <summary>Se echa encima de la víctima elegida al empezar la puñalada (si sigue viva).</summary>
-        private void Lunge(float deltaTime)
-        {
-            if (_lungeLeft <= 0f || _controller == null || !_controller.enabled)
-            {
-                return;
-            }
-
-            _lungeLeft -= deltaTime;
-            if (!CrowdCommands.TryGetLivingAgentPosition(_target, out float3 victim))
-            {
-                _lungeLeft = 0f;
-                return;
-            }
-
-            Vector3 feet = _player.transform.position;
-            Vector3 offset = new Vector3(victim.x - feet.x, 0f, victim.z - feet.z);
-            float gap = offset.magnitude - LungeStop;
-            if (gap <= 0.02f)
-            {
-                _lungeLeft = 0f;
-                return;
-            }
-
-            // Lo que falta, repartido en el tiempo que queda, sin pasar de un arreón de pocos pasos.
-            float step = Mathf.Min(gap, Mathf.Min(gap / Mathf.Max(_lungeLeft + deltaTime, deltaTime) * deltaTime, (LungeMaxSpeed + LungeSpeedPerMeter * _arsenal.MeleeReach) / _arsenal.MeleeTime * deltaTime));
-            _controller.Move(offset.normalized * step);
         }
 
         private KnifeImpact Hit(WeaponView view)
@@ -325,7 +251,6 @@ namespace GranVia.Gameplay
             Transform eye = view.Eye;
             Vector3 feet = _player.transform.position;
             Vector3 forward = Flat(eye.forward);
-            _lungeLeft = 0f;
 
             // El elegido si sigue vivo, a mano y a la vista; si no, el que haya justo delante. Nunca alguien de al lado que no se ve.
             bool found = CrowdCommands.TryGetLivingAgentPosition(_target, out float3 position)
@@ -333,7 +258,7 @@ namespace GranVia.Gameplay
             Entity agent = _target;
             if (!found)
             {
-                found = CrowdCommands.TryFindAgentInCone(feet, forward, HitReach, HitHalfAngle, out agent, out position, sideWeight: SideWeight);
+                found = CrowdCommands.TryFindAgentInCone(feet, forward, Reach, HitHalfAngle, out agent, out position, sideWeight: SideWeight);
                 if (found)
                 {
                     ChooseZone(eye, agent, position);

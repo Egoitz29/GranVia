@@ -93,9 +93,6 @@ namespace GranVia.Gameplay
         /// <summary>La hoja aún no ha llegado abajo: se puede seguir apuntando.</summary>
         public bool IsStriking => IsStabbing && !_hitDone;
 
-        /// <summary>Lo que tarda desde que empieza la puñalada hasta que entra la hoja.</summary>
-        public float TimeToHit(float duration) => duration * _takes.Moment(StabTake, "golpe") / _takes.Moment(StabTake, "sigue");
-
         /// <summary>La punta de la hoja en el mundo.</summary>
         public Vector3 Tip => MarkerPosition("Tip");
 
