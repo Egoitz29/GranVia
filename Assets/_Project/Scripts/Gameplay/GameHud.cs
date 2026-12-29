@@ -32,6 +32,8 @@ namespace GranVia.Gameplay
         private static readonly string[] FrenchSuffixes = { "M", "Md", "Bn", "Brd", "Tn" };
         private static readonly string[] GermanSuffixes = { "Mio.", "Mrd.", "Bio.", "Brd.", "Trio." };
         private static readonly string[] PortugueseSuffixes = { "mi", "bi", "tri", "quatri", "quinti" };
+        private static readonly string[] RussianSuffixes = { "млн", "млрд", "трлн", "квадрлн", "квинтлн" };
+        private static readonly string[] PolishSuffixes = { "mln", "mld", "bln", "bld", "trln" };
 
         private static string[] Suffixes() => Loc.Language switch
         {
@@ -39,9 +41,24 @@ namespace GranVia.Gameplay
             GameLanguage.French => FrenchSuffixes,
             GameLanguage.German => GermanSuffixes,
             GameLanguage.BrazilianPortuguese => PortugueseSuffixes,
+            GameLanguage.Russian => RussianSuffixes,
+            GameLanguage.Polish => PolishSuffixes,
             _ => EnglishSuffixes,
         };
         private static readonly string[] SpanishSuffixes = { "M", "mil M", "B", "mil B", "T" };
+
+        private static readonly string[] ChineseMyriads = { "万", "亿", "兆" };
+        private static readonly string[] JapaneseMyriads = { "万", "億", "兆", "京" };
+        private static readonly string[] KoreanMyriads = { "만", "억", "조", "경" };
+
+        /// <summary>Los que cuentan de diez mil en diez mil; null en los demás idiomas.</summary>
+        private static string[] Myriads() => Loc.Language switch
+        {
+            GameLanguage.SimplifiedChinese => ChineseMyriads,
+            GameLanguage.Japanese => JapaneseMyriads,
+            GameLanguage.Korean => KoreanMyriads,
+            _ => null,
+        };
 
         private SoulBank _bank;
         private SoulCollectFx _fx;
@@ -223,7 +240,7 @@ namespace GranVia.Gameplay
             return Mathf.Clamp01((float)population.Dead / Demo.Goal(population.Spawned));
         }
 
-        /// <summary>Número corto: 1.234, 12.345, 1,23 M, 4,5 mil M... En chino, por decenas de millar (万) y cientos de millón (亿).</summary>
+        /// <summary>Número corto: 1.234, 12.345, 1,23 M, 4,5 mil M... En chino, japonés y coreano, por decenas de millar (万) y cientos de millón (亿).</summary>
         public static string FormatAmount(double value)
         {
             value = System.Math.Floor(value);
@@ -232,9 +249,18 @@ namespace GranVia.Gameplay
                 return value.ToString("N0", Culture);
             }
 
-            if (Loc.Language == GameLanguage.SimplifiedChinese)
+            string[] myriads = Myriads();
+            if (myriads != null)
             {
-                return value < 1e8 ? (value / 1e4).ToString("N0", Culture) + "万" : (value / 1e8).ToString("N2", Culture) + "亿";
+                int step = 0;
+                double amount = value / 1e4;
+                while (amount >= 1e4 && step < myriads.Length - 1)
+                {
+                    amount /= 1e4;
+                    step++;
+                }
+
+                return amount.ToString(step == 0 || amount >= 100 ? "N0" : "N2", Culture) + myriads[step];
             }
 
             string[] suffixes = Suffixes();

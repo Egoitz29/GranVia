@@ -253,6 +253,7 @@ namespace GranVia.Gameplay.Upgrades
         private float _nextRateSample;
 
         private float _stylesUi = -1f;
+        private readonly Dictionary<GUIStyle, FontStyle> _faces = new Dictionary<GUIStyle, FontStyle>();
         private GUIStyle _soulsStyle;
         private GUIStyle _rateStyle;
         private GUIStyle _titleStyle;
@@ -1982,7 +1983,7 @@ namespace GranVia.Gameplay.Upgrades
             for (int i = 0; i < _badges.Count; i++)
             {
                 Badge badge = _badges[i];
-                float width = _badgeStyle.CalcSize(Measured(badge.Text)).x + 12f * _ui;
+                float width = Fit(_badgeStyle, badge.Text).CalcSize(Measured(badge.Text)).x + 12f * _ui;
                 float height = 17f * _ui;
                 var rect = new Rect(badge.Center.x - 0.5f * width, badge.Center.y - 0.5f * height, width, height);
                 Color fill = badge.Fill;
@@ -2175,12 +2176,12 @@ namespace GranVia.Gameplay.Upgrades
                 flavor = string.IsNullOrEmpty(upgrade.Flavor) ? null : upgrade.Flavor;
             }
 
-            float titleHeight = _tipTitle.CalcHeight(Measured(title), inner - 60f * _ui);
-            float subtitleHeight = _tipSub.CalcHeight(Measured(subtitle), inner);
-            float bodyHeight = string.IsNullOrEmpty(body) ? 0f : _tipBody.CalcHeight(Measured(body), inner);
-            float effectHeight = effect == null ? 0f : _tipEffect.CalcHeight(Measured(effect), inner);
-            float costHeight = cost == null ? 0f : _tipCost.CalcHeight(Measured(cost), inner - (soulIcon ? 26f * _ui : 0f));
-            float flavorHeight = flavor == null ? 0f : _tipFlavor.CalcHeight(Measured(flavor), inner);
+            float titleHeight = Fit(_tipTitle, title).CalcHeight(Measured(title), inner - 60f * _ui);
+            float subtitleHeight = Fit(_tipSub, subtitle).CalcHeight(Measured(subtitle), inner);
+            float bodyHeight = string.IsNullOrEmpty(body) ? 0f : Fit(_tipBody, body).CalcHeight(Measured(body), inner);
+            float effectHeight = effect == null ? 0f : Fit(_tipEffect, effect).CalcHeight(Measured(effect), inner);
+            float costHeight = cost == null ? 0f : Fit(_tipCost, cost).CalcHeight(Measured(cost), inner - (soulIcon ? 26f * _ui : 0f));
+            float flavorHeight = flavor == null ? 0f : Fit(_tipFlavor, flavor).CalcHeight(Measured(flavor), inner);
             float gap = 10f * _ui;
             float height = pad + titleHeight + subtitleHeight + 2f * gap + bodyHeight
                            + (effect != null ? gap + effectHeight : 0f)
@@ -2287,6 +2288,7 @@ namespace GranVia.Gameplay.Upgrades
             }
 
             _stylesUi = _ui;
+            _faces.Clear();
             _soulsStyle = MakeStyle(36, FontStyle.Bold, TextAnchor.UpperLeft);
             _rateStyle = MakeStyle(15, FontStyle.Italic, TextAnchor.UpperLeft);
             _titleStyle = MakeStyle(26, FontStyle.Bold, TextAnchor.UpperCenter);
@@ -2305,7 +2307,7 @@ namespace GranVia.Gameplay.Upgrades
 
         private GUIStyle MakeStyle(int size, FontStyle fontStyle, TextAnchor alignment, bool wrap = false, bool rich = false)
         {
-            return new GUIStyle(GUI.skin.label)
+            var style = new GUIStyle(GUI.skin.label)
             {
                 // La misma letra en toda la interfaz; cada estilo es su propia letra (GameFonts.For).
                 font = GameFonts.For(fontStyle),
@@ -2318,11 +2320,26 @@ namespace GranVia.Gameplay.Upgrades
                 padding = new RectOffset(0, 0, 0, 0),
                 margin = new RectOffset(0, 0, 0, 0),
             };
+            _faces[style] = fontStyle;
+            return style;
+        }
+
+        /// <summary>El estilo con la letra que necesita ese texto (<see cref="GameFonts.For(FontStyle, string)"/>).</summary>
+        private GUIStyle Fit(GUIStyle style, string text)
+        {
+            Font font = GameFonts.For(_faces[style], text);
+            if (style.font != font)
+            {
+                style.font = font;
+            }
+
+            return style;
         }
 
         /// <summary>Texto con sombra suave (para leerse sobre el fondo oscuro).</summary>
         private void Label(Rect rect, string text, GUIStyle style, Color color, float shadow)
         {
+            Fit(style, text);
             if (shadow > 0f)
             {
                 SetTextColor(style, new Color(0f, 0f, 0f, 0.8f * color.a * shadow));

@@ -759,10 +759,11 @@ namespace GranVia.Gameplay
             Line(462f, Loc.T("Letras", "Typefaces"), 26f, dim, FontStyle.Italic);
             Line(508f, Loc.T("New Rocker, de Pablo Impallari, Brenda Gallo y Rodrigo Fuenzalida", "New Rocker, by Pablo Impallari, Brenda Gallo and Rodrigo Fuenzalida"), 28f, HudPainter.Bone);
             Line(548f, Loc.T("Grenze, de The Grenze Project Authors (Omnibus-Type)", "Grenze, by The Grenze Project Authors (Omnibus-Type)"), 28f, HudPainter.Bone);
-            Line(588f, Loc.T("Las dos, con licencia SIL Open Font License 1.1", "Both under the SIL Open Font License 1.1"), 22f, dim);
-            Line(676f, Loc.T("Hecho con Unity", "Made with Unity"), 28f, HudPainter.Bone);
-            Line(752f, Loc.T("Si alguien de la calle te suena, es una parodia. Nadie de verdad ha posado para esto.", "If someone on the street looks familiar, it's a parody. Nobody real posed for this."), 24f, dim);
-            Line(822f, Loc.T("Y gracias a los 150.000 que pasaban por allí.", "And thanks to the 150,000 who were just passing by."), 28f, HudPainter.Violet, FontStyle.Italic);
+            Line(588f, Loc.T("Noto Sans, de The Noto Project Authors y Adobe", "Noto Sans, by The Noto Project Authors and Adobe"), 28f, HudPainter.Bone);
+            Line(628f, Loc.T("Todas, con licencia SIL Open Font License 1.1", "All under the SIL Open Font License 1.1"), 22f, dim);
+            Line(696f, Loc.T("Hecho con Unity", "Made with Unity"), 28f, HudPainter.Bone);
+            Line(766f, Loc.T("Si alguien de la calle te suena, es una parodia. Nadie de verdad ha posado para esto.", "If someone on the street looks familiar, it's a parody. Nobody real posed for this."), 24f, dim);
+            Line(830f, Loc.T("Y gracias a los 150.000 que pasaban por allí.", "And thanks to the 150,000 who were just passing by."), 28f, HudPainter.Violet, FontStyle.Italic);
             HudPainter.Text(BackRect, Loc.T("Volver", "Back"), 30f * scale, TextAnchor.MiddleCenter, HudPainter.WithAlpha(HudPainter.Bone, alpha));
         }
 
@@ -831,7 +832,9 @@ namespace GranVia.Gameplay
 
             float bright = Mathf.Lerp(0.75f, 1f, lit) * alpha;
             var state = new Rect(card.x + inset, bottom - 54f * u, card.width - 2f * inset, 36f * u);
-            HudPainter.Text(new Rect(state.x, state.y - 64f * u, state.width, 64f * u), city.Name, 50f * scale, TextAnchor.MiddleLeft,
+            float nameSize = 50f * scale;
+            nameSize *= Mathf.Min(1f, state.width / HudPainter.Measure(city.Name, nameSize, FontStyle.Bold).x); // Hay idiomas en los que no cabe.
+            HudPainter.Text(new Rect(state.x, state.y - 64f * u, state.width, 64f * u), city.Name, nameSize, TextAnchor.MiddleLeft,
                 HudPainter.WithAlpha(HudPainter.BoneWarm, bright), FontStyle.Bold);
             HudPainter.Text(state, chosen && _confirming ? Loc.F($"Se borrarán {Deaths(city.Dead)}", $"{Deaths(city.Dead)} will be erased") : State(city), 26f * scale,
                 TextAnchor.MiddleLeft, HudPainter.WithAlpha(chosen && _confirming ? HudPainter.Ember : HudPainter.Bone, bright));

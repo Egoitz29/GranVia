@@ -537,7 +537,8 @@ namespace GranVia.Gameplay
             int hours = total / 3600;
             int minutes = total / 60 % 60;
             int secs = total % 60;
-            return hours > 0 ? $"{hours} h {minutes:00} min" : $"{minutes} min {secs:00} s";
+            string small = (hours > 0 ? minutes : secs).ToString("00");
+            return hours > 0 ? Loc.F($"{hours} h {small} min", $"{hours} h {small} min") : Loc.F($"{minutes} min {small} s", $"{minutes} min {small} s");
         }
 
         // ------------------------------------------------------------ Pantalla

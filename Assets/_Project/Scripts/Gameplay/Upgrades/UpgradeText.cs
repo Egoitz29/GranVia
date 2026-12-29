@@ -41,7 +41,7 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeBranch.Carniceria => Loc.T("Carnicería", "Butchery"),
                 UpgradeBranch.Cosecha => Loc.T("Cosecha", "Harvest"),
                 UpgradeBranch.Aura => "Aura",
-                UpgradeBranch.Arsenal => "Arsenal",
+                UpgradeBranch.Arsenal => Loc.T("Arsenal", "Arsenal"),
                 UpgradeBranch.CuerpoACuerpo => Loc.T("Cuerpo a cuerpo", "Melee"),
                 UpgradeBranch.Distancia => Loc.T("A distancia", "Ranged"),
                 UpgradeBranch.Magia => Loc.T("Magia", "Magic"),
@@ -212,7 +212,7 @@ namespace GranVia.Gameplay.Upgrades
             if (boomerang)
             {
                 Line(text, Loc.T("Guadaña", "Scythe"), Loc.T("errante (Q)", "wandering (Q)")
-                    + $" {F(Lab.ScytheBoomerang.ReachAt((int)upgrades.GetStat(UpgradeStat.ScytheBoomerang)), "0")} m");
+                    + " " + Meters(F(Lab.ScytheBoomerang.ReachAt((int)upgrades.GetStat(UpgradeStat.ScytheBoomerang)), "0")));
             }
 
             float hand = upgrades.GetStat(UpgradeStat.HandVictims);
@@ -228,7 +228,7 @@ namespace GranVia.Gameplay.Upgrades
             float mark = upgrades.GetStat(UpgradeStat.ContagionChance);
             if (mark > 0f)
             {
-                Line(text, Loc.T("Marca", "Mark"), $"{F(100f * mark, "0")}{Loc.T(" %", "%")} · {F(upgrades.GetStat(UpgradeStat.ContagionRadius), "0.0")} m");
+                Line(text, Loc.T("Marca", "Mark"), $"{F(100f * mark, "0")}{Loc.T(" %", "%")} · {Meters(F(upgrades.GetStat(UpgradeStat.ContagionRadius), "0.0"))}");
             }
 
             float cursed = upgrades.GetStat(UpgradeStat.CursedRounds);
@@ -250,7 +250,7 @@ namespace GranVia.Gameplay.Upgrades
             if (shadow > 0f)
             {
                 string shadowCooldown = F(upgrades.GetStat(UpgradeStat.ShadowCooldown) * upgrades.GetStat(UpgradeStat.MagicWait), "0");
-                Line(text, Loc.T("Sombra", "Shadow"), $"{F(shadow, "0")} s · {F(upgrades.GetStat(UpgradeStat.ShadowRadius) + upgrades.GetStat(UpgradeStat.MagicPower), "0")} m"
+                Line(text, Loc.T("Sombra", "Shadow"), $"{Seconds(F(shadow, "0"))} · {Meters(F(upgrades.GetStat(UpgradeStat.ShadowRadius) + upgrades.GetStat(UpgradeStat.MagicPower), "0"))}"
                                                       + Loc.F($" · recarga {shadowCooldown} s", $" · cooldown {shadowCooldown} s"));
             }
 
@@ -283,7 +283,7 @@ namespace GranVia.Gameplay.Upgrades
                 : string.Empty;
             if (guns.Length > 0)
             {
-                Line(text, "Arsenal", guns.TrimStart(' ', '·'));
+                Line(text, Loc.T("Arsenal", "Arsenal"), guns.TrimStart(' ', '·'));
             }
 
             float speed = upgrades.GetStat(UpgradeStat.MoveSpeed);
@@ -294,6 +294,10 @@ namespace GranVia.Gameplay.Upgrades
 
             return text.ToString().TrimEnd('\n');
         }
+
+        private static string Meters(string value) => Loc.F($"{value} m", $"{value} m");
+
+        private static string Seconds(string value) => Loc.F($"{value} s", $"{value} s");
 
         private static void Line(StringBuilder text, string label, string value)
         {

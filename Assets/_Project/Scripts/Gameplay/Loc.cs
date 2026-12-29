@@ -14,6 +14,10 @@ namespace GranVia.Gameplay
         German = 3,
         BrazilianPortuguese = 4,
         SimplifiedChinese = 5,
+        Russian = 6,
+        Japanese = 7,
+        Korean = 8,
+        Polish = 9,
     }
 
     /// <summary>
@@ -41,9 +45,9 @@ namespace GranVia.Gameplay
                 Code = code;
                 Culture = (CultureInfo)CultureInfo.GetCultureInfo(culture).Clone();
                 Column = column;
-                if (culture == "fr-FR")
+                if (culture == "fr-FR" || culture == "ru-RU" || culture == "pl-PL")
                 {
-                    Culture.NumberFormat.NumberGroupSeparator = "\u00A0"; // El suyo (U+202F) no está en las letras del juego.
+                    Culture.NumberFormat.NumberGroupSeparator = "\u00A0"; // Un espacio que no parte el renglón; el U+202F que usan algunos no está en las letras del juego.
                 }
             }
         }
@@ -57,6 +61,10 @@ namespace GranVia.Gameplay
             new Info("Deutsch", "DE", "de-DE", 2),
             new Info("Português (Brasil)", "PT", "pt-BR", 3),
             new Info("简体中文", "中文", "zh-CN", 4),
+            new Info("Русский", "RU", "ru-RU", 5),
+            new Info("日本語", "日本", "ja-JP", 6),
+            new Info("한국어", "한국", "ko-KR", 7),
+            new Info("Polski", "PL", "pl-PL", 8),
         };
 
         private static readonly Dictionary<string, string> Table = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -161,6 +169,14 @@ namespace GranVia.Gameplay
                 case SystemLanguage.Chinese:
                 case SystemLanguage.ChineseSimplified:
                     return GameLanguage.SimplifiedChinese;
+                case SystemLanguage.Russian:
+                    return GameLanguage.Russian;
+                case SystemLanguage.Japanese:
+                    return GameLanguage.Japanese;
+                case SystemLanguage.Korean:
+                    return GameLanguage.Korean;
+                case SystemLanguage.Polish:
+                    return GameLanguage.Polish;
                 default:
                     return GameLanguage.English;
             }

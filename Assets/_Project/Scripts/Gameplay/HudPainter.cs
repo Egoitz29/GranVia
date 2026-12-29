@@ -223,13 +223,13 @@ namespace GranVia.Gameplay
         public static Vector2 Measure(string text, float size, FontStyle font = FontStyle.Normal)
         {
 #if !UNITY_EDITOR // En el editor IMGUI mide con otro generador, que redondea: ahí se le pregunta a él, para que nada cambie de sitio.
-            if (!string.IsNullOrEmpty(text) && HudText.Measure(text, FontSize(size), GameFonts.For(font), out Vector2 extent))
+            if (!string.IsNullOrEmpty(text) && HudText.Measure(text, FontSize(size), GameFonts.For(font, text), out Vector2 extent))
             {
                 return extent;
             }
 #endif
 
-            GUIStyle style = Style(size, font, TextAnchor.UpperLeft);
+            GUIStyle style = Style(size, font, TextAnchor.UpperLeft, text);
             MeasureContent.text = text;
             return style.CalcSize(MeasureContent);
         }
@@ -246,12 +246,12 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            if (Event.current.type != EventType.Repaint || HudText.Draw(rect, text, FontSize(size), anchor, color, GameFonts.For(font), shadow, Unit))
+            if (Event.current.type != EventType.Repaint || HudText.Draw(rect, text, FontSize(size), anchor, color, GameFonts.For(font, text), shadow, Unit))
             {
                 return;
             }
 
-            GUIStyle style = Style(size, font, anchor);
+            GUIStyle style = Style(size, font, anchor, text);
             float u = Unit;
             float o = Mathf.Max(1f, 1.1f * u);
             var drop = new Vector2(1.2f * u, 2f * u);
@@ -272,7 +272,7 @@ namespace GranVia.Gameplay
             GUI.Label(rect, text, style);
         }
 
-        private static GUIStyle Style(float size, FontStyle font, TextAnchor anchor)
+        private static GUIStyle Style(float size, FontStyle font, TextAnchor anchor, string text)
         {
             _style ??= new GUIStyle(GUI.skin.label)
             {
@@ -284,7 +284,7 @@ namespace GranVia.Gameplay
             };
 
             // Cada estilo es su propia letra (GameFonts.For): negrita = New Rocker, el resto Grenze.
-            _style.font = GameFonts.For(font);
+            _style.font = GameFonts.For(font, text);
             _style.fontStyle = FontStyle.Normal;
             _style.fontSize = FontSize(size);
             _style.alignment = anchor;

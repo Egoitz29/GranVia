@@ -33,6 +33,9 @@ namespace GranVia.Gameplay
         private const int AtlasPadding = 9;
         private const int AtlasSize = 1024;
 
+        /// <summary>El de las Noto: del chino, el japonés y el coreano salen cientos de dibujos distintos.</summary>
+        private const int NotoAtlasSize = 2048;
+
         /// <summary>Lo que sobresale cada letra por los lados, en puntos del atlas: ahí cae el borde suave.</summary>
         private const float QuadPadding = 6f;
 
@@ -75,6 +78,7 @@ namespace GranVia.Gameplay
         private sealed class Face
         {
             public Font Font;
+            public int AtlasSize;
             public FontAsset Asset;
             public Material Material;
             public float PointSize, Scale, Ascent, Descent;
@@ -434,7 +438,8 @@ namespace GranVia.Gameplay
                 Application.quitting += Release;
             }
 
-            FontAsset asset = FontAsset.CreateFontAsset(font, SamplingSize, AtlasPadding, GlyphRenderMode.SDFAA, AtlasSize, AtlasSize);
+            int atlasSize = GameFonts.IsNoto(font) ? NotoAtlasSize : AtlasSize;
+            FontAsset asset = FontAsset.CreateFontAsset(font, SamplingSize, AtlasPadding, GlyphRenderMode.SDFAA, atlasSize, atlasSize);
             if (asset != null && asset.material != null)
             {
                 asset.hideFlags = asset.material.hideFlags = asset.atlasTextures[0].hideFlags = HideFlags.DontSave;
@@ -449,7 +454,7 @@ namespace GranVia.Gameplay
                 FaceInfo info = asset.faceInfo;
                 face = new Face
                 {
-                    Font = font, Asset = asset, Material = asset.material,
+                    Font = font, AtlasSize = atlasSize, Asset = asset, Material = asset.material,
                     PointSize = info.pointSize, Scale = info.scale, Ascent = info.ascentLine, Descent = info.descentLine,
                 };
                 MeasureKerning(face, Figures());
@@ -507,8 +512,8 @@ namespace GranVia.Gameplay
                     Width = metrics.width,
                     Height = metrics.height,
                     Advance = metrics.horizontalAdvance,
-                    UvMin = new Vector2(cell.x - QuadPadding, cell.y - QuadPadding) / AtlasSize,
-                    UvMax = new Vector2(cell.x + cell.width + QuadPadding, cell.y + cell.height + QuadPadding) / AtlasSize,
+                    UvMin = new Vector2(cell.x - QuadPadding, cell.y - QuadPadding) / face.AtlasSize,
+                    UvMax = new Vector2(cell.x + cell.width + QuadPadding, cell.y + cell.height + QuadPadding) / face.AtlasSize,
                 });
             }
 

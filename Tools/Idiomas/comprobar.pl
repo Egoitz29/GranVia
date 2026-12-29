@@ -43,7 +43,7 @@ find({ no_chdir => 1, wanted => sub {
 } }, 'Assets/_Project/Scripts/Gameplay');
 
 my $options = slurp('Assets/_Project/Scripts/Gameplay/GraphicsOptions.cs');
-while ($options =~ /new Level\("[^"]*", "([^"]*)"|new Entry\("[^"]*", "([^"]*)",\s*"[^"]*",\s*"([^"]*)"/g) { $used{$_} //= 'GraphicsOptions.cs' for grep { defined && /[A-Za-z]{2}/ } $1, $2, $3; }
+while ($options =~ /new Level\("[^"]*", "([^"]*)"|new Entry\("[^"]*", "([^"]*)",\s*"[^"]*",\s*"([^"]*)"/g) { $used{$_} //= 'GraphicsOptions.cs' for grep { defined  && /[A-Za-z]{2}| m$/ } $1, $2, $3; }
 
 for my $asset (glob 'Assets/_Project/ScriptableObjects/UpgradesLab/*.asset') {
     my $s = slurp($asset);
@@ -56,10 +56,10 @@ for my $asset (glob 'Assets/_Project/ScriptableObjects/UpgradesLab/*.asset') {
 for (split /\n/, slurp('Assets/_Project/Resources/Idiomas.txt')) {
     next if /^#/ || !length;
     my @cells = split /\|/, $_, -1;
-    if (@cells != 5) { print "COLUMNAS (" . @cells . "): $_\n"; $bad++; next; }
+    if (@cells != 9) { print "COLUMNAS (" . @cells . "): $_\n"; $bad++; next; }
     print "REPETIDO: $cells[0]\n" and $bad++ if $rows{$cells[0]}++;
     my $want = join ',', sort $cells[0] =~ /\{\d+\}/g;
-    for my $c (1 .. 4) {
+    for my $c (1 .. 8) {
         print "VACÍO ($c): $cells[0]\n" and $bad++ unless length $cells[$c];
         print "DATOS ($c): $cells[0]\n" and $bad++ if $want ne join ',', sort $cells[$c] =~ /\{\d+\}/g;
     }

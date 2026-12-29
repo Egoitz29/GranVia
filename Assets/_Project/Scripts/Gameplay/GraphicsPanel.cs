@@ -291,14 +291,14 @@ namespace GranVia.Gameplay
             return _lines;
         }
 
-        /// <summary>El texto en los trozos por los que se puede partir: por palabras (con su espacio delante) y, en chino, letra a letra, sin dejar un signo al empezar renglón.</summary>
+        /// <summary>El texto en los trozos por los que se puede partir: por palabras (con su espacio delante) y, en chino y japonés, letra a letra, sin dejar un signo al empezar renglón.</summary>
         private static IEnumerable<string> Pieces(string text)
         {
             int start = 0;
             for (int i = 1; i < text.Length; i++)
             {
-                bool chinese = text[i] >= '\u2E80' || text[i - 1] >= '\u2E80';
-                if (text[i] == ' ' || (chinese && text[i - 1] != '“' && text[i - 1] != '（' && "，。；：、？！”）".IndexOf(text[i]) < 0))
+                bool loose = Loose(text[i]) || Loose(text[i - 1]);
+                if (text[i] == ' ' || (loose && "“（「".IndexOf(text[i - 1]) < 0 && "，。；：、？！”）」ーぁぃぅぇぉっゃゅょァィゥェォッャュョ".IndexOf(text[i]) < 0))
                 {
                     yield return text.Substring(start, i - start);
                     start = i;
@@ -307,6 +307,9 @@ namespace GranVia.Gameplay
 
             yield return text.Substring(start);
         }
+
+        /// <summary>Letra china o japonesa, que se puede separar de la siguiente. El coreano (desde U+AC00) sí lleva espacios.</summary>
+        private static bool Loose(char letter) => letter >= '\u2E80' && (letter < '\uAC00' || letter > '\uD7A3');
 
         // ------------------------------------------------------------ Dibujo
 

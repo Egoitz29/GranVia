@@ -306,7 +306,7 @@ namespace GranVia.Gameplay
             if (card.SecondsText == null || seconds != card.Seconds)
             {
                 card.Seconds = seconds;
-                card.SecondsText = $"{seconds} s";
+                card.SecondsText = Loc.F($"{seconds} s", $"{seconds} s");
             }
 
             return card.SecondsText;
