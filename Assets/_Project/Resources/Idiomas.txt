@@ -1,0 +1,449 @@
+# Traducciones del juego (Loc.cs). Una línea por texto: inglés|francés|alemán|portugués de Brasil|chino simplificado
+# El inglés tiene que ser idéntico al del código, espacios incluidos. {0}, {1}… son los datos. Vacío = se lee en inglés.
+# Para ver qué falta: perl Tools/Idiomas/comprobar.pl
+# --- Armas y poderes
+Call it back|Rappelle-la|Ruf sie zurück|Chame de volta|召回
+Shadow|Ombre|Schatten|Sombra|暗影
+Grenade|Grenade|Granate|Granada|手雷
+Cold Breath|Souffle glacé|Eisiger Hauch|Sopro gélido|寒冰吐息
+Danse Macabre|Danse macabre|Totentanz|Dança macabra|死亡之舞
+Black Wave|Vague noire|Schwarze Welle|Onda negra|黑潮
+Final Hour|Heure finale|Letzte Stunde|Hora final|最后时刻
+Wandering Scythe|Faux errante|Wandernde Sense|Foice errante|游荡之镰
+Wandering scythe|Faux errante|Wandernde Sense|Foice errante|游荡之镰
+Grenade launcher|Lance-grenades|Granatwerfer|Lança-granadas|榴弹发射器
+Submachine gun|Mitraillette|Maschinenpistole|Submetralhadora|冲锋枪
+Pistol|Pistolet|Pistole|Pistola|手枪
+Overheated|Surchauffe|Überhitzt|Superaquecida|过热
+Chainsaw|Tronçonneuse|Kettensäge|Motosserra|电锯
+Knife|Couteau|Messer|Faca|匕首
+Scythe|Faux|Sense|Foice|镰刀
+Hand|Main|Hand|Mão|手
+Soul magnet|Aimant à âmes|Seelenmagnet|Ímã de almas|灵魂磁石
+Plague staff|Bâton de peste|Peststab|Cajado da peste|瘟疫法杖
+Dance bell|Cloche de la danse|Tanzglocke|Sino da dança|舞蹈之钟
+No weapons|Aucune arme|Keine Waffen|Sem armas|没有武器
+Unlocked in the tree|À débloquer dans l’arbre|Im Baum freischalten|Desbloqueie na árvore|在技能树中解锁
+# --- Mandos y teclas
+[Click]|[Clic]|[Klick]|[Clique]|[左键]
+[Enter]|[Entrée]|[Enter]|[Enter]|[Enter]
+[Left stick]|[Stick gauche]|[Linker Stick]|[Analógico esq.]|[左摇杆]
+[Press it]|[Appuyer dessus]|[Drücken]|[Pressione-o]|[按下]
+Square|Carré|Quadrat|Quadrado|方块键
+Triangle|Triangle|Dreieck|Triângulo|三角键
+Circle|Rond|Kreis|Círculo|圆圈键
+Walk|Marcher|Gehen|Andar|行走
+Left stick|Stick gauche|Linker Stick|Analógico esquerdo|左摇杆
+Run|Courir|Rennen|Correr|奔跑
+Shift|Maj|Umschalt|Shift|Shift
+Press the left stick|Appuyer sur le stick gauche|Linken Stick drücken|Pressionar o analógico esquerdo|按下左摇杆
+Look|Regarder|Umsehen|Olhar|视角
+Mouse|Souris|Maus|Mouse|鼠标
+Right stick|Stick droit|Rechter Stick|Analógico direito|右摇杆
+Attack|Attaquer|Angreifen|Atacar|攻击
+Click|Clic|Klick|Clique|左键
+Reload|Recharger|Nachladen|Recarregar|装弹
+Choose a weapon|Choisir une arme|Waffe wählen|Escolher arma|选择武器
+Hold E, or 1 to 8|Maintenir E, ou 1 à 8|E halten oder 1 bis 8|Segurar E, ou 1 a 8|按住 E，或 1 至 8
+Hold {0}|Maintenir {0}|{0} halten|Segurar {0}|按住 {0}
+Next weapon of that kind|Autre arme du même type|Nächste Waffe dieser Art|Outra arma do mesmo tipo|切换同类武器
+E and mouse wheel|E et molette|E und Mausrad|E e roda do mouse|E 加滚轮
+{0} and D-pad|{0} et croix|{0} und Steuerkreuz|{0} e direcional|{0} 加方向键
+Right click|Clic droit|Rechtsklick|Clique direito|右键
+D-pad up|Croix haut|Steuerkreuz oben|Direcional para cima|方向键上
+D-pad right|Croix droite|Steuerkreuz rechts|Direcional para a direita|方向键右
+D-pad down|Croix bas|Steuerkreuz unten|Direcional para baixo|方向键下
+D-pad left|Croix gauche|Steuerkreuz links|Direcional para a esquerda|方向键左
+Upgrade tree|Arbre d’améliorations|Upgrade-Baum|Árvore de melhorias|技能树
+Pause|Pause|Pause|Pausa|暂停
+Controls|Commandes|Steuerung|Controles|操作
+Keyboard and mouse|Clavier et souris|Tastatur und Maus|Teclado e mouse|键盘和鼠标
+Controller|Manette|Controller|Controle|手柄
+Back|Retour|Zurück|Voltar|返回
+# --- La Lista
+souls|âmes|Seelen|almas|灵魂
+THE LIST|La Liste|Die Liste|A Lista|名单
+in a row|d’affilée|in Folge|seguidas|连续
+DONE|Accompli|Erledigt|Cumprido|完成
+MISSED|Manqué|Verpasst|Perdido|错过
+Harvest|Moisson|Ernte|Colheita|收割
+urgent order from down below|commande urgente d’en bas|dringender Auftrag von unten|pedido urgente lá de baixo|来自地下的加急订单
+Reap {0} before the hourglass empties|Fauche {0} personnes avant que le sablier se vide|Ernte {0}, bevor die Sanduhr abläuft|Ceife {0} antes que a ampulheta se esvazie|在沙漏流尽前收割 {0} 人
+too many people waiting around|trop de gens qui attendent|zu viele Leute, die herumstehen|tem gente demais esperando|等在这里的人太多了
+Reap {0} at that spot|Fauche {0} personnes à cet endroit|Ernte {0} an diesem Ort|Ceife {0} nesse lugar|在那里收割 {0} 人
+Spread the word|Fais passer le mot|Sag es weiter|Espalhe a notícia|广而告之
+magic rubs off on those nearby|la magie déteint sur les voisins|Magie färbt auf die Nachbarn ab|a magia pega em quem está perto|魔法会沾染旁人
+Have {0} infected fall to the mark|Fais tomber {0} infectés par la marque|Lass {0} Infizierte durch das Mal fallen|Faça {0} infectados caírem pela marca|让 {0} 名感染者死于印记
+# --- Partida
+In the full game|Dans le jeu complet|In der Vollversion|No jogo completo|完整版内容
+Click to look around with the mouse|Clique pour regarder avec la souris|Klicken, um dich mit der Maus umzusehen|Clique para olhar com o mouse|点击后用鼠标转动视角
+[Tab] pick your first upgrade|[Tab] choisis ta première amélioration|[Tab] wähle dein erstes Upgrade|[Tab] escolha sua primeira melhoria|[Tab] 选择你的第一个强化
+[Click] reap someone up close   |[Clic] faucher quelqu’un de près   |[Klick] jemanden aus der Nähe ernten   |[Clique] ceifar alguém de perto   |[左键] 近距离收割一人   
+[E] weapons   [Esc] pause|[E] armes   [Esc] pause|[E] Waffen   [Esc] Pause|[E] armas   [Esc] pausa|[E] 武器   [Esc] 暂停
+[E] weapons   [Tab] upgrades   [Esc] pause|[E] armes   [Tab] améliorations   [Esc] pause|[E] Waffen   [Tab] Upgrades   [Esc] Pause|[E] armas   [Tab] melhorias   [Esc] pausa|[E] 武器   [Tab] 强化   [Esc] 暂停
+[E] weapons   [Tab] upgrades   [WASD] walk   [Shift] run   [Esc] pause|[E] armes   [Tab] améliorations   [WASD] marcher   [Shift] courir   [Esc] pause|[E] Waffen   [Tab] Upgrades   [WASD] gehen   [Shift] rennen   [Esc] Pause|[E] armas   [Tab] melhorias   [WASD] andar   [Shift] correr   [Esc] pausa|[E] 武器   [Tab] 强化   [WASD] 行走   [Shift] 奔跑   [Esc] 暂停
+[WASD] walk   [Shift] run   [Esc] pause|[WASD] marcher   [Shift] courir   [Esc] pause|[WASD] gehen   [Shift] rennen   [Esc] Pause|[WASD] andar   [Shift] correr   [Esc] pausa|[WASD] 行走   [Shift] 奔跑   [Esc] 暂停
+[WASD] walk   [Shift] run   [Tab] upgrades   [Esc] pause|[WASD] marcher   [Shift] courir   [Tab] améliorations   [Esc] pause|[WASD] gehen   [Shift] rennen   [Tab] Upgrades   [Esc] Pause|[WASD] andar   [Shift] correr   [Tab] melhorias   [Esc] pausa|[WASD] 行走   [Shift] 奔跑   [Tab] 强化   [Esc] 暂停
+[Click] hold to keep swinging   |[Clic] maintenir pour enchaîner les coups   |[Klick] halten, um weiterzuschlagen   |[Clique] segure para golpear sem parar   |[左键] 按住连续挥砍   
+[Click] swing   |[Clic] donner un coup   |[Klick] zuschlagen   |[Clique] golpear   |[左键] 挥砍   
+[Click] hold to fire   [R] swap the box   |[Clic] maintenir pour tirer   [R] changer la caisse   |[Klick] halten zum Feuern   [R] Kasten wechseln   |[Clique] segure para atirar   [R] trocar a caixa   |[左键] 按住射击   [R] 更换弹箱   
+[Click] fire a grenade   [R] reload   |[Clic] tirer une grenade   [R] recharger   |[Klick] Granate abfeuern   [R] nachladen   |[Clique] disparar uma granada   [R] recarregar   |[左键] 发射榴弹   [R] 装弹   
+[Click] hold to stab   |[Clic] maintenir pour poignarder   |[Klick] halten zum Zustechen   |[Clique] segure para esfaquear   |[左键] 按住连刺   
+[Click] stab   |[Clic] poignarder   |[Klick] zustechen   |[Clique] esfaquear   |[左键] 刺击   
+[Click] cast   |[Clic] lancer   |[Klick] wirken   |[Clique] lançar   |[左键] 施放   
+[Click] shoot   [R] reload   |[Clic] tirer   [R] recharger   |[Klick] schießen   [R] nachladen   |[Clique] atirar   [R] recarregar   |[左键] 射击   [R] 装弹   
+[Click] reap   |[Clic] faucher   |[Klick] ernten   |[Clique] ceifar   |[左键] 收割   
+worst|pire|Maximum|pior|最差
+Souls|Âmes|Seelen|Almas|灵魂
+Dead|Morts|Tote|Mortos|死亡
+One left, {0} m away|Il en reste un, à {0} m|Einer übrig, {0} m entfernt|Falta um, a {0} m|只剩一人，距离 {0} 米
+{0} left, the nearest {1} m away|Il en reste {0}, le plus proche à {1} m|Noch {0}, der nächste {1} m entfernt|Faltam {0}, o mais próximo a {1} m|还剩 {0} 人，最近的距离 {1} 米
+# --- Final
+Time|Temps|Zeit|Tempo|时间
+Souls collected|Âmes récoltées|Gesammelte Seelen|Almas coletadas|收集的灵魂
+By your hand|De ta main|Durch deine Hand|Pelas suas mãos|死于你手
+By the mark|Par la marque|Durch das Mal|Pela marca|死于印记
+Biggest massacre|Plus grand massacre|Größtes Massaker|Maior massacre|最大屠杀
+in one second|en une seconde|in einer Sekunde|em um segundo|一秒之内
+Soul streak|Série d’âmes|Seelenserie|Sequência de almas|灵魂连击
+Upgrade levels|Niveaux d’amélioration|Upgrade-Stufen|Níveis de melhoria|强化等级
+A quarter of the city|Un quart de la ville|Ein Viertel der Stadt|Um quarto da cidade|四分之一座城
+Half the city|La moitié de la ville|Die halbe Stadt|Metade da cidade|半座城
+Three quarters|Trois quarts|Drei Viertel|Três quartos|四分之三座城
+The whole city|Toute la ville|Die ganze Stadt|A cidade inteira|整座城
+Midnight|Minuit|Mitternacht|Meia-noite|午夜
+The night has only just begun.|La nuit ne fait que commencer.|Die Nacht hat gerade erst begonnen.|A noite está só começando.|夜晚才刚刚开始。
+{0} souls. Not a single one left standing.|{0} âmes. Plus une seule debout.|{0} Seelen. Keine einzige steht mehr.|{0} almas. Nenhuma ficou de pé.|{0} 个灵魂，无一幸存。
+[Enter] start again from scratch|[Entrée] recommencer de zéro|[Enter] ganz von vorn beginnen|[Enter] recomeçar do zero|[Enter] 从头开始
+Start again|Recommencer|Von vorn beginnen|Recomeçar|重新开始
+Keep wandering|Continuer à flâner|Weiter umherstreifen|Continuar vagando|继续游荡
+Add to your wishlist|Ajouter à ta liste de souhaits|Auf die Wunschliste|Pôr na lista de desejos|加入愿望单
+Main menu|Menu principal|Hauptmenü|Menu principal|主菜单
+This is where the demo ends. Starting again is from scratch, with no souls or upgrades.|La démo s’arrête ici. Si tu recommences, c’est de zéro, sans âmes ni améliorations.|Hier endet die Demo. Ein Neustart beginnt bei null, ohne Seelen und Upgrades.|A demo termina aqui. Se recomeçar, é do zero, sem almas nem melhorias.|试玩版到此结束。重新开始将从零起步，没有灵魂也没有强化。
+You start from scratch, with no souls or upgrades. If you keep wandering, the street stays empty and dark, and [Enter] starts again.|Tu repars de zéro, sans âmes ni améliorations. Si tu continues à flâner, la rue reste vide et sombre, et [Entrée] recommence.|Du beginnst bei null, ohne Seelen und Upgrades. Streifst du weiter umher, bleibt die Straße leer und dunkel, und [Enter] beginnt von vorn.|Você começa do zero, sem almas nem melhorias. Se continuar vagando, a rua fica vazia e escura, e [Enter] recomeça.|将从零起步，没有灵魂也没有强化。若继续游荡，街道将一直空荡漆黑，按 [Enter] 可重新开始。
+Next map|Carte suivante|Nächste Karte|Próximo mapa|下一张地图
+On the next map you pick up where you left off. This city stays saved as it is.|Sur la carte suivante, tu reprends où tu en étais. Cette ville reste sauvegardée telle quelle.|Auf der nächsten Karte machst du dort weiter, wo du aufgehört hast. Diese Stadt bleibt gespeichert, wie sie ist.|No próximo mapa você continua de onde parou. Esta cidade fica salva como está.|下一张地图会从你上次离开处继续。这座城市会原样保存。
+The next map also starts from scratch. This city stays saved as it is.|La carte suivante commence aussi de zéro. Cette ville reste sauvegardée telle quelle.|Auch die nächste Karte beginnt bei null. Diese Stadt bleibt gespeichert, wie sie ist.|O próximo mapa também começa do zero. Esta cidade fica salva como está.|下一张地图同样从零开始。这座城市会原样保存。
+# --- Mapas y carga
+Gran Vía|Gran Vía|Gran Vía|Gran Vía|格兰大道
+Champs-Élysées|Champs-Élysées|Champs-Élysées|Champs-Élysées|香榭丽舍大街
+Times Square|Times Square|Times Square|Times Square|时代广场
+The Gran Vía sleeps|La Gran Vía dort|Die Gran Vía schläft|A Gran Vía dorme|格兰大道沉睡了
+The Champs-Élysées sleep|Les Champs-Élysées dorment|Die Champs-Élysées schlafen|A Champs-Élysées dorme|香榭丽舍沉睡了
+Times Square sleeps|Times Square dort|Der Times Square schläft|A Times Square dorme|时代广场沉睡了
+Quite a crowd today. For now.|Il y a foule aujourd’hui. Pour l’instant.|Viel los heute. Noch.|Quanta gente hoje. Por enquanto.|今天人真多。暂时而已。
+No one is expecting you. They never are.|Personne ne t’attend. Jamais.|Niemand erwartet dich. Wie immer.|Ninguém está esperando você. Nunca está.|没有人在等你。从来没有。
+They all had plans for tomorrow.|Ils avaient tous des projets pour demain.|Sie alle hatten Pläne für morgen.|Todos tinham planos para amanhã.|他们明天都有安排。
+No rush. They aren't going anywhere.|Rien ne presse. Ils ne vont nulle part.|Keine Eile. Sie gehen nirgendwohin.|Sem pressa. Eles não vão a lugar nenhum.|别着急。他们哪儿也去不了。
+It's only work. A lot of work.|Ce n’est que du travail. Beaucoup de travail.|Es ist nur Arbeit. Viel Arbeit.|É só trabalho. Muito trabalho.|只是工作罢了。很多工作。
+One after another, until it's done.|L’un après l’autre, jusqu’au dernier.|Einer nach dem anderen, bis zum letzten.|Um atrás do outro, até acabar.|一个接一个，直到结束。
+Filling the street…|La rue se remplit…|Die Straße füllt sich…|Enchendo a rua…|街道正在涌入人群…
+# --- Menús
+Credits|Crédits|Mitwirkende|Créditos|制作人员
+A game by|Un jeu de|Ein Spiel von|Um jogo de|制作
+Egoitz and Mikel|Egoitz et Mikel|Egoitz und Mikel|Egoitz e Mikel|Egoitz 和 Mikel
+Typefaces|Polices|Schriften|Fontes|字体
+New Rocker, by Pablo Impallari, Brenda Gallo and Rodrigo Fuenzalida|New Rocker, de Pablo Impallari, Brenda Gallo et Rodrigo Fuenzalida|New Rocker von Pablo Impallari, Brenda Gallo und Rodrigo Fuenzalida|New Rocker, de Pablo Impallari, Brenda Gallo e Rodrigo Fuenzalida|New Rocker，作者：Pablo Impallari、Brenda Gallo、Rodrigo Fuenzalida
+Grenze, by The Grenze Project Authors (Omnibus-Type)|Grenze, de The Grenze Project Authors (Omnibus-Type)|Grenze von The Grenze Project Authors (Omnibus-Type)|Grenze, de The Grenze Project Authors (Omnibus-Type)|Grenze，作者：The Grenze Project Authors (Omnibus-Type)
+Both under the SIL Open Font License 1.1|Toutes deux sous licence SIL Open Font License 1.1|Beide unter der SIL Open Font License 1.1|Ambas sob a licença SIL Open Font License 1.1|均采用 SIL Open Font License 1.1 许可
+Made with Unity|Réalisé avec Unity|Erstellt mit Unity|Feito com Unity|使用 Unity 制作
+If someone on the street looks familiar, it's a parody. Nobody real posed for this.|Si quelqu’un dans la rue te dit quelque chose, c’est une parodie. Personne n’a vraiment posé.|Kommt dir jemand auf der Straße bekannt vor, ist es eine Parodie. Niemand Echtes hat dafür posiert.|Se alguém na rua parecer familiar, é uma paródia. Ninguém de verdade posou para isto.|如果街上有人看着眼熟，那是恶搞。没有真人为此出镜。
+And thanks to the 150,000 who were just passing by.|Et merci aux 150 000 qui ne faisaient que passer.|Und danke an die 150.000, die nur zufällig vorbeikamen.|E obrigado aos 150.000 que só estavam passando.|也感谢那 15 万位恰好路过的人。
+Choose a city|Choisis une ville|Wähle eine Stadt|Escolha uma cidade|选择城市
+{0} will be erased|À effacer : {0}|Wird gelöscht: {0}|Será apagado: {0}|将清除：{0}
+1 dead|1 mort|1 Toter|1 morto|死亡 1 人
+{0} dead|{0} morts|{0} Tote|{0} mortos|死亡 {0} 人
+<1%|<1 %|<1 %|<1%|<1%
+{0}%|{0} %|{0} %|{0}%|{0}%
+Everyone alive|Tous vivants|Alle am Leben|Todos vivos|全员存活
+Nobody left|Plus personne|Niemand mehr da|Não resta ninguém|无人幸存
+Continue|Continuer|Fortsetzen|Continuar|继续
+Play|Jouer|Spielen|Jogar|开始游戏
+Settings|Réglages|Einstellungen|Ajustes|设置
+Quit|Quitter|Beenden|Sair|退出
+Start|Commencer|Beginnen|Começar|开始
+Start over|Repartir de zéro|Neu beginnen|Começar do zero|从头开始
+Erase and start|Effacer et commencer|Löschen und beginnen|Apagar e começar|清除并开始
+Keep it|Garder la partie|Behalten|Deixar como está|保留存档
+Resume|Reprendre|Weiter|Continuar|继续
+Quit game|Quitter le jeu|Spiel beenden|Sair do jogo|退出游戏
+Paused|Pause|Pause|Pausa|暂停
+Your game is saved when you quit|La partie est sauvegardée quand tu quittes|Beim Beenden wird gespeichert|O jogo é salvo ao sair|退出时会自动保存
+Save deleted: next time you press Play you start from scratch|Sauvegarde effacée : la prochaine partie commence de zéro|Spielstand gelöscht: Das nächste Spiel beginnt bei null|Jogo salvo apagado: a próxima partida começa do zero|存档已删除：下次将从头开始
+The upgrade tree has changed: your souls are back|L’arbre d’améliorations a changé : tu as récupéré tes âmes|Der Upgrade-Baum hat sich geändert: Du hast deine Seelen zurück|A árvore de melhorias mudou: você recuperou suas almas|技能树已更新：你的灵魂已返还
+You pick up where you left off in the demo|Tu reprends où tu en étais dans la démo|Du machst dort weiter, wo die Demo aufgehört hat|Você continua de onde parou na demo|从试玩版的进度继续
+Your game was already saved at midnight|La partie a déjà été sauvegardée à minuit|Das Spiel wurde schon um Mitternacht gespeichert|O jogo já foi salvo à meia-noite|游戏已在午夜时保存
+Not saved: nothing new yet and you already have a saved game|Non sauvegardé : rien de nouveau et tu as déjà une partie|Nicht gespeichert: nichts Neues, und es gibt schon einen Spielstand|Não salvo: nada de novo e você já tem um jogo salvo|未保存：没有新进度，且已有存档
+Game saved|Partie sauvegardée|Spiel gespeichert|Jogo salvo|游戏已保存
+Could not save|Impossible de sauvegarder|Speichern fehlgeschlagen|Não foi possível salvar|保存失败
+# --- Ajustes
+Master volume|Volume général|Gesamtlautstärke|Volume geral|主音量
+Mouse sensitivity|Sensibilité de la souris|Mausempfindlichkeit|Sensibilidade do mouse|鼠标灵敏度
+Sensitivity|Sensibilité|Empfindlichkeit|Sensibilidade|灵敏度
+Invert vertical look|Inverser la vue verticale|Vertikale Sicht umkehren|Inverter a visão vertical|反转垂直视角
+Aim assist|Aide à la visée|Zielhilfe|Assistência de mira|辅助瞄准
+Vibration|Vibration|Vibration|Vibração|振动
+Field of view|Champ de vision|Sichtfeld|Campo de visão|视野
+Display|Affichage|Anzeige|Tela|显示
+Resolution|Résolution|Auflösung|Resolução|分辨率
+Graphics|Graphismes|Grafik|Gráficos|画面
+Language|Langue|Sprache|Idioma|语言
+Show FPS|Afficher les FPS|FPS anzeigen|Mostrar FPS|显示 FPS
+Blood|Sang|Blut|Sangue|血液
+Fullscreen|Plein écran|Vollbild|Tela cheia|全屏
+Windowed|Fenêtre|Fenster|Janela|窗口
+Yes|Oui|Ja|Sim|是
+No|Non|Nein|Não|否
+Full|Complète|Voll|Completa|完整
+Medium|Moyen|Mittel|Médio|中
+Low|Bas|Niedrig|Baixo|低
+Minimum|Minimum|Minimal|Mínimo|最低
+Custom|Personnalisée|Eigene|Personalizada|自定义
+Quality|Qualité|Qualität|Qualidade|画质
+Eases the graphics card|Soulage la carte graphique|Entlastet die Grafikkarte|Alivia a placa de vídeo|减轻显卡负担
+Eases the processor|Soulage le processeur|Entlastet den Prozessor|Alivia o processador|减轻处理器负担
+Changes everything below at once, except the FPS limit. “Full” is the game as it was meant to look; if it runs slowly, go down one level and try. All of them play exactly the same: the same crowd and the same deaths.|Change d’un coup tout ce qui suit, sauf la limite de FPS. « Complète » est le jeu tel qu’il a été pensé ; s’il rame, descends d’un niveau et essaie. On y joue exactement pareil : la même foule et les mêmes morts.|Ändert alles darunter auf einmal, außer der FPS-Grenze. „Voll“ ist das Spiel, wie es gedacht ist; läuft es langsam, geh eine Stufe tiefer. Es spielt sich überall genau gleich: dieselbe Menge und dieselben Toten.|Muda tudo abaixo de uma vez, menos o limite de FPS. “Completa” é o jogo como foi pensado; se ficar lento, desça um nível e teste. Joga-se igual em todas: a mesma multidão e as mesmas mortes.|一次更改以下所有选项（帧率上限除外）。“完整”是游戏原本的样子；如果运行缓慢，请降一级再试。各档玩法完全相同：同样的人群，同样的死亡。
+Sharpness|Netteté|Schärfe|Nitidez|清晰度
+The game is drawn smaller and then enlarged to fit your screen. This is what helps a modest graphics card the most; in return the picture is a little less sharp.|Le jeu est dessiné plus petit, puis agrandi à ton écran. C’est ce qui soulage le plus une carte graphique modeste ; en échange, l’image est un peu moins nette.|Das Spiel wird kleiner berechnet und dann auf deinen Bildschirm vergrößert. Das hilft einer schwächeren Grafikkarte am meisten; dafür ist das Bild etwas weniger scharf.|O jogo é desenhado menor e ampliado para a sua tela. É o que mais ajuda uma placa de vídeo modesta; em troca, a imagem fica um pouco menos nítida.|游戏以较小尺寸渲染，再放大到你的屏幕。这对普通显卡帮助最大，代价是画面略微模糊。
+Shadows|Ombres|Schatten|Sombras|阴影
+Sun and moon shadows. Lower levels make them coarser and they fade out sooner in the distance. Helps the graphics card and the processor too.|Les ombres du soleil et de la lune. Plus bas, elles sont moins fines et disparaissent plus tôt au loin. Soulage la carte graphique et aussi le processeur.|Schatten von Sonne und Mond. Niedrigere Stufen machen sie gröber, und sie verschwinden früher in der Ferne. Hilft der Grafikkarte und auch dem Prozessor.|As sombras do sol e da lua. Em níveis baixos são menos finas e somem antes ao longe. Ajuda a placa de vídeo e também o processador.|太阳和月亮的阴影。降低后会更粗糙，远处也更早消失。同时减轻显卡和处理器负担。
+High|Élevé|Hoch|Alto|高
+Off|Non|Aus|Não|关闭
+On|Oui|An|Sim|开启
+Smooth edges|Bords lisses|Glatte Kanten|Bordas suaves|平滑边缘
+Removes the jagged steps along the edges of things. “Fast” is almost free, but it leaves the picture a little softer.|Enlève les dents de scie sur les bords. « Rapide » ne coûte presque rien, mais adoucit un peu l’image.|Entfernt die Treppchen an den Kanten. „Schnell“ kostet fast nichts, macht das Bild aber etwas weicher.|Remove o serrilhado das bordas. “Rápido” é quase de graça, mas deixa a imagem um pouco mais suave.|消除物体边缘的锯齿。“快速”几乎没有开销，但画面会稍微变柔。
+Best|Maximum|Maximal|Máximo|最佳
+Fast|Rapide|Schnell|Rápido|快速
+Crowd detail|Détail de la foule|Details der Menge|Detalhe da multidão|人群细节
+How far away people switch to their simpler version. Those next to you always look just as good.|À quelle distance les gens passent à leur version simplifiée. Ceux d’à côté sont toujours aussi beaux.|Ab welcher Entfernung Leute zur einfacheren Version wechseln. Die neben dir sehen immer gleich gut aus.|A que distância as pessoas passam para a versão mais simples. Quem está ao seu lado aparece sempre igual.|人物在多远处切换为简化模型。你身边的人始终同样精细。
+Distant crowd|Foule au loin|Menge in der Ferne|Multidão ao longe|远处人群
+How far away people are drawn. Those beyond are still there, walking and dying, but you won't see them until you get closer.|Jusqu’où les gens sont dessinés. Au-delà, ils sont toujours là, à marcher et à mourir, mais tu ne les vois qu’en t’approchant.|Bis wohin Leute gezeichnet werden. Dahinter sind sie weiter da, gehen und sterben, aber du siehst sie erst aus der Nähe.|Até onde as pessoas são desenhadas. As mais distantes continuam lá, andando e morrendo, mas só aparecem quando você se aproxima.|人物的绘制距离。更远的人仍在那里行走、死去，但靠近后才能看见。
+Clouds|Nuages|Wolken|Nuvens|云
+How finely the clouds are computed. It matters most when you look at the sky.|La finesse de calcul des nuages. Se remarque surtout en regardant le ciel.|Wie fein die Wolken berechnet werden. Fällt vor allem beim Blick in den Himmel auf.|A precisão com que as nuvens são calculadas. Nota-se sobretudo ao olhar para o céu.|云层计算的精细程度。抬头看天空时最明显。
+Glow|Halo|Leuchten|Brilho|辉光
+The halo around bright things: street lamps, shop windows, souls and muzzle flashes.|Le halo autour de ce qui brille : réverbères, vitrines, âmes et tirs.|Der Schein um Helles: Laternen, Schaufenster, Seelen und Mündungsfeuer.|O halo em volta do que brilha: postes, vitrines, almas e disparos.|发光物体周围的光晕：路灯、橱窗、灵魂和枪口火光。
+Street lights|Réverbères actifs|Leuchtende Laternen|Postes que iluminam|路灯照明
+At night, how many lamps really light the street and the crowd. On the rest only the glass glows.|La nuit, combien de réverbères éclairent vraiment la rue et les gens. Pour les autres, seul le verre brille.|Wie viele Laternen nachts Straße und Leute wirklich beleuchten. Bei den übrigen leuchtet nur das Glas.|À noite, quantos postes iluminam de verdade a rua e as pessoas. Nos outros, só o vidro brilha.|夜晚真正照亮街道和人群的路灯数量。其余的只有灯罩发光。
+FPS limit|Limite de FPS|FPS-Grenze|Limite de FPS|帧率上限
+It won't give you more FPS: it keeps them even, and the PC runs cooler, quieter and uses less power. Set it a little below what you usually get.|N’augmente pas les FPS : elle les garde réguliers, et le PC chauffe moins, fait moins de bruit et consomme moins. Mets-la un peu sous ce que tu as d’habitude.|Bringt nicht mehr FPS: Sie bleiben gleichmäßig, und der PC läuft kühler, leiser und sparsamer. Stell sie etwas unter deinen üblichen Wert.|Não dá mais FPS: mantém estáveis, e o PC esquenta menos, faz menos barulho e gasta menos. Deixe um pouco abaixo do que costuma ter.|不会提高帧率，但能让帧率更稳定，电脑更凉、更安静、更省电。建议设得比平时帧率略低。
+None|Aucune|Keine|Nenhum|无
+# --- Árbol de mejoras
+Reaping|Fauche|Ernten|Ceifa|收割
+Butchery|Boucherie|Gemetzel|Carnificina|屠宰
+Melee|Corps à corps|Nahkampf|Corpo a corpo|近战
+Ranged|À distance|Fernkampf|À distância|远程
+Magic|Magie|Magie|Magia|魔法
+Death|La Mort|Der Tod|A Morte|死神
+A single pedestrian|Un seul passant|Ein einzelner Passant|Um só pedestre|仅一名行人
+Radius {0} m|Rayon {0} m|Radius {0} m|Raio {0} m|半径 {0} 米
+Cooldown {0} s|Recharge {0} s|Abklingzeit {0} s|Recarga {0} s|冷却 {0} 秒
+{0} soul per death|{0} âme par mort|{0} Seele pro Tod|{0} alma por morte|每次死亡 {0} 个灵魂
+{0} souls per death|{0} âmes par mort|{0} Seelen pro Tod|{0} almas por morte|每次死亡 {0} 个灵魂
+Hold the click: keeps attacking|Clic maintenu : attaque sans arrêt|Klick halten: greift ununterbrochen an|Segurar o clique: ataca sem parar|按住左键：持续攻击
+One attack per click|Une attaque par clic|Ein Angriff pro Klick|Um ataque por clique|每次点击攻击一次
+No mark|Sans marque|Kein Mal|Sem marca|无印记
+Infects each neighbour: {0}%|Infecte chaque voisin : {0} %|Infiziert jeden Nachbarn: {0} %|Infecta cada vizinho: {0}%|感染身旁每人：{0}%
+Reach {0} m|Portée {0} m|Reichweite {0} m|Alcance {0} m|范围 {0} 米
+They fall in {0}–{1} s|Ils tombent en {0}–{1} s|Sie fallen in {0}–{1} s|Caem em {0}–{1} s|{0}–{1} 秒后倒下
+No aura|Sans aura|Keine Aura|Sem aura|无光环
+{0} m aura|Aura de {0} m|Aura von {0} m|Aura de {0} m|{0} 米光环
+One death every {0} s|Une mort toutes les {0} s|Ein Tod alle {0} s|Uma morte a cada {0} s|每 {0} 秒死亡一人
+No shadow|Sans ombre|Kein Schatten|Sem sombra|无暗影
+Reaps for {0} s|Fauche pendant {0} s|Erntet {0} s lang|Ceifa por {0} s|收割持续 {0} 秒
+{0} m shadow|Ombre de {0} m|Schatten von {0} m|Sombra de {0} m|{0} 米暗影
+Reaps every {0} s|Fauche toutes les {0} s|Erntet alle {0} s|Ceifa a cada {0} s|每 {0} 秒收割一次
+1 victim per pulse|1 victime par pulsation|1 Opfer pro Puls|1 vítima por pulso|每次脉冲 1 人
+{0} victims per pulse|{0} victimes par pulsation|{0} Opfer pro Puls|{0} vítimas por pulso|每次脉冲 {0} 人
+Normal pace|Allure normale|Normales Tempo|Passo normal|正常步速
+Pace +{0}%|Allure +{0} %|Tempo +{0} %|Passo +{0}%|步速 +{0}%
+Pistol: key 2|Pistolet : touche 2|Pistole: Taste 2|Pistola: tecla 2|手枪：按键 2
+No pistol|Sans pistolet|Keine Pistole|Sem pistola|无手枪
+Submachine gun: key 3|Mitraillette : touche 3|Maschinenpistole: Taste 3|Submetralhadora: tecla 3|冲锋枪：按键 3
+No submachine gun|Sans mitraillette|Keine Maschinenpistole|Sem submetralhadora|无冲锋枪
+No grenades|Sans grenades|Keine Granaten|Sem granadas|无手雷
+1 grenade (key G)|1 grenade (touche G)|1 Granate (Taste G)|1 granada (tecla G)|1 枚手雷（按键 G）
+{0} grenades (key G)|{0} grenades (touche G)|{0} Granaten (Taste G)|{0} granadas (tecla G)|{0} 枚手雷（按键 G）
+The bullet stops at the first one|La balle s’arrête au premier|Die Kugel bleibt im Ersten stecken|A bala para no primeiro|子弹止于第一人
+Goes through {0} more|En traverse {0} de plus|Durchschlägt {0} weitere|Atravessa mais {0}|额外穿透 {0} 人
+Normal reload|Recharge normale|Normales Nachladen|Recarga normal|正常装弹
+Reloads {0}% faster|Recharge {0} % plus vite|Lädt {0} % schneller nach|Recarrega {0}% mais rápido|装弹加快 {0}%
+{0} m blast|Explosion de {0} m|Explosion von {0} m|Explosão de {0} m|爆炸范围 {0} 米
+Bursts {0} m · small grenades: {1}|Explose à {0} m · petites grenades : {1}|Explodiert auf {0} m · kleine Granaten: {1}|Explode em {0} m · granadas menores: {1}|爆炸 {0} 米 · 小手雷：{1}
+Ordinary bullets|Balles ordinaires|Gewöhnliche Kugeln|Balas comuns|普通子弹
+Knife: key 6|Couteau : touche 6|Messer: Taste 6|Faca: tecla 6|匕首：按键 6
+No knife|Sans couteau|Kein Messer|Sem faca|无匕首
+Chainsaw: key 5|Tronçonneuse : touche 5|Kettensäge: Taste 5|Motosserra: tecla 5|电锯：按键 5
+No chainsaw|Sans tronçonneuse|Keine Kettensäge|Sem motosserra|无电锯
+Minigun: key 7|Minigun : touche 7|Minigun: Taste 7|Minigun: tecla 7|转轮机枪：按键 7
+No minigun|Sans minigun|Keine Minigun|Sem minigun|无转轮机枪
+Grenade launcher: key 8|Lance-grenades : touche 8|Granatwerfer: Taste 8|Lança-granadas: tecla 8|榴弹发射器：按键 8
+No grenade launcher|Sans lance-grenades|Kein Granatwerfer|Sem lança-granadas|无榴弹发射器
+Soul magnet: key 4|Aimant à âmes : touche 4|Seelenmagnet: Taste 4|Ímã de almas: tecla 4|灵魂磁石：按键 4
+No magnet|Sans aimant|Kein Magnet|Sem ímã|无磁石
+Flies {0} m · size {1}%|Va à {0} m · taille {1} %|Fliegt {0} m · Größe {1} %|Voa {0} m · tamanho {1}%|飞行 {0} 米 · 大小 {1}%
+The scythe stays in your hands|La faux reste dans tes mains|Die Sense bleibt in deinen Händen|A foice não sai das suas mãos|镰刀不会脱手
+The crows don't hunt|Les corbeaux ne chassent pas|Die Krähen jagen nicht|Os corvos não caçam|乌鸦不狩猎
+One hunt every {0} s|Une chasse toutes les {0} s|Eine Jagd alle {0} s|Uma caçada a cada {0} s|每 {0} 秒狩猎一次
+Reaches {0} m · {1} m wide|Va à {0} m · {1} m de large|Reicht {0} m · {1} m breit|Chega a {0} m · {1} m de largura|射程 {0} 米 · 宽 {1} 米
+The flock can't be sent|La nuée ne se lance pas|Der Schwarm lässt sich nicht losschicken|O bando não pode ser lançado|无法派出鸦群
+Up to {0} deaths per breath|Jusqu’à {0} morts par souffle|Bis zu {0} Tote pro Hauch|Até {0} mortes por sopro|每次吐息最多 {0} 人死亡
+No breath|Sans souffle|Kein Hauch|Sem sopro|无吐息
+They dance within {0} m|Ils dansent à {0} m à la ronde|Sie tanzen im Umkreis von {0} m|Dançam num raio de {0} m|{0} 米内的人起舞
+Nobody dances|Personne ne danse|Niemand tanzt|Ninguém dança|无人起舞
+Reaches {0} m all around|Va à {0} m à la ronde|Reicht {0} m rundum|Chega a {0} m ao redor|波及周围 {0} 米
+The hour has not come|L’heure n’est pas venue|Die Stunde ist noch nicht gekommen|Ainda não é a hora|时辰未到
+One death per touch|Une mort par toucher|Ein Tod pro Berührung|Uma morte por toque|每次触碰死亡一人
+{0} deaths per touch|{0} morts par toucher|{0} Tote pro Berührung|{0} mortes por toque|每次触碰死亡 {0} 人
+Staff: key 4|Bâton : touche 4|Stab: Taste 4|Cajado: tecla 4|法杖：按键 4
+No staff|Sans bâton|Kein Stab|Sem cajado|无法杖
+Normal strikes|Coups normaux|Normale Schläge|Golpes normais|正常攻速
+Strikes {0}% shorter|Coups {0} % plus courts|Schläge {0} % kürzer|Golpes {0}% mais curtos|攻击时间缩短 {0}%
+Normal reach|Portée normale|Normale Reichweite|Alcance normal|正常范围
+Reach +{0} m|Portée +{0} m|Reichweite +{0} m|Alcance +{0} m|范围 +{0} 米
+Normal magazines|Chargeurs normaux|Normale Magazine|Carregadores normais|正常弹匣
+Magazines +{0}%|Chargeurs +{0} %|Magazine +{0} %|Carregadores +{0}%|弹匣 +{0}%
+Normal wait|Attente normale|Normale Wartezeit|Espera normal|正常等待
+Wait {0}% shorter|Attente réduite de {0} %|Wartezeit {0} % kürzer|Espera {0}% menor|等待缩短 {0}%
+Magic not widened|Magie non étendue|Magie nicht erweitert|Magia sem ampliar|魔法未扩展
+Magic widened +{0}|Magie étendue +{0}|Magie erweitert +{0}|Magia ampliada +{0}|魔法扩展 +{0}
+ · up to {0} per swing| · jusqu’à {0} par coup| · bis zu {0} pro Hieb| · até {0} por golpe| · 每次挥砍最多 {0} 人
+Reap|Fauche|Ernte|Ceifa|收割
+a single pedestrian|un seul passant|ein einzelner Passant|um só pedestre|仅一名行人
+radius {0} m|rayon {0} m|Radius {0} m|raio {0} m|半径 {0} 米
+ · cooldown {0} s| · recharge {0} s| · Abklingzeit {0} s| · recarga {0} s| · 冷却 {0} 秒
+nonstop while holding the click|sans arrêt en maintenant le clic|ununterbrochen bei gehaltenem Klick|sem parar ao segurar o clique|按住左键持续攻击
+wandering (Q)|errante (Q)|wandernd (Q)|errante (Q)|游荡 (Q)
+{0} per death|{0} par mort|{0} pro Tod|{0} por morte|每次死亡 {0}
+Mark|Marque|Mal|Marca|印记
+%| %| %|%|%
+Lead|Plomb|Blei|Chumbo|铅弹
+{0} m · every {1} s|{0} m · toutes les {1} s|{0} m · alle {1} s|{0} m · a cada {1} s|{0} 米 · 每 {1} 秒
+ · {0} at once| · {0} à la fois| · {0} auf einmal| · {0} de uma vez| · 一次 {0} 人
+Flock|Nuée|Schwarm|Bando|鸦群
+ · wave| · vague| · Welle| · onda| · 黑潮
+breath|souffle|Hauch|sopro|吐息
+ · dance| · danse| · Tanz| · dança| · 舞蹈
+ · final hour| · heure finale| · letzte Stunde| · hora final| · 最后时刻
+Spells|Sorts|Zauber|Feitiços|法术
+pistol|pistolet|Pistole|pistola|手枪
+ · submachine gun| · mitraillette| · Maschinenpistole| · submetralhadora| · 冲锋枪
+ · grenade launcher| · lance-grenades| · Granatwerfer| · lança-granadas| · 榴弹发射器
+ · knife| · couteau| · Messer| · faca| · 匕首
+ · chainsaw| · tronçonneuse| · Kettensäge| · motosserra| · 电锯
+ · soul magnet| · aimant à âmes| · Seelenmagnet| · ímã de almas| · 灵魂磁石
+ · staff| · bâton| · Stab| · cajado| · 法杖
+grenade|grenade|Granate|granada|手雷
+grenades|grenades|Granaten|granadas|手雷
+Pace|Allure|Tempo|Passo|步速
++{0}%|+{0} %|+{0} %|+{0}%|+{0}%
+Removed|Retirée|Entfernt|Removida|已移除
+−1 level|−1 niveau|−1 Stufe|−1 nível|−1 级
+Max|Max.|Max.|Máximo|已满级
+souls  ·  +{0} per second|âmes  ·  +{0} par seconde|Seelen  ·  +{0} pro Sekunde|almas  ·  +{0} por segundo|灵魂  ·  每秒 +{0}
+THE TREE OF DEATH|L’arbre de la Mort|Der Baum des Todes|A árvore da Morte|死神之树
+Upgrades {0} / {1}    ·    Keystones {2} / {3}|Améliorations {0} / {1}    ·    Clés de voûte {2} / {3}|Upgrades {0} / {1}    ·    Schlusssteine {2} / {3}|Melhorias {0} / {1}    ·    Pedras angulares {2} / {3}|强化 {0} / {1}    ·    基石 {2} / {3}
+Lab   ·   Right click: one level down   ·   Shift + right click: remove|Labo   ·   Clic droit : un niveau de moins   ·   Maj + clic droit : retirer|Labor   ·   Rechtsklick: eine Stufe runter   ·   Umschalt + Rechtsklick: entfernen|Laboratório   ·   Clique direito: um nível a menos   ·   Shift + clique direito: remover|实验室   ·   右键：降一级   ·   Shift + 右键：移除
+{0}: upgrade   ·   Hold: several   ·   Right stick: move   ·   {1}: zoom   ·   {2}: centre   ·   {3}: close|{0} : améliorer   ·   Maintenir : plusieurs   ·   Stick droit : bouger   ·   {1} : zoom   ·   {2} : centrer   ·   {3} : fermer|{0}: verbessern   ·   Halten: mehrere   ·   Rechter Stick: bewegen   ·   {1}: Zoom   ·   {2}: zentrieren   ·   {3}: schließen|{0}: melhorar   ·   Segurar: várias   ·   Analógico dir.: mover   ·   {1}: zoom   ·   {2}: centralizar   ·   {3}: fechar|{0}：强化   ·   按住：连续强化   ·   右摇杆：移动   ·   {1}：缩放   ·   {2}：居中   ·   {3}：关闭
+Click: upgrade   ·   Hold: several   ·   Drag: move   ·   Wheel: zoom   ·   C: centre   ·   L: {0}   ·   Tab: close|Clic : améliorer   ·   Maintenir : plusieurs   ·   Glisser : bouger   ·   Molette : zoom   ·   C : centrer   ·   L : {0}   ·   Tab : fermer|Klick: verbessern   ·   Halten: mehrere   ·   Ziehen: bewegen   ·   Mausrad: Zoom   ·   C: zentrieren   ·   L: {0}   ·   Tab: schließen|Clique: melhorar   ·   Segurar: várias   ·   Arrastar: mover   ·   Roda: zoom   ·   C: centralizar   ·   L: {0}   ·   Tab: fechar|左键：强化   ·   按住：连续强化   ·   拖动：移动   ·   滚轮：缩放   ·   C：居中   ·   L：{0}   ·   Tab：关闭
+What you are now|Ce que tu es à présent|Was du jetzt bist|O que você é agora|现在的你
+No one escapes. It's only a matter of time.|Personne n’y échappe. Ce n’est qu’une question de temps.|Niemand entkommt. Es ist nur eine Frage der Zeit.|Ninguém escapa. É só questão de tempo.|无人能逃。只是时间问题。
+Hidden upgrade · |Amélioration cachée · |Verborgenes Upgrade · |Melhoria oculta · |隐藏强化 · 
+ or | ou | oder | ou | 或 
+“|« |„|“|“
+”| »|“|”|”
+Buy {0} to discover what lies here.|Achète {0} pour découvrir ce qui se cache ici.|Kaufe {0}, um zu entdecken, was hier liegt.|Compre {0} para descobrir o que há aqui.|购买{0}以揭晓此处的秘密。
+Keystone · {0}|Clé de voûte · {0}|Schlussstein · {0}|Pedra angular · {0}|基石 · {0}
+{0} · one-off upgrade|{0} · amélioration unique|{0} · einmaliges Upgrade|{0} · melhoria única|{0} · 一次性强化
+{0} · not bought|{0} · non achetée|{0} · nicht gekauft|{0} · não comprada|{0} · 未购买
+{0} · level {1} of {2}|{0} · niveau {1} sur {2}|{0} · Stufe {1} von {2}|{0} · nível {1} de {2}|{0} · 等级 {1} / {2}
+{0} · level {1}|{0} · niveau {1}|{0} · Stufe {1}|{0} · nível {1}|{0} · 等级 {1}
+Already yours|Déjà à toi|Gehört dir schon|Já é sua|已拥有
+Max level|Niveau maximum|Höchste Stufe|Nível máximo|已满级
+More levels in the full game|Plus de niveaux dans le jeu complet|Weitere Stufen in der Vollversion|Mais níveis no jogo completo|完整版提供更多等级
+Requires|Requiert|Benötigt|Requer|需要
+short by|il te manque|es fehlen|faltam|还差
+{0} to buy|{0} pour acheter|{0} zum Kaufen|{0} para comprar|{0} 购买
+click to buy|clic pour acheter|Klick zum Kaufen|clique para comprar|点击购买
+ and | et | und | e | 和 
+# --- Mejoras: nombre, descripción y frase
+Stray Bullet|Balle perdue|Verirrte Kugel|Bala perdida|流弹
+Pistol, submachine gun and minigun: each bullet goes through one more pedestrian per level.|Pistolet, mitraillette et minigun : chaque balle traverse un passant de plus par niveau.|Pistole, Maschinenpistole und Minigun: Jede Kugel durchschlägt pro Stufe einen Passanten mehr.|Pistola, submetralhadora e minigun: cada bala atravessa mais um pedestre por nível.|手枪、冲锋枪和转轮机枪：每级让子弹多穿透一名行人。
+It wasn't lost. It knew who it was looking for.|Elle n’était pas perdue. Elle savait qui elle cherchait.|Sie hatte sich nicht verirrt. Sie wusste, wen sie suchte.|Não estava perdida. Sabia quem procurava.|它没有迷路。它知道自己在找谁。
+Gravedigger's Saw|Scie du fossoyeur|Säge des Totengräbers|Serra do coveiro|掘墓人之锯
+A chainsaw on key 5. Every swing cuts down everyone in front of you within reach. Swinging heats it up: overdo it and you have to wait.|Une tronçonneuse, touche 5. Chaque coup abat tous ceux qui sont devant toi à portée. Elle chauffe à l’usage : si tu en abuses, il faut attendre.|Eine Kettensäge auf Taste 5. Jeder Hieb fällt alle vor dir in Reichweite. Sie wird dabei heiß: Übertreibst du es, musst du warten.|Uma motosserra na tecla 5. Cada golpe derruba todos à sua frente ao alcance. Ela esquenta com o uso: se exagerar, tem de esperar.|按键 5 使用电锯。每次挥动都会砍倒面前范围内的所有人。使用会发热，过度使用就得等待冷却。
+It does the shovel's job, only sooner.|Elle fait le travail de la pelle, mais plus tôt.|Sie macht die Arbeit der Schaufel, nur früher.|Faz o trabalho da pá, só que antes.|它干的是铲子的活，只是更早一些。
+C, with any weapon: a freezing breath ahead of you that takes the 6 nearest. Each level, 3 more.|C, avec n’importe quelle arme : un souffle glacé devant toi qui emporte les 6 plus proches. Chaque niveau, 3 de plus.|C, mit jeder Waffe: ein eisiger Hauch vor dir, der die 6 Nächsten holt. Pro Stufe 3 mehr.|C, com qualquer arma: um sopro gélido à sua frente que leva os 6 mais próximos. Cada nível, mais 3.|C，任意武器可用：向前方吐出寒气，带走最近的 6 人。每级再多 3 人。
+They felt a chill on their necks. Nothing else.|Ils ont senti un froid dans la nuque. Rien d’autre.|Sie spürten einen Hauch im Nacken. Sonst nichts.|Sentiram um frio na nuca. Mais nada.|他们只觉得脖子一凉。仅此而已。
+Cursed Lead|Plomb maudit|Verfluchtes Blei|Chumbo maldito|诅咒铅弹
+Pistol, submachine gun and minigun: every bullet that hits explodes. Grenades scatter smaller ones when they burst. Each level: wider explosions and one more grenade.|Pistolet, mitraillette et minigun : chaque balle qui touche explose. Les grenades en dispersent de plus petites en éclatant. Chaque niveau : explosions plus larges et une grenade de plus.|Pistole, Maschinenpistole und Minigun: Jede Kugel, die trifft, explodiert. Granaten verstreuen beim Bersten kleinere. Pro Stufe: größere Explosionen und eine Granate mehr.|Pistola, submetralhadora e minigun: cada bala que acerta explode. As granadas espalham outras menores ao estourar. Cada nível: explosões maiores e mais uma granada.|手枪、冲锋枪和转轮机枪：命中的子弹会爆炸。手雷炸开时会散出更小的手雷。每级：爆炸范围更大，并多一枚小手雷。
+A bullet never travels alone.|Une balle ne voyage jamais seule.|Eine Kugel reist nie allein.|Uma bala nunca viaja sozinha.|子弹从不独行。
+V, with any weapon: where you aim, everyone stops to dance and, on the last toll, they all drop at once. Each level, 1 m more radius.|V, avec n’importe quelle arme : là où tu vises, tous s’arrêtent pour danser et, au dernier coup de cloche, tombent d’un coup. Chaque niveau, 1 m de rayon en plus.|V, mit jeder Waffe: Wo du hinzielst, bleiben alle stehen und tanzen, und beim letzten Glockenschlag fallen sie zugleich. Pro Stufe 1 m mehr Radius.|V, com qualquer arma: onde você mira, todos param para dançar e, na última badalada, caem de uma vez. Cada nível, mais 1 m de raio.|V，任意武器可用：瞄准处的所有人停下起舞，最后一声钟响时同时倒下。每级半径增加 1 米。
+Nobody remembers who started dancing.|Personne ne sait plus qui a commencé à danser.|Niemand weiß mehr, wer zu tanzen anfing.|Ninguém lembra quem começou a dançar.|没人记得是谁先开始跳的。
+Mark of Death|Marque de la Mort|Mal des Todes|Marca da Morte|死亡印记
+Those killed by magic infect the people beside them, who drop dead at once. The infected infect no one else.|Ceux que la magie tue infectent leurs voisins, qui tombent aussitôt. Les infectés n’infectent personne d’autre.|Wer durch Magie stirbt, infiziert die Leute daneben, die sofort tot umfallen. Infizierte stecken niemanden mehr an.|Quem morre pela magia infecta quem está ao lado, que cai na hora. Os infectados não infectam mais ninguém.|死于魔法的人会感染身旁的人，使其当场倒毙。被感染者不会再感染他人。
+Being near was enough.|Il suffisait d’être à côté.|In der Nähe zu sein genügte.|Bastava estar perto.|靠近就够了。
+Z, with any weapon: a wave bursts from your feet and kills everyone it reaches, 16 m all around. Each level reaches 4 m further.|Z, avec n’importe quelle arme : une onde jaillit de tes pieds et tue tous ceux qu’elle atteint, à 16 m à la ronde. Chaque niveau va 4 m plus loin.|Z, mit jeder Waffe: Eine Welle bricht aus deinen Füßen hervor und tötet alle, die sie erreicht, 16 m rundum. Pro Stufe 4 m weiter.|Z, com qualquer arma: uma onda sai dos seus pés e mata todos que alcança, 16 m ao redor. Cada nível chega 4 m mais longe.|Z，任意武器可用：冲击波从你脚下迸发，杀死周围 16 米内的所有人。每级范围增加 4 米。
+Every clock on the street stopped at once.|Toutes les horloges de la rue se sont arrêtées d’un coup.|Alle Uhren der Straße blieben zugleich stehen.|Todos os relógios da rua pararam ao mesmo tempo.|街上所有的钟同时停了。
+Flock of Death|Nuée de la Mort|Schwarm des Todes|Bando da Morte|死亡鸦群
+The crows circle above you and hunt on their own, without rest, all along the street. The loneliest go first.|Les corbeaux tournent au-dessus de toi et chassent seuls, sans repos, dans toute la rue. Les plus isolés d’abord.|Die Krähen kreisen über dir und jagen von selbst, rastlos, die ganze Straße entlang. Die Einsamsten zuerst.|Os corvos circulam sobre você e caçam sozinhos, sem descanso, por toda a rua. Os mais solitários vão primeiro.|乌鸦在你头顶盘旋，沿着整条街不停地自行狩猎。最孤单的人先走。
+First they circle. Then they choose.|D’abord ils tournent. Puis ils choisissent.|Erst kreisen sie. Dann wählen sie.|Primeiro circulam. Depois escolhem.|它们先盘旋，再挑选。
+With any weapon, X sends the whole flock where you look: it sweeps the street and kills everyone in its path. Each level reaches 10 m further and is 2 m wider.|Avec n’importe quelle arme, X lance toute la nuée là où tu regardes : elle balaie la rue et tue tous ceux qu’elle croise. Chaque niveau va 10 m plus loin et gagne 2 m de large.|Mit jeder Waffe schickt X den ganzen Schwarm in deine Blickrichtung: Er fegt über die Straße und tötet alle auf seinem Weg. Pro Stufe 10 m weiter und 2 m breiter.|Com qualquer arma, X lança o bando inteiro para onde você olha: varre a rua e mata todos no caminho. Cada nível chega 10 m mais longe e fica 2 m mais largo.|任意武器可用，按 X 将整个鸦群派往你注视的方向：横扫街道，杀死沿途所有人。每级射程增加 10 米，宽度增加 2 米。
+First you hear the wings. Then, nothing.|D’abord on entend les ailes. Puis plus rien.|Erst hört man die Flügel. Dann nichts mehr.|Primeiro se ouvem as asas. Depois, nada.|先听见翅膀声。然后，一片死寂。
+Greed|Avarice|Habgier|Avareza|贪婪
+20% more souls per level.|20 % d’âmes en plus par niveau.|20 % mehr Seelen pro Stufe.|20% mais almas por nível.|每级灵魂增加 20%。
+They're never enough.|Il n’y en a jamais assez.|Es sind nie genug.|Nunca são suficientes.|永远不够。
+Black Hand|Main noire|Schwarze Hand|Mão negra|黑手
+The hand's touch also kills the two closest people. The hand comes out with key 1.|Le toucher de la main tue aussi les deux personnes les plus proches. La main se sort avec la touche 1.|Die Berührung der Hand tötet auch die zwei Nächsten. Die Hand holst du mit Taste 1 hervor.|O toque da mão também mata as duas pessoas mais próximas. A mão sai com a tecla 1.|手的触碰还会杀死最近的两个人。按键 1 切换到手。
+Pointing is enough.|Il suffit de montrer du doigt.|Es genügt, zu zeigen.|Basta apontar.|指一下就够了。
+Nonstop Reaping|Fauche continue|Endlose Ernte|Ceifa contínua|不息收割
+Hold the button down to keep attacking with the hand, knife, chainsaw, scythe, pistol and staff.|Garde le bouton enfoncé pour attaquer sans arrêt avec la main, le couteau, la tronçonneuse, la faux, le pistolet et le bâton.|Halte die Taste gedrückt, um mit Hand, Messer, Kettensäge, Sense, Pistole und Stab ununterbrochen anzugreifen.|Segure o botão para atacar sem parar com a mão, a faca, a motosserra, a foice, a pistola e o cajado.|按住按键即可用手、匕首、电锯、镰刀、手枪和法杖持续攻击。
+Death never rests.|La Mort ne se repose jamais.|Der Tod ruht nie.|A Morte nunca descansa.|死神从不休息。
+Last Rites|Extrême-onction|Letzte Ölung|Extrema-unção|临终圣礼
+A hunting knife on key 6. Hold the click and stab without rest: every stab leaves its wound.|Un couteau de chasse, touche 6. Maintiens le clic et poignarde sans répit : chaque coup laisse sa plaie.|Ein Jagdmesser auf Taste 6. Halte den Klick und stich ohne Pause zu: Jeder Stich hinterlässt seine Wunde.|Uma faca de caça na tecla 6. Segure o clique e esfaqueie sem descanso: cada facada deixa sua ferida.|按键 6 使用猎刀。按住左键不停刺击：每一刀都会留下伤口。
+The last sacraments, up close.|Les derniers sacrements, de tout près.|Die Sterbesakramente, ganz aus der Nähe.|Os últimos sacramentos, bem de perto.|近在咫尺的临终圣事。
+Trumpet of Judgement|Trompette du Jugement|Posaune des Gerichts|Trombeta do Juízo|审判号角
+A grenade launcher on key 8: every click, a grenade that bursts where it hits.|Un lance-grenades, touche 8 : à chaque clic, une grenade qui explose là où elle touche.|Ein Granatwerfer auf Taste 8: mit jedem Klick eine Granate, die am Einschlag explodiert.|Um lança-granadas na tecla 8: a cada clique, uma granada que explode onde acerta.|按键 8 使用榴弹发射器：每次点击发射一枚触之即爆的榴弹。
+When it sounds, no one is left standing.|Quand elle sonne, plus personne ne tient debout.|Wenn sie erklingt, bleibt niemand stehen.|Quando ela soa, ninguém fica de pé.|号角响起，无人站立。
+Deep Magazine|Chargeur profond|Tiefes Magazin|Carregador fundo|深弹匣
+All ranged weapons hold 25% more bullets or grenades per level.|Toutes les armes à distance contiennent 25 % de balles ou de grenades en plus par niveau.|Alle Fernkampfwaffen fassen pro Stufe 25 % mehr Kugeln oder Granaten.|Todas as armas à distância levam 25% mais balas ou granadas por nível.|每级让所有远程武器的弹药容量增加 25%。
+There is always one left for you.|Il en reste toujours une pour toi.|Eine ist immer noch für dich übrig.|Sempre sobra uma para você.|总有一颗是留给你的。
+Spreading Stain|Tache qui s’étend|Wachsender Fleck|Mancha que cresce|蔓延的污渍
+Per level: the hand, the breath and each crow kill one more, the pool grows 1 m, the staff leaps to two more, and the dance and the wave grow wider.|Par niveau : la main, le souffle et chaque corbeau en tuent un de plus, la flaque gagne 1 m, le bâton saute sur deux de plus, et la danse et la vague s’élargissent.|Pro Stufe: Hand, Hauch und jede Krähe töten einen mehr, die Lache wächst um 1 m, der Stab springt auf zwei weitere über, Tanz und Welle werden breiter.|Por nível: a mão, o sopro e cada corvo matam mais um, a poça cresce 1 m, o cajado salta para mais dois, e a dança e a onda ficam mais largas.|每级：手、吐息和每只乌鸦多杀一人，暗影池扩大 1 米，法杖多跳跃两人，舞蹈和黑潮范围更广。
+It spreads like ink.|Elle s’étend comme l’encre.|Er breitet sich aus wie Tinte.|Espalha-se como tinta.|如墨水般蔓延。
+Breathless|À bout de souffle|Atemlos|Sem fôlego|气息断绝
+All magic waits 8% less per level: the hand, the pool, the staff, the crows and the spells.|Toute la magie attend 8 % de moins par niveau : la main, la flaque, le bâton, les corbeaux et les sorts.|Alle Magie wartet pro Stufe 8 % kürzer: Hand, Lache, Stab, Krähen und Zauber.|Toda a magia espera 8% menos por nível: a mão, a poça, o cajado, os corvos e os feitiços.|每级让所有魔法的等待时间缩短 8%：手、暗影池、法杖、乌鸦和法术。
+It has barely left and it's already back.|À peine partie, la voilà déjà revenue.|Kaum fort, schon wieder da.|Mal saiu e já está de volta.|刚刚离去，便已归来。
+Long Arm|Bras long|Langer Arm|Braço longo|长臂
+Knife, chainsaw and scythe reach 0.25 m further per level.|Le couteau, la tronçonneuse et la faux portent 0,25 m plus loin par niveau.|Messer, Kettensäge und Sense reichen pro Stufe 0,25 m weiter.|A faca, a motosserra e a foice alcançam 0,25 m a mais por nível.|每级让匕首、电锯和镰刀的攻击距离增加 0.25 米。
+No one is as far away as they think.|Personne n’est aussi loin qu’il le croit.|Niemand ist so weit weg, wie er glaubt.|Ninguém está tão longe quanto pensa.|没有人像自己以为的那么远。
+Swift Edge|Lame vive|Schnelle Klinge|Fio veloz|疾刃
+Knife, chainsaw and scythe strike 8% faster per level.|Le couteau, la tronçonneuse et la faux frappent 8 % plus vite par niveau.|Messer, Kettensäge und Sense schlagen pro Stufe 8 % schneller zu.|A faca, a motosserra e a foice golpeiam 8% mais rápido por nível.|每级让匕首、电锯和镰刀的攻击速度加快 8%。
+The hourglass runs in your favour.|Le sablier coule en ta faveur.|Die Sanduhr läuft für dich.|A ampulheta corre a seu favor.|沙漏为你而流。
+Litany|Litanie|Litanei|Ladainha|连祷
+A minigun on key 7: hold the click, the barrels spin and never stop firing.|Une minigun, touche 7 : maintiens le clic, les canons tournent et ne cessent de tirer.|Eine Minigun auf Taste 7: Halte den Klick, die Läufe drehen sich und feuern ohne Ende.|Uma minigun na tecla 7: segure o clique, os canos giram e não param de atirar.|按键 7 使用转轮机枪：按住左键，枪管旋转，火力不停。
+A prayer that never ends.|Une prière qui n’en finit pas.|Ein Gebet, das niemals endet.|Uma prece que nunca acaba.|永无止境的祷告。
+Cold Iron|Fer froid|Kaltes Eisen|Ferro frio|冷铁
+A pistol on key 2. It kills from afar and the body flies the way the bullet goes.|Un pistolet, touche 2. Il tue de loin et le corps part dans le sens de la balle.|Eine Pistole auf Taste 2. Sie tötet aus der Ferne, und der Körper fliegt in Schussrichtung.|Uma pistola na tecla 2. Mata de longe e o corpo voa na direção da bala.|按键 2 使用手枪。远距离击杀，尸体会顺着弹道飞出。
+For those who run faster than you.|Pour ceux qui courent plus vite que toi.|Für alle, die schneller laufen als du.|Para quem corre mais do que você.|送给跑得比你快的人。
+Fleshless Hands|Mains décharnées|Fleischlose Hände|Mãos sem carne|无肉之手
+All ranged weapons reload 12% faster per level.|Toutes les armes à distance se rechargent 12 % plus vite par niveau.|Alle Fernkampfwaffen laden pro Stufe 12 % schneller nach.|Todas as armas à distância recarregam 12% mais rápido por nível.|每级让所有远程武器的装弹速度加快 12%。
+Thin fingers fumble less.|Les doigts fins sont plus adroits.|Dünne Finger sind geschickter.|Dedos finos se atrapalham menos.|手指越细越灵活。
+The Scythe|La faux|Die Sense|A foice|死神之镰
+Death's own tool, on key 1. Each swing reaps everyone within reach in front of you at once.|L’outil de la Mort, touche 1. Chaque coup fauche d’un seul geste tous ceux qui sont devant toi à portée.|Das Werkzeug des Todes, auf Taste 1. Jeder Hieb erntet alle vor dir in Reichweite auf einmal.|A ferramenta da Morte, na tecla 1. Cada golpe ceifa de uma vez todos à sua frente ao alcance.|死神的专属工具，按键 1。每次挥动同时收割面前范围内的所有人。
+Where one falls, they all fall.|Où l’un tombe, tous tombent.|Wo einer fällt, fallen alle.|Onde cai um, caem todos.|一人倒下，众人皆倒。
+With the scythe in hand, Q throws it spinning like a boomerang: it cuts everyone it crosses, going and coming back. Q or click while it is out: call it back. Each level flies 4 m further and is bigger: it cuts a wider path.|Faux en main, Q la lance en tournoyant comme un boomerang : elle tranche tous ceux qu’elle croise, à l’aller et au retour. Q ou clic pendant le vol : la rappeler. Chaque niveau va 4 m plus loin et l’agrandit : elle coupe plus large.|Mit der Sense in der Hand wirft Q sie wirbelnd wie einen Bumerang: Sie zerschneidet alle auf dem Hin- und Rückweg. Q oder Klick im Flug: zurückrufen. Pro Stufe fliegt sie 4 m weiter und wird größer: Sie schneidet breiter.|Com a foice na mão, Q a lança girando como um bumerangue: corta todos que cruza, na ida e na volta. Q ou clique durante o voo: chamá-la de volta. Cada nível voa 4 m mais longe e é maior: corta um caminho mais largo.|手持镰刀时，按 Q 将其如回旋镖般旋转掷出：往返途中斩断所有碰到的人。飞行中按 Q 或左键可召回。每级多飞 4 米且更大，切出更宽的路径。
+It always returns to its mistress's hands.|Elle revient toujours aux mains de sa maîtresse.|Sie kehrt immer in die Hände ihrer Herrin zurück.|Ela sempre volta às mãos da dona.|它总会回到主人手中。
+Shadow Pool|Flaque d’ombre|Schattenlache|Poça de sombra|暗影池
+Right click, with any weapon: a pool of shadow where you aim that reaps whoever steps in it.|Clic droit, avec n’importe quelle arme : une flaque d’ombre là où tu vises, qui fauche quiconque y marche.|Rechtsklick, mit jeder Waffe: eine Schattenlache, wo du hinzielst, die jeden erntet, der hineintritt.|Clique direito, com qualquer arma: uma poça de sombra onde você mira, que ceifa quem pisar nela.|右键，任意武器可用：在瞄准处形成暗影池，收割踏入其中的人。
+Your shadow works while you look the other way.|Ton ombre travaille pendant que tu regardes ailleurs.|Dein Schatten arbeitet, während du wegsiehst.|Sua sombra trabalha enquanto você olha para o outro lado.|你移开目光时，影子仍在工作。
+Leaden Rosary|Chapelet de plomb|Bleierner Rosenkranz|Rosário de chumbo|铅弹念珠
+A drum-fed submachine gun on key 3: hold the click. The more you shoot, the less it aims.|Une mitraillette à tambour, touche 3 : maintiens le clic. Plus tu tires, moins elle est précise.|Eine Maschinenpistole mit Trommelmagazin auf Taste 3: Halte den Klick. Je länger du schießt, desto ungenauer wird sie.|Uma submetralhadora de tambor na tecla 3: segure o clique. Quanto mais atira, menos precisa fica.|按键 3 使用弹鼓冲锋枪：按住左键射击。射得越久，准头越差。
+Fifty beads, fifty prayers.|Cinquante perles, cinquante prières.|Fünfzig Perlen, fünfzig Gebete.|Cinquenta contas, cinquenta preces.|五十颗念珠，五十次祷告。
+Each death gives one more soul per level.|Chaque mort donne une âme de plus par niveau.|Jeder Tod bringt pro Stufe eine Seele mehr.|Cada morte dá mais uma alma por nível.|每级让每次死亡多给一个灵魂。
+Every soul counts. You count them all.|Chaque âme compte. Tu les comptes toutes.|Jede Seele zählt. Du zählst sie alle.|Cada alma conta. Você conta todas.|每个灵魂都算数。你一个不落。
+Plague Staff|Bâton de peste|Peststab|Cajado da peste|瘟疫法杖
+A staff on key 4: its bolt kills one and leaps to the nearest, up to nine in a row.|Un bâton, touche 4 : son éclair tue une personne et saute sur la plus proche, jusqu’à neuf d’affilée.|Ein Stab auf Taste 4: Sein Blitz tötet einen und springt auf den Nächsten über, bis zu neun in Folge.|Um cajado na tecla 4: o raio mata um e salta para o mais próximo, até nove seguidos.|按键 4 使用法杖：闪电击杀一人后跳向最近的人，最多连续九人。
+One, then another, then the whole street.|Un, puis un autre, puis toute la rue.|Einer, dann noch einer, dann die ganze Straße.|Um, depois outro, depois a rua inteira.|一个，又一个，然后是整条街。
+Stride|Grandes enjambées|Weite Schritte|Passada|阔步
+You walk and run 6% faster per level.|Tu marches et cours 6 % plus vite par niveau.|Du gehst und rennst pro Stufe 6 % schneller.|Você anda e corre 6% mais rápido por nível.|每级让行走和奔跑速度加快 6%。
+Death is in no hurry, but it always arrives.|La Mort n’est pas pressée, mais elle arrive toujours.|Der Tod hat keine Eile, aber er kommt immer an.|A Morte não tem pressa, mas sempre chega.|死神从不着急，但总会到来。

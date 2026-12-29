@@ -52,10 +52,10 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>«LA LISTA» → «La Lista», «EL ÁRBOL DE LA MUERTE» → «El árbol de la Muerte», «PISTOLA» → «Pistola».</summary>
+        /// <summary>«LA LISTA» → «La Lista», «EL ÁRBOL DE LA MUERTE» → «El árbol de la Muerte», «PISTOLA» → «Pistola». Los demás idiomas ya vienen escritos como van.</summary>
         public static string Title(string text)
         {
-            if (string.IsNullOrEmpty(text))
+            if (string.IsNullOrEmpty(text) || (Loc.Language != GameLanguage.Spanish && Loc.Language != GameLanguage.English))
             {
                 return text;
             }

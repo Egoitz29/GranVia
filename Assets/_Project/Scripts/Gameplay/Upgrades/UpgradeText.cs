@@ -59,36 +59,37 @@ namespace GranVia.Gameplay.Upgrades
             {
                 UpgradeStat.ScytheRadius => value <= 0f
                     ? Loc.T("Un solo peatón", "A single pedestrian")
-                    : Loc.T($"Radio {F(value, "0.0")} m", $"Radius {F(value, "0.0")} m") + SwingVictims(value),
-                UpgradeStat.ScytheCooldown => Loc.T($"Recarga {F(value, "0.00")} s", $"Cooldown {F(value, "0.00")} s"),
-                UpgradeStat.SoulsPerDeath => Loc.T($"{Number(value)} {(value == 1f ? "alma" : "almas")} por muerte",
-                                                   $"{Number(value)} {(value == 1f ? "soul" : "souls")} per death"),
+                    : Loc.F($"Radio {F(value, "0.0")} m", $"Radius {F(value, "0.0")} m") + SwingVictims(value),
+                UpgradeStat.ScytheCooldown => Loc.F($"Recarga {F(value, "0.00")} s", $"Cooldown {F(value, "0.00")} s"),
+                UpgradeStat.SoulsPerDeath => value == 1f
+                    ? Loc.F($"{Number(value)} alma por muerte", $"{Number(value)} soul per death")
+                    : Loc.F($"{Number(value)} almas por muerte", $"{Number(value)} souls per death"),
                 UpgradeStat.HoldToReap => value >= 1f
                     ? Loc.T("Mantener el clic: ataca sin parar", "Hold the click: keeps attacking")
                     : Loc.T("Un ataque por clic", "One attack per click"),
                 UpgradeStat.ContagionChance => value <= 0f
                     ? Loc.T("Sin marca", "No mark")
-                    : Loc.T($"Infecta a cada vecino: {F(100f * value, "0")} %", $"Infects each neighbour: {F(100f * value, "0")}%"),
-                UpgradeStat.ContagionRadius => Loc.T($"Alcance {F(value, "0.0")} m", $"Reach {F(value, "0.0")} m"),
+                    : Loc.F($"Infecta a cada vecino: {F(100f * value, "0")} %", $"Infects each neighbour: {F(100f * value, "0")}%"),
+                UpgradeStat.ContagionRadius => Loc.F($"Alcance {F(value, "0.0")} m", $"Reach {F(value, "0.0")} m"),
                 // 3–6 s es el rango por defecto de CrowdSimulationConfig.
-                UpgradeStat.ContagionDelayScale => Loc.T($"Caen en {F(3f * value, "0.0")}–{F(6f * value, "0.0")} s",
+                UpgradeStat.ContagionDelayScale => Loc.F($"Caen en {F(3f * value, "0.0")}–{F(6f * value, "0.0")} s",
                                                          $"They fall in {F(3f * value, "0.0")}–{F(6f * value, "0.0")} s"),
                 UpgradeStat.AuraRadius => value <= 0f
                     ? Loc.T("Sin aura", "No aura")
-                    : Loc.T($"Aura de {F(value, "0.0")} m", $"{F(value, "0.0")} m aura"),
-                UpgradeStat.AuraInterval => Loc.T($"Una muerte cada {F(value, "0.0")} s", $"One death every {F(value, "0.0")} s"),
+                    : Loc.F($"Aura de {F(value, "0.0")} m", $"{F(value, "0.0")} m aura"),
+                UpgradeStat.AuraInterval => Loc.F($"Una muerte cada {F(value, "0.0")} s", $"One death every {F(value, "0.0")} s"),
                 UpgradeStat.ShadowDuration => value <= 0f
                     ? Loc.T("Sin sombra", "No shadow")
-                    : Loc.T($"Siega {F(value, "0")} s", $"Reaps for {F(value, "0")} s"),
-                UpgradeStat.ShadowRadius => Loc.T($"Sombra de {F(value, "0")} m", $"{F(value, "0")} m shadow"),
-                UpgradeStat.ShadowCooldown => Loc.T($"Recarga {F(value, "0")} s", $"Cooldown {F(value, "0")} s"),
-                UpgradeStat.ShadowKillInterval => Loc.T($"Siega cada {F(value, "0.00")} s", $"Reaps every {F(value, "0.00")} s"),
+                    : Loc.F($"Siega {F(value, "0")} s", $"Reaps for {F(value, "0")} s"),
+                UpgradeStat.ShadowRadius => Loc.F($"Sombra de {F(value, "0")} m", $"{F(value, "0")} m shadow"),
+                UpgradeStat.ShadowCooldown => Loc.F($"Recarga {F(value, "0")} s", $"Cooldown {F(value, "0")} s"),
+                UpgradeStat.ShadowKillInterval => Loc.F($"Siega cada {F(value, "0.00")} s", $"Reaps every {F(value, "0.00")} s"),
                 UpgradeStat.AuraVictims => value < 1.5f
                     ? Loc.T("1 víctima por pulso", "1 victim per pulse")
-                    : Loc.T($"{F(value, "0")} víctimas por pulso", $"{F(value, "0")} victims per pulse"),
+                    : Loc.F($"{F(value, "0")} víctimas por pulso", $"{F(value, "0")} victims per pulse"),
                 UpgradeStat.MoveSpeed => value <= 1.001f
                     ? Loc.T("Paso normal", "Normal pace")
-                    : Loc.T($"Paso +{F((value - 1f) * 100f, "0")} %", $"Pace +{F((value - 1f) * 100f, "0")}%"),
+                    : Loc.F($"Paso +{F((value - 1f) * 100f, "0")} %", $"Pace +{F((value - 1f) * 100f, "0")}%"),
                 UpgradeStat.Pistol => value >= 1f
                     ? Loc.T("Pistola: tecla 2", "Pistol: key 2")
                     : Loc.T("Sin pistola", "No pistol"),
@@ -97,16 +98,16 @@ namespace GranVia.Gameplay.Upgrades
                     : Loc.T("Sin metralleta", "No submachine gun"),
                 UpgradeStat.Grenades => value < 0.5f ? Loc.T("Sin granadas", "No grenades")
                     : value < 1.5f ? Loc.T("1 granada (tecla G)", "1 grenade (key G)")
-                    : Loc.T($"{F(value, "0")} granadas (tecla G)", $"{F(value, "0")} grenades (key G)"),
+                    : Loc.F($"{F(value, "0")} granadas (tecla G)", $"{F(value, "0")} grenades (key G)"),
                 UpgradeStat.BulletPierce => value < 0.5f
                     ? Loc.T("La bala se queda en el primero", "The bullet stops at the first one")
-                    : Loc.T($"Atraviesa a {F(value, "0")} más", $"Goes through {F(value, "0")} more"),
+                    : Loc.F($"Atraviesa a {F(value, "0")} más", $"Goes through {F(value, "0")} more"),
                 UpgradeStat.ReloadScale => value >= 0.999f
                     ? Loc.T("Recarga normal", "Normal reload")
-                    : Loc.T($"Recarga un {F((1f - value) * 100f, "0")} % más rápida", $"Reloads {F((1f - value) * 100f, "0")}% faster"),
-                UpgradeStat.BlastRadius => Loc.T($"Explosión de {F(value, "0.0")} m", $"{F(value, "0.0")} m blast"),
+                    : Loc.F($"Recarga un {F((1f - value) * 100f, "0")} % más rápida", $"Reloads {F((1f - value) * 100f, "0")}% faster"),
+                UpgradeStat.BlastRadius => Loc.F($"Explosión de {F(value, "0.0")} m", $"{F(value, "0.0")} m blast"),
                 UpgradeStat.CursedRounds => value >= 1f
-                    ? Loc.T($"Estalla a {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · granadas hijas: {F(value, "0")}",
+                    ? Loc.F($"Estalla a {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · granadas hijas: {F(value, "0")}",
                             $"Bursts {F(Arsenal.CursedRadiusAt((int)value), "0.0")} m · small grenades: {F(value, "0")}")
                     : Loc.T("Balas corrientes", "Ordinary bullets"),
                 UpgradeStat.Knife => value >= 1f
@@ -125,46 +126,46 @@ namespace GranVia.Gameplay.Upgrades
                     ? Loc.T("Imán de almas: tecla 4", "Soul magnet: key 4")
                     : Loc.T("Sin imán", "No magnet"),
                 UpgradeStat.ScytheBoomerang => value >= 1f
-                    ? Loc.T($"Llega a {F(Lab.ScytheBoomerang.ReachAt((int)value), "0")} m · tamaño {F(100f * Lab.ScytheBoomerang.SizeAt((int)value), "0")} %",
+                    ? Loc.F($"Llega a {F(Lab.ScytheBoomerang.ReachAt((int)value), "0")} m · tamaño {F(100f * Lab.ScytheBoomerang.SizeAt((int)value), "0")} %",
                             $"Flies {F(Lab.ScytheBoomerang.ReachAt((int)value), "0")} m · size {F(100f * Lab.ScytheBoomerang.SizeAt((int)value), "0")}%")
                     : Loc.T("La guadaña no se suelta", "The scythe stays in your hands"),
                 UpgradeStat.FlockInterval => value <= 0f
                     ? Loc.T("Los cuervos no cazan", "The crows don't hunt")
-                    : Loc.T($"Una caza cada {F(value, "0.0")} s", $"One hunt every {F(value, "0.0")} s"),
+                    : Loc.F($"Una caza cada {F(value, "0.0")} s", $"One hunt every {F(value, "0.0")} s"),
                 UpgradeStat.FlockCharge => value >= 1f
-                    ? Loc.T($"Llega a {F(CityLife.ChargeRangeAt((int)value), "0")} m · {F(CityLife.ChargeWidthAt((int)value), "0")} m de ancho",
+                    ? Loc.F($"Llega a {F(CityLife.ChargeRangeAt((int)value), "0")} m · {F(CityLife.ChargeWidthAt((int)value), "0")} m de ancho",
                             $"Reaches {F(CityLife.ChargeRangeAt((int)value), "0")} m · {F(CityLife.ChargeWidthAt((int)value), "0")} m wide")
                     : Loc.T("La bandada no se lanza", "The flock can't be sent"),
                 UpgradeStat.ColdBreath => value >= 1f
-                    ? Loc.T($"Hasta {DeathAbilities.BreathVictimsAt((int)value)} muertos por soplo", $"Up to {DeathAbilities.BreathVictimsAt((int)value)} deaths per breath")
+                    ? Loc.F($"Hasta {DeathAbilities.BreathVictimsAt((int)value)} muertos por soplo", $"Up to {DeathAbilities.BreathVictimsAt((int)value)} deaths per breath")
                     : Loc.T("Sin hálito", "No breath"),
                 UpgradeStat.DanseMacabre => value >= 1f
-                    ? Loc.T($"Bailan en {F(DeathAbilities.DanceRadiusAt((int)value), "0")} m de radio", $"They dance within {F(DeathAbilities.DanceRadiusAt((int)value), "0")} m")
+                    ? Loc.F($"Bailan en {F(DeathAbilities.DanceRadiusAt((int)value), "0")} m de radio", $"They dance within {F(DeathAbilities.DanceRadiusAt((int)value), "0")} m")
                     : Loc.T("Nadie baila", "Nobody dances"),
                 UpgradeStat.FinalHour => value >= 1f
-                    ? Loc.T($"Llega a {F(DeathAbilities.HourRadiusAt((int)value), "0")} m a la redonda", $"Reaches {F(DeathAbilities.HourRadiusAt((int)value), "0")} m all around")
+                    ? Loc.F($"Llega a {F(DeathAbilities.HourRadiusAt((int)value), "0")} m a la redonda", $"Reaches {F(DeathAbilities.HourRadiusAt((int)value), "0")} m all around")
                     : Loc.T("Aún no es la hora", "The hour has not come"),
                 UpgradeStat.HandVictims => value < 1.5f
                     ? Loc.T("Un muerto por toque", "One death per touch")
-                    : Loc.T($"{F(value, "0")} muertos por toque", $"{F(value, "0")} deaths per touch"),
+                    : Loc.F($"{F(value, "0")} muertos por toque", $"{F(value, "0")} deaths per touch"),
                 UpgradeStat.PlagueStaff => value >= 1f
                     ? Loc.T("Báculo: tecla 4", "Staff: key 4")
                     : Loc.T("Sin báculo", "No staff"),
                 UpgradeStat.MeleeTime => value >= 0.999f
                     ? Loc.T("Golpes normales", "Normal strikes")
-                    : Loc.T($"Golpes un {F((1f - value) * 100f, "0")} % más cortos", $"Strikes {F((1f - value) * 100f, "0")}% shorter"),
+                    : Loc.F($"Golpes un {F((1f - value) * 100f, "0")} % más cortos", $"Strikes {F((1f - value) * 100f, "0")}% shorter"),
                 UpgradeStat.MeleeReach => value <= 0.001f
                     ? Loc.T("Alcance normal", "Normal reach")
-                    : Loc.T($"Alcance +{F(value, "0.0#")} m", $"Reach +{F(value, "0.0#")} m"),
+                    : Loc.F($"Alcance +{F(value, "0.0#")} m", $"Reach +{F(value, "0.0#")} m"),
                 UpgradeStat.MagazineScale => value <= 1.001f
                     ? Loc.T("Cargadores normales", "Normal magazines")
-                    : Loc.T($"Cargadores +{F((value - 1f) * 100f, "0")} %", $"Magazines +{F((value - 1f) * 100f, "0")}%"),
+                    : Loc.F($"Cargadores +{F((value - 1f) * 100f, "0")} %", $"Magazines +{F((value - 1f) * 100f, "0")}%"),
                 UpgradeStat.MagicWait => value >= 0.999f
                     ? Loc.T("Espera normal", "Normal wait")
-                    : Loc.T($"Espera un {F((1f - value) * 100f, "0")} % menor", $"Wait {F((1f - value) * 100f, "0")}% shorter"),
+                    : Loc.F($"Espera un {F((1f - value) * 100f, "0")} % menor", $"Wait {F((1f - value) * 100f, "0")}% shorter"),
                 UpgradeStat.MagicPower => value < 0.5f
                     ? Loc.T("Magia sin ampliar", "Magic not widened")
-                    : Loc.T($"Magia ampliada +{F(value, "0")}", $"Magic widened +{F(value, "0")}"),
+                    : Loc.F($"Magia ampliada +{F(value, "0")}", $"Magic widened +{F(value, "0")}"),
                 _ => F(value, "0.##"),
             };
         }
@@ -173,7 +174,7 @@ namespace GranVia.Gameplay.Upgrades
         private static string SwingVictims(float radius)
         {
             int victims = ScytheAttack.Instance != null ? ScytheAttack.Instance.MaxVictims(radius) : 0;
-            return victims <= 0 ? string.Empty : Loc.T($" · hasta {victims} por tajo", $" · up to {victims} per swing");
+            return victims <= 0 ? string.Empty : Loc.F($" · hasta {victims} por tajo", $" · up to {victims} per swing");
         }
 
         /// <summary>Cantidad con decimales solo si hacen falta (1, 1,3, 12,5, 1.234).</summary>
@@ -198,8 +199,8 @@ namespace GranVia.Gameplay.Upgrades
             if (!handApart || radius > 0f)
             {
                 Line(text, Loc.T("Siega", "Reap"),
-                    (radius <= 0f ? Loc.T("un solo peatón", "a single pedestrian") : Loc.T($"radio {F(radius, "0.0")} m", $"radius {F(radius, "0.0")} m") + SwingVictims(radius))
-                    + Loc.T($" · recarga {F(scytheCooldown, "0.00")} s", $" · cooldown {F(scytheCooldown, "0.00")} s"));
+                    (radius <= 0f ? Loc.T("un solo peatón", "a single pedestrian") : Loc.F($"radio {F(radius, "0.0")} m", $"radius {F(radius, "0.0")} m") + SwingVictims(radius))
+                    + Loc.F($" · recarga {F(scytheCooldown, "0.00")} s", $" · cooldown {F(scytheCooldown, "0.00")} s"));
             }
 
             bool boomerang = upgrades.GetStat(UpgradeStat.ScytheBoomerang) >= 1f;
@@ -218,11 +219,11 @@ namespace GranVia.Gameplay.Upgrades
             if (hand > 0f)
             {
                 hand += hand > 1.5f ? upgrades.GetStat(UpgradeStat.MagicPower) : 0f;
-                Line(text, Loc.T("Mano", "Hand"), FormatStat(UpgradeStat.HandVictims, hand).ToLower(Culture)
-                    + Loc.T($" · recarga {F(cooldown * upgrades.GetStat(UpgradeStat.MagicWait), "0.00")} s", $" · cooldown {F(cooldown * upgrades.GetStat(UpgradeStat.MagicWait), "0.00")} s"));
+                Line(text, Loc.T("Mano", "Hand"), Loc.Lower(FormatStat(UpgradeStat.HandVictims, hand))
+                    + Loc.F($" · recarga {F(cooldown * upgrades.GetStat(UpgradeStat.MagicWait), "0.00")} s", $" · cooldown {F(cooldown * upgrades.GetStat(UpgradeStat.MagicWait), "0.00")} s"));
             }
 
-            Line(text, Loc.T("Almas", "Souls"), Loc.T($"{Number(upgrades.GetStat(UpgradeStat.SoulsPerDeath))} por muerte",
+            Line(text, Loc.T("Almas", "Souls"), Loc.F($"{Number(upgrades.GetStat(UpgradeStat.SoulsPerDeath))} por muerte",
                                                       $"{Number(upgrades.GetStat(UpgradeStat.SoulsPerDeath))} per death"));
             float mark = upgrades.GetStat(UpgradeStat.ContagionChance);
             if (mark > 0f)
@@ -233,7 +234,7 @@ namespace GranVia.Gameplay.Upgrades
             float cursed = upgrades.GetStat(UpgradeStat.CursedRounds);
             if (cursed >= 1f)
             {
-                Line(text, Loc.T("Plomo", "Lead"), FormatStat(UpgradeStat.CursedRounds, cursed).ToLower(Culture));
+                Line(text, Loc.T("Plomo", "Lead"), Loc.Lower(FormatStat(UpgradeStat.CursedRounds, cursed)));
             }
 
             float aura = upgrades.GetStat(UpgradeStat.AuraRadius);
@@ -241,8 +242,8 @@ namespace GranVia.Gameplay.Upgrades
             {
                 float victims = upgrades.GetStat(UpgradeStat.AuraVictims);
                 string interval = F(upgrades.GetStat(UpgradeStat.AuraInterval), "0.0");
-                Line(text, "Aura", Loc.T($"{F(aura, "0.0")} m · cada {interval} s", $"{F(aura, "0.0")} m · every {interval} s")
-                                   + (victims >= 1.5f ? Loc.T($" · {F(victims, "0")} a la vez", $" · {F(victims, "0")} at once") : string.Empty));
+                Line(text, "Aura", Loc.F($"{F(aura, "0.0")} m · cada {interval} s", $"{F(aura, "0.0")} m · every {interval} s")
+                                   + (victims >= 1.5f ? Loc.F($" · {F(victims, "0")} a la vez", $" · {F(victims, "0")} at once") : string.Empty));
             }
 
             float shadow = upgrades.GetStat(UpgradeStat.ShadowDuration);
@@ -250,13 +251,13 @@ namespace GranVia.Gameplay.Upgrades
             {
                 string shadowCooldown = F(upgrades.GetStat(UpgradeStat.ShadowCooldown) * upgrades.GetStat(UpgradeStat.MagicWait), "0");
                 Line(text, Loc.T("Sombra", "Shadow"), $"{F(shadow, "0")} s · {F(upgrades.GetStat(UpgradeStat.ShadowRadius) + upgrades.GetStat(UpgradeStat.MagicPower), "0")} m"
-                                                      + Loc.T($" · recarga {shadowCooldown} s", $" · cooldown {shadowCooldown} s"));
+                                                      + Loc.F($" · recarga {shadowCooldown} s", $" · cooldown {shadowCooldown} s"));
             }
 
             float flock = upgrades.GetStat(UpgradeStat.FlockInterval) * upgrades.GetStat(UpgradeStat.MagicWait);
             if (flock > 0f)
             {
-                Line(text, Loc.T("Bandada", "Flock"), FormatStat(UpgradeStat.FlockInterval, flock).ToLower(Culture)
+                Line(text, Loc.T("Bandada", "Flock"), Loc.Lower(FormatStat(UpgradeStat.FlockInterval, flock))
                     + (upgrades.GetStat(UpgradeStat.FlockCharge) >= 1f ? Loc.T(" · oleada", " · wave") + Controls.KeyOnly(" (X)") : string.Empty));
             }
 
@@ -288,7 +289,7 @@ namespace GranVia.Gameplay.Upgrades
             float speed = upgrades.GetStat(UpgradeStat.MoveSpeed);
             if (speed > 1.001f)
             {
-                Line(text, Loc.T("Paso", "Pace"), Loc.T($"+{F((speed - 1f) * 100f, "0")} %", $"+{F((speed - 1f) * 100f, "0")}%"));
+                Line(text, Loc.T("Paso", "Pace"), Loc.F($"+{F((speed - 1f) * 100f, "0")} %", $"+{F((speed - 1f) * 100f, "0")}%"));
             }
 
             return text.ToString().TrimEnd('\n');

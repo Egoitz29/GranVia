@@ -29,6 +29,18 @@ namespace GranVia.Gameplay
         private static CultureInfo Culture => Loc.Culture;
 
         private static readonly string[] EnglishSuffixes = { "M", "B", "T", "Qa", "Qi" };
+        private static readonly string[] FrenchSuffixes = { "M", "Md", "Bn", "Brd", "Tn" };
+        private static readonly string[] GermanSuffixes = { "Mio.", "Mrd.", "Bio.", "Brd.", "Trio." };
+        private static readonly string[] PortugueseSuffixes = { "mi", "bi", "tri", "quatri", "quinti" };
+
+        private static string[] Suffixes() => Loc.Language switch
+        {
+            GameLanguage.Spanish => SpanishSuffixes,
+            GameLanguage.French => FrenchSuffixes,
+            GameLanguage.German => GermanSuffixes,
+            GameLanguage.BrazilianPortuguese => PortugueseSuffixes,
+            _ => EnglishSuffixes,
+        };
         private static readonly string[] SpanishSuffixes = { "M", "mil M", "B", "mil B", "T" };
 
         private SoulBank _bank;
@@ -44,7 +56,7 @@ namespace GranVia.Gameplay
         private string _deadText;
         private int _deadShown = -1;
         private int _spawnedShown = -1;
-        private bool _deadEnglish;
+        private GameLanguage _deadLanguage;
 
         /// <summary>Con esta parte de la gente viva, o menos, se dice cuántos quedan y a cuánto está el más cercano.</summary>
         private const float LastFraction = 0.01f;
@@ -57,7 +69,7 @@ namespace GranVia.Gameplay
         private string _lastText; // Nulo si aún quedan muchos, o nadie.
         private int _lastLeft;
         private int _lastMeters;
-        private bool _lastEnglish;
+        private GameLanguage _lastLanguage;
 
         /// <summary><see cref="FormatAmount"/> con un prefijo, guardado mientras no cambien la cifra (redondeada) ni el idioma.</summary>
         private sealed class AmountText
@@ -65,17 +77,17 @@ namespace GranVia.Gameplay
             private readonly string _prefix;
             private string _text;
             private double _shown = double.NaN;
-            private bool _english;
+            private GameLanguage _language;
 
             public AmountText(string prefix) => _prefix = prefix;
 
             public string Get(double value)
             {
                 double floor = System.Math.Floor(value);
-                if (_text == null || floor != _shown || _english != Loc.English)
+                if (_text == null || floor != _shown || _language != Loc.Language)
                 {
                     _shown = floor;
-                    _english = Loc.English;
+                    _language = Loc.Language;
                     _text = _prefix + FormatAmount(floor);
                 }
 
@@ -85,11 +97,11 @@ namespace GranVia.Gameplay
 
         private string DeadLine(int dead, int spawned)
         {
-            if (_deadText == null || dead != _deadShown || spawned != _spawnedShown || _deadEnglish != Loc.English)
+            if (_deadText == null || dead != _deadShown || spawned != _spawnedShown || _deadLanguage != Loc.Language)
             {
                 _deadShown = dead;
                 _spawnedShown = spawned;
-                _deadEnglish = Loc.English;
+                _deadLanguage = Loc.Language;
                 _deadText = $"{Loc.T("Muertos", "Dead")}  {dead.ToString("N0", Culture)} / {spawned.ToString("N0", Culture)}";
             }
 
@@ -175,17 +187,17 @@ namespace GranVia.Gameplay
 
             int left = _last.Count;
             int meters = Mathf.Max(1, Mathf.RoundToInt(Mathf.Sqrt(_last[0].DistanceSq)));
-            if (_lastText != null && left == _lastLeft && meters == _lastMeters && _lastEnglish == Loc.English)
+            if (_lastText != null && left == _lastLeft && meters == _lastMeters && _lastLanguage == Loc.Language)
             {
                 return;
             }
 
             _lastLeft = left;
             _lastMeters = meters;
-            _lastEnglish = Loc.English;
+            _lastLanguage = Loc.Language;
             _lastText = left == 1
-                ? Loc.T($"Queda uno, a {meters} m", $"One left, {meters} m away")
-                : Loc.T($"Quedan {left}, el más cercano a {meters} m", $"{left} left, the nearest {meters} m away");
+                ? Loc.F($"Queda uno, a {meters} m", $"One left, {meters} m away")
+                : Loc.F($"Quedan {left}, el más cercano a {meters} m", $"{left} left, the nearest {meters} m away");
         }
 
         private void OnSoulsGained(double amount)
@@ -211,7 +223,7 @@ namespace GranVia.Gameplay
             return Mathf.Clamp01((float)population.Dead / Demo.Goal(population.Spawned));
         }
 
-        /// <summary>Número corto en español: 1.234, 12.345, 1,23 M, 4,5 mil M...</summary>
+        /// <summary>Número corto: 1.234, 12.345, 1,23 M, 4,5 mil M... En chino, por decenas de millar (万) y cientos de millón (亿).</summary>
         public static string FormatAmount(double value)
         {
             value = System.Math.Floor(value);
@@ -220,7 +232,12 @@ namespace GranVia.Gameplay
                 return value.ToString("N0", Culture);
             }
 
-            string[] suffixes = Loc.English ? EnglishSuffixes : SpanishSuffixes;
+            if (Loc.Language == GameLanguage.SimplifiedChinese)
+            {
+                return value < 1e8 ? (value / 1e4).ToString("N0", Culture) + "万" : (value / 1e8).ToString("N2", Culture) + "亿";
+            }
+
+            string[] suffixes = Suffixes();
             double scaled = value / 1e6;
             int index = 0;
             while (scaled >= 1000 && index < suffixes.Length - 1)

@@ -368,7 +368,7 @@ namespace GranVia.Gameplay
                     break;
 
                 case Row.Language:
-                    Loc.Toggle();
+                    Loc.Toggle(step);
                     break;
 
                 case Row.Fps:

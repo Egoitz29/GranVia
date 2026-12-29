@@ -495,9 +495,11 @@ namespace GranVia.Gameplay
                 (Loc.T("Niveles de mejora", "Upgrade levels"), upgradeLevels.ToString("N0", Culture)),
             };
 
-            string[] quarterNames = Loc.English
-                ? new[] { "A quarter of the city", "Half the city", "Three quarters", "The whole city" }
-                : new[] { "Un cuarto de la ciudad", "Media ciudad", "Tres cuartos", "Toda la ciudad" };
+            string[] quarterNames =
+            {
+                Loc.T("Un cuarto de la ciudad", "A quarter of the city"), Loc.T("Media ciudad", "Half the city"),
+                Loc.T("Tres cuartos", "Three quarters"), Loc.T("Toda la ciudad", "The whole city"),
+            };
             for (int i = 0; i < Quarters.Length; i++)
             {
                 if (_quarterTimes[i] >= 0f && !Demo.Active) // En la demo son cuartos de su meta, no de la ciudad.
@@ -527,7 +529,7 @@ namespace GranVia.Gameplay
 
         private static string Epitaph(int spawned) => Demo.Active
             ? Loc.T("La noche no ha hecho más que empezar.", "The night has only just begun.")
-            : Loc.T($"{spawned.ToString("N0", Culture)} almas. Ni una sola queda en pie.", $"{spawned.ToString("N0", Culture)} souls. Not a single one left standing.");
+            : Loc.F($"{spawned.ToString("N0", Culture)} almas. Ni una sola queda en pie.", $"{spawned.ToString("N0", Culture)} souls. Not a single one left standing.");
 
         private static string FormatTime(float seconds)
         {

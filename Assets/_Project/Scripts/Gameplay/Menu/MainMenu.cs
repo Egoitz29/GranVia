@@ -833,7 +833,7 @@ namespace GranVia.Gameplay
             var state = new Rect(card.x + inset, bottom - 54f * u, card.width - 2f * inset, 36f * u);
             HudPainter.Text(new Rect(state.x, state.y - 64f * u, state.width, 64f * u), city.Name, 50f * scale, TextAnchor.MiddleLeft,
                 HudPainter.WithAlpha(HudPainter.BoneWarm, bright), FontStyle.Bold);
-            HudPainter.Text(state, chosen && _confirming ? Loc.T($"Se borrarán {Deaths(city.Dead)}", $"{Deaths(city.Dead)} will be erased") : State(city), 26f * scale,
+            HudPainter.Text(state, chosen && _confirming ? Loc.F($"Se borrarán {Deaths(city.Dead)}", $"{Deaths(city.Dead)} will be erased") : State(city), 26f * scale,
                 TextAnchor.MiddleLeft, HudPainter.WithAlpha(chosen && _confirming ? HudPainter.Ember : HudPainter.Bone, bright));
             if (city.HasGame && !city.Finished && !(chosen && _confirming))
             {
@@ -854,11 +854,11 @@ namespace GranVia.Gameplay
 
         // ------------------------------------------------------------ Textos
 
-        private static string Deaths(int dead) => dead == 1 ? Loc.T("1 muerto", "1 dead") : Loc.T($"{dead.ToString("N0", Loc.Culture)} muertos", $"{dead.ToString("N0", Loc.Culture)} dead");
+        private static string Deaths(int dead) => dead == 1 ? Loc.T("1 muerto", "1 dead") : Loc.F($"{dead.ToString("N0", Loc.Culture)} muertos", $"{dead.ToString("N0", Loc.Culture)} dead");
 
         /// <summary>Hacia abajo: el 100 % es solo cuando no queda nadie.</summary>
         private static string Percent(float darkness) =>
-            darkness < 0.01f ? Loc.T("<1 %", "<1%") : Loc.T($"{Mathf.FloorToInt(100f * darkness)} %", $"{Mathf.FloorToInt(100f * darkness)}%");
+            darkness < 0.01f ? Loc.T("<1 %", "<1%") : Loc.F($"{Mathf.FloorToInt(100f * darkness)} %", $"{Mathf.FloorToInt(100f * darkness)}%");
 
         private static string State(City city)
         {

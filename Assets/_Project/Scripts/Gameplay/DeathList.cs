@@ -96,7 +96,7 @@ namespace GranVia.Gameplay
         /// <summary>Los sitios de <see cref="StreetDresser"/> (en español, que es como se buscan) en inglés.</summary>
         private static string PlaceName(string spanish)
         {
-            if (!Loc.English)
+            if (Loc.Spanish)
             {
                 return spanish;
             }
@@ -704,7 +704,7 @@ namespace GranVia.Gameplay
 
         // Los textos de la ficha se rehacen solo cuando cambia lo que dicen (otro encargo, la racha, la recompensa, el
         // idioma): antes se formateaban en cada Repaint, con GameFonts.Title partiendo y uniendo palabras cada vez.
-        private (Kind Kind, string Title, int Age, int Errand, bool Woman, int Goal, int Streak, double Reward, bool English) _cardKey;
+        private (Kind Kind, string Title, int Age, int Errand, bool Woman, int Goal, int Streak, double Reward, GameLanguage Language) _cardKey;
         private bool _cardReady;
         private string _cardHeader;
         private string _cardTitle;
@@ -713,12 +713,12 @@ namespace GranVia.Gameplay
         private string _cardReward;
         private string _cardDone;
         private string _cardMissed;
-        private (int Progress, int Goal, int Seconds, bool English) _countKey;
+        private (int Progress, int Goal, int Seconds, GameLanguage Language) _countKey;
         private string _countText;
 
         private void RefreshCardTexts()
         {
-            var key = (_kind, _title, _age, _errand, _woman, _goal, _streak, _reward, Loc.English);
+            var key = (_kind, _title, _age, _errand, _woman, _goal, _streak, _reward, Loc.Language);
             if (_cardReady && key.Equals(_cardKey))
             {
                 return;
@@ -738,8 +738,8 @@ namespace GranVia.Gameplay
         {
             // Solo cuenta lo que sale en pantalla: con objetivo, el progreso; sin él, los segundos que quedan.
             var key = _goal > 1
-                ? (Mathf.Min(_progress, _goal), _goal, 0, Loc.English)
-                : (0, _goal, Mathf.CeilToInt(_limit - _stateTime), Loc.English);
+                ? (Mathf.Min(_progress, _goal), _goal, 0, Loc.Language)
+                : (0, _goal, Mathf.CeilToInt(_limit - _stateTime), Loc.Language);
             if (_countText == null || !key.Equals(_countKey))
             {
                 _countKey = key;
@@ -775,8 +775,8 @@ namespace GranVia.Gameplay
             {
                 case Kind.Name:
                     title = _title;
-                    detail = Loc.English ? $"{_age} years old · {ErrandsEn[_errand]}" : $"{_age} años · {Errands[_errand]}";
-                    order = Loc.English
+                    detail = !Loc.Spanish ? $"{_age} years old · {ErrandsEn[_errand]}" : $"{_age} años · {Errands[_errand]}";
+                    order = !Loc.Spanish
                         ? (_woman ? "Reach her before the sand runs out" : "Reach him before the sand runs out")
                         : (_woman ? "Llega a ella antes que la arena" : "Llega a él antes que la arena");
                     break;
@@ -784,19 +784,19 @@ namespace GranVia.Gameplay
                 case Kind.Reap:
                     title = Loc.T("Cosecha", "Harvest");
                     detail = Loc.T("pedido urgente de abajo", "urgent order from down below");
-                    order = Loc.T($"Siega {goal} antes de que se vacíe el reloj", $"Reap {goal} before the hourglass empties");
+                    order = Loc.F($"Siega {goal} antes de que se vacíe el reloj", $"Reap {goal} before the hourglass empties");
                     break;
 
                 case Kind.Place:
                     title = PlaceName(_title);
                     detail = Loc.T("hay demasiada gente esperando", "too many people waiting around");
-                    order = Loc.T($"Siega {goal} en ese sitio", $"Reap {goal} at that spot");
+                    order = Loc.F($"Siega {goal} en ese sitio", $"Reap {goal} at that spot");
                     break;
 
                 default:
                     title = Loc.T("Que corra la voz", "Spread the word");
                     detail = Loc.T("la magia se pega a los de al lado", "magic rubs off on those nearby");
-                    order = Loc.T($"Que caigan {goal} infectados por la marca", $"Have {goal} infected fall to the mark");
+                    order = Loc.F($"Que caigan {goal} infectados por la marca", $"Have {goal} infected fall to the mark");
                     break;
             }
         }
@@ -805,10 +805,10 @@ namespace GranVia.Gameplay
         {
             if (_state == State.Done)
             {
-                return (Loc.English ? DoneLinesEn : DoneLines)[_closing % DoneLines.Length];
+                return (!Loc.Spanish ? DoneLinesEn : DoneLines)[_closing % DoneLines.Length];
             }
 
-            return (Loc.English ? FailLinesEn : FailLines)[_closing % FailLines.Length];
+            return (!Loc.Spanish ? FailLinesEn : FailLines)[_closing % FailLines.Length];
         }
 
         /// <summary>Rombo sobre la cabeza de quien toca (o en el borde si no está a la vista), con la distancia.</summary>
