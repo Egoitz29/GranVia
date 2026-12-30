@@ -64,6 +64,8 @@ namespace GranVia.Gameplay.Lab
                 return false;
             }
 
+            PrestigeRunner.Instance?.Risen.Raise(agent, chest - Vector3.up * ChestHeight);
+
             if (Zapped.Count > 256)
             {
                 Zapped.Clear(); // Restos de otra partida.

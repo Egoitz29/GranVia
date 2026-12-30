@@ -1,0 +1,195 @@
+# Armas de prestigio: una habilidad rota para el arma que elijas
+
+30 de diciembre de 2026. **Las ocho habilidades ya se pueden probar en el Laboratorio.** En la partida todavía no están:
+faltan la pantalla de elección y que salgan en el árbol. Sustituyen a las tres habilidades de
+[HabilidadesDePrestigio.md](HabilidadesDePrestigio.md), que quedan descartadas.
+
+## Cómo probarlas
+
+1. Abre la escena `Assets/_Project/Scenes/Laboratorio.unity` y dale a Play.
+2. **F2** pasa a la siguiente habilidad y te pone su arma en la mano.
+3. **F1** abre el panel. Arriba están las ocho, los números de cada una para cambiarlos en marcha y el árbol a cero o lleno.
+   «Empezar como en París» lo deja como sería de verdad: árbol a cero, sin almas y con las balas justas.
+4. Arriba a la derecha salen los muertos, los muertos por minuto y cómo va la habilidad.
+
+| Arma | Cómo se usa |
+|---|---|
+| Cuchillo | Clic mantenido |
+| Pistola | Mantener Q (B en el mando), pasar la mira por la gente y soltar |
+| Metralleta | Disparar: otra metralleta cada 25 muertos, hasta seis |
+| Motosierra | Clic mantenido y girar con la mirada |
+| Guadaña | Segar sin parar |
+| Lanzagranadas | Disparar: una de cada cuatro es el agujero negro |
+| Báculo | Lanzar el rayo: se levantan en violeta |
+| Minigun | Clic mantenido 3 segundos |
+
+Muertos por minuto que dio una prueba automática corta, de 10 a 45 segundos, con el arma recién comprada y sin más mejoras.
+Orientan, no son el equilibrio final:
+
+| Arma | Sin habilidad | Con habilidad |
+|---|---|---|
+| Cuchillo | 72 | 491 |
+| Pistola | 105 | 30 muertos por Sentencia |
+| Metralleta | 196 | 497 |
+| Motosierra | 162 | 2.127 |
+| Guadaña | 334 | 1.550 |
+| Lanzagranadas | 1.455 | 1.965 |
+| Báculo | 558 | 1.787 |
+| Minigun | 930 | 1.478 |
+
+Con el árbol lleno, la metralleta llegó a 5.549 y la guadaña a 2.643: habrá que bajarlas.
+
+El código está en `Assets/_Project/Scripts/Gameplay/Prestige/`.
+
+## Cómo funciona
+
+1. Acabas Gran Vía. Salen las estadísticas y el botón de avanzar al siguiente mapa.
+2. Al avanzar salen las ocho armas del árbol. Cada una enseña su habilidad rota, con una explicación corta.
+3. Eliges **una**. El árbol empieza a cero, y esa habilidad aparece en él detrás de su arma.
+4. Compras el arma como siempre. Después puedes comprar la habilidad, que también cuesta almas y tiene un solo nivel.
+
+Las otras siete armas siguen igual que en Gran Vía.
+
+## Las ocho habilidades
+
+Los números son para empezar a probar.
+
+| Arma | Habilidad | Qué hace |
+|---|---|---|
+| Cuchillo | **La visita** | Cada puñalada te lleva de golpe hasta la siguiente persona |
+| Pistola | **Sentencia** | Paras el tiempo, marcas a 30 con la mirada y caen todos a la vez |
+| Metralleta | **El coro** | Otras metralletas flotan a tu alrededor y disparan contigo |
+| Motosierra | **Sin frenos** | La sierra tira de ti como una moto y corta todo lo que pillas |
+| Guadaña | **Luna llena** | La hoja crece con cada muerto hasta barrer la calle en círculo |
+| Lanzagranadas | **La séptima trompeta** | Un agujero negro se traga a la gente y revienta |
+| Báculo | **Los que vuelven** | Los que matas se levantan y matan por ti |
+| Minigun | **Amén** | Las balas se funden en un rayo que cruza la calle entera |
+
+### Cuchillo: La visita
+> «Llama a una puerta. Y a la siguiente. Y a la siguiente.»
+
+- **Qué hace.** Con el clic pulsado, cada puñalada te lleva a la persona más cercana a donde miras, hasta 12 m. Cortas también a los que cruzas. Cada salto seguido es más rápido: de 4 a 10 por segundo.
+- **Cómo se juega.** Con la mirada eliges por dónde va la cadena. Si no queda nadie cerca, se corta y vuelve a empezar despacio.
+- **Con el árbol.** Brazo largo alarga el salto y Filo rápido lo acelera.
+- **Riesgo.** Puede marear. La cámara no giraría sola: solo se desliza. Ojo: Mikel quitó hace poco que el cuchillo se lanzara hacia la víctima, así que hay que hablarlo con él.
+
+### Pistola: Sentencia
+> «Los nombres ya estaban escritos.»
+
+- **Qué hace.** Mantienes Q y la calle se congela 4 segundos. A quien pasas la mira por encima le sale una marca, hasta 30. Sueltas y caen todos en un segundo, un disparo detrás de otro.
+- **Cómo se juega.** Buscas el sitio desde donde ves a más gente. Se recarga matando a 15 con la pistola.
+- **Con el árbol.** Con Bala perdida cada disparo se lleva a los de detrás, y con Plomo maldito cada uno explota.
+- **Riesgo.** Treinta explosiones en un segundo. Hay que repartirlas entre fotogramas.
+
+### Metralleta: El coro
+> «Empieza una voz. Luego cantan todas.»
+
+- **Qué hace.** Cada 25 muertos aparece otra metralleta flotando a tu alrededor, hasta 6. Disparan cuando tú disparas y cada una busca a su propia víctima.
+- **Cómo se juega.** Quieres mantener el coro entero: si pasas 10 segundos sin matar, se apaga una.
+- **Con el árbol.** Todas aprovechan Bala perdida y Plomo maldito.
+- **Riesgo.** Siete armas disparando a la vez, en ruido y en rendimiento. Las que flotan irían detrás y arriba, para no tapar.
+
+### Motosierra: Sin frenos
+> «El enterrador llega tarde. Hoy no.»
+
+- **Qué hace.** Mantienes el clic y la sierra tira de ti al triple de velocidad, cortando a todo el que tienes delante. Cada muerto la acelera un poco más. Mientras mate, no se calienta.
+- **Cómo se juega.** Como una moto: giras con la mirada, buscas filas de gente y evitas las paredes, que te frenan en seco.
+- **Con el árbol.** Brazo largo ensancha el corte y Zancada sube la velocidad.
+- **Riesgo.** Engancharse con bancos y farolas. Tendría que resbalar por ellos y no pararse.
+
+### Guadaña: Luna llena
+> «Crece con cada noche. Crece con cada nombre.»
+
+- **Qué hace.** Cada muerto alarga la hoja, de los 3 m de ahora a 12 m. Al llegar al máximo, el tajo da la vuelta entera a tu alrededor.
+- **Cómo se juega.** Vas de grupo en grupo para que no mengüe: empieza a encoger a los 3 segundos sin matar.
+- **Con el árbol.** Brazo largo sube el máximo, y la Guadaña errante sale volando con el tamaño que tenga.
+- **Riesgo.** La hoja atravesaría fachadas y árboles, y un tajo podría matar a más de cien a la vez.
+
+### Lanzagranadas: La séptima trompeta
+> «Las otras seis eran para avisar.»
+
+- **Qué hace.** Una de cada cuatro granadas abre un agujero negro. Durante segundo y medio arrastra a todos los que están a 12 m, los aprieta en una bola y revienta.
+- **Cómo se juega.** Guardas la cuarta para la plaza más llena.
+- **Con el árbol.** Con Cargador hondo y Manos sin carne llega antes, y con Plomo maldito la bola suelta granadas.
+- **Riesgo.** Es de las más caras: hoy nada arrastra a la gente viva por la calle.
+
+### Báculo: Los que vuelven
+> «Morir era solo la primera parte.»
+
+- **Qué hace.** Quien muere por el rayo se levanta, corre hacia los vivos y mata a tres antes de caer. Los que matan ellos no se levantan. Hasta 40 a la vez.
+- **Cómo se juega.** Lanzas el rayo donde quieres que empiece y te vas a otro lado mientras trabajan.
+- **Con el árbol.** Mancha que crece da más saltos, y por tanto más levantados.
+- **Riesgo.** El báculo ya es el arma que más mata. Es la que más fácil se pasa de fuerte.
+
+### Minigun: Amén
+> «Así termina la letanía.»
+
+- **Qué hace.** Tras 3 segundos disparando, los cañones se ponen al rojo y las balas se convierten en un rayo de metro y medio de ancho que atraviesa a todos hasta el final de la calle.
+- **Cómo se juega.** Barres la avenida despacio, como con una manguera. Si sueltas, vuelves a empezar los 3 segundos.
+- **Con el árbol.** Cargador hondo alarga el rayo antes de recargar, y Plomo maldito deja un reguero de explosiones.
+- **Riesgo.** Vaciar la calle demasiado deprisa. A cambio, un rayo debería costarle menos a la gráfica que cientos de balas (sin medir).
+
+## El problema: la minigun llega muy tarde
+
+Cuándo se compra cada arma hoy. Es la mediana de cinco partidas del bot por jugador (`arreglos_PERFIL_N.csv`):
+
+| Arma | Precio | Rápido | Medio | Lento | Muertos (medio) |
+|---|---|---|---|---|---|
+| Cuchillo | 50 | min 2 | min 3 | min 7 | 91 |
+| Pistola | 50 | min 3 | min 4 | min 5 | 119 |
+| Motosierra | 500 | min 6 | min 10 | min 25 | 561 |
+| Metralleta | 500 | min 8 | min 12 | min 23 | 744 |
+| Guadaña | 6.500 | min 18 | min 30 | min 64 | 4.225 |
+| Lanzagranadas | 6.500 | min 21 | min 31 | min 61 | 4.707 |
+| Báculo | 6.500 | min 22 | min 33 | min 61 | 6.731 |
+| Minigun | 60.000 | min 31 | min 47 | min 106 | 17.685 |
+
+Quien elija la minigun jugaría casi 50 minutos exactamente igual que en Gran Vía, y el lento más de hora y media. Es justo lo que el
+prestigio quiere evitar.
+
+**Lo que haría: el arma elegida cuesta la cuarta parte.** La sigues comprando en el árbol, pero llega antes.
+
+| Arma elegida | Arma: hoy → elegida | Habilidad rota |
+|---|---|---|
+| Cuchillo, pistola | 50 → 50 | 600 |
+| Motosierra, metralleta | 500 → 125 | 2.500 |
+| Guadaña, lanzagranadas, báculo | 6.500 → 1.600 | 8.000 |
+| Minigun | 60.000 → 15.000 | 30.000 |
+
+Por las almas que lleva ganadas el jugador medio en cada momento, la habilidad caería más o menos en el minuto 10 con el cuchillo, el 15 con
+la motosierra, el 22 con la guadaña y el 36 con la minigun. **Es una estimación**: hay que pasarla por el bot.
+
+Las que llegan pronto tienen otro problema: el cuchillo mata unas diez veces menos que el báculo. Su habilidad tiene que aguantar hasta el
+final, y por eso todas crecen con las mejoras del árbol.
+
+## Para que ninguna sea la buena
+
+- Con el árbol lleno, todas deberían matar **parecido**: unos 1.000-1.500 por minuto. El báculo hace hoy unos 930 en el jugador medio.
+- Lo que cambia es la forma de jugar: saltar, apuntar, conducir, crecer, colocar o barrer.
+- Todas necesitan un tope de muertos por fotograma.
+
+## La pantalla de elección
+
+Ocho cartas son muchas para leerlas de golpe. Se verían las ocho armas en fila y, al pasar por una, su habilidad con un vídeo corto,
+una frase y cuándo llega («pronto», «a mitad», «tarde»).
+
+## Trabajo y orden
+
+| Habilidad | Trabajo | Qué se aprovecha |
+|---|---|---|
+| Luna llena | Pequeño | El tajo y su alcance |
+| Amén | Pequeño | La búsqueda de gente en línea recta |
+| Sin frenos | Medio | El corte de la sierra; falta moverte |
+| El coro | Medio | Las copias de armas hechas para «Cuatro brazos» |
+| La visita | Medio | La puñalada; falta el salto |
+| Sentencia | Medio | La cámara lenta; faltan las marcas |
+| La séptima trompeta | Grande | Los cuerpos lanzados del «Efecto dominó»; falta arrastrar a los vivos |
+| Los que vuelven | Grande | Casi nada: hay que hacer a los levantados |
+
+Empezaría por **Luna llena, Amén y Sin frenos** en el Laboratorio: son tres formas de jugar muy distintas y dicen pronto si la idea funciona.
+
+## Para decidir
+
+1. ¿El arma elegida sale más barata, o cuesta lo mismo y se avisa de que llega tarde?
+2. ¿La mano entra como novena arma? Empiezas con ella y no la he contado.
+3. ¿En Times Square se elige una segunda arma y se conserva la primera?

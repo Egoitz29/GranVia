@@ -148,7 +148,8 @@ namespace GranVia.Gameplay
             }
 
             // Cada clic, un tajo; a medio tajo queda en cola y sale en cuanto la espada empieza a volver. Mantenerlo es un clic tras otro.
-            bool holding = trigger && repeat;
+            bool wild = Prestige.Has(PrestigeSkill.NoBrakes);
+            bool holding = trigger && (repeat || wild);
             if (ready && Time.time < _asked)
             {
                 _asked = 0f;
@@ -170,7 +171,10 @@ namespace GranVia.Gameplay
             bool gas = !Stalled && ((ready && holding) || (inHand && rig.IsChopping));
             _throttle = Mathf.MoveTowards(_throttle, gas ? 1f : 0f, deltaTime / (gas ? SpinUp : SpinDown));
             _bite = Mathf.MoveTowards(_bite, 0f, deltaTime * BiteFade);
-            Heat = Mathf.Clamp01(Heat + (gas ? deltaTime / HeatTime : -deltaTime / (Stalled ? OverheatTime : CoolTime)));
+            bool ride = wild && gas && holding && ready;
+            Ride(view, rig, ride, deltaTime);
+            bool cool = ride && Time.time - _lastRideKill < RidePatience; // Mientras mate, no se calienta.
+            Heat = Mathf.Clamp01(Heat + (gas && !cool ? deltaTime / HeatTime : -deltaTime / (Stalled ? OverheatTime : CoolTime)));
 
             if (gas && _throttle > 0.5f)
             {
@@ -203,8 +207,90 @@ namespace GranVia.Gameplay
             rig.Running = running;
             rig.Throttle = _throttle;
             rig.Bite = _bite;
-            _player.Slowdown = _bite * BiteSlowdown;
+            _player.Slowdown = ride ? 0f : _bite * BiteSlowdown;
             _sound.Tick(running, Mathf.Max(_throttle, rig.StartRev), _bite, Heat, Time.unscaledDeltaTime);
+        }
+
+        // ------------------------------------------------------------ Sin frenos
+
+        private const float RidePatience = 1.2f;
+        private const float RideTick = 0.06f;
+        private const float RideHalfAngle = 70f;
+        private const int RideMostPerTick = 12;
+
+        private static readonly Vector3[] RideNormals = { Vector3.right, new Vector3(0.7f, 0.7f, 0f), Vector3.up };
+        private static readonly Vector3[] RideSweeps = { Vector3.down, new Vector3(-0.7f, -0.7f, 0f), Vector3.left };
+
+        private float _lastRideKill = -10f;
+        private float _rideExtra;
+        private float _nextRideCut;
+        private float _stuck;
+        private int _rideCuts;
+
+        /// <summary>«Sin frenos»: a cuánto tira la sierra ahora (m/s); 0 si no tira.</summary>
+        internal float RideSpeed { get; private set; }
+
+        /// <summary>La sierra tira del jugador hacia donde mira y corta a todos los que pilla delante. Cada muerto la acelera.</summary>
+        private void Ride(WeaponView view, ChainsawRig rig, bool riding, float deltaTime)
+        {
+            if (!riding)
+            {
+                if (RideSpeed > 0f)
+                {
+                    RideSpeed = 0f;
+                    _player.Drive = 0f;
+                }
+
+                _rideExtra = Mathf.MoveTowards(_rideExtra, 0f, deltaTime * 6f);
+                return;
+            }
+
+            Prestige.Tuning values = Prestige.Values;
+            if (Time.time - _lastRideKill > RidePatience)
+            {
+                _rideExtra = Mathf.MoveTowards(_rideExtra, 0f, deltaTime * 3f);
+            }
+
+            RideSpeed = Mathf.Min(values.RideSpeed + _rideExtra, Mathf.Max(values.RideSpeed, values.RideMax)) * _player.SpeedMultiplier * Mathf.Max(0.3f, _throttle);
+            _stuck = _player.GroundSpeed < RideSpeed * 0.35f ? _stuck + deltaTime : 0f;
+            if (_stuck > 0.2f)
+            {
+                _rideExtra = 0f; // Contra una pared pierde lo ganado.
+            }
+
+            _player.Drive = RideSpeed;
+            if (Time.time < _nextRideCut)
+            {
+                return;
+            }
+
+            _nextRideCut = Time.time + RideTick;
+            Transform eye = view.Eye;
+            Vector3 feet = _player.transform.position;
+            Vector3 forward = Flat(eye.forward);
+            CrowdCommands.CollectNearestAgents(feet + forward * 0.4f, Reach, _near);
+            int cut = 0;
+            foreach (CrowdCommands.NearAgent near in _near)
+            {
+                Vector3 to = Vector3.ProjectOnPlane((Vector3)near.Position - feet, Vector3.up);
+                if (to.magnitude > 0.8f && Vector3.Angle(to, forward) > RideHalfAngle)
+                {
+                    continue;
+                }
+
+                int kind = _rideCuts++ % 3;
+                Cut(eye, rig, near.Agent, near.Position, Combo[kind], RideNormals[kind].normalized, RideSweeps[kind].normalized, cut == 0);
+                if (++cut >= RideMostPerTick)
+                {
+                    break;
+                }
+            }
+
+            if (cut > 0)
+            {
+                _lastRideKill = Time.time;
+                _rideExtra = Mathf.Min(_rideExtra + cut * values.RidePerKill, Mathf.Max(0f, values.RideMax - values.RideSpeed));
+            }
         }
 
         /// <summary>El motor arranca de un tirón de la cuerda: humo. Si aún está sobrecalentada (la guardó y la volvió a sacar), no coge.</summary>

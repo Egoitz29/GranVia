@@ -17,6 +17,7 @@ namespace GranVia.Gameplay
     ///  - F1 abre el panel: mejoras una a una, velocidad del tiempo, repoblar la calle y los interruptores de prueba.
     ///  - El árbol tiene su propia lista (<see cref="UpgradeCatalog.LabResourcePath"/>) con las mismas mejoras que la partida: para probar una nueva, se añade solo a esa.
     ///  - Las armas se compran en el árbol; con «Armas sin comprar» en el panel están todas.
+    ///  - F2: las habilidades de prestigio (<see cref="Prestige"/>), una detrás de otra; en el panel, arriba, con sus números.
     ///  - 4: las armas experimentales (<see cref="LabArsenal"/>; una clase por arma en Arsenal/Lab/Weapons).
     /// Se crea sola en esa escena; en la del juego no hace nada.
     /// </summary>
@@ -54,6 +55,7 @@ namespace GranVia.Gameplay
         private void Awake()
         {
             _freeWeapons = null; // Los estáticos sobreviven entre Plays si no se recarga el dominio.
+            PrestigeRunner.CreateInstance();
             Instance = this; // LabArsenal se crea solo (también existe fuera del laboratorio).
         }
 
@@ -84,6 +86,13 @@ namespace GranVia.Gameplay
             {
                 SetPanel(!_panelOpen);
             }
+
+            if (keyboard != null && _unlocked && keyboard.f2Key.wasPressedThisFrame && !GameInput.Cinematic && !GameInput.Paused)
+            {
+                ChoosePrestige((PrestigeSkill)(((int)Prestige.Current + 1) % Prestige.Count));
+            }
+
+            Equip();
         }
 
         // ------------------------------------------------------------ Interruptores
@@ -156,11 +165,194 @@ namespace GranVia.Gameplay
             FindAnyObjectByType<CrowdSimulationBootstrap>()?.RespawnPopulation();
             BloodStains.Instance?.Clear();
             SoulCollectFx.Instance?.ResetFx();
+            PrestigeRunner.Instance?.Drop();
+        }
+
+        // ------------------------------------------------------------ Prestigio
+
+        private float _equipUntil;
+
+        /// <summary>Se pone la habilidad y sale su arma en la mano, aunque no esté comprada.</summary>
+        internal void ChoosePrestige(PrestigeSkill skill)
+        {
+            Prestige.Choose(skill);
+            GiveWeapon();
+        }
+
+        private void GiveWeapon()
+        {
+            (WeaponId weapon, UpgradeStat stat) = Prestige.WeaponOf(Prestige.Current);
+            if (weapon == WeaponId.None)
+            {
+                return;
+            }
+
+            foreach (UpgradeDefinition upgrade in _sorted)
+            {
+                if (upgrade.Stat == stat && UpgradeSystem.Instance.GetLevel(upgrade) == 0)
+                {
+                    SetLevel(upgrade, 1);
+                    break;
+                }
+            }
+
+            _equipUntil = Time.unscaledTime + 1f;
+        }
+
+        /// <summary>La saca en cuanto se pueda: recién comprada tarda un instante en estar.</summary>
+        private void Equip()
+        {
+            Arsenal arsenal = Arsenal.Instance;
+            if (Time.unscaledTime >= _equipUntil || arsenal == null)
+            {
+                return;
+            }
+
+            WeaponId weapon = Prestige.WeaponOf(Prestige.Current).weapon;
+            if (weapon == WeaponId.Lab && (LabArsenal.Instance == null || !LabArsenal.Instance.Pick<PlagueChain>()))
+            {
+                return;
+            }
+
+            if (arsenal.Select(weapon))
+            {
+                _equipUntil = 0f;
+            }
+        }
+
+        /// <summary>El árbol a cero o lleno, sin perder el arma de la habilidad.</summary>
+        internal void SetTree(bool full)
+        {
+            SetAll(full);
+            GiveWeapon();
+        }
+
+        /// <summary>Como se empezaría en París: nada comprado, sin almas, con las balas justas y la calle llena. La habilidad y su arma se quedan.</summary>
+        internal void StartLikeParis()
+        {
+            FreeWeapons = false;
+            InfiniteAmmo = false;
+            CityLife.HuntEnabled = false;
+            SetTree(false);
+            SoulBank.Instance?.LoadState(0, 0);
+            Time.timeScale = 1f;
+            Repopulate();
+        }
+
+        private void DrawPrestige()
+        {
+            GUILayout.Label("Habilidades de prestigio (F2 pasa a la siguiente sin abrir el panel)");
+            for (int row = 0; row < 3; row++)
+            {
+                GUILayout.BeginHorizontal();
+                for (int i = row * 3; i < row * 3 + 3; i++)
+                {
+                    var skill = (PrestigeSkill)i;
+                    string label = i == 0 ? "Ninguna" : $"{Prestige.WeaponName(skill)}\n{Prestige.Name(skill)}";
+                    if (GUILayout.Toggle(Prestige.Current == skill, label, GUI.skin.button, GUILayout.Width(146f), GUILayout.Height(38f)) && Prestige.Current != skill)
+                    {
+                        ChoosePrestige(skill);
+                    }
+                }
+
+                GUILayout.EndHorizontal();
+            }
+
+            GUILayout.Label(Prestige.HowTo(Prestige.Current));
+            Prestige.Tuning values = Prestige.Values;
+            switch (Prestige.Current)
+            {
+                case PrestigeSkill.Visit:
+                    values.VisitReach = HuntSlider("Hasta dónde salta (m)", values.VisitReach, 3f, 25f);
+                    values.VisitSlow = HuntSlider("Saltos por segundo al empezar", values.VisitSlow, 1f, 10f);
+                    values.VisitFast = HuntSlider("Saltos por segundo lanzado", values.VisitFast, 2f, 15f);
+                    break;
+
+                case PrestigeSkill.Sentence:
+                    values.SentenceTime = HuntSlider("Segundos congelada", values.SentenceTime, 1f, 10f);
+                    values.SentenceMarks = Mathf.Round(HuntSlider("Marcas", values.SentenceMarks, 5f, 80f));
+                    values.SentenceKills = Mathf.Round(HuntSlider("Muertos para recargarla", values.SentenceKills, 1f, 60f));
+                    break;
+
+                case PrestigeSkill.Choir:
+                    values.ChoirEvery = Mathf.Round(HuntSlider("Muertos por cada voz", values.ChoirEvery, 1f, 100f));
+                    values.ChoirMax = Mathf.Round(HuntSlider("Voces como mucho", values.ChoirMax, 1f, 6f));
+                    values.ChoirRate = HuntSlider("Disparos por segundo de cada una", values.ChoirRate, 0.5f, 12f);
+                    values.ChoirPatience = HuntSlider("Segundos sin matar hasta perder una", values.ChoirPatience, 2f, 30f);
+                    break;
+
+                case PrestigeSkill.NoBrakes:
+                    values.RideSpeed = HuntSlider("Velocidad al empezar (m/s)", values.RideSpeed, 3f, 20f);
+                    values.RideMax = HuntSlider("Velocidad máxima (m/s)", values.RideMax, 5f, 30f);
+                    values.RidePerKill = FineSlider("Lo que acelera cada muerto", values.RidePerKill, 0f, 1f);
+                    break;
+
+                case PrestigeSkill.FullMoon:
+                    values.MoonReach = HuntSlider("Alcance máximo (m)", values.MoonReach, 4f, 25f);
+                    values.MoonKills = Mathf.Round(HuntSlider("Muertos hasta el máximo", values.MoonKills, 5f, 300f));
+                    values.MoonWait = HuntSlider("Segundos sin matar hasta encoger", values.MoonWait, 0.5f, 10f);
+                    values.MoonShrink = HuntSlider("Segundos en encoger del todo", values.MoonShrink, 0.5f, 20f);
+                    break;
+
+                case PrestigeSkill.Trumpet:
+                    values.TrumpetEvery = Mathf.Round(HuntSlider("Una de cada cuántas granadas", values.TrumpetEvery, 1f, 8f));
+                    values.TrumpetRadius = HuntSlider("Desde dónde arrastra (m)", values.TrumpetRadius, 4f, 25f);
+                    values.TrumpetTime = HuntSlider("Segundos abierto", values.TrumpetTime, 0.5f, 5f);
+                    break;
+
+                case PrestigeSkill.Risen:
+                    values.RisenKills = Mathf.Round(HuntSlider("A cuántos mata cada uno", values.RisenKills, 1f, 10f));
+                    values.RisenMax = Mathf.Round(HuntSlider("Levantados a la vez", values.RisenMax, 1f, 80f));
+                    values.RisenSpeed = HuntSlider("Velocidad (m/s)", values.RisenSpeed, 2f, 15f);
+                    break;
+
+                case PrestigeSkill.Amen:
+                    values.AmenWarm = HuntSlider("Segundos hasta el rayo", values.AmenWarm, 0.5f, 8f);
+                    values.AmenWidth = HuntSlider("Ancho del rayo (m)", values.AmenWidth, 0.3f, 5f);
+                    break;
+            }
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Árbol a cero"))
+            {
+                SetTree(false);
+            }
+
+            if (GUILayout.Button("Árbol lleno"))
+            {
+                SetTree(true);
+            }
+
+            if (GUILayout.Button("Contador a cero"))
+            {
+                PrestigeRunner.Instance?.ResetCount();
+            }
+
+            if (GUILayout.Button("Valores de fábrica"))
+            {
+                Prestige.ResetValues();
+            }
+
+            GUILayout.EndHorizontal();
+            if (GUILayout.Button("Empezar como en París (árbol a cero, sin almas, balas justas, calle llena)"))
+            {
+                StartLikeParis();
+                SetPanel(false);
+            }
+        }
+
+        private static float FineSlider(string label, float value, float min, float max)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"{label}: {value:0.00}", GUILayout.Width(220f));
+            value = GUILayout.HorizontalSlider(value, min, max);
+            GUILayout.EndHorizontal();
+            return value;
         }
 
         // ------------------------------------------------------------ Panel
 
-        private void SetPanel(bool open)
+        internal void SetPanel(bool open)
         {
             _panelOpen = open;
             if (open)
@@ -187,7 +379,19 @@ namespace GranVia.Gameplay
         {
             float scale = Mathf.Max(0.75f, Screen.height / 1080f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            GUI.Label(new Rect(Screen.width / scale - 260f, 8f, 250f, 24f), "LABORATORIO · F1 panel");
+            float right = Screen.width / scale;
+            GUI.Label(new Rect(right - 260f, 8f, 250f, 24f), "LABORATORIO · F1 panel · F2 habilidad");
+            PrestigeRunner runner = PrestigeRunner.Instance;
+            if (runner != null)
+            {
+                string skill = Prestige.Current == PrestigeSkill.None ? "Ninguna habilidad" : $"{Prestige.WeaponName(Prestige.Current)} · {Prestige.Name(Prestige.Current)}";
+                GUI.Box(new Rect(right - 288f, 32f, 280f, 62f), $"{skill}\n{runner.Kills} muertos · {runner.PerMinute:0} por minuto\n{runner.Status()}");
+                if (Prestige.Current != PrestigeSkill.None && !_panelOpen)
+                {
+                    GUI.Label(new Rect(right - 288f, 96f, 280f, 44f), Prestige.HowTo(Prestige.Current));
+                }
+            }
+
             if (_panelOpen)
             {
                 _window = GUI.Window(0x1AB, _window, DrawWindow, "Laboratorio");
@@ -243,6 +447,8 @@ namespace GranVia.Gameplay
         private void DrawWindow(int id)
         {
             GUILayout.Label("Todo se resetea al salir de Play. La partida guardada no se toca.");
+            DrawPrestige();
+            GUILayout.Space(6f);
 
             GUILayout.BeginHorizontal();
             InfiniteAmmo = GUILayout.Toggle(InfiniteAmmo, " Munición infinita");

@@ -277,6 +277,39 @@ namespace GranVia.Gameplay
                     Laboratorio.FreeWeapons = parts[1] == "on";
                     break;
 
+                case "prestigio": // prestigio 0..8 | paris | arbol cero|lleno | panel on/off | atacar SEGUNDOS [GIRO] (usa el arma que se lleve, girando a GIRO grados/s) | informe [ETIQUETA] : (laboratorio) la habilidad de prestigio y su arma; o cuántos ha matado
+                    if (parts[1] == "paris")
+                    {
+                        Laboratorio.Instance.StartLikeParis();
+                    }
+                    else if (parts[1] == "trompeta") // trompeta N: una de cada N granadas
+                    {
+                        Prestige.Values.TrumpetEvery = Number(parts[2]);
+                    }
+                    else if (parts[1] == "arbol")
+                    {
+                        Laboratorio.Instance.SetTree(parts[2] == "lleno");
+                    }
+                    else if (parts[1] == "panel")
+                    {
+                        Laboratorio.Instance.SetPanel(parts[2] == "on");
+                    }
+                    else if (parts[1] == "atacar")
+                    {
+                        StartCoroutine(PrestigeAttack(Number(parts[2]), parts.Length > 3 ? Number(parts[3]) : 30f));
+                    }
+                    else if (parts[1] == "informe")
+                    {
+                        PrestigeRunner runner = PrestigeRunner.Instance;
+                        Log($"prestigio {Prestige.Name(Prestige.Current)} {(parts.Length > 2 ? parts[2] : string.Empty)}: {runner.Kills} muertos, {runner.PerMinute:0}/min, {runner.MostAtOnce} en un fotograma como mucho. {runner.Status()}");
+                    }
+                    else
+                    {
+                        Laboratorio.Instance.ChoosePrestige((PrestigeSkill)int.Parse(parts[1], CultureInfo.InvariantCulture));
+                    }
+
+                    break;
+
                 case "demo": // demo on|off : las reglas de la demo (en las capturas, apagadas)
                     Demo.Force(parts[1] == "on");
                     UpgradeSystem.Instance?.LoadProgress(UpgradeSystem.Instance.Progress); // Para que el árbol se entere.
@@ -1989,6 +2022,46 @@ namespace GranVia.Gameplay
             {
                 arm.Contact -= OnContact;
                 Log("tocarmano: la mano no puede");
+            }
+        }
+
+        /// <summary>Usa sin parar el arma de la mano (con Sentencia, su Q), girando poco a poco. No espera a acabar.</summary>
+        private static IEnumerator PrestigeAttack(float seconds, float turn)
+        {
+            var attacker = FindAnyObjectByType<FirstPersonPlayer>();
+            float end = Time.unscaledTime + seconds;
+            float next = 0f;
+            Arsenal arsenal = Arsenal.Instance;
+            if (Prestige.Has(PrestigeSkill.Sentence))
+            {
+                PrestigeRunner.Instance.Sentence.DebugHold(seconds);
+            }
+            else if (!arsenal.WieldsScythe && arsenal.Current != WeaponId.Lab)
+            {
+                arsenal.DebugFire(seconds);
+            }
+
+            while (Time.unscaledTime < end)
+            {
+                attacker.Turn(turn * Time.unscaledDeltaTime);
+                ScytheAttack scythe = ScytheAttack.Instance;
+                if (arsenal.WieldsScythe && scythe.Readiness >= 1f && arsenal.View.CanAct)
+                {
+                    scythe.StartSwing(arsenal.View);
+                }
+                else if (arsenal.Current == WeaponId.Launcher && Time.time >= next)
+                {
+                    next = Time.time + 0.4f; // Un clic por granada.
+                    arsenal.DebugFire(0.1f);
+                }
+                else if (arsenal.Current == WeaponId.Lab && Time.time >= next && arsenal.View.CanAct)
+                {
+                    Lab.LabWeapon staff = Lab.LabArsenal.Instance.Current;
+                    next = Time.time + staff.Interval;
+                    staff.OnPress();
+                }
+
+                yield return null;
             }
         }
 

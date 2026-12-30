@@ -19,6 +19,8 @@ namespace GranVia.Crowd
         [SerializeField] private CrowdFlowConfig flowConfig;
         [SerializeField] private CrowdRenderConfig renderConfig;
 
+        public CrowdRenderConfig RenderConfig => renderConfig;
+
         [Tooltip("Componente de la escena que implementa IWalkableSurfaceProvider (p. ej. StreetEnvironment).")]
         [SerializeField] private MonoBehaviour walkableSurface;
 

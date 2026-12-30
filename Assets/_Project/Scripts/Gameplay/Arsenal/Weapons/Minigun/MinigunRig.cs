@@ -36,6 +36,12 @@ namespace GranVia.Gameplay
         /// <summary>0..1: disparando (tiembla más).</summary>
         public float Firing { get; set; }
 
+        /// <summary>0..1: los cañones al rojo («Amén»).</summary>
+        public float Heat { get; set; }
+
+        private float _shownHeat;
+        private MaterialPropertyBlock _glow;
+
         /// <summary>Gatillo apretado.</summary>
         public bool Trigger { get; set; }
 
@@ -99,6 +105,23 @@ namespace GranVia.Gameplay
             WeaponPart barrels = Part("Barrels");
             barrels?.Transform.SetLocalPositionAndRotation(barrels.Position, Quaternion.AngleAxis(_angle, Vector3.forward) * barrels.Rotation);
             Part("Trigger")?.Turn(Trigger ? m.triggerAngle : 0f);
+            Glow(barrels);
+        }
+
+        private void Glow(WeaponPart barrels)
+        {
+            if (barrels == null || Heat == _shownHeat)
+            {
+                return;
+            }
+
+            _shownHeat = Heat;
+            _glow ??= new MaterialPropertyBlock();
+            _glow.SetColor("_EmissionColor", new Color(2.6f, 0.3f, 0.07f) * (Heat * Heat));
+            foreach (Renderer renderer in barrels.Transform.GetComponentsInChildren<Renderer>())
+            {
+                renderer.SetPropertyBlock(Heat > 0f ? _glow : null);
+            }
         }
 
         /// <summary>Lo que suena y lo que pasa en las tomas.</summary>

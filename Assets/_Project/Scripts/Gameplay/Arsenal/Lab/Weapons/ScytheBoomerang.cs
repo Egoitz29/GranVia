@@ -43,7 +43,7 @@ namespace GranVia.Gameplay.Lab
 
         /// <summary>El alcance (m) y el tamaño en vuelo de la que se tiene.</summary>
         internal static float CurrentReach => ReachAt(Level);
-        internal static float CurrentScale => FlightScale * SizeAt(Level);
+        internal static float CurrentScale => FlightScale * SizeAt(Level) * (1f + 2f * MoonBlade.Share);
 
         private static ScytheBoomerang _instance;
 

@@ -294,6 +294,11 @@ namespace GranVia.Gameplay
         internal Chainsaw Chainsaw => _chainsaw;
         internal Knife Knife => _knife;
         internal Minigun Minigun => _minigun;
+        internal GrenadeLauncher Launcher => _launcher;
+
+        /// <summary>Cuándo disparó por última vez la pistola o la metralleta.</summary>
+        internal float LastGunShot { get; private set; } = -10f;
+
         internal bool IsUnlocked(WeaponId weapon) => weapon switch
         {
             WeaponId.Pistol => _pistol.Unlocked,
@@ -492,6 +497,11 @@ namespace GranVia.Gameplay
             {
                 Lab.ScytheBoomerang.DriveFromScythe(_view.CanAct);
                 return;
+            }
+
+            if (SentenceSkill.Frozen)
+            {
+                return; // Con la calle congelada solo se marca.
             }
 
             gun = CurrentGun;
@@ -727,6 +737,7 @@ namespace GranVia.Gameplay
                 gun.Ammo--;
             }
 
+            LastGunShot = Time.time;
             Transform eye = _view.Eye;
             Vector2 offset = Random.insideUnitCircle * _spread;
             Vector3 direction = eye.rotation * Quaternion.Euler(offset.y, offset.x, 0f) * Vector3.forward;

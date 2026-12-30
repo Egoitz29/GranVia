@@ -154,6 +154,7 @@ namespace GranVia.Gameplay
         public static bool ReloadPressed => Down(Keyboard.current?.rKey) || Down(Playing?.buttonWest);
         public static bool GrenadePressed => Down(Keyboard.current?.gKey) || Down(Playing?.rightShoulder);
         public static bool ScythePressed => Down(Keyboard.current?.qKey) || Down(Playing?.buttonEast);
+        public static bool ScytheHeld => Holding(Keyboard.current?.qKey) || Holding(Playing?.buttonEast);
         public static bool WheelPressed => Down(Keyboard.current?.eKey) || Down(Mouse.current?.middleButton) || Down(Playing?.leftShoulder);
         public static bool WheelHeld => Holding(Keyboard.current?.eKey) || Holding(Mouse.current?.middleButton) || Holding(Playing?.leftShoulder);
         public static bool BreathPressed => Down(Keyboard.current?.cKey) || Down(Playing?.dpad.up);

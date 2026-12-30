@@ -130,6 +130,22 @@ namespace GranVia.Gameplay
         /// <summary>0..1: lo que frena al andar (la motosierra mordiendo).</summary>
         public float Slowdown { get; set; }
 
+        /// <summary>Lo que tira de él hacia donde mira (m/s); 0, anda como siempre. La motosierra con «Sin frenos».</summary>
+        internal float Drive { get; set; }
+
+        /// <summary>Lo que se mueve de verdad por el suelo (m/s): contra una pared, casi nada.</summary>
+        internal float GroundSpeed => new Vector2(_controller.velocity.x, _controller.velocity.z).magnitude;
+
+        private Vector3 _dashTo;
+        private float _dashLeft;
+
+        /// <summary>Se desliza hasta ahí en <paramref name="seconds"/>, sin atravesar paredes («La visita»).</summary>
+        internal void Dash(Vector3 feet, float seconds)
+        {
+            _dashTo = feet;
+            _dashLeft = Mathf.Max(0.02f, seconds);
+        }
+
         public bool IsFirstPerson => _firstPerson;
 
         /// <summary>La cámara libre está activa: no se dibuja nada de interfaz.</summary>
@@ -266,7 +282,7 @@ namespace GranVia.Gameplay
 
             if (!GameInput.Paused)
             {
-                HandleMovement(Time.deltaTime);
+                HandleMovement(SentenceSkill.Frozen ? Mathf.Min(Time.unscaledDeltaTime, 0.05f) : Time.deltaTime);
             }
         }
 
@@ -567,12 +583,26 @@ namespace GranVia.Gameplay
 
         private void HandleMovement(float deltaTime)
         {
+            if (_dashLeft > 0f)
+            {
+                Vector3 rest = Vector3.ProjectOnPlane(_dashTo - transform.position, Vector3.up);
+                Vector3 step = rest * Mathf.Clamp01(deltaTime / _dashLeft);
+                _dashLeft -= deltaTime;
+                _velocity = new Vector3(0f, -2f, 0f);
+                _controller.Move(step + Vector3.down * (0.05f + 0.4f * step.magnitude)); // Pegado al suelo en las cuestas.
+                return;
+            }
+
             Vector2 input = Controls.Move;
 
             // Solo cuenta la orientación horizontal: mirar arriba o abajo no cambia hacia dónde se anda.
             Quaternion facing = Quaternion.Euler(0f, _yaw, 0f);
             float speed = (Controls.RunHeld ? runSpeed : walkSpeed) * _speedMultiplier * (1f - Mathf.Clamp01(Slowdown));
             Vector3 desired = facing * new Vector3(input.x, 0f, input.y) * speed;
+            if (Drive > 0f)
+            {
+                desired = facing * new Vector3(input.x * 0.3f, 0f, 1f) * Drive;
+            }
 
             float blend = 1f - Mathf.Exp(-acceleration * deltaTime);
             _velocity.x = Mathf.Lerp(_velocity.x, desired.x, blend);

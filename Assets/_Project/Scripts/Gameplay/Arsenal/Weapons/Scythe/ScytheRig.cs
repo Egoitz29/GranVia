@@ -396,7 +396,7 @@ namespace GranVia.Gameplay
             }
 
             View.Place(Holder, position, rotation, true);
-            Holder.localScale = Vector3.one * Mathf.Lerp(m.scaleMin, m.scaleMax, Power);
+            Holder.localScale = Vector3.one * (Mathf.Lerp(m.scaleMin, m.scaleMax, Power) * (1f + 0.5f * MoonBlade.Share)); // Con luna llena, aún más grande.
             if (m.hideShaftEnd && swing > 0f)
             {
                 KeepShaftEndHidden(m, Mathf.SmoothStep(0f, 1f, swing * 4f));

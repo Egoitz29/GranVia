@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GranVia.Crowd;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -123,6 +124,8 @@ namespace GranVia.Gameplay
             {
                 _asked = 0f;
                 _recovering = false;
+                _travelling = false;
+                Visits = 0;
                 return;
             }
 
@@ -132,7 +135,11 @@ namespace GranVia.Gameplay
                 RecoveredAt = Time.time;
             }
 
-            if (((trigger && repeat) || Time.time < _asked) && view.CanAct && !rig.IsStabbing)
+            if (Prestige.Has(PrestigeSkill.Visit))
+            {
+                Visit(view, rig, trigger);
+            }
+            else if (((trigger && repeat) || Time.time < _asked) && view.CanAct && !rig.IsStabbing)
             {
                 _asked = 0f;
                 Begin(view, rig);
@@ -142,6 +149,153 @@ namespace GranVia.Gameplay
             {
                 Aim(view, rig);
             }
+        }
+
+        // ------------------------------------------------------------ La visita
+
+        private const float VisitHalfAngle = 60f;
+        private const float VisitSideWeight = 1.3f;
+        private const float VisitStop = 1.15f; // A qué distancia de él se para.
+        private const float VisitWidth = 0.75f;
+        private const int VisitsToFast = 14;
+
+        private readonly List<CrowdCommands.NearAgent> _near = new List<CrowdCommands.NearAgent>();
+        private readonly List<(Entity agent, float3 point, float along)> _crossed = new List<(Entity, float3, float)>();
+        private Vector3 _visitFrom;
+        private float _arrives;
+        private float _nextVisit;
+        private bool _travelling;
+
+        /// <summary>Saltos seguidos, sin quedarse sin nadie a tiro.</summary>
+        internal int Visits { get; private set; }
+
+        /// <summary>Con el clic apretado, cada puñalada lleva hasta la siguiente persona. Cada salto seguido es más rápido.</summary>
+        private void Visit(WeaponView view, KnifeRig rig, bool trigger)
+        {
+            if (_travelling && Time.time >= _arrives)
+            {
+                _travelling = false;
+                Arrive(view);
+            }
+
+            if (_travelling || Time.time < _nextVisit)
+            {
+                return;
+            }
+
+            if (!trigger)
+            {
+                if (Time.time > _nextVisit + 0.4f)
+                {
+                    Visits = 0;
+                }
+
+                return;
+            }
+
+            if (!view.CanAct)
+            {
+                return;
+            }
+
+            if (!FindNext(view.Eye, out Entity agent, out Vector3 victim))
+            {
+                Visits = 0;
+                if (!rig.IsStabbing)
+                {
+                    Begin(view, rig); // Nadie a tiro: una puñalada normal.
+                    _nextVisit = Time.time + StabDuration;
+                }
+
+                return;
+            }
+
+            Prestige.Tuning values = Prestige.Values;
+            float interval = _arsenal.MeleeTime / Mathf.Max(0.5f, Mathf.Lerp(values.VisitSlow, values.VisitFast, Visits / (float)VisitsToFast));
+            Vector3 feet = _player.transform.position;
+            _target = agent;
+            ChooseZone(view.Eye, agent, victim);
+            _visitFrom = feet;
+            float travel = interval * 0.6f;
+            _player.Dash(victim - Flat(victim - feet) * VisitStop, travel);
+            _travelling = true;
+            _arrives = Time.time + travel;
+            _nextVisit = Time.time + interval;
+            _recovering = true;
+            rig.Stab(Mathf.Max(interval, 0.14f), () => KnifeImpact.Flesh);
+            Visits++;
+        }
+
+        /// <summary>El más cercano a donde se mira, sin una pared en medio.</summary>
+        private bool FindNext(Transform eye, out Entity agent, out Vector3 victim)
+        {
+            Vector3 feet = _player.transform.position;
+            Vector3 forward = Flat(eye.forward);
+            CrowdCommands.CollectNearestAgents(feet, Prestige.Values.VisitReach + _arsenal.MeleeReach, _near);
+            for (int tries = 0; tries < 5; tries++)
+            {
+                int best = -1;
+                float bestScore = float.MaxValue;
+                for (int i = 0; i < _near.Count; i++)
+                {
+                    Vector3 to = Vector3.ProjectOnPlane((Vector3)_near[i].Position - feet, Vector3.up);
+                    float angle = Vector3.Angle(forward, to);
+                    float score = to.magnitude * (1f + VisitSideWeight * Mathf.Sin(Mathf.Min(angle, 90f) * Mathf.Deg2Rad));
+                    if (angle <= VisitHalfAngle && score < bestScore)
+                    {
+                        best = i;
+                        bestScore = score;
+                    }
+                }
+
+                if (best < 0)
+                {
+                    break;
+                }
+
+                victim = _near[best].Position;
+                agent = _near[best].Agent;
+                if (Lab.PlagueChain.Clear(eye.position, victim + Vector3.up * 1.3f))
+                {
+                    return true;
+                }
+
+                _near.RemoveAt(best);
+            }
+
+            agent = Entity.Null;
+            victim = default;
+            return false;
+        }
+
+        /// <summary>Llega: cae él y todos los que ha cruzado por el camino.</summary>
+        private void Arrive(WeaponView view)
+        {
+            Vector3 feet = _player.transform.position;
+            Vector3 along = Flat(feet - _visitFrom);
+            if (CrowdCommands.TryGetLivingAgentPosition(_target, out float3 victim) && Vector3.Distance(victim, feet) < 2.8f)
+            {
+                along = Flat((Vector3)victim - feet);
+                Vector3 wound = WoundOf(_target, victim, along);
+                if (CrowdCommands.KillWithImpact(_target, wound, (along * 0.9f + Vector3.down * 0.4f) * Impulse, ownSplash: true))
+                {
+                    StabWounds.Open(wound, (along + Vector3.down * 0.25f).normalized, true, null);
+                    view.Knife.BloodLevel++;
+                    _arsenal.Sounds.KnifeStab(true);
+                    Rumble.Pulse(0.25f, 0.4f, 0.08f);
+                }
+            }
+
+            CrowdCommands.CollectAgentsInSweep(_visitFrom + Vector3.up * 1.2f, feet + Vector3.up * 1.2f, VisitWidth, 0.6f, _crossed);
+            foreach ((Entity agent, float3 point, float _) in _crossed)
+            {
+                if (agent != _target && CrowdCommands.KillWithSlash(agent, point, along * 2f, Vector3.up))
+                {
+                    BloodStains.Instance?.Spray(point, along, 1f);
+                }
+            }
+
+            _target = Entity.Null;
         }
 
         /// <summary>¿Llega la hoja hasta él y está delante, a la vista?</summary>

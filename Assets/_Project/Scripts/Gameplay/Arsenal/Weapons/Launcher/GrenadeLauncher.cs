@@ -31,6 +31,11 @@ namespace GranVia.Gameplay
             _player = player;
         }
 
+        private int _fired;
+
+        /// <summary>«La séptima trompeta»: la próxima granada abre un agujero negro.</summary>
+        internal bool TrumpetNext => Prestige.Has(PrestigeSkill.Trumpet) && (_fired + 1) % Mathf.Max(1, Mathf.RoundToInt(Prestige.Values.TrumpetEvery)) == 0;
+
         public int Ammo { get; private set; } = -1;
 
         public int Magazine => _arsenal.Scaled(_arsenal.View.Launcher.Motion.magazine);
@@ -143,9 +148,23 @@ namespace GranVia.Gameplay
             Vector3 direction = (aim - start).sqrMagnitude > 1f ? (aim - start).normalized : eye.forward;
             Vector3 velocity = direction * m.shellSpeed + _player.GetComponent<CharacterController>().velocity * 0.3f;
             GameObject shell = MakeShell(start);
+            bool trumpet = TrumpetNext;
+            _fired++;
+            if (trumpet)
+            {
+                shell.transform.localScale = Vector3.one * 2.4f;
+                _arsenal.Sounds.PlagueShot();
+            }
+
             shell.AddComponent<LauncherShell>().Launch(velocity, m.shellGravity, m.shellFuse, _player.transform, _arsenal.Effects,
                 (point, grounded) =>
                 {
+                    if (trumpet)
+                    {
+                        BlackHole.Open(_arsenal, point);
+                        return;
+                    }
+
                     _arsenal.Blast(point, _arsenal.BlastRadius * m.blastScale, m.blastImpulse, grounded, loudness: m.blastLoudness);
                     Scatter(point);
                 });
@@ -195,12 +214,12 @@ namespace GranVia.Gameplay
 
             var shell = new GameObject("Granada del lanzagranadas");
             shell.transform.position = position;
-            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            Object.Destroy(body.GetComponent<Collider>());
+            var body = new GameObject("Vaina");
+            body.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Capsule.fbx");
             body.transform.SetParent(shell.transform, false);
             body.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             body.transform.localScale = new Vector3(0.045f, 0.035f, 0.045f);
-            var renderer = body.GetComponent<MeshRenderer>();
+            var renderer = body.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = _shellMaterial;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return shell;

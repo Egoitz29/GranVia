@@ -53,6 +53,7 @@ namespace GranVia.Crowd
         private Mesh[] _cameos;
         private readonly Dictionary<int, CrowdLoosePiece> _loose = new Dictionary<int, CrowdLoosePiece>();
         private Source _skinned;
+        private Source _single; // La de BuildOne.
 
         public int SilhouetteCount => _recipes.Count;
 
@@ -159,6 +160,15 @@ namespace GranVia.Crowd
             }
 
             return meshes;
+        }
+
+        /// <summary>Una silueta suelta, para dibujarla fuera de la multitud. Quien la pide se la guarda: cada vez monta otra. Los cameos no valen (van con huesos): sale la primera.</summary>
+        public Mesh BuildOne(Mesh allPieces, int silhouette)
+        {
+            _single ??= new Source(allPieces, false);
+            Mesh mesh = _single.Combine(_recipes[silhouette < FirstCameo ? silhouette : 0].Living, $"{allPieces.name} suelta {silhouette}");
+            _owned.Add(mesh);
+            return mesh;
         }
 
         /// <summary>Las siluetas en un nivel de detalle, a partir de la malla con todas las piezas.</summary>

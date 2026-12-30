@@ -397,6 +397,29 @@ namespace GranVia.Gameplay
         /// <summary>Una copia de la granada (sin mano ni anilla) para lanzarla al mundo.</summary>
         public GameObject CloneGrenade(Vector3 position) => _grenade.Clone(position);
 
+        /// <summary>Una copia de la metralleta (sin manos) para que flote en el mundo («El coro»).</summary>
+        internal GameObject CloneSmg(out Transform muzzle)
+        {
+            GameObject copy = Instantiate(_smg.Holder.gameObject);
+            copy.name = "Voz del coro";
+            muzzle = copy.transform;
+            foreach (Transform piece in copy.GetComponentsInChildren<Transform>(true))
+            {
+                piece.gameObject.layer = 0;
+                if (piece.name.Contains("Hand"))
+                {
+                    piece.gameObject.SetActive(false);
+                }
+                else if (piece.name == "Smg_Muzzle")
+                {
+                    muzzle = piece;
+                }
+            }
+
+            copy.SetActive(true);
+            return copy;
+        }
+
         /// <summary>Una copia de la guadaña (sin manos) para lanzarla al mundo; ver <see cref="ScytheRig.CloneForThrow"/>.</summary>
         public GameObject CloneScythe(out Vector3 tip, out Vector3 heel, out Bounds bounds) => _scythe.CloneForThrow(out tip, out heel, out bounds);
 
