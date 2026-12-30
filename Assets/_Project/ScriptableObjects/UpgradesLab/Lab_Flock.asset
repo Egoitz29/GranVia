@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
   id: flock
   displayName: "Bandada de la Muerte"
-  description: "El charco de sombra evoluciona y la bandada ocupa su lugar. Los cuervos hacen corro sobre ti y cazan solos, sin descanso, por toda la calle. Primero, a los que están más solos."
+  description: "Los cuervos hacen corro sobre ti y cazan solos, sin descanso, por toda la calle. Primero, a los que están más solos y más cerca de ti. Cada nivel trae 30 cuervos más."
   icon: {fileID: 0}
   branch: 8
   nodePosition: {x: 4.35, y: -2.4}
@@ -22,15 +22,16 @@ MonoBehaviour:
   keystone: 0
   flavor: "Primero hacen corro. Luego eligen."
   displayNameEn: "Flock of Death"
-  descriptionEn: "The shadow pool evolves and the flock takes its place. The crows circle above you and hunt on their own, without rest, all along the street. The loneliest go first."
+  descriptionEn: "The crows circle above you and hunt on their own, without rest, all along the street. The loneliest and closest to you go first. Each level brings 30 more crows."
   flavorEn: "First they circle. Then they choose."
   baseCost: 60000
-  costGrowth: 1
-  maxLevel: 1
-  stat: 32
+  costGrowth: 1.5
+  laterCost: 15000
+  maxLevel: 6
+  stat: 45
   mode: 0
-  firstLevelValue: 0.6
-  perLevelValue: 0
+  firstLevelValue: 45
+  perLevelValue: 30
   requirements:
   - upgrade: {fileID: 11400000, guid: 1f714615b29ce7a9dc42e982d14becaf, type: 2}
     minLevel: 1

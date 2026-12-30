@@ -35,7 +35,7 @@ namespace GranVia.Gameplay.Upgrades
     /// <summary>
     /// Datos de una mejora (T5): solo datos, nunca el progreso del jugador (ese va en
     /// <see cref="UpgradeProgress"/>). Coste por nivel = <see cref="BaseCost"/> × <see cref="CostGrowth"/>^nivel,
-    /// redondeado hacia arriba.
+    /// redondeado hacia arriba. Con <see cref="laterCost"/>, el primero cuesta <see cref="BaseCost"/> y la cuenta empieza ahí en el segundo.
     /// </summary>
     [CreateAssetMenu(fileName = "Upgrade", menuName = "Gran Vía/Mejora")]
     public sealed class UpgradeDefinition : ScriptableObject
@@ -81,6 +81,9 @@ namespace GranVia.Gameplay.Upgrades
         [Tooltip("Cuánto se multiplica el coste con cada nivel comprado.")]
         [SerializeField, Min(1f)] private float costGrowth = 1.5f;
 
+        [Tooltip("Lo que cuesta el segundo nivel; desde ahí se multiplica. 0 = sigue la cuenta del primero. Para lo que se desbloquea caro y se mejora por menos.")]
+        [SerializeField, Min(0f)] private float laterCost;
+
         [Tooltip("Nivel máximo. 0 = sin límite.")]
         [SerializeField, Min(0)] private int maxLevel;
 
@@ -118,7 +121,9 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Almas que cuesta pasar del nivel <paramref name="currentLevel"/> al siguiente.</summary>
         public double CostAtLevel(int currentLevel)
         {
-            return Math.Ceiling(baseCost * Math.Pow(costGrowth, currentLevel));
+            return laterCost > 0f && currentLevel > 0
+                ? Math.Ceiling(laterCost * Math.Pow(costGrowth, currentLevel - 1))
+                : Math.Ceiling(baseCost * Math.Pow(costGrowth, currentLevel));
         }
 
         /// <summary>El texto en el idioma del juego. Si no hay inglés, que es por el que se buscan los demás, el español.</summary>

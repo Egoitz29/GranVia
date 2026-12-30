@@ -270,7 +270,8 @@ namespace GranVia.Gameplay
             if (CityLife.HuntEnabled)
             {
                 CityLife.HuntInterval = HuntSlider("Segundos entre cazas", CityLife.HuntInterval, 0.2f, 5f);
-                CityLife.HuntRange = HuntSlider("Alcance de las cazas delante de ti (m)", CityLife.HuntRange, 8f, 60f);
+                CityLife.HuntScoring.AloneWeight = HuntSlider("Presa: lo que vale estar solo", CityLife.HuntScoring.AloneWeight, 0f, 12f);
+                CityLife.HuntScoring.NearWeight = HuntSlider("Presa: lo que vale estar cerca de ti", CityLife.HuntScoring.NearWeight, 0f, 6f);
                 CityLife.HuntDiveSpeed = HuntSlider("Velocidad del picado", CityLife.HuntDiveSpeed, 10f, 60f);
             }
 

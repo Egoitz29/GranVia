@@ -129,9 +129,10 @@ namespace GranVia.Gameplay.Upgrades
                     ? Loc.F($"Llega a {F(Lab.ScytheBoomerang.ReachAt((int)value), "0")} m · tamaño {F(100f * Lab.ScytheBoomerang.SizeAt((int)value), "0")} %",
                             $"Flies {F(Lab.ScytheBoomerang.ReachAt((int)value), "0")} m · size {F(100f * Lab.ScytheBoomerang.SizeAt((int)value), "0")}%")
                     : Loc.T("La guadaña no se suelta", "The scythe stays in your hands"),
-                UpgradeStat.FlockInterval => value <= 0f
-                    ? Loc.T("Los cuervos no cazan", "The crows don't hunt")
-                    : Loc.F($"Una caza cada {F(value, "0.0")} s", $"One hunt every {F(value, "0.0")} s"),
+                UpgradeStat.FlockCrows => value < 0.5f ? Loc.T("Los cuervos no cazan", "The crows don't hunt")
+                    : value <= CityLife.BaseCrows ? Loc.F($"{F(value, "0")} cuervos", $"{F(value, "0")} crows")
+                    : Loc.F($"{F(value, "0")} cuervos · ritmo de caza ×{F(CityLife.HuntPace((int)value), "0.0")}",
+                            $"{F(value, "0")} crows · hunting pace ×{F(CityLife.HuntPace((int)value), "0.0")}"),
                 UpgradeStat.FlockCharge => value >= 1f
                     ? Loc.F($"Llega a {F(CityLife.ChargeRangeAt((int)value), "0")} m · {F(CityLife.ChargeWidthAt((int)value), "0")} m de ancho",
                             $"Reaches {F(CityLife.ChargeRangeAt((int)value), "0")} m · {F(CityLife.ChargeWidthAt((int)value), "0")} m wide")
@@ -254,10 +255,13 @@ namespace GranVia.Gameplay.Upgrades
                                                       + Loc.F($" · recarga {shadowCooldown} s", $" · cooldown {shadowCooldown} s"));
             }
 
-            float flock = upgrades.GetStat(UpgradeStat.FlockInterval) * upgrades.GetStat(UpgradeStat.MagicWait);
-            if (flock > 0f)
+            float crows = upgrades.GetStat(UpgradeStat.FlockCrows);
+            if (crows > 0f)
             {
-                Line(text, Loc.T("Bandada", "Flock"), Loc.Lower(FormatStat(UpgradeStat.FlockInterval, flock))
+                float hunt = CityLife.UpgradeInterval * upgrades.GetStat(UpgradeStat.MagicWait) / CityLife.HuntPace((int)crows);
+                string every = F(hunt, hunt < 0.5f ? "0.00" : "0.0");
+                Line(text, Loc.T("Bandada", "Flock"), Loc.F($"{F(crows, "0")} cuervos", $"{F(crows, "0")} crows")
+                    + " · " + Loc.Lower(Loc.F($"Una caza cada {every} s", $"One hunt every {every} s"))
                     + (upgrades.GetStat(UpgradeStat.FlockCharge) >= 1f ? Loc.T(" · oleada", " · wave") + Controls.KeyOnly(" (X)") : string.Empty));
             }
 

@@ -12,7 +12,7 @@ namespace GranVia.Gameplay
     /// </summary>
     public sealed partial class CityLife : MonoBehaviour
     {
-        private const int Flocks = 6;
+        private const int Flocks = CrowFlocks + 3;
         private const int BirdsPerFlock = 15;
         private const int JetCount = 12;
 
@@ -71,6 +71,7 @@ namespace GranVia.Gameplay
                 _instance = null;
             }
 
+            DestroyHunters();
             DestroyWave();
             DestroyBirds();
             Destroy(_waterMaterial);

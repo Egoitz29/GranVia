@@ -39,6 +39,8 @@ namespace GranVia.Gameplay
             public float Lift; // Lo que suben por el susto (0..1): sin saltos.
             public Vector3 Home; // El centro del corro ahora mismo, ya a su altura.
             public float Crow; // 0..1: lo cuervos que son.
+            public float Rise; // Lo que vuela más alto que las demás cuando caza (m).
+            public float Shown; // 0..1: las que da el árbol no se ven hasta comprarlas.
         }
 
         private NativeArray<Bird> _birds;
@@ -58,6 +60,7 @@ namespace GranVia.Gameplay
         private NativeArray<Matrix4x4> _birdMatrix;
         private NativeArray<Vector4> _birdWings;
         private NativeReference<Bounds> _birdBounds;
+        private NativeReference<int> _birdsShown;
         private readonly Vector4[] _wingsShown = new Vector4[BirdCount];
         private RenderParams _birdLook;
 
@@ -86,6 +89,7 @@ namespace GranVia.Gameplay
             _birdMatrix = new NativeArray<Matrix4x4>(BirdCount, Allocator.Persistent);
             _birdWings = new NativeArray<Vector4>(BirdCount, Allocator.Persistent);
             _birdBounds = new NativeReference<Bounds>(Allocator.Persistent);
+            _birdsShown = new NativeReference<int>(Allocator.Persistent);
             _birdLook = new RenderParams(material)
             {
                 matProps = new MaterialPropertyBlock(),
@@ -96,15 +100,22 @@ namespace GranVia.Gameplay
             Rect walkable = _street.WalkableBounds;
             var random = new System.Random(91);
             float Range(float a, float b) => Mathf.Lerp(a, b, (float)random.NextDouble());
-            for (int f = 0; f < Flocks; f++)
+            const int always = Flocks - ExtraFlocks;
+            for (int n = 0; n < Flocks; n++)
             {
+                // Primero las de siempre, con los mismos números al azar que antes de haber más: las tres cazadoras y las de palomas,
+                // que van al final. Las que da el árbol, en medio: así los cuervos van seguidos.
+                int f = n < HuntFlocks ? n : n < always ? n + ExtraFlocks : n - always + HuntFlocks;
+                float along = n < always ? (n + 0.5f) / always : (n - always + 0.5f) / ExtraFlocks;
                 _flocks[f] = new Flock
                 {
-                    Center = new Vector3(Mathf.Lerp(walkable.xMin + 50f, walkable.xMax - 50f, (f + 0.5f) / Flocks), 0f, walkable.center.y + Range(-14f, 14f)),
+                    Center = new Vector3(Mathf.Lerp(walkable.xMin + 50f, walkable.xMax - 50f, along), 0f, walkable.center.y + Range(-14f, 14f)),
                     Radius = Range(20f, 33f),
                     Height = Range(17f, 34f),
                     Speed = Range(8f, 11f) * (random.Next(2) == 0 ? 1f : -1f),
                     Phase = Range(0f, 6f),
+                    Rise = n < always ? 0f : 2f * ((n - always) % 4 + 1),
+                    Shown = n < always ? 1f : 0f,
                 };
                 for (int i = 0; i < BirdsPerFlock; i++)
                 {
@@ -145,6 +156,7 @@ namespace GranVia.Gameplay
             _birdMatrix.Dispose();
             _birdWings.Dispose();
             _birdBounds.Dispose();
+            _birdsShown.Dispose();
         }
 
         private void MoveBirds(Vector3 eye)
@@ -166,9 +178,11 @@ namespace GranVia.Gameplay
                 Flock flock = _flocks[f];
 
                 // Con la ciudad medio muerta (o con la bandada de la Muerte cazando), los cuervos hacen corro sobre la Muerte.
-                flock.Crow = f < HuntFlocks ? Mathf.Max(dark, HuntBlend) : dark;
-                Vector3 home = Vector3.Lerp(flock.Center, new Vector3(eye.x, 0f, eye.z), f < 3 ? flock.Crow : 0f);
-                float height = Mathf.Lerp(flock.Height, HuntHeight, f < HuntFlocks ? HuntBlend : 0f);
+                flock.Crow = f < CrowFlocks ? Mathf.Max(dark, HuntBlend) : dark;
+                Vector3 home = Vector3.Lerp(flock.Center, new Vector3(eye.x, 0f, eye.z), f < CrowFlocks ? flock.Crow : 0f);
+                float height = Mathf.Lerp(flock.Height, HuntHeight + flock.Rise, f < CrowFlocks ? HuntBlend : 0f);
+                bool shown = f < HuntFlocks || f >= CrowFlocks || (HuntEnabled && (f - HuntFlocks) * BirdsPerFlock < _extraCrows);
+                flock.Shown = Mathf.MoveTowards(flock.Shown, shown ? 1f : 0f, Time.deltaTime / 2f);
                 if (slaughter && Vector2.Distance(new Vector2(home.x, home.z), new Vector2(eye.x, eye.z)) < 70f)
                 {
                     flock.Fright = 1f;
@@ -209,12 +223,13 @@ namespace GranVia.Gameplay
                 Matrix = _birdMatrix,
                 Wings = _birdWings,
                 Bounds = _birdBounds,
+                Shown = _birdsShown,
             }.Run();
 
             _birdWings.CopyTo(_wingsShown);
             _birdLook.matProps.SetVectorArray(WingsId, _wingsShown);
             _birdLook.worldBounds = _birdBounds.Value;
-            Graphics.RenderMeshInstanced(_birdLook, _birdMesh, 0, _birdMatrix);
+            Graphics.RenderMeshInstanced(_birdLook, _birdMesh, 0, _birdMatrix, _birdsShown.Value);
         }
 
         /// <summary>El sitio del ave en el corro de su bandada dentro de <paramref name="ahead"/> segundos (si el corro no se mueve).</summary>
@@ -276,9 +291,10 @@ namespace GranVia.Gameplay
             public NativeArray<quaternion> Turn;
             public NativeArray<float3> Velocity;
             public NativeArray<float4> Stroke;
-            [WriteOnly] public NativeArray<Matrix4x4> Matrix;
+            [WriteOnly] public NativeArray<Matrix4x4> Matrix; // Solo las que se ven, seguidas.
             [WriteOnly] public NativeArray<Vector4> Wings;
             public NativeReference<Bounds> Bounds;
+            public NativeReference<int> Shown;
 
             public void Execute()
             {
@@ -286,9 +302,16 @@ namespace GranVia.Gameplay
                 float turn = math.saturate(8f * DeltaTime);
                 float ease = 1f - math.exp(-5f * DeltaTime);
                 float3 low = float.MaxValue, high = float.MinValue;
+                int shown = 0;
                 for (int i = 0; i < Next.Length; i++)
                 {
                     Flock flock = Flocks[i / BirdsPerFlock];
+                    if (flock.Shown <= 0f)
+                    {
+                        Position[i] = Next[i];
+                        continue;
+                    }
+
                     Bird bird = Birds[i];
                     float seed = bird.Seed;
                     float4 stroke = Stroke[i];
@@ -331,12 +354,13 @@ namespace GranVia.Gameplay
                     float dihedral = (1f - glide) * 0.12f;
                     float wing = math.isnan(Flap[i]) ? math.sin(beat) * strength + dihedral : Flap[i];
                     float tip = math.isnan(Flap[i]) ? math.sin(beat - 0.9f) * strength * 1.15f + dihedral : Flap[i] * 1.15f;
-                    Wings[i] = new Vector4(wing, tip, flock.Crow, stroke.z);
-                    Matrix[i] = float4x4.TRS(position, Turn[i], math.lerp(1f, 1.7f, flock.Crow) * bird.Size);
+                    Wings[shown] = new Vector4(wing, tip, flock.Crow, stroke.z);
+                    Matrix[shown++] = float4x4.TRS(position, Turn[i], math.lerp(1f, 1.7f, flock.Crow) * bird.Size * flock.Shown);
                     low = math.min(low, position);
                     high = math.max(high, position);
                 }
 
+                Shown.Value = shown;
                 Bounds.Value = new Bounds(0.5f * (low + high), high - low + 2.4f); // Lo que miden con las alas abiertas.
             }
         }

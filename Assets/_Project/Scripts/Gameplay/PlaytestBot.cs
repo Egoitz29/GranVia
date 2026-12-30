@@ -521,7 +521,9 @@ namespace GranVia.Gameplay
             _treeSeconds += _profile.TreeTime * (any ? Random.Range(0.7f, 1.3f) : 0.3f);
         }
 
-        private static bool IsWeapon(UpgradeDefinition upgrade) => upgrade.MaxLevel == 1 && !upgrade.Keystone;
+        /// <summary>Las armas y la bandada (solo su primer nivel: los demás son más cuervos).</summary>
+        private static bool IsWeapon(UpgradeDefinition upgrade) => !upgrade.Keystone
+            && (upgrade.MaxLevel == 1 || (upgrade.Stat == UpgradeStat.FlockCrows && UpgradeSystem.Instance.GetLevel(upgrade) == 0));
 
         private UpgradeDefinition PickUpgrade(UpgradeSystem upgrades)
         {

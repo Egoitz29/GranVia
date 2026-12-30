@@ -85,7 +85,7 @@ namespace GranVia.Gameplay
         private static float _chargeWait = 1f;
         private static int _chargePower;
 
-        private readonly ChargeBird[] _chargeBirds = new ChargeBird[HuntFlocks * BirdsPerFlock];
+        private readonly ChargeBird[] _chargeBirds = new ChargeBird[CrowFlocks * BirdsPerFlock];
         private readonly List<(Entity agent, float3 point, float along)> _chargeSwept = new List<(Entity agent, float3 point, float along)>();
         private bool _charging;
         private float _chargeGather;
@@ -181,7 +181,9 @@ namespace GranVia.Gameplay
             LastChargeKills = 0;
             AimCharge();
 
-            for (int i = 0; i < _chargeBirds.Length; i++)
+            // Van todos los que hay; los que aún no da el árbol, en blanco: ni salen ni se les espera.
+            System.Array.Clear(_chargeBirds, Crows, _chargeBirds.Length - Crows);
+            for (int i = 0; i < Crows; i++)
             {
                 // El que estaba cazando o volviendo no tiene sitio en el corro que seguir: viene ya.
                 bool busy = _hunters[i].State != HuntState.Flock || (wasReturning && _chargeBirds[i].ReturnTime < _chargeBirds[i].ReturnDuration);
@@ -202,7 +204,7 @@ namespace GranVia.Gameplay
             }
 
             float longest = 0f;
-            for (int i = 0; i < _chargeBirds.Length; i++)
+            for (int i = 0; i < Crows; i++)
             {
                 longest = Mathf.Max(longest, _chargeBirds[i].Hurry * GlideTime(_birdPosition[i], _birdVelocity[i],
                     ChargeSlot(i, out _), _chargeForward * ChargeSpeedStart, ChargeGatherSpeed));
