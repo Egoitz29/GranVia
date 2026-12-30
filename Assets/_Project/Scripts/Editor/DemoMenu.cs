@@ -11,6 +11,9 @@ namespace GranVia.EditorTools
         private const string PlayMenu = "GranVia/Demo/Jugar en modo demo";
         private const string OutputPath = "Build/Demo/GazillionSoulsDemo.exe";
 
+        internal const string Define = "GRANVIA_DEMO";
+        internal static readonly string[] Scenes = { "Assets/_Project/Scenes/Menu.unity", "Assets/_Project/Scenes/GranViaCrowd.unity" };
+
         [MenuItem(PlayMenu, priority = 1)]
         private static void Toggle()
         {
@@ -35,14 +38,19 @@ namespace GranVia.EditorTools
                 Debug.LogWarning("Demo: sin página de Steam (Demo.StorePage), el cierre sale sin el botón de la lista de deseados.");
             }
 
+            Build("Demo", Scenes, OutputPath, Define);
+        }
+
+        internal static void Build(string name, string[] scenes, string output, params string[] defines)
+        {
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { "Assets/_Project/Scenes/Menu.unity", "Assets/_Project/Scenes/GranViaCrowd.unity" },
-                locationPathName = OutputPath,
+                scenes = scenes,
+                locationPathName = output,
                 target = BuildTarget.StandaloneWindows64,
-                extraScriptingDefines = new[] { "GRANVIA_DEMO" },
+                extraScriptingDefines = defines,
             });
-            Debug.Log($"Demo: {report.summary.result}, {report.summary.totalErrors} errores, en {OutputPath}.");
+            Debug.Log($"{name}: {report.summary.result}, {report.summary.totalErrors} errores, en {output}.");
         }
     }
 }

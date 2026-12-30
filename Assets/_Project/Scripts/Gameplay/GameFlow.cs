@@ -119,6 +119,7 @@ namespace GranVia.Gameplay
             GameEnding.CreateInstance();
             PauseMenu.CreateInstance();
             Laboratorio.CreateInstance();
+            PlaytestLog.CreateInstance();
         }
 
         /// <summary>La escena del mapa ya se ha ido. Deja todo como recién arrancado para el siguiente.</summary>
