@@ -40,6 +40,7 @@ namespace GranVia.Gameplay
             Play,
             Settings,
             Credits,
+            PlaytestData, // Solo en la versión para probadores.
             Quit,
         }
 
@@ -80,9 +81,11 @@ namespace GranVia.Gameplay
 
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<Action> _actions = new List<Action>();
-        private readonly float[] _rowLit = new float[5]; // Una por Row.
+        private readonly float[] _rowLit = new float[6]; // Una por Row.
         private readonly float[] _actionLit = new float[4];
         private readonly SettingsPanel _settings = new SettingsPanel();
+        private readonly PlaytestConsent _consent = new PlaytestConsent();
+        private bool _consentLast; // Cuál de los dos se ha abierto: al cerrarlo aún se está apagando.
         private TreeAudio _audio;
         private Screens _screen;
         private float _appear;
@@ -128,6 +131,11 @@ namespace GranVia.Gameplay
         {
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+            if (PlaytestLog.MustAsk)
+            {
+                _consent.Open(_audio);
+                _settingsAmount = 1f; // Es lo primero que se ve, sin pasar por el menú.
+            }
         }
 
         private void OnDestroy()
@@ -234,6 +242,11 @@ namespace GranVia.Gameplay
             _rows.Add(Row.Play);
             _rows.Add(Row.Settings);
             _rows.Add(Row.Credits);
+            if (PlaytestLog.Active)
+            {
+                _rows.Add(Row.PlaytestData);
+            }
+
             _rows.Add(Row.Quit);
             _row = 0;
         }
@@ -293,6 +306,20 @@ namespace GranVia.Gameplay
                 case Row.Credits:
                     _screen = Screens.Credits;
                     _audio.Open();
+                    break;
+
+                case Row.PlaytestData:
+                    if (PlaytestLog.Allowed)
+                    {
+                        PlaytestLog.OpenFolder();
+                        _audio.Hover();
+                    }
+                    else
+                    {
+                        _consent.Open(_audio); // Dijo que no: por si cambia de idea.
+                        _audio.Open();
+                    }
+
                     break;
 
                 case Row.Quit:
@@ -371,9 +398,17 @@ namespace GranVia.Gameplay
             {
                 _pressed = -1; // Entrando en un mapa: ya no se elige nada.
             }
+            else if (_consent.IsOpen)
+            {
+                _consent.Tick(mouse);
+                _consentLast = true;
+                _lastPointer = Pointer(mouse);
+                _pressed = -1;
+            }
             else if (_settings.IsOpen)
             {
                 _settings.Tick(mouse);
+                _consentLast = false;
                 _lastPointer = Pointer(mouse);
                 _pressed = -1;
             }
@@ -395,7 +430,7 @@ namespace GranVia.Gameplay
             _appear = Mathf.MoveTowards(_appear, 1f, dt / 0.9f);
             _mapsAmount = Mathf.MoveTowards(_mapsAmount, _screen == Screens.Maps ? 1f : 0f, dt / FadeSeconds);
             _creditsAmount = Mathf.MoveTowards(_creditsAmount, _screen == Screens.Credits ? 1f : 0f, dt / FadeSeconds);
-            _settingsAmount = Mathf.MoveTowards(_settingsAmount, _settings.IsOpen ? 1f : 0f, dt / FadeSeconds);
+            _settingsAmount = Mathf.MoveTowards(_settingsAmount, _settings.IsOpen || _consent.IsOpen ? 1f : 0f, dt / FadeSeconds);
             for (int i = 0; i < _rowLit.Length; i++)
             {
                 _rowLit[i] = Mathf.MoveTowards(_rowLit[i], i == _row ? 1f : 0f, dt * 10f);
@@ -639,7 +674,15 @@ namespace GranVia.Gameplay
             DrawCover(menu * Mathf.SmoothStep(0f, 1f, 1f - 2f * Mathf.Max(_mapsAmount, _creditsAmount)));
             DrawCredits(menu * Mathf.SmoothStep(0f, 1f, 2f * _creditsAmount - 1f));
             DrawMaps(menu * Mathf.SmoothStep(0f, 1f, 2f * _mapsAmount - 1f));
-            _settings.Draw(Mathf.SmoothStep(0f, 1f, 2f * _settingsAmount - 1f));
+            float page = appear * Mathf.SmoothStep(0f, 1f, 2f * _settingsAmount - 1f);
+            if (_consentLast)
+            {
+                _consent.Draw(page);
+            }
+            else
+            {
+                _settings.Draw(page);
+            }
 
             if (appear < 1f && !_overGame)
             {
@@ -884,6 +927,7 @@ namespace GranVia.Gameplay
             Row.Play => Loc.T("Jugar", "Play"),
             Row.Settings => Loc.T("Ajustes", "Settings"),
             Row.Credits => Loc.T("Créditos", "Credits"),
+            Row.PlaytestData => Loc.T("Mis datos de prueba", "My playtest data"),
             _ => Loc.T("Salir", "Quit"),
         };
 
@@ -917,13 +961,18 @@ namespace GranVia.Gameplay
             _city = city;
         }
 
-        /// <summary>«portada», «mapas N» (con la ficha N elegida), «borrar N» (con el aviso) o «ajustes», para las capturas.</summary>
+        /// <summary>«portada», «mapas N» (con la ficha N elegida), «borrar N» (con el aviso) «ajustes» o «permiso» (el aviso de los probadores), para las capturas.</summary>
         internal void DebugShow(string screen, int city)
         {
             _screen = screen == "mapas" || screen == "borrar" ? Screens.Maps : Screens.Cover;
             _city = _screen == Screens.Maps ? city : Home;
             _confirming = screen == "borrar";
             FillActions();
+            if (screen == "permiso")
+            {
+                _consent.Open(_audio);
+            }
+
             if (screen == "ajustes")
             {
                 _settings.Open();
