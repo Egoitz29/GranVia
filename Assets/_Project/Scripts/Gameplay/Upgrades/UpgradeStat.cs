@@ -100,8 +100,7 @@ namespace GranVia.Gameplay.Upgrades
         /// <summary>Niveles de la guadaña búmeran (tecla Q con ella en la mano): 0 = no se lanza; cada nivel llega más lejos y es más grande.</summary>
         ScytheBoomerang = 31,
 
-        /// <summary>Segundos entre las cazas de la Bandada de la Muerte. 0 = sin bandada.</summary>
-        FlockInterval = 32,
+        // 32 era FlockInterval (segundos entre cazas de la bandada; ahora manda FlockCrows): no reutilizar el número.
 
         // ---- Del árbol de cuatro ramas.
 
@@ -142,6 +141,9 @@ namespace GranVia.Gameplay.Upgrades
         FinalHour = 43,
 
         // 44 era SpectralEdge (Filo espectral, quitada: la motosierra ya corta de serie a todos los que alcanza): no reutilizar el número.
+
+        /// <summary>Cuervos de la Bandada de la Muerte. 0 = sin bandada. Cada uno caza al mismo ritmo: con el doble, el doble de cazas.</summary>
+        FlockCrows = 45,
     }
 
     /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>

@@ -119,9 +119,12 @@ Cada tarea es pequeña y se puede probar en Play antes de pasar a la siguiente.
     - ★Oleada negra (pide la Bandada de la Muerte; 20.000 almas el primer nivel): con cualquier
       arma, X lanza la bandada entera hacia donde miras y mata a quien cruza. Tres niveles: de 25 m × 6 m de
       ancho a 45 m × 10 m. Los cuervos tardan 1,5–2,7 s en llegar desde el corro. Recarga: 12 s.
-      «Mancha que crece» la ensancha y «Sin aliento» acorta la recarga. Script: `CityLife.Charge.cs`; en las capturas, `oleada`.
-    - **Bandada de la Muerte**: evolución del Charco de sombra. Pide el charco al nivel máximo (hoy, uno) y, al comprarla, lo sustituye:
-      el clic derecho deja de lanzarlo.
+      «Mancha que crece» la ensancha y «Sin aliento» acorta la recarga. Es la evolución del Charco de sombra: al
+      comprarla, el clic derecho deja de lanzarlo. Script: `CityLife.Charge.cs`; en las capturas, `oleada`.
+    - **Bandada de la Muerte**: pide el Charco de sombra y no lo quita. Seis niveles: el primero (60.000 almas) la desbloquea con 45 cuervos y cada
+      uno de los otros cinco (15.000 almas, ×1,5 por nivel) trae 30 más, hasta 195. El
+      ritmo de caza sube igual, hasta ×4,3. Los cuervos van a por la presa que más puntúa: 6 × soledad + 1 × cercanía al jugador. Los pesos
+      están en `PreyScoring` (`CrowdPreyFinder.cs`) y se pueden mover en el panel del laboratorio.
     - **Conjuros** (fuera del árbol desde el 29 de diciembre; a quien los tenía se le devuelven sus almas): con cualquier arma, cada uno con su tecla. Script: `Abilities/DeathAbilities.cs`.
       «Sin aliento» les acorta la recarga y «Mancha que crece» amplía los dos primeros.
       - Hálito helado (inicio), C: un soplo de 9 m hacia delante que se lleva a 6 personas, +3 por nivel. Cinco niveles. Recarga: 9 s.

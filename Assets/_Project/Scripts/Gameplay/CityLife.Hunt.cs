@@ -10,9 +10,10 @@ namespace GranVia.Gameplay
     /// <summary>
     /// La bandada de la Muerte (la mejora «Bandada de la Muerte» del árbol; en el <see cref="Laboratorio"/>, también con su
     /// casilla): las tres primeras bandadas se vuelven
-    /// cuervos de tinta que hacen corro sobre el jugador y, cada <see cref="HuntInterval"/> segundos, uno caza a un peatón de
-    /// cualquier punto de la calle, empezando por los que están más solos; una de cada <see cref="NearEvery"/> cazas es delante de
-    /// la cámara, si hay alguien, para que se las vea trabajar. Para que se entienda qué pasa:
+    /// cuervos de tinta que hacen corro sobre el jugador y van cazando solos, de uno en uno, por toda la calle. Cada nivel de la mejora
+    /// trae más bandadas, y con cada cuervo de más se caza más a menudo (ver <see cref="HuntPace"/>). La presa es la que más puntúa:
+    /// quien está más solo y, entre los igual de solos, quien está más cerca del jugador (ver <see cref="PreyScoring"/>, con los pesos).
+    /// Para que se entienda qué pasa:
     ///  1. aviso: el cuervo se para en el aire, callado y sin marca en el suelo;
     ///  2. picado: el cuervo baja en curva con las alas recogidas;
     ///  3. caza: la presa sale despedida con una salpicadura de tinta y el cuervo vuelve al corro.
@@ -22,6 +23,17 @@ namespace GranVia.Gameplay
         /// <summary>Bandadas que se vuelven cuervos cazadores (las mismas que siguen a la Muerte con la ciudad medio muerta).</summary>
         private const int HuntFlocks = 3;
 
+        /// <summary>Las que puede llegar a añadir el árbol, y todas las de cuervos juntas (van seguidas, las primeras).</summary>
+        private const int ExtraFlocks = 10;
+
+        private const int CrowFlocks = HuntFlocks + ExtraFlocks;
+
+        /// <summary>Los cuervos que trae la bandada con el primer nivel.</summary>
+        public const int BaseCrows = HuntFlocks * BirdsPerFlock;
+
+        /// <summary>Segundos entre cazas con el primer nivel de la mejora.</summary>
+        public const float UpgradeInterval = 0.6f;
+
         private const float MarkDuration = 0.5f;
         private const float ReturnDuration = 1.7f;
         private const float HuntHeight = 13f;
@@ -29,11 +41,19 @@ namespace GranVia.Gameplay
         /// <summary>Hasta dónde (m) de la presa caen los de más.</summary>
         private const float ExtraPreyRadius = 2.5f;
 
-        /// <summary>Una de cada tantas cazas busca delante del jugador; las demás, por toda la calle.</summary>
-        private const int NearEvery = 3;
+        /// <summary>Menos de esto (s) entre dos búsquedas de presa no pasa: con muchas cazas, varias salen de la misma lista.</summary>
+        private const float SearchEvery = 0.25f;
 
-        /// <summary>Entre cuántos al azar se elige al más solo.</summary>
-        private const int LonelySamples = 48;
+        /// <summary>Lo que se adelanta (s) la búsqueda a la caza, para no tener que esperarla.</summary>
+        private const float SearchLead = 0.1f;
+
+        /// <summary>Una lista más vieja que esto (s) ya no vale: la gente se ha movido.</summary>
+        private const float SearchFresh = 0.6f;
+
+        /// <summary>Cazas que pueden salir en un mismo frame y tiempo (s) que se puede recuperar tras un tirón.</summary>
+        private const int MaxHuntsPerFrame = 4;
+
+        private const float HuntCatchUp = 0.1f;
 
         /// <summary>A partir de estos metros es una caza lejana: vuela por alto y más deprisa, y sin humo, que no se vería.</summary>
         private const float FarHunt = 60f;
@@ -43,14 +63,15 @@ namespace GranVia.Gameplay
 
         private static readonly List<Vector4> _nearPrey = new List<Vector4>();
 
-        /// <summary>Espera (s) para volver a mirar cuando no hay a quién cazar.</summary>
-        private const float RetryDelay = 0.25f;
-
         /// <summary>Encendida: en la partida, si se ha comprado la mejora; en el laboratorio, también desde el panel F1.</summary>
         public static bool HuntEnabled;
 
+        /// <summary>Segundos entre cazas con los cuervos de serie; con más, menos (ver <see cref="HuntPace"/>).</summary>
         public static float HuntInterval = 1.2f;
-        public static float HuntRange = 25f;
+
+        /// <summary>Cómo se elige a la presa.</summary>
+        public static PreyScoring HuntScoring = PreyScoring.Default;
+
         public static float HuntDiveSpeed = 25f;
 
         /// <summary>Segundos entre cazas que da la mejora del árbol (0 = sin comprar).</summary>
@@ -58,6 +79,15 @@ namespace GranVia.Gameplay
 
         /// <summary>Gente de más que cae junto a cada presa (la mejora de zona de la magia).</summary>
         private static int _extraPrey;
+
+        /// <summary>Cuervos que añade el árbol a los <see cref="BaseCrows"/> de serie.</summary>
+        private static int _extraCrows;
+
+        /// <summary>Los cuervos que cazan ahora.</summary>
+        private static int Crows => BaseCrows + _extraCrows;
+
+        /// <summary>Cuánto más a menudo se caza con <paramref name="crows"/> cuervos que con los de serie: cada uno mantiene su ritmo.</summary>
+        public static float HuntPace(int crows) => crows / (float)BaseCrows;
 
         /// <summary>Peatones cazados por la bandada (para medir el ritmo; se guarda con la partida y no sale en pantalla).</summary>
         public static int HuntKills { get; private set; }
@@ -80,21 +110,26 @@ namespace GranVia.Gameplay
             public Entity Prey;
         }
 
-        private readonly Hunter[] _hunters = new Hunter[HuntFlocks * BirdsPerFlock];
+        private readonly Hunter[] _hunters = new Hunter[CrowFlocks * BirdsPerFlock];
         private float _huntBlend;
         private readonly List<Entity> _hunted = new List<Entity>();
-        private int _huntTurn;
+        private CrowdPreyFinder _preyFinder;
+        private int _nextPrey; // Por dónde va la lista de presas.
+        private float _searchedAt = float.NegativeInfinity; // Cuándo se pidió la última búsqueda.
+        private float _foundAt = float.NegativeInfinity; // De cuándo es la lista que hay.
         private float _nextHunt;
 
         /// <summary>0..1: cuánto se han vuelto cuervos cazadores (sube y baja en dos segundos al encender o apagar).</summary>
         private float HuntBlend => _huntBlend;
 
         /// <summary>
-        /// Lo que manda el árbol de mejoras: <paramref name="interval"/> segundos entre cazas (0 = sin bandada). Se llama con
-        /// cada compra: en el laboratorio solo cuenta si ha cambiado, para no pisar la casilla ni los ajustes del panel.
+        /// Lo que manda el árbol de mejoras: <paramref name="crows"/> cuervos (0 = sin bandada), la espera de la magia
+        /// (<paramref name="wait"/>) y la gente de más que cae con cada presa. Se llama con cada compra: en el laboratorio solo cuenta si ha cambiado, para no pisar la casilla ni los ajustes del panel.
         /// </summary>
-        public static void ApplyUpgrade(float interval, int extraPrey = 0)
+        public static void ApplyUpgrade(int crows, float wait, int extraPrey)
         {
+            float interval = crows > 0 ? UpgradeInterval * wait : 0f;
+            _extraCrows = Mathf.Clamp(crows - BaseCrows, 0, ExtraFlocks * BirdsPerFlock);
             _extraPrey = extraPrey;
             if (Laboratorio.Active && Mathf.Approximately(interval, _upgradeInterval))
             {
@@ -120,16 +155,29 @@ namespace GranVia.Gameplay
         private void CreateHunters()
         {
             HuntKills = 0;
+            _preyFinder = new CrowdPreyFinder();
             for (int i = 0; i < _hunters.Length; i++)
             {
                 _hunters[i] = new Hunter { State = HuntState.Flock };
             }
         }
 
-        /// <summary>Busca presa y la asigna al cuervo libre más cercano.</summary>
+        private void DestroyHunters()
+        {
+            _preyFinder?.Dispose();
+            _preyFinder = null;
+        }
+
+        /// <summary>Pide presas con algo de adelanto y, cuando toca, manda a cazar. Con más cuervos toca más a menudo.</summary>
         private void StartHunts(Transform eye)
         {
-            if (_charging || _huntBlend < 0.95f || Time.time < _nextHunt || Time.timeScale <= 0f)
+            if (_preyFinder.Collect())
+            {
+                _nextPrey = 0;
+                _foundAt = _searchedAt;
+            }
+
+            if (_charging || _huntBlend < 0.95f || Time.timeScale <= 0f)
             {
                 return;
             }
@@ -140,20 +188,38 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            _nextHunt = Time.time + Mathf.Min(HuntInterval, RetryDelay); // Sin presa, se vuelve a mirar pronto.
-            if (!FindPrey(eye, out Entity prey, out float3 feet))
+            if (!_preyFinder.Busy && Time.time >= _nextHunt - SearchLead && Time.time - _searchedAt >= SearchEvery)
             {
-                return;
+                ListHunted();
+                if (_preyFinder.Request(eye.position, _hunted, HuntScoring))
+                {
+                    _searchedAt = Time.time;
+                }
             }
 
-            if (Vector3.Distance(feet, eye.position) < 4f)
+            for (int i = 0; i < MaxHuntsPerFrame && Time.time >= _nextHunt; i++)
             {
-                return; // Demasiado cerca: el picado pasaría por la cara de la cámara.
+                if (!StartHunt(eye))
+                {
+                    return; // Sin presa o sin cuervo libre: en cuanto haya.
+                }
+
+                float wait = HuntInterval / HuntPace(Crows) * Random.Range(0.75f, 1.25f);
+                _nextHunt = Mathf.Max(_nextHunt, Time.time - HuntCatchUp) + wait;
+            }
+        }
+
+        /// <summary>Manda al cuervo libre más cercano a por la presa que más puntúa.</summary>
+        private bool StartHunt(Transform eye)
+        {
+            if (!NextPrey(eye, out Entity prey, out float3 feet))
+            {
+                return false;
             }
 
             int best = -1;
             float bestDistance = float.MaxValue;
-            for (int i = 0; i < _hunters.Length; i++)
+            for (int i = 0; i < Crows; i++)
             {
                 if (_hunters[i].State != HuntState.Flock)
                 {
@@ -170,11 +236,10 @@ namespace GranVia.Gameplay
 
             if (best < 0)
             {
-                return;
+                return false;
             }
 
-            _huntTurn++;
-            _nextHunt = Time.time + HuntInterval * Random.Range(0.75f, 1.25f);
+            _nextPrey++;
             Hunter hunter = _hunters[best];
             hunter.State = HuntState.Mark;
             hunter.Time = 0f;
@@ -183,10 +248,11 @@ namespace GranVia.Gameplay
             hunter.Point = (Vector3)feet + Vector3.up * 1.1f;
             hunter.From = _birdPosition[best];
             _hunters[best] = hunter;
+            return true;
         }
 
-        /// <summary>A por quién va el siguiente: cada <see cref="NearEvery"/>, alguien de delante; si no, uno de los más solos de toda la calle.</summary>
-        private bool FindPrey(Transform eye, out Entity prey, out float3 feet)
+        /// <summary>Los que ya tienen un cuervo yendo a por ellos.</summary>
+        private void ListHunted()
         {
             _hunted.Clear();
             foreach (Hunter hunter in _hunters)
@@ -196,21 +262,33 @@ namespace GranVia.Gameplay
                     _hunted.Add(hunter.Prey);
                 }
             }
+        }
 
-            var seed = (uint)Random.Range(1, int.MaxValue);
-            if (_huntTurn % NearEvery == 0)
+        /// <summary>
+        /// La primera de la lista que sigue valiendo: viva, sin marcar, sin otro cuervo detrás y sin haberse pegado al jugador
+        /// desde que se buscó. Se queda apuntada en <see cref="_nextPrey"/> hasta que alguien va a por ella.
+        /// </summary>
+        private bool NextPrey(Transform eye, out Entity prey, out float3 feet)
+        {
+            prey = Entity.Null;
+            feet = default;
+            if (Time.time - _foundAt > SearchFresh || _nextPrey >= _preyFinder.Found.Count)
             {
-                Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
-                forward = forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward;
-                Vector3 center = eye.position + forward * (HuntRange * 0.55f);
-                if (CrowdCommands.TryFindRandomAgentInRadius(center, HuntRange * 0.5f, seed, out prey, out feet)
-                    && !_hunted.Contains(prey) && Vector3.Distance(feet, eye.position) >= 4f)
+                return false;
+            }
+
+            ListHunted();
+            for (; _nextPrey < _preyFinder.Found.Count; _nextPrey++)
+            {
+                prey = _preyFinder.Found[_nextPrey].Agent;
+                if (!_hunted.Contains(prey) && CrowdCommands.IsUnmarked(prey) && CrowdCommands.TryGetLivingAgentPosition(prey, out feet)
+                    && math.distance(feet.xz, ((float3)eye.position).xz) >= HuntScoring.PlayerGap)
                 {
                     return true;
                 }
             }
 
-            return CrowdCommands.TryFindLonelyAgent(seed, LonelySamples, _hunted, out prey, out feet);
+            return false;
         }
 
         /// <summary>Lo que tarda un vuelo de <paramref name="distance"/> metros: los lejanos van más deprisa y con un tope.</summary>
