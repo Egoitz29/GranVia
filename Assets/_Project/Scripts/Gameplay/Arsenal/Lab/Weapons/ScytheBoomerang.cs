@@ -601,7 +601,9 @@ namespace GranVia.Gameplay.Lab
             {
                 Vector3 toHand = handPoint - from;
                 // Con margen de un paso: a toda velocidad podría pasarse de largo y quedarse dando vueltas.
-                if (toHand.magnitude < Mathf.Max(CatchDistance, _velocity.magnitude * dt * 1.5f) || _age > MaxTime * 2f)
+                // Y solo si ya viene: llamada nada más soltarla (Q dos veces seguidas) aún está junto a las manos, pero yéndose.
+                bool coming = Arriving || Vector3.Dot(_velocity, toHand) > 0f;
+                if ((coming && toHand.magnitude < Mathf.Max(CatchDistance, _velocity.magnitude * dt * 1.5f)) || _age > MaxTime * 2f)
                 {
                     Catch(from);
                     return;

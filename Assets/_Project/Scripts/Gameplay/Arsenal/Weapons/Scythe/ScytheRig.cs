@@ -356,9 +356,11 @@ namespace GranVia.Gameplay
             Quaternion rotation = Quaternion.Euler(m.breathPitch * breath, 0f, 0f) * m.RestPose();
 
             _takes.Step(deltaTime);
-            if (_empty && _takes.Is(WeaponTakes.Draw))
+            if (_empty && (_takes.Is(WeaponTakes.Draw) || (!View.Lowering && !_takes.Is(Throwing) && !_takes.Is(Catching))))
             {
-                Hold(); // Se saca: ha vuelto con otra arma en la mano.
+                // Se saca: ha vuelto con otra arma en la mano. O ha vuelto sin que las manos llegaran a guardarse ni a esperarla:
+                // sin esto se quedaban vacías y ocupadas para siempre.
+                Hold();
             }
 
             float swing = StepSwing(deltaTime, ref position, ref rotation);
