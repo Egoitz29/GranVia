@@ -1032,6 +1032,18 @@ namespace GranVia.Gameplay
             _gasSystem.Emit(emit, 1);
         }
 
+        /// <summary>El hilo de humo de las almas, para otras estelas de la Muerte.</summary>
+        internal Material ThreadMaterial => _threadMaterial;
+
+        /// <summary>Una voluta suelta del mismo gas, para otros efectos. Con el sistema muy lleno no sale: las almas mandan.</summary>
+        internal void Wisp(Vector3 at, Vector3 velocity, float size, float life, float alpha)
+        {
+            if (_gasSystem.particleCount < maxGasParticles * 0.6f && Camera.main != null)
+            {
+                EmitGas(at, velocity, size, life, alpha, Camera.main.transform.position);
+            }
+        }
+
         /// <summary>0..1: lo que se encoge el gas cerca de la cámara, para no tapar la vista.</summary>
         private static float Nearby(Vector3 eye, Vector3 position)
         {

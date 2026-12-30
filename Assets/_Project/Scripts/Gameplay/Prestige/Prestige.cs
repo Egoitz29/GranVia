@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace GranVia.Gameplay
 {
-    /// <summary>Las habilidades de prestigio, una por arma del árbol (ver Docs/ArmasDePrestigio.md).</summary>
+    /// <summary>Las habilidades de prestigio, las de cada arma del árbol (ver Docs/ArmasDePrestigio.md).</summary>
     public enum PrestigeSkill
     {
         None,
@@ -16,6 +16,10 @@ namespace GranVia.Gameplay
         Trumpet, // Lanzagranadas.
         Risen, // Báculo.
         Amen, // Minigun.
+        Daggers, // Cuchillo, la segunda.
+        Pattern, // Cuchillo, la tercera.
+        Wander, // Pistola, la segunda.
+        Downpour, // Pistola, la tercera.
     }
 
     /// <summary>
@@ -25,7 +29,26 @@ namespace GranVia.Gameplay
     /// </summary>
     internal static class Prestige
     {
-        public const int Count = 9; // Con «ninguna».
+        /// <summary>En el orden en que se enseñan: las de la misma arma, seguidas.</summary>
+        public static readonly PrestigeSkill[] Order =
+        {
+            PrestigeSkill.None, PrestigeSkill.Visit, PrestigeSkill.Daggers, PrestigeSkill.Pattern, PrestigeSkill.Sentence, PrestigeSkill.Wander,
+            PrestigeSkill.Downpour, PrestigeSkill.Choir, PrestigeSkill.NoBrakes, PrestigeSkill.FullMoon, PrestigeSkill.Trumpet, PrestigeSkill.Risen, PrestigeSkill.Amen,
+        };
+
+        public static PrestigeSkill Next(PrestigeSkill skill) => Order[(System.Array.IndexOf(Order, skill) + 1) % Order.Length];
+
+        /// <summary>La siguiente de la misma arma; si solo tiene una, ella misma.</summary>
+        public static PrestigeSkill Sibling(PrestigeSkill skill)
+        {
+            PrestigeSkill other = Next(skill);
+            while (WeaponOf(other).weapon != WeaponOf(skill).weapon)
+            {
+                other = Next(other);
+            }
+
+            return other;
+        }
 
         /// <summary>Los números de cada una, para ajustarlos en marcha desde el panel.</summary>
         internal sealed class Tuning
@@ -34,11 +57,38 @@ namespace GranVia.Gameplay
             public float VisitReach = 12f;
             public float VisitSlow = 4f; // Saltos por segundo al empezar la cadena...
             public float VisitFast = 10f; // ...y con ella lanzada.
+            public float VisitEvery = 10f; // Cada cuántas visitas, un tajo en redondo.
+            public float VisitCircle = 3.5f;
+
+            // Siete puñales.
+            public float DaggerCount = 7f;
+            public float DaggerSpread = 50f; // Grados de punta a punta del abanico.
+            public float DaggerRange = 14f;
+            public float DaggerPierce = 2f; // A cuántos atraviesa cada uno a la ida, y otros tantos a la vuelta.
+            public float DaggerVolleys = 3f; // Tandas seguidas antes de que vuelvan solos.
+
+            // Cortados por el mismo patrón.
+            public float PatternRadius = 25f;
+            public float PatternMax = 20f;
 
             // Sentencia.
             public float SentenceTime = 4f;
             public float SentenceMarks = 30f;
             public float SentenceKills = 15f;
+            public float SentenceBurst = 4.5f; // Metros: el reventón de la última, con todas las marcas.
+
+            // Alma en pena.
+            public float WanderSpeed = 26f;
+            public float WanderLife = 3f; // La mecha, en segundos.
+            public float WanderRate = 18f; // Muertos por segundo como mucho.
+            public float WanderRange = 15f;
+            public float WanderBurst = 4.5f;
+
+            // Chaparrón.
+            public float RainTime = 3f;
+            public float RainRadius = 3.2f;
+            public float RainRate = 9f; // Muertos por segundo de cada nube.
+            public float RainClouds = 3f;
 
             // El coro.
             public float ChoirEvery = 25f;
@@ -96,8 +146,8 @@ namespace GranVia.Gameplay
         /// <summary>El arma de cada una y la mejora del árbol que la da.</summary>
         public static (WeaponId weapon, UpgradeStat stat) WeaponOf(PrestigeSkill skill) => skill switch
         {
-            PrestigeSkill.Visit => (WeaponId.Knife, UpgradeStat.Knife),
-            PrestigeSkill.Sentence => (WeaponId.Pistol, UpgradeStat.Pistol),
+            PrestigeSkill.Visit or PrestigeSkill.Daggers or PrestigeSkill.Pattern => (WeaponId.Knife, UpgradeStat.Knife),
+            PrestigeSkill.Sentence or PrestigeSkill.Wander or PrestigeSkill.Downpour => (WeaponId.Pistol, UpgradeStat.Pistol),
             PrestigeSkill.Choir => (WeaponId.Smg, UpgradeStat.Smg),
             PrestigeSkill.NoBrakes => (WeaponId.Chainsaw, UpgradeStat.Chainsaw),
             PrestigeSkill.FullMoon => (WeaponId.Scythe, UpgradeStat.ScytheRadius),
@@ -110,7 +160,11 @@ namespace GranVia.Gameplay
         public static string Name(PrestigeSkill skill) => skill switch
         {
             PrestigeSkill.Visit => "La visita",
+            PrestigeSkill.Daggers => "Siete puñales",
+            PrestigeSkill.Pattern => "El mismo patrón",
             PrestigeSkill.Sentence => "Sentencia",
+            PrestigeSkill.Wander => "Alma en pena",
+            PrestigeSkill.Downpour => "Chaparrón",
             PrestigeSkill.Choir => "El coro",
             PrestigeSkill.NoBrakes => "Sin frenos",
             PrestigeSkill.FullMoon => "Luna llena",
@@ -122,8 +176,8 @@ namespace GranVia.Gameplay
 
         public static string WeaponName(PrestigeSkill skill) => skill switch
         {
-            PrestigeSkill.Visit => "Cuchillo",
-            PrestigeSkill.Sentence => "Pistola",
+            PrestigeSkill.Visit or PrestigeSkill.Daggers or PrestigeSkill.Pattern => "Cuchillo",
+            PrestigeSkill.Sentence or PrestigeSkill.Wander or PrestigeSkill.Downpour => "Pistola",
             PrestigeSkill.Choir => "Metralleta",
             PrestigeSkill.NoBrakes => "Motosierra",
             PrestigeSkill.FullMoon => "Guadaña",
@@ -136,8 +190,12 @@ namespace GranVia.Gameplay
         /// <summary>Cómo se usa, en una línea.</summary>
         public static string HowTo(PrestigeSkill skill) => skill switch
         {
-            PrestigeSkill.Visit => "Mantén el clic: cada puñalada te lleva a la siguiente persona.",
-            PrestigeSkill.Sentence => "Mantén Q, pasa la mira por la gente y suelta.",
+            PrestigeSkill.Visit => "Mantén el clic: cada puñalada te lleva a la siguiente persona. Cada diez, un tajo en redondo.",
+            PrestigeSkill.Daggers => "Clic: lanzas siete puñales. Suelta y vuelven a tu mano, matando también a la vuelta.",
+            PrestigeSkill.Pattern => "Apuñala a uno: caen los de alrededor que visten la misma prenda. Las puntadas dicen quiénes.",
+            PrestigeSkill.Sentence => "Mantén Q, pasa la mira por la gente y suelta. Una bala recorre a todos los marcados.",
+            PrestigeSkill.Wander => "Dispara y no sueltes: la bala va adonde miras. Estalla al soltar o a los 3 segundos.",
+            PrestigeSkill.Downpour => "Dispara: donde pega la bala llueve plomo. Otro tiro debajo agranda la nube.",
             PrestigeSkill.Choir => "Mata con la metralleta: van apareciendo otras que disparan contigo.",
             PrestigeSkill.NoBrakes => "Mantén el clic: la sierra tira de ti. Gira con la mirada.",
             PrestigeSkill.FullMoon => "Siega sin parar: la hoja crece con cada muerto.",

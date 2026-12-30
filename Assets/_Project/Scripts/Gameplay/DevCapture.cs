@@ -715,6 +715,14 @@ namespace GranVia.Gameplay
                         parts.Length > 5 ? Number(parts[5]) : 1.25f, parts.Length > 6 ? Number(parts[6]) : 0f);
                     break;
 
+                case "ultimo": // ultimo [mujer] : elige a uno que ande cerca del jugador y mata a todos los demás (hay que «ponerse» después)
+                    yield return LeaveOnlyOne(parts.Length > 1 && parts[1] == "mujer");
+                    break;
+
+                case "ponerse": // ponerse DISTANCIA [GIRO] [CABECEO] : el jugador se planta delante del «ultimo», mirándole
+                    FaceTheLastOne(Number(parts[1]), parts.Length > 2 ? Number(parts[2]) : 0f, parts.Length > 3 ? Number(parts[3]) : 5f);
+                    break;
+
                 case "foto": // foto NOMBRE [ANCHO] [ALTO] : la cámara principal (con los brazos) a ese tamaño, sin HUD
                 {
                     int width = parts.Length > 2 ? (int)Number(parts[2]) : 3840;
@@ -917,6 +925,11 @@ namespace GranVia.Gameplay
                         parts.Length > 4 ? Number(parts[4]) : 20f);
                     break;
 
+                case "seguircameo": // seguircameo N SEGUNDOS [DISTANCIA] [ALTURA] [MIRA] : espera a verlo sin nadie delante y la cámara va de frente a él mientras anda (sin esperar al final)
+                    yield return FollowCameo((int)Number(parts[1]), Number(parts[2]), parts.Length > 3 ? Number(parts[3]) : 1.9f,
+                        parts.Length > 4 ? Number(parts[4]) : 1.45f, parts.Length > 5 ? Number(parts[5]) : 1.25f);
+                    break;
+
                 case "fotocameos": // fotocameos PRIMERO CUANTOS [DISTANCIA] : una foto de cada uno (cameo_N), mejor con «efecto lento 0»
                     for (int i = 0; i < (int)Number(parts[2]); i++)
                     {
@@ -1027,6 +1040,10 @@ namespace GranVia.Gameplay
                         center + new Vector3(-distance, 0.55f + 0.12f * distance, 0f), 90f, 12f);
                     break;
                 }
+
+                case "detalle": // detalle METROS : la gente usa el modelo bueno (y se ve lo que hace) hasta esa distancia, para que al grabar no se note el cambio
+                    SetCrowdDetail(Number(parts[1]));
+                    break;
 
                 case "grabar": // grabar NOMBRE [FPS] [hud] : empieza a guardar cada fotograma en NOMBRE/00000.jpg a ritmo fijo, sin el HUD o con él (DevFilm)
                     Film.Begin(Path.Combine(folder, parts[1]), parts.Length > 2 ? (int)Number(parts[2]) : 60, parts.Length > 3 && parts[3] == "hud");
@@ -2025,46 +2042,6 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Usa sin parar el arma de la mano (con Sentencia, su Q), girando poco a poco. No espera a acabar.</summary>
-        private static IEnumerator PrestigeAttack(float seconds, float turn)
-        {
-            var attacker = FindAnyObjectByType<FirstPersonPlayer>();
-            float end = Time.unscaledTime + seconds;
-            float next = 0f;
-            Arsenal arsenal = Arsenal.Instance;
-            if (Prestige.Has(PrestigeSkill.Sentence))
-            {
-                PrestigeRunner.Instance.Sentence.DebugHold(seconds);
-            }
-            else if (!arsenal.WieldsScythe && arsenal.Current != WeaponId.Lab)
-            {
-                arsenal.DebugFire(seconds);
-            }
-
-            while (Time.unscaledTime < end)
-            {
-                attacker.Turn(turn * Time.unscaledDeltaTime);
-                ScytheAttack scythe = ScytheAttack.Instance;
-                if (arsenal.WieldsScythe && scythe.Readiness >= 1f && arsenal.View.CanAct)
-                {
-                    scythe.StartSwing(arsenal.View);
-                }
-                else if (arsenal.Current == WeaponId.Launcher && Time.time >= next)
-                {
-                    next = Time.time + 0.4f; // Un clic por granada.
-                    arsenal.DebugFire(0.1f);
-                }
-                else if (arsenal.Current == WeaponId.Lab && Time.time >= next && arsenal.View.CanAct)
-                {
-                    Lab.LabWeapon staff = Lab.LabArsenal.Instance.Current;
-                    next = Time.time + staff.Interval;
-                    staff.OnPress();
-                }
-
-                yield return null;
-            }
-        }
-
         /// <summary>
         /// Para la cápsula de Steam: el jugador, en primera persona, a <paramref name="distance"/> m delante de un peatón
         /// que viene hacia él (girado <paramref name="yawOffset"/> grados para que no quede centrado) y la mano le toca
@@ -2216,6 +2193,129 @@ namespace GranVia.Gameplay
             return false;
         }
 
+        /// <summary>Usa sin parar el arma de la mano (con Sentencia, su Q), girando poco a poco. No espera a acabar.</summary>
+        private static IEnumerator PrestigeAttack(float seconds, float turn)
+        {
+            var attacker = FindAnyObjectByType<FirstPersonPlayer>();
+            float end = Time.unscaledTime + seconds;
+            float next = 0f;
+            Arsenal arsenal = Arsenal.Instance;
+            if (Prestige.Has(PrestigeSkill.Sentence))
+            {
+                PrestigeRunner.Instance.Sentence.DebugHold(seconds);
+            }
+            else if (!arsenal.WieldsScythe && arsenal.Current != WeaponId.Lab)
+            {
+                arsenal.DebugFire(seconds);
+            }
+
+            while (Time.unscaledTime < end)
+            {
+                attacker.Turn(turn * Time.unscaledDeltaTime);
+                ScytheAttack scythe = ScytheAttack.Instance;
+                if (arsenal.WieldsScythe && scythe.Readiness >= 1f && arsenal.View.CanAct)
+                {
+                    scythe.StartSwing(arsenal.View);
+                }
+                else if (arsenal.Current == WeaponId.Launcher && Time.time >= next)
+                {
+                    next = Time.time + 0.4f; // Un clic por granada.
+                    arsenal.DebugFire(0.1f);
+                }
+                else if (arsenal.Current == WeaponId.Lab && Time.time >= next && arsenal.View.CanAct)
+                {
+                    Lab.LabWeapon staff = Lab.LabArsenal.Instance.Current;
+                    next = Time.time + staff.Interval;
+                    staff.OnPress();
+                }
+
+                yield return null;
+            }
+        }
+
+        /// <summary>Solo para esta sesión de captura: no toca el <see cref="CrowdRenderConfig"/>.</summary>
+        private void SetCrowdDetail(float meters)
+        {
+            var system = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<CrowdDetailLevelSystem>();
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.FieldInfo boundaries = typeof(CrowdDetailLevelSystem).GetField("_boundaries", Hidden);
+            var before = (Unity.Mathematics.float3)boundaries.GetValue(system);
+            boundaries.SetValue(system, new Unity.Mathematics.float3(meters, Mathf.Max(meters * 2f, before.y), before.z));
+            typeof(CrowdDetailLevelSystem).GetField("_actionDistance", Hidden).SetValue(system, meters);
+            Log($"detalle: modelo bueno hasta {meters:0} m (antes {before.x:0})");
+        }
+
+        /// <summary>Busca el ángulo desde el que nadie tapa al cameo y, cuando lo hay, deja la cámara siguiéndolo de frente.</summary>
+        private IEnumerator FollowCameo(int cameo, float seconds, float distance, float height, float aim)
+        {
+            Unity.Entities.Entity agent = Cameos(out CrowdLookBook looks).FirstOrDefault(found => found.cameo == cameo).agent;
+            var near = new List<Vector4>();
+            float yaw = 0f;
+            float best = -1f;
+            for (float waited = 0f; waited < 12f && best < 0.75f; waited += Time.deltaTime)
+            {
+                if (!CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet))
+                {
+                    Log($"seguircameo {cameo}: no está vivo");
+                    yield break;
+                }
+
+                near.Clear();
+                CrowdCommands.CollectLivingInRadius(feet, distance + 1f, near);
+                best = -1f;
+                for (float angle = -50f; angle <= 50f; angle += 5f)
+                {
+                    float clear = ClearView(feet, Quaternion.Euler(0f, angle, 0f) * (Vector3)CrowdCommands.GetAgentForward(agent), distance, near);
+                    if (clear > best)
+                    {
+                        (best, yaw) = (clear, angle);
+                    }
+                }
+
+                yield return null;
+            }
+
+            Log($"seguircameo {cameo}: {looks.CameoName(looks.FirstCameo + cameo)}, hueco {best:0.00} m, giro {yaw:0}");
+            StartCoroutine(KeepFollowing(agent, seconds, distance, height, aim, yaw));
+        }
+
+        /// <summary>Metros libres entre la línea de la cámara al cameo y el peatón que más se le arrima.</summary>
+        private static float ClearView(Vector3 feet, Vector3 direction, float distance, List<Vector4> near)
+        {
+            float clear = 2f;
+            foreach (Vector4 other in near)
+            {
+                Vector3 offset = new Vector3(other.x - feet.x, 0f, other.z - feet.z);
+                if (offset.sqrMagnitude < 0.01f)
+                {
+                    continue; // Él mismo.
+                }
+
+                float along = Vector3.Dot(offset, direction);
+                if (along > 0.1f && along < distance + 0.5f)
+                {
+                    clear = Mathf.Min(clear, (offset - direction * along).magnitude);
+                }
+            }
+
+            return clear;
+        }
+
+        private IEnumerator KeepFollowing(Unity.Entities.Entity agent, float seconds, float distance, float height, float aim, float yaw)
+        {
+            var player = FindAnyObjectByType<FirstPersonPlayer>();
+            Vector3 heading = Vector3.zero;
+            for (float time = 0f; time < seconds && CrowdCommands.TryGetLivingAgentPosition(agent, out Unity.Mathematics.float3 feet); time += Time.deltaTime)
+            {
+                Vector3 forward = CrowdCommands.GetAgentForward(agent);
+                heading = heading == Vector3.zero ? forward : Vector3.Slerp(heading, forward, 1f - Mathf.Exp(-2f * Time.deltaTime));
+                Vector3 eye = (Vector3)feet + Quaternion.Euler(0f, yaw, 0f) * heading * distance + Vector3.up * height;
+                Vector3 look = ((Vector3)feet + Vector3.up * aim - eye).normalized;
+                player.DebugCamera(eye, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, -Mathf.Asin(look.y) * Mathf.Rad2Deg);
+                yield return null;
+            }
+        }
+
         private bool ViewCameo(int cameo, float distance, float height, float yawOffset)
         {
             List<(int cameo, Unity.Entities.Entity agent)> found = Cameos(out CrowdLookBook looks);
@@ -2237,6 +2337,96 @@ namespace GranVia.Gameplay
 
             Log($"vercameo {cameo}: no está vivo");
             return false;
+        }
+
+        private Unity.Entities.Entity _lastOne;
+
+        private IEnumerator LeaveOnlyOne(bool woman)
+        {
+            // Con hueco delante si se puede; si no, cada vez con menos: al morir los demás se queda libre.
+            Vector3 center = FindAnyObjectByType<FirstPersonPlayer>().transform.position;
+            Unity.Mathematics.float3 feet = default;
+            bool found = false;
+            for (float clearance = 5f; clearance >= 0f && !found; clearance -= 1f)
+            {
+                found = woman ? TryFindWoman(center, out _lastOne, out feet)
+                    : CrowdCommands.TryFindOncomingAgent(center, 60f, clearance, 0, out _lastOne, out feet, out _);
+            }
+
+            if (!found)
+            {
+                Log($"ultimo: nadie que ande cerca de {center}");
+                yield break;
+            }
+
+            var others = new List<CrowdCommands.NearAgent>();
+            for (int pass = 0; pass < 5; pass++)
+            {
+                others.Clear();
+                CrowdCommands.CollectNearestAgents(feet, 2000f, others);
+                int killed = others.Count(other => other.Agent != _lastOne && CrowdCommands.Kill(other.Agent));
+                Log($"ultimo: {killed} muertos de {others.Count}");
+                yield return new WaitForSeconds(0.5f);
+            }
+        }
+
+        /// <summary>Copia que se puede leer de una textura que solo está en la gráfica.</summary>
+        private static Texture2D Readable(Texture2D source)
+        {
+            RenderTexture target = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            Graphics.Blit(source, target);
+            RenderTexture before = RenderTexture.active;
+            RenderTexture.active = target;
+            var copy = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
+            copy.ReadPixels(new Rect(0f, 0f, source.width, source.height), 0, 0);
+            copy.Apply();
+            RenderTexture.active = before;
+            RenderTexture.ReleaseTemporary(target);
+            return copy;
+        }
+
+        /// <summary>La que ande más cerca con vestido, melena, sin sombrero y con la boca abierta (la que se anima luego en el montaje).</summary>
+        private static bool TryFindWoman(Vector3 center, out Unity.Entities.Entity agent, out Unity.Mathematics.float3 feet)
+        {
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            CrowdLookBook looks = FindAnyObjectByType<CrowdSimulationBootstrap>().Looks;
+            var recipes = (List<CrowdLookRecipe>)typeof(CrowdLookBook).GetField("_recipes", Hidden).GetValue(looks);
+            var wardrobe = (CrowdWardrobe)typeof(CrowdLookBook).GetField("_wardrobe", Hidden).GetValue(looks);
+            int[] dresses = { wardrobe.FindPiece("Torso_Vestido"), wardrobe.FindPiece("Torso_VestidoRayas") };
+            int[] hairs = { wardrobe.FindPiece("Pelo_Melena"), wardrobe.FindPiece("Pelo_Coleta"), wardrobe.FindPiece("Pelo_MelenaCorta") };
+            int mouth = wardrobe.FindPiece("Boca_Susto");
+            Texture2D colors = Readable((Texture2D)typeof(CrowdLookBook).GetField("_colors", Hidden).GetValue(looks));
+            Unity.Entities.EntityManager entities = Unity.Entities.World.DefaultGameObjectInjectionWorld.EntityManager;
+            var near = new List<CrowdCommands.NearAgent>();
+            CrowdCommands.CollectNearestAgents(center, 80f, near);
+            foreach (CrowdCommands.NearAgent other in near)
+            {
+                CrowdLookRecipe look = recipes[entities.GetComponentData<AgentSilhouette>(other.Agent).Index];
+                if (look.Cameo == null && look.Hat < 0 && look.Living.Contains(mouth) && look.Living.Any(dresses.Contains) && look.Living.Any(hairs.Contains)
+                    && colors.GetPixel((int)CrowdLookZone.Skin, (int)entities.GetComponentData<AgentLook>(other.Agent).Value).grayscale > 0.68f // Piel clara: de noche se le ve la boca.
+                    && Unity.Mathematics.math.length(entities.GetComponentData<AgentVelocity>(other.Agent).Value) > 0.6f)
+                {
+                    (agent, feet) = (other.Agent, other.Position);
+                    return true;
+                }
+            }
+
+            (agent, feet) = (Unity.Entities.Entity.Null, default);
+            return false;
+        }
+
+        private void FaceTheLastOne(float distance, float yawOffset, float pitch)
+        {
+            if (!CrowdCommands.TryGetLivingAgentPosition(_lastOne, out Unity.Mathematics.float3 feet))
+            {
+                Log("ponerse: el último ya no está");
+                return;
+            }
+
+            Vector3 heading = CrowdCommands.GetAgentForward(_lastOne);
+            Vector3 spot = (Vector3)feet + heading * distance;
+            bool placed = FindAnyObjectByType<FirstPersonPlayer>().DebugPlace(spot.x, spot.z, Mathf.Atan2(-heading.x, -heading.z) * Mathf.Rad2Deg + yawOffset, pitch);
+            Log($"ponerse: {(placed ? "delante" : "no hay suelo")}");
         }
 
         private IEnumerator PortraitTouch(float distance, float yawOffset, float pitch, int skip, float height, float lead)

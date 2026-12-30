@@ -246,6 +246,9 @@ namespace GranVia.Gameplay
         /// <summary>Peatones que atraviesa cada bala además del primero.</summary>
         public int Pierce { get; set; }
 
+        /// <summary>El gatillo está apretado ahora mismo (con el ratón, el mando o una captura).</summary>
+        internal bool TriggerHeld { get; private set; }
+
         public float ReloadScale { get; set; } = 1f;
 
         /// <summary>Factor sobre el cargador de las armas a distancia (ver <see cref="Scaled"/>).</summary>
@@ -475,6 +478,7 @@ namespace GranVia.Gameplay
             bool clicking = Controls.AttackHeld;
             _captureClick = clicking && (_captureClick || Cursor.lockState != CursorLockMode.Locked);
             bool trigger = debugFire || (clicking && !_captureClick);
+            TriggerHeld = trigger && !blocked;
             bool repeat = HoldToAttack || debugFire; // En las capturas se mantiene apretado sin tener la mejora.
             _chainsaw.Tick(UsingChainsaw && playing, trigger && !blocked, repeat, Time.deltaTime);
             _knife.Tick(UsingKnife && playing, trigger && !blocked, repeat);
@@ -499,9 +503,9 @@ namespace GranVia.Gameplay
                 return;
             }
 
-            if (SentenceSkill.Frozen)
+            if (SentenceSkill.Frozen || (PrestigeRunner.Instance != null && PrestigeRunner.Instance.Wander.Flying))
             {
-                return; // Con la calle congelada solo se marca.
+                return; // Con la calle congelada solo se marca; con el alma en pena fuera, solo se la guía.
             }
 
             gun = CurrentGun;
@@ -742,10 +746,22 @@ namespace GranVia.Gameplay
             Vector2 offset = Random.insideUnitCircle * _spread;
             Vector3 direction = eye.rotation * Quaternion.Euler(offset.y, offset.x, 0f) * Vector3.forward;
             _spread = Mathf.Min(_spread + gun.SpreadPerShot, gun.SpreadMax);
-            Vector3 end = ShootBullet(new Ray(eye.position, direction), gun.Range, gun.Impact);
-            CrowdCommands.Scare(eye.position, gun.ScareRadius);
             Vector3 muzzle = _view.Muzzle;
-            _effects.Tracer(muzzle, end);
+            if (gun == _pistol && Prestige.Has(PrestigeSkill.Wander))
+            {
+                PrestigeRunner.Instance.Wander.Launch(this, muzzle, eye.forward);
+            }
+            else
+            {
+                Vector3 end = ShootBullet(new Ray(eye.position, direction), gun.Range, gun.Impact);
+                _effects.Tracer(muzzle, end);
+                if (gun == _pistol && Prestige.Has(PrestigeSkill.Downpour))
+                {
+                    PrestigeRunner.Instance.Downpour.Open(this, end);
+                }
+            }
+
+            CrowdCommands.Scare(eye.position, gun.ScareRadius);
             _effects.Casing(_view.Ejector, eye.right, eye.up);
             _view.Kick(gun.ModelKick);
             _player.AddRecoil(gun.CameraKick, Random.Range(-0.45f, 0.45f) * gun.CameraKick);

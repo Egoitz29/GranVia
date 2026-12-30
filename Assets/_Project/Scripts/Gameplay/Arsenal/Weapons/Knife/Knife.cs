@@ -74,7 +74,7 @@ namespace GranVia.Gameplay
 
         private readonly Arsenal _arsenal;
 
-        private float Reach => BaseReach + _arsenal.MeleeReach;
+        private float Reach => BaseReach + _arsenal.MeleeReach + (Prestige.Has(PrestigeSkill.Pattern) ? 0.8f : 0f); // Con «El mismo patrón», algo más: se elige a quién.
 
         private float StabDuration => BaseStabDuration * _arsenal.MeleeTime;
 
@@ -125,6 +125,10 @@ namespace GranVia.Gameplay
                 _asked = 0f;
                 _recovering = false;
                 _travelling = false;
+                _next.Clear();
+                _marks.Show(_next, true);
+                _marks.Tick();
+                _circle.Clear();
                 Visits = 0;
                 return;
             }
@@ -135,9 +139,16 @@ namespace GranVia.Gameplay
                 RecoveredAt = Time.time;
             }
 
+            _marks.Tick();
             if (Prestige.Has(PrestigeSkill.Visit))
             {
                 Visit(view, rig, trigger);
+                CutCircle();
+                MarkNext(view);
+            }
+            else if (Prestige.Has(PrestigeSkill.Daggers))
+            {
+                Throw(view, rig, trigger);
             }
             else if (((trigger && repeat) || Time.time < _asked) && view.CanAct && !rig.IsStabbing)
             {
@@ -151,6 +162,34 @@ namespace GranVia.Gameplay
             }
         }
 
+        // ------------------------------------------------------------ Siete puñales
+
+        /// <summary>Cada puñalada suelta un abanico; al soltar el clic, o con todas las tandas fuera, vuelven.</summary>
+        private void Throw(WeaponView view, KnifeRig rig, bool trigger)
+        {
+            DaggerSkill daggers = PrestigeRunner.Instance.Daggers;
+            if (rig.IsStabbing || daggers.Returning)
+            {
+                return;
+            }
+
+            if (daggers.Full || (!trigger && Time.time >= _asked))
+            {
+                daggers.Recall(_arsenal);
+            }
+            else if (view.CanAct)
+            {
+                _asked = 0f;
+                _recovering = true;
+                _target = Entity.Null;
+                rig.Stab(StabDuration, () =>
+                {
+                    PrestigeRunner.Instance.Daggers.Throw(_arsenal);
+                    return KnifeImpact.Miss;
+                });
+            }
+        }
+
         // ------------------------------------------------------------ La visita
 
         private const float VisitHalfAngle = 60f;
@@ -158,6 +197,9 @@ namespace GranVia.Gameplay
         private const float VisitStop = 1.15f; // A qué distancia de él se para.
         private const float VisitWidth = 0.75f;
         private const int VisitsToFast = 14;
+        private const float VisitPatience = 1.2f; // Lo que aguanta la cadena sin nadie a tiro.
+        private const int CircleVictims = 40;
+        private const int CirclePerFrame = 5; // De golpe, un tirón.
 
         private readonly List<CrowdCommands.NearAgent> _near = new List<CrowdCommands.NearAgent>();
         private readonly List<(Entity agent, float3 point, float along)> _crossed = new List<(Entity, float3, float)>();
@@ -165,6 +207,13 @@ namespace GranVia.Gameplay
         private float _arrives;
         private float _nextVisit;
         private bool _travelling;
+        private float _lastArrival;
+        private readonly List<Entity> _next = new List<Entity>();
+        private readonly InkMarks _marks = new InkMarks();
+        private readonly List<CrowdCommands.NearAgent> _circle = new List<CrowdCommands.NearAgent>();
+        private Vector3 _circleFrom;
+        private int _circled;
+        private float _nextMark;
 
         /// <summary>Saltos seguidos, sin quedarse sin nadie a tiro.</summary>
         internal int Visits { get; private set; }
@@ -185,7 +234,7 @@ namespace GranVia.Gameplay
 
             if (!trigger)
             {
-                if (Time.time > _nextVisit + 0.4f)
+                if (Time.time > _lastArrival + VisitPatience)
                 {
                     Visits = 0;
                 }
@@ -200,11 +249,15 @@ namespace GranVia.Gameplay
 
             if (!FindNext(view.Eye, out Entity agent, out Vector3 victim))
             {
-                Visits = 0;
+                if (Time.time > _lastArrival + VisitPatience)
+                {
+                    Visits = 0;
+                }
+
                 if (!rig.IsStabbing)
                 {
                     Begin(view, rig); // Nadie a tiro: una puñalada normal.
-                    _nextVisit = Time.time + StabDuration;
+                    _nextVisit = Time.time + 0.12f; // Si aparece alguien, se va a por él sin esperar.
                 }
 
                 return;
@@ -216,7 +269,9 @@ namespace GranVia.Gameplay
             _target = agent;
             ChooseZone(view.Eye, agent, victim);
             _visitFrom = feet;
-            float travel = interval * 0.6f;
+            float travel = interval * Mathf.Lerp(0.6f, 0.92f, Visits / (float)VisitsToFast); // Lanzado, casi sin parones: a tirones marea.
+            InkRush.Spawn(view.Eye.position, view.Eye.position + victim - feet, travel, 3);
+            _arsenal.Sounds.KnifeMiss();
             _player.Dash(victim - Flat(victim - feet) * VisitStop, travel);
             _travelling = true;
             _arrives = Time.time + travel;
@@ -273,6 +328,8 @@ namespace GranVia.Gameplay
         {
             Vector3 feet = _player.transform.position;
             Vector3 along = Flat(feet - _visitFrom);
+            _lastArrival = Time.time;
+            _nextMark = 0f;
             if (CrowdCommands.TryGetLivingAgentPosition(_target, out float3 victim) && Vector3.Distance(victim, feet) < 2.8f)
             {
                 along = Flat((Vector3)victim - feet);
@@ -281,6 +338,7 @@ namespace GranVia.Gameplay
                 {
                     StabWounds.Open(wound, (along + Vector3.down * 0.25f).normalized, true, null);
                     view.Knife.BloodLevel++;
+                    PrestigeFx.Wisps(wound, 3, 0.2f, along * 1.6f, 0.2f, 0.5f, 0.4f);
                     _arsenal.Sounds.KnifeStab(true);
                     Rumble.Pulse(0.25f, 0.4f, 0.08f);
                 }
@@ -296,7 +354,65 @@ namespace GranVia.Gameplay
             }
 
             _target = Entity.Null;
+            if (Visits > 0 && Visits % Mathf.Max(1, Mathf.RoundToInt(Prestige.Values.VisitEvery)) == 0)
+            {
+                Circle(view, feet);
+            }
         }
+
+        /// <summary>El premio de la cadena: un tajo en redondo.</summary>
+        private void Circle(WeaponView view, Vector3 feet)
+        {
+            float reach = Prestige.Values.VisitCircle + _arsenal.MeleeReach;
+            CrowdCommands.CollectNearestAgents(feet, reach, _circle);
+            _circled = 0;
+            _circleFrom = feet;
+            MoonArc.Spawn(feet, Flat(view.Eye.forward), reach, 178f);
+            _arsenal.Sounds.ScytheSlash(0f);
+            Rumble.Pulse(0.5f, 0.7f, 0.15f);
+        }
+
+        /// <summary>Los del tajo en redondo caen de cerca a lejos, unos pocos por fotograma.</summary>
+        private void CutCircle()
+        {
+            int most = Mathf.Min(_circle.Count, CircleVictims);
+            for (int cuts = 0; cuts < CirclePerFrame && _circled < most; _circled++)
+            {
+                if (!CrowdCommands.TryGetLivingAgentPosition(_circle[_circled].Agent, out float3 feet))
+                {
+                    continue;
+                }
+
+                cuts++;
+                Vector3 out_ = Flat((Vector3)feet - _circleFrom);
+                Vector3 cut = (Vector3)feet + Vector3.up * 1.15f;
+                if (CrowdCommands.KillWithSlash(_circle[_circled].Agent, cut, out_ * 3f + Vector3.up * 0.5f, Vector3.up))
+                {
+                    BloodStains.Instance?.Spray(cut, out_, 1f);
+                }
+            }
+        }
+
+        /// <summary>A quién se iría ahora: se marca para elegir con la mirada.</summary>
+        private void MarkNext(WeaponView view)
+        {
+            if (_travelling || Time.time < _nextMark)
+            {
+                return;
+            }
+
+            _nextMark = Time.time + 0.08f;
+            _next.Clear();
+            if (FindNext(view.Eye, out Entity agent, out _))
+            {
+                _next.Add(agent);
+            }
+
+            _marks.Show(_next, true);
+        }
+
+        /// <summary>Se cambia de habilidad: fuera la marca.</summary>
+        internal void DropMarks() => _marks.Drop();
 
         /// <summary>¿Llega la hoja hasta él y está delante, a la vista?</summary>
         private bool InReach(Vector3 victim, Vector3 feet, Vector3 forward)
@@ -400,6 +516,10 @@ namespace GranVia.Gameplay
             rig.Stab(StabDuration, () => Hit(view));
         }
 
+        /// <summary>A quién se apuñalaría ahora mismo.</summary>
+        internal bool TryFindVictim(out Entity agent, out float3 position) =>
+            CrowdCommands.TryFindAgentInCone(_player.transform.position, Flat(_arsenal.View.Eye.forward), Reach, HitHalfAngle, out agent, out position, sideWeight: SideWeight);
+
         private KnifeImpact Hit(WeaponView view)
         {
             Transform eye = view.Eye;
@@ -433,6 +553,11 @@ namespace GranVia.Gameplay
                     Rumble.Pulse(0.35f, 0.6f, 0.12f);
                     _arsenal.Sounds.KnifeStab(true);
                     CrowdCommands.Scare(feet, ScareRadius);
+                    if (Prestige.Has(PrestigeSkill.Pattern))
+                    {
+                        PrestigeRunner.Instance.Pattern.Cut(agent, position);
+                    }
+
                     _target = Entity.Null;
                     return KnifeImpact.Flesh;
                 }

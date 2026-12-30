@@ -17,7 +17,7 @@ namespace GranVia.Gameplay
     ///  - F1 abre el panel: mejoras una a una, velocidad del tiempo, repoblar la calle y los interruptores de prueba.
     ///  - El árbol tiene su propia lista (<see cref="UpgradeCatalog.LabResourcePath"/>) con las mismas mejoras que la partida: para probar una nueva, se añade solo a esa.
     ///  - Las armas se compran en el árbol; con «Armas sin comprar» en el panel están todas.
-    ///  - F2: las habilidades de prestigio (<see cref="Prestige"/>), una detrás de otra; en el panel, arriba, con sus números.
+    ///  - F2: las habilidades de prestigio (<see cref="Prestige"/>), una detrás de otra, y F3 cambia entre las de la misma arma; en el panel, arriba, con sus números.
     ///  - 4: las armas experimentales (<see cref="LabArsenal"/>; una clase por arma en Arsenal/Lab/Weapons).
     /// Se crea sola en esa escena; en la del juego no hace nada.
     /// </summary>
@@ -37,7 +37,7 @@ namespace GranVia.Gameplay
         private bool _panelOpen;
         private bool _openedMenu;
         private Vector2 _scroll;
-        private Rect _window = new Rect(20f, 40f, 470f, 900f);
+        private Rect _window = new Rect(20f, 40f, 580f, 900f);
 
         /// <summary>Estamos en el laboratorio.</summary>
         public static bool Active => SceneManager.GetActiveScene().name == SceneName;
@@ -89,7 +89,16 @@ namespace GranVia.Gameplay
 
             if (keyboard != null && _unlocked && keyboard.f2Key.wasPressedThisFrame && !GameInput.Cinematic && !GameInput.Paused)
             {
-                ChoosePrestige((PrestigeSkill)(((int)Prestige.Current + 1) % Prestige.Count));
+                ChoosePrestige(Prestige.Next(Prestige.Current));
+            }
+
+            if (keyboard != null && _unlocked && keyboard.f3Key.wasPressedThisFrame && !GameInput.Cinematic && !GameInput.Paused)
+            {
+                PrestigeSkill other = Prestige.Sibling(Prestige.Current);
+                if (other != Prestige.Current)
+                {
+                    ChoosePrestige(other);
+                }
             }
 
             Equip();
@@ -241,13 +250,14 @@ namespace GranVia.Gameplay
 
         private void DrawPrestige()
         {
-            GUILayout.Label("Habilidades de prestigio (F2 pasa a la siguiente sin abrir el panel)");
-            for (int row = 0; row < 3; row++)
+            GUILayout.Label("Habilidades de prestigio (sin abrir el panel: F2, la siguiente; F3, la otra de la misma arma)");
+            PrestigeSkill[] order = Prestige.Order;
+            for (int first = 0; first < order.Length; first += 3)
             {
                 GUILayout.BeginHorizontal();
-                for (int i = row * 3; i < row * 3 + 3; i++)
+                for (int i = first; i < Mathf.Min(first + 3, order.Length); i++)
                 {
-                    var skill = (PrestigeSkill)i;
+                    PrestigeSkill skill = order[i];
                     string label = i == 0 ? "Ninguna" : $"{Prestige.WeaponName(skill)}\n{Prestige.Name(skill)}";
                     if (GUILayout.Toggle(Prestige.Current == skill, label, GUI.skin.button, GUILayout.Width(146f), GUILayout.Height(38f)) && Prestige.Current != skill)
                     {
@@ -266,12 +276,43 @@ namespace GranVia.Gameplay
                     values.VisitReach = HuntSlider("Hasta dónde salta (m)", values.VisitReach, 3f, 25f);
                     values.VisitSlow = HuntSlider("Saltos por segundo al empezar", values.VisitSlow, 1f, 10f);
                     values.VisitFast = HuntSlider("Saltos por segundo lanzado", values.VisitFast, 2f, 15f);
+                    values.VisitEvery = Mathf.Round(HuntSlider("Un tajo en redondo cada (visitas)", values.VisitEvery, 2f, 30f));
+                    values.VisitCircle = HuntSlider("Alcance de ese tajo (m)", values.VisitCircle, 1f, 8f);
+                    break;
+
+                case PrestigeSkill.Daggers:
+                    values.DaggerCount = Mathf.Round(HuntSlider("Puñales por tanda", values.DaggerCount, 1f, 15f));
+                    values.DaggerSpread = HuntSlider("Abanico (grados)", values.DaggerSpread, 0f, 180f);
+                    values.DaggerRange = HuntSlider("Hasta dónde llegan (m)", values.DaggerRange, 4f, 30f);
+                    values.DaggerPierce = Mathf.Round(HuntSlider("A cuántos atraviesa cada uno", values.DaggerPierce, 1f, 10f));
+                    values.DaggerVolleys = Mathf.Round(HuntSlider("Tandas antes de volver", values.DaggerVolleys, 1f, 6f));
+                    break;
+
+                case PrestigeSkill.Pattern:
+                    values.PatternRadius = HuntSlider("Hasta dónde llega (m)", values.PatternRadius, 5f, 60f);
+                    values.PatternMax = Mathf.Round(HuntSlider("Cuántos caen como mucho", values.PatternMax, 1f, 60f));
                     break;
 
                 case PrestigeSkill.Sentence:
                     values.SentenceTime = HuntSlider("Segundos congelada", values.SentenceTime, 1f, 10f);
                     values.SentenceMarks = Mathf.Round(HuntSlider("Marcas", values.SentenceMarks, 5f, 80f));
                     values.SentenceKills = Mathf.Round(HuntSlider("Muertos para recargarla", values.SentenceKills, 1f, 60f));
+                    values.SentenceBurst = HuntSlider("Reventón de la última (m)", values.SentenceBurst, 0.5f, 10f);
+                    break;
+
+                case PrestigeSkill.Wander:
+                    values.WanderSpeed = HuntSlider("Velocidad (m/s)", values.WanderSpeed, 8f, 50f);
+                    values.WanderLife = HuntSlider("Segundos hasta que estalla", values.WanderLife, 0.5f, 8f);
+                    values.WanderRate = Mathf.Round(HuntSlider("Muertos por segundo como mucho", values.WanderRate, 2f, 60f));
+                    values.WanderRange = HuntSlider("Hasta dónde se aleja (m)", values.WanderRange, 5f, 60f);
+                    values.WanderBurst = HuntSlider("Explosión (m)", values.WanderBurst, 0.5f, 10f);
+                    break;
+
+                case PrestigeSkill.Downpour:
+                    values.RainTime = HuntSlider("Segundos que llueve", values.RainTime, 1f, 10f);
+                    values.RainRadius = HuntSlider("Radio de la nube (m)", values.RainRadius, 1f, 8f);
+                    values.RainRate = Mathf.Round(HuntSlider("Muertos por segundo de cada nube", values.RainRate, 1f, 40f));
+                    values.RainClouds = Mathf.Round(HuntSlider("Nubes a la vez", values.RainClouds, 1f, 8f));
                     break;
 
                 case PrestigeSkill.Choir:
@@ -380,7 +421,7 @@ namespace GranVia.Gameplay
             float scale = Mathf.Max(0.75f, Screen.height / 1080f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             float right = Screen.width / scale;
-            GUI.Label(new Rect(right - 260f, 8f, 250f, 24f), "LABORATORIO · F1 panel · F2 habilidad");
+            GUI.Label(new Rect(right - 288f, 8f, 280f, 24f), "F1 panel · F2 habilidad · F3 la otra del arma");
             PrestigeRunner runner = PrestigeRunner.Instance;
             if (runner != null)
             {
@@ -446,6 +487,7 @@ namespace GranVia.Gameplay
 
         private void DrawWindow(int id)
         {
+            _scroll = GUILayout.BeginScrollView(_scroll); // Todo, que ya no cabe de una vez.
             GUILayout.Label("Todo se resetea al salir de Play. La partida guardada no se toca.");
             DrawPrestige();
             GUILayout.Space(6f);
@@ -523,6 +565,7 @@ namespace GranVia.Gameplay
             if (upgrades == null || !_unlocked)
             {
                 GUILayout.Label("Esperando a que arranque la calle...");
+                GUILayout.EndScrollView();
                 GUI.DragWindow();
                 return;
             }
@@ -542,7 +585,6 @@ namespace GranVia.Gameplay
 
             GUILayout.EndHorizontal();
 
-            _scroll = GUILayout.BeginScrollView(_scroll);
             UpgradeBranch? branch = null;
             foreach (UpgradeDefinition upgrade in _sorted)
             {

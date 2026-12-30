@@ -31,9 +31,17 @@ namespace GranVia.Gameplay
 
         public SentenceSkill Sentence { get; } = new SentenceSkill();
 
+        public WanderSkill Wander { get; } = new WanderSkill();
+
+        public DownpourSkill Downpour { get; } = new DownpourSkill();
+
         public ChoirSkill Choir { get; } = new ChoirSkill();
 
         public RisenSkill Risen { get; } = new RisenSkill();
+
+        public DaggerSkill Daggers { get; } = new DaggerSkill();
+
+        public PatternSkill Pattern { get; } = new PatternSkill();
 
         internal static void CreateInstance()
         {
@@ -49,7 +57,7 @@ namespace GranVia.Gameplay
         {
             if (Instance == this)
             {
-                Sentence.Drop();
+                Sentence.Dispose();
                 Instance = null;
                 Prestige.Forget();
             }
@@ -69,8 +77,13 @@ namespace GranVia.Gameplay
         {
             Moon.Drop();
             Sentence.Drop();
+            Wander.Drop();
+            Downpour.Drop();
             Choir.Drop();
             Risen.Drop();
+            Daggers.Drop();
+            Pattern.Drop();
+            Arsenal.Instance?.Knife?.DropMarks();
             BlackHole.CloseAll();
             ResetCount();
         }
@@ -79,9 +92,13 @@ namespace GranVia.Gameplay
         public string Status() => Prestige.Current switch
         {
             PrestigeSkill.Sentence => Sentence.Status,
+            PrestigeSkill.Wander => Wander.Status,
+            PrestigeSkill.Downpour => Downpour.Status,
             PrestigeSkill.Choir => Choir.Status,
             PrestigeSkill.FullMoon => Moon.Status,
             PrestigeSkill.Risen => Risen.Status,
+            PrestigeSkill.Daggers => Daggers.Status,
+            PrestigeSkill.Pattern => Pattern.Status,
             PrestigeSkill.Trumpet when Arsenal.Instance != null && Arsenal.Instance.Launcher != null => Arsenal.Instance.Launcher.TrumpetNext ? "La próxima es la trompeta" : "Cargando la trompeta",
             PrestigeSkill.Amen when Arsenal.Instance != null && Arsenal.Instance.Minigun != null => Arsenal.Instance.Minigun.AmenHeat >= 1f ? "Rayo" : $"Cañones: {Arsenal.Instance.Minigun.AmenHeat * 100f:0} %",
             PrestigeSkill.NoBrakes when Arsenal.Instance != null && Arsenal.Instance.Chainsaw != null => $"Velocidad: {Arsenal.Instance.Chainsaw.RideSpeed:0.0} m/s",
@@ -103,8 +120,12 @@ namespace GranVia.Gameplay
             }
 
             Sentence.Tick(arsenal);
+            Wander.Tick(arsenal);
+            Downpour.Tick(arsenal);
             Moon.Tick(arsenal);
             Risen.Tick();
+            Daggers.Tick(arsenal);
+            Pattern.Tick(arsenal);
         }
 
         private void LateUpdate()
@@ -149,8 +170,10 @@ namespace GranVia.Gameplay
             if (Event.current.type == EventType.Repaint && !GameInput.MenuOpen && HudPainter.Begin())
             {
                 Sentence.Draw();
+                Wander.Draw();
                 HudPainter.End();
                 Sentence.DrawCount();
+                Wander.DrawCount();
             }
         }
     }

@@ -28,6 +28,9 @@ namespace GranVia.Crowd
         /// <summary>Las gafas, o -1.</summary>
         public int Glasses = -1;
 
+        /// <summary>La prenda de arriba, sin el hueco: «Traje», «Marinera»... Vacío si no lleva ninguna (algún cameo).</summary>
+        public string Garment = string.Empty;
+
         /// <summary>De vestir (traje, abrigo, falda): usa los conjuntos de colores formales.</summary>
         public bool Formal;
 
@@ -293,6 +296,7 @@ namespace GranVia.Crowd
             string glasses = names.Find(name => name.StartsWith("Gafas_"));
             return new CrowdLookRecipe
             {
+                Garment = (names.Find(name => name.StartsWith("Torso_")) ?? "Torso_").Substring("Torso_".Length),
                 Formal = formal,
                 Hat = hat != null ? wardrobe.FindPiece(hat) : -1,
                 Glasses = glasses != null ? wardrobe.FindPiece(glasses) : -1,

@@ -7,14 +7,16 @@ faltan la pantalla de elección y que salgan en el árbol. Sustituyen a las tres
 ## Cómo probarlas
 
 1. Abre la escena `Assets/_Project/Scenes/Laboratorio.unity` y dale a Play.
-2. **F2** pasa a la siguiente habilidad y te pone su arma en la mano.
+2. **F2** pasa a la siguiente habilidad y te pone su arma en la mano. **F3** cambia entre las de la misma arma.
 3. **F1** abre el panel. Arriba están las ocho, los números de cada una para cambiarlos en marcha y el árbol a cero o lleno.
    «Empezar como en París» lo deja como sería de verdad: árbol a cero, sin almas y con las balas justas.
 4. Arriba a la derecha salen los muertos, los muertos por minuto y cómo va la habilidad.
 
 | Arma | Cómo se usa |
 |---|---|
-| Cuchillo | Clic mantenido |
+| Cuchillo (La visita) | Clic mantenido |
+| Cuchillo (Siete puñales) | Clic para lanzar, soltar para que vuelvan |
+| Cuchillo (El mismo patrón) | Clic: elegir bien a quién se apuñala |
 | Pistola | Mantener Q (B en el mando), pasar la mira por la gente y soltar |
 | Metralleta | Disparar: otra metralleta cada 25 muertos, hasta seis |
 | Motosierra | Clic mantenido y girar con la mirada |
@@ -40,6 +42,53 @@ Orientan, no son el equilibrio final:
 Con el árbol lleno, la metralleta llegó a 5.549 y la guadaña a 2.643: habrá que bajarlas.
 
 El código está en `Assets/_Project/Scripts/Gameplay/Prestige/`.
+
+## Varias por arma, para elegir
+
+Vamos arma por arma: se mejora la que había y se inventa otra distinta, solo en el Laboratorio. Luego se elige con cuál quedarse.
+
+| Arma | Primera | Segunda | Tercera | Estado |
+|---|---|---|---|---|
+| Cuchillo | La visita: saltas de uno a otro | Siete puñales: abanico que va y vuelve | El mismo patrón: caen los que visten igual | Para probar |
+| Pistola | Sentencia: paras, marcas y una bala los recorre | Alma en pena: una bala que llevas con la mirada y estalla | Chaparrón: donde disparas, llueve plomo | Para probar |
+| Las demás | La de abajo | Por hacer | | |
+
+Prueba automática de 12 segundos, muertos por minuto (cambia bastante de una pasada a otra):
+
+| Cuchillo | Recién comprado | Árbol lleno |
+|---|---|---|
+| La visita | 1.416 | 2.888 |
+| Siete puñales | 1.348 | 2.484 |
+| El mismo patrón | 827 | 1.982 |
+
+**La visita, lo que cambia:** un puñal de tinta marca a quién irás, cada diez visitas das un tajo en redondo, la cadena aguanta 1,2 segundos sin
+nadie cerca y, ya lanzado, vas casi sin parones.
+
+**Siete puñales:** cada tanda son siete, cada uno atraviesa a dos a la ida y a dos a la vuelta. Se clavan a 14 m; tras tres tandas vuelven solos.
+
+**El mismo patrón** («cortados por el mismo patrón»): al apuñalar a uno caen hasta 20 de alrededor (25 m) con la misma prenda, cosidos por
+tres agujas de hueso con hilo de humo. Un puñal marca al que se apuñalaría y las puntadas violetas, a los que caerían con él. Hay 14 prendas.
+
+### Pistola
+
+| Pistola, prueba automática | Recién comprado | Árbol lleno |
+|---|---|---|
+| Alma en pena (12 segundos, por minuto) | 819 | 1.802 |
+| Chaparrón (12 segundos, por minuto) | 840 | 3.226 |
+| Sentencia (los que caen con una sola, con las 30 marcas) | 64 | Sin medir desde el último cambio |
+
+**Sentencia:** solo se marca a quien se ve, así que hay que barrer con la mira. La calle pierde color, cada marcado lleva un aro de tinta y un hilo
+los une. Al soltar sale **una sola bala**, hacia el último marcado (el que tienes delante), y recorre el hilo hasta el primero. Antes salía un disparo
+de la pistola para cada uno, también para los que habían quedado detrás, y quedaba raro. Con las 30 marcas, al final explota (4,5 m). Los que caen con
+ella no la recargan.
+
+**Alma en pena:** el clic dispara una sola bala que, sin soltar, va de uno a otro por donde miras. Dura 3 segundos y los muertos ya no la alargan:
+alrededor de la mira hay una cuenta atrás, naranja en el último segundo. Al soltar o al acabarse sube por encima de la gente, se hincha y explota
+(4,5 m). Con Bala perdida mata más deprisa.
+
+**Chaparrón:** donde pega la bala se abre una nube de tinta que llueve plomo 3 segundos (3,2 m de radio, unos 9 muertos por segundo). Otro tiro debajo
+la renueva y la agranda, y puede haber 3 a la vez. Con Bala perdida mata más deprisa y con Plomo maldito algunas gotas estallan. Con el árbol lleno
+es, con diferencia, la que más mata de la pistola: si se elige, habrá que ajustarla.
 
 ## Cómo funciona
 

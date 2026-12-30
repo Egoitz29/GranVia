@@ -70,6 +70,9 @@ namespace GranVia.Gameplay
         private static Texture2D _ring;
         private static Texture2D _star;
         private static Texture2D _glow;
+        private static Texture2D _stitch;
+        private static Texture2D _verdict;
+        private static Texture2D _dagger;
         private static Mesh _rock;
         private static Mesh _casing;
         private static Mesh _floorQuad;
@@ -104,6 +107,15 @@ namespace GranVia.Gameplay
 
         /// <summary>Estallido de puntas desiguales (fogonazo).</summary>
         public static Texture2D Star => _star != null ? _star : _star = Paint("Estallido", 128, 128, StarDensity, null);
+
+        /// <summary>Puntada en cruz: dos pinceladas cortas.</summary>
+        public static Texture2D Stitch => _stitch != null ? _stitch : _stitch = Paint("Puntada", 128, 128, StitchDensity, null);
+
+        /// <summary>Puñal que apunta hacia abajo.</summary>
+        public static Texture2D Dagger => _dagger != null ? _dagger : _dagger = Paint("Puñal", 128, 128, DaggerDensity, null);
+
+        /// <summary>Aro de sentenciado: una vuelta de pincel sin cerrar y un punto en medio.</summary>
+        public static Texture2D Verdict => _verdict != null ? _verdict : _verdict = Paint("Sentencia", 128, 128, VerdictDensity, null);
 
         /// <summary>Mancha suave, para brillos y estelas (forma difuminada).</summary>
         public static Texture2D Glow => _glow != null ? _glow : _glow = Paint("Brillo", 64, 64, null,
@@ -650,6 +662,38 @@ namespace GranVia.Gameplay
             float center = 0.72f + 0.04f * Mathf.Sin(a * 5f + 0.7f) + 0.02f * Mathf.Sin(a * 11f);
             float halfWidth = 0.17f + 0.06f * Mathf.Sin(a * 3f + 2f) + 0.03f * Mathf.Sin(a * 9f + 1f);
             return Mathf.Clamp01((halfWidth - Mathf.Abs(r - center)) / halfWidth * 1.2f);
+        }
+
+        private static float StitchDensity(float x, float y) =>
+            Mathf.Max(BrushMark(x, y, -0.68f, 0.66f, 0.66f, -0.7f, 0.4f), BrushMark(x, y, 0.62f, 0.72f, -0.7f, -0.6f, 2.3f));
+
+        /// <summary>Una pincelada recta: entra gorda, se afina y tiembla un poco.</summary>
+        private static float BrushMark(float x, float y, float ax, float ay, float bx, float by, float seed)
+        {
+            float dx = bx - ax, dy = by - ay;
+            float t = Mathf.Clamp01(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy));
+            float px = x - ax - dx * t, py = y - ay - dy * t;
+            float width = Mathf.Lerp(0.26f, 0.13f, t) * (1f + 0.14f * Mathf.Sin(t * 9f + seed) + 0.08f * Mathf.Sin(t * 21f + seed * 3f));
+            return Mathf.Clamp01((width - Mathf.Sqrt(px * px + py * py)) / width * 1.3f);
+        }
+
+        private static float VerdictDensity(float x, float y)
+        {
+            float radius = Mathf.Sqrt(x * x + y * y);
+            float turn = Mathf.Repeat(Mathf.Atan2(x, y) / (2f * Mathf.PI) + 0.93f, 1f); // Empieza arriba, gorda, y se va afinando.
+            float width = Mathf.Lerp(0.23f, 0.07f, turn) * Mathf.Clamp01((0.94f - turn) * 14f) * Mathf.Clamp01(turn * 30f) * (1f + 0.1f * Mathf.Sin(turn * 31f));
+            float ring = width - Mathf.Abs(radius - 0.68f - 0.03f * Mathf.Sin(turn * 9f));
+            return Mathf.Clamp01(Mathf.Max(ring, 0.17f - radius) * 8f);
+        }
+
+        private static float DaggerDensity(float x, float y)
+        {
+            float side = Mathf.Abs(x);
+            float blade = Mathf.Min(0.19f * Mathf.Clamp01((y + 0.95f) / 0.42f) - side, 0.24f - y); // Hoja, en punta por abajo.
+            float guard = Mathf.Min(0.42f - 0.2f * Mathf.Abs(y - 0.26f) - side, 0.085f - Mathf.Abs(y - 0.26f - 0.18f * side * side));
+            float grip = Mathf.Min(0.09f - side, 0.27f - Mathf.Abs(y - 0.5f));
+            float pommel = 0.14f - Mathf.Sqrt(x * x + (y - 0.8f) * (y - 0.8f));
+            return Mathf.Clamp01(Mathf.Max(Mathf.Max(blade, guard), Mathf.Max(grip, pommel)) * 7f);
         }
 
         private static float StarDensity(float x, float y)

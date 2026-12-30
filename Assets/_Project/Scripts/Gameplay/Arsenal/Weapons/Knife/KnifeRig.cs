@@ -28,6 +28,7 @@ namespace GranVia.Gameplay
 
         private readonly KnifeMotion _motion;
         private readonly WeaponTakes _takes;
+        private readonly Transform _body;
         private readonly List<Renderer> _blade = new List<Renderer>(); // El cuchillo y su sangre, sin la mano.
         private readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
         private Func<KnifeImpact> _onHit;
@@ -61,6 +62,7 @@ namespace GranVia.Gameplay
                 AddBlade(Part("Blood" + i));
             }
 
+            _body = body.Transform;
             _takes = new WeaponTakes(view, Name, _motion.draw, name => name == "Body" ? body : Part(name), StabTake);
             BloodLevel = 0; // Sale limpio.
         }
@@ -147,6 +149,22 @@ namespace GranVia.Gameplay
         public int FleshHits { get; private set; }
 
         public Vector3 LastFlesh { get; private set; }
+
+        /// <summary>Una copia suelta, sin la mano y con la punta hacia su +Z, para lanzarla por la calle («Siete puñales»).</summary>
+        internal GameObject CloneForThrow(float size)
+        {
+            Vector3 grip = _body.position;
+            var root = new GameObject("Puñal");
+            GameObject copy = UnityEngine.Object.Instantiate(_body.gameObject, root.transform);
+            copy.transform.SetPositionAndRotation(Vector3.zero, Quaternion.FromToRotation(Tip - grip, Vector3.forward) * _body.rotation);
+            root.transform.localScale = Vector3.one * size;
+            foreach (Transform piece in copy.GetComponentsInChildren<Transform>(true))
+            {
+                piece.gameObject.layer = 0;
+            }
+
+            return root;
+        }
 
         public override void Cancel()
         {

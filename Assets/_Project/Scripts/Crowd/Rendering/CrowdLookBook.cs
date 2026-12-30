@@ -162,6 +162,9 @@ namespace GranVia.Crowd
             return meshes;
         }
 
+        /// <summary>La prenda de arriba de una silueta: «Traje», «Marinera»...</summary>
+        public string GarmentOf(int silhouette) => _recipes[silhouette].Garment;
+
         /// <summary>Una silueta suelta, para dibujarla fuera de la multitud. Quien la pide se la guarda: cada vez monta otra. Los cameos no valen (van con huesos): sale la primera.</summary>
         public Mesh BuildOne(Mesh allPieces, int silhouette)
         {
