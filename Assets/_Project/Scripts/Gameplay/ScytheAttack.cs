@@ -59,7 +59,7 @@ namespace GranVia.Gameplay
 
         [Header("Guadaña")]
         [Tooltip("Alcance (m) del barrido sin contar el radio de la siega, que se suma.")]
-        [SerializeField, Min(0.5f)] private float sweepReach = 1.9f;
+        [SerializeField, Min(0.5f)] private float sweepReach = 3.1f;
 
         [Tooltip("Semiángulo (grados) del barrido a cada lado de donde se mira.")]
         [SerializeField, Range(10f, 180f)] private float sweepHalfAngle = 72f;

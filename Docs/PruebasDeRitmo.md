@@ -283,6 +283,81 @@ Rango 1 de 90 a **50** almas y rango 2 de 800 a **500**, en la demo y en el jueg
 
 ---
 
+## Partidas completas y demo con los cambios del 29 de diciembre
+
+Con lo que subió Mikel el 29 (sin conjuros, la bandada sustituye al charco y el cuchillo no se lanza hacia la víctima). Una partida por perfil.
+
+> **Cuidado: una partida por jugador no basta.** Tres partidas del rápido con la misma semilla y las mismas reglas llevaban 17.159, 13.056 y
+> 10.900 muertos en el minuto 30, antes de que el bot nuevo usara nada que no usara el anterior. La semilla no hace que la partida se repita. Las diferencias de
+> estas tablas son orientativas hasta tener varias partidas de cada una.
+
+| Partida completa | Rápido | Medio | Lento |
+|---|---|---|---|
+| Final el 23 de diciembre (con los cuervos por toda la calle) | 87,7 min | 135,0 min | 198,8 min |
+| Final ahora | 64,8 min | 87,9 min | 174,1 min |
+| Árbol completo | min 43,5 | min 62,4 | min 144,4 |
+| Muertos al completarlo | 75 % | 76 % | 79 % |
+| Almas que sobran | 347.421 | 372.007 | 295.924 |
+
+| Demo (5.000 muertos) | Rápido | Medio | Lento |
+|---|---|---|---|
+| Con los precios bajados, antes de los cambios de Mikel | 24,1 min | 32,9 min | 55,4 min |
+| Ahora | 24,1 min | 31,0 min | 67,9 min |
+
+Muertos por minuto con cada arma en la mano (partida completa):
+
+| | Rápido | Medio | Lento |
+|---|---|---|---|
+| Mano | 141 | 32 | 50 |
+| Cuchillo | 72 | 90 | 37 |
+| Guadaña | 300 | 183 | 201 |
+| Lanzagranadas | 721 | 602 | 614 |
+| Báculo | 1.520 | 1.155 | 800 |
+| Minigun | 1.109 | 750 | 386 |
+
+- El árbol se llena con un 21-25 % de la gente viva y los tres acaban la partida sin nada que comprar.
+- La guadaña mata entre 4 y 6 veces menos que el báculo, que cuesta lo mismo. Pasa en los tres jugadores.
+- **La Oleada negra para la caza de los cuervos** mientras dura (`CityLife.Hunt.cs`, `_charging`) y mata a pocos: 249 en 31 lanzamientos en una
+  prueba y 45 en 10 en otra. Puede ser peor que no lanzarla.
+- En estas seis partidas el bot no lanzaba ni la Oleada negra ni la Guadaña errante. El de la copia (`C:\GranVia-bot`) ya sabe.
+- Datos: `completo_PERFIL_1.csv`, `demo_mikel_PERFIL_1.csv` y `prueba_habilidades_*.csv`, en `C:\GranVia-bot`.
+
+### Quince partidas con la Oleada y la guadaña arregladas (madrugada del 30 de diciembre)
+
+Cinco partidas completas por jugador, en la copia `C:\GranVia-bot`; el arreglo de la Oleada solo está ahí. El bot ya usa la Oleada negra y la
+Guadaña errante. Cambios probados: cada cuervo vuelve a cazar en cuanto regresa de la Oleada, la Oleada barre 10 m en el primer nivel (antes 6) y la
+guadaña llega 1,2 m más lejos (`sweepReach` de 1,9 a 3,1). Esto último ya está también en el proyecto. El bot también ataca con ella desde 1,2 m más lejos.
+
+| Mediana de cinco (de menor a mayor) | Rápido | Medio | Lento |
+|---|---|---|---|
+| Final | 73,0 min (67,9-78,5) | 94,5 min (86,7-97,0) | 147,6 min (142,9-158,3) |
+| Árbol completo | min 50,0 (47,2-57,4) | min 70,8 (58,8-71,5) | min 121,6 (112,2-137,8) |
+| Muertos al completarlo | 75 % | 76 % | 84 % |
+| Minutos sin nada que comprar | 21 | 26 | 26 |
+| Almas que sobran | 344.957 | 342.875 | 222.542 |
+| Guadaña, muertos por minuto (antes, una partida) | 389 (300) | 307 (183) | 194 (201) |
+| Báculo, muertos por minuto (antes, una partida) | 1.213 (1.520) | 933 (1.155) | 712 (800) |
+| Cuervos con Oleada, muertos por minuto (antes sin usarla, una partida) | 178 (221) | 197 (212) | 214 (200) |
+
+- El árbol se acaba pronto en las 15 partidas: confirmado.
+- La guadaña llega a un tercio del báculo en el rápido y el medio. En el lento no mejora.
+- La Oleada mata unos 15-33 por lanzamiento, pero al rápido le sigue restando: en sus cinco partidas los cuervos matan menos que sin usarla.
+- «Antes» es una sola partida por jugador. No hay partidas del bot nuevo sin los arreglos, así que el efecto en la duración total no se puede separar.
+- Datos: `arreglos_PERFIL_N.csv`; se lanzan con `noche.ps1`.
+
+### Plomo maldito, casi lo último (30 de diciembre)
+
+De 2.000 / 7.400 / 27.380 a **70.000 / 77.000 / 84.700** almas (`Lab_CursedRounds.asset`), en el proyecto y en la copia. Una partida del medio, con la
+Oleada y la guadaña arregladas de la copia: final en el min 102,6 (86,7-97,0 en las cinco anteriores), árbol completo en el min 86,1 con un 91 % de
+muertos y 121.832 almas sobrantes. Los niveles 2 y 3 son las dos últimas compras (min 81 y 86), pero el 1 cae en el min 57, con un 45 %, antes que
+los cuervos. Datos: `plomo_medio_1.csv`.
+
+Después se le puso un **requisito**: la minigun y «Bala perdida» en el nivel 3. En otra partida del medio, sus tres niveles son ya las tres últimas
+compras: min 73, 78 y 84, con un 79, 85 y 92 % de muertos. Final en el min 97,5 y 128.656 almas sobrantes. En la demo ya no se compra: sale con
+candado. Datos: `requisito_medio_1.csv`.
+
+---
+
 ## Lo que funciona y no tocaría
 
 - **El salto al rango 3 a distancia y en magia.** Con el lanzagranadas y el báculo se pasa de 145 a 416 muertos por minuto.

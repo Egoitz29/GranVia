@@ -17,20 +17,22 @@ MonoBehaviour:
   description: "Pistola, metralleta y minigun: cada bala que acierta estalla. Las granadas sueltan otras más pequeñas al estallar. Cada nivel, explosiones más anchas y una granada más."
   icon: {fileID: 0}
   branch: 7
-  nodePosition: {x: 3.7, y: 0.2}
+  nodePosition: {x: 5.8, y: 2.5}
   glyph: 34
   keystone: 1
   flavor: "Una bala nunca viaja sola."
   displayNameEn: "Cursed Lead"
   descriptionEn: "Pistol, submachine gun and minigun: every bullet that hits explodes. Grenades scatter smaller ones when they burst. Each level: wider explosions and one more grenade."
   flavorEn: "A bullet never travels alone."
-  baseCost: 2000
-  costGrowth: 3.7
+  baseCost: 70000
+  costGrowth: 1.1
   maxLevel: 3
   stat: 25
   mode: 0
   firstLevelValue: 1
   perLevelValue: 1
   requirements:
-  - upgrade: {fileID: 11400000, guid: 01a9492af3f4583df20faba94501a06b, type: 2}
+  - upgrade: {fileID: 11400000, guid: 4302a39c8deb75e5b7c78aa4803e1506, type: 2}
     minLevel: 1
+  - upgrade: {fileID: 11400000, guid: 47906c22f14ec8fc0ae2a6f9e7c500ed, type: 2}
+    minLevel: 3

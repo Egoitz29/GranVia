@@ -34,7 +34,7 @@ namespace GranVia.Gameplay
             { "knife", 1 }, { "chainsaw", 1 }, { "hold_to_attack", 1 }, { "scythe", 1 }, { "melee_speed", 3 }, { "melee_reach", 2 },
 
             // A distancia.
-            { "pistol", 1 }, { "smg", 1 }, { "reload", 3 }, { "magazine", 2 }, { "bullet_pierce", 1 }, { "cursed_rounds", 1 },
+            { "pistol", 1 }, { "smg", 1 }, { "reload", 3 }, { "magazine", 2 }, { "bullet_pierce", 1 },
 
             // Magia.
             { "hand", 1 }, { "shadow", 1 }, { "cold_breath", 3 }, { "magic_wait", 3 }, { "magic_power", 2 }, { "death_mark", 1 },
