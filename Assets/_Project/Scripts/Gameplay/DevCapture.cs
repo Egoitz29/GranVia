@@ -191,7 +191,16 @@ namespace GranVia.Gameplay
             switch (parts[0].ToLowerInvariant())
             {
                 case "menu": // menu partida N MUERTOS [TOTAL] (de mentira; -1 = sin partida) | menu entrar N [ya] | menu volver [ya] (con «ya», sin esperar) | menu fondo N [MUERTOS] (la calle de verdad detrás) | menu portada|mapas|borrar|ajustes [N] : el menú de inicio (abrir antes su escena)
-                    if (parts[1] == "partida")
+                    if (parts[1] == "aceptar") // La opción que está elegida.
+                    {
+                        MainMenu.Instance.DebugAccept();
+                        yield return null;
+                        while (GameFlow.Busy)
+                        {
+                            yield return null;
+                        }
+                    }
+                    else if (parts[1] == "partida")
                     {
                         MainMenu.Instance.DebugGame((int)Number(parts[2]), (int)Number(parts[3]), parts.Length > 4 ? (int)Number(parts[4]) : 50000);
                     }
@@ -232,6 +241,16 @@ namespace GranVia.Gameplay
                     }
 
                     yield return new WaitForSecondsRealtime(1f);
+                    break;
+
+                case "escribir": // escribir TEXTO : como si se tecleara
+                    foreach (char letter in parts[1])
+                    {
+                        UnityEngine.InputSystem.InputSystem.QueueTextEvent(UnityEngine.InputSystem.Keyboard.current, letter);
+                        yield return null;
+                    }
+
+                    yield return new WaitForSecondsRealtime(0.6f);
                     break;
 
                 case "souls":

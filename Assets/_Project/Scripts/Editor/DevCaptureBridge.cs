@@ -111,6 +111,7 @@ namespace GranVia.EditorTools
             SessionState.SetFloat(LimitKey, Limit(script));
             SessionState.SetFloat(StartKey, (float)EditorApplication.timeSinceStartup);
             WriteStatus("en marcha");
+            JugarMenu.StartHere();
             EditorApplication.isPlaying = true;
         }
 
@@ -141,6 +142,7 @@ namespace GranVia.EditorTools
         private static void Finish()
         {
             RestoreResolution();
+            JugarMenu.Apply();
             if (!string.IsNullOrEmpty(SessionState.GetString(ScriptKey, string.Empty)))
             {
                 WriteStatus(SessionState.GetBool(TimedOutKey, false) ? "se ha pasado el tiempo: ya fuera de Play" : "terminada");

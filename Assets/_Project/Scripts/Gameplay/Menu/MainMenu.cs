@@ -11,6 +11,7 @@ namespace GranVia.Gameplay
     /// mientras se carga, una foto), y la elección de mapa, con una ficha por ciudad que se apaga según los muertos que lleva. Con el ratón, o con las flechas (o WASD) e Intro; Esc
     /// vuelve. Los ajustes son los de la pausa (<see cref="SettingsPanel"/>).
     /// Entrar en un mapa y volver aquí es cosa de <see cref="GameFlow"/>.
+    /// Escribiendo LABORATORIO, en mayúsculas, aparece la entrada al <see cref="Laboratorio"/>, y ya se queda.
     /// </summary>
     public sealed class MainMenu : MonoBehaviour
     {
@@ -41,6 +42,7 @@ namespace GranVia.Gameplay
             Settings,
             Credits,
             PlaytestData, // Solo en la versión para probadores.
+            Laboratory, // Solo tras escribir su nombre.
             Quit,
         }
 
@@ -81,7 +83,7 @@ namespace GranVia.Gameplay
 
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<Action> _actions = new List<Action>();
-        private readonly float[] _rowLit = new float[6]; // Una por Row.
+        private readonly float[] _rowLit = new float[7]; // Una por Row.
         private readonly float[] _actionLit = new float[4];
         private readonly SettingsPanel _settings = new SettingsPanel();
         private readonly PlaytestConsent _consent = new PlaytestConsent();
@@ -136,6 +138,68 @@ namespace GranVia.Gameplay
                 _consent.Open(_audio);
                 _settingsAmount = 1f; // Es lo primero que se ve, sin pasar por el menú.
             }
+        }
+
+        // ------------------------------------------------------------ El laboratorio, escondido
+
+        private const string LabWord = "LABORATORIO";
+        private const string LabKey = "GranVia.Laboratorio";
+
+        private static bool _labFound; // En esta sesión: las capturas no lo guardan.
+        private Keyboard _keyboard;
+        private int _typed; // Letras seguidas que van bien.
+
+        /// <summary>La demo no lleva su escena.</summary>
+        private static bool LabOpen => (_labFound || (!DevCapture.Active && PlayerPrefs.GetInt(LabKey, 0) == 1)) && Application.CanStreamedLevelBeLoaded(Laboratorio.SceneName);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => _labFound = false;
+
+        private void OnEnable()
+        {
+            _keyboard = Keyboard.current;
+            if (_keyboard != null)
+            {
+                _keyboard.onTextInput += OnText;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_keyboard != null)
+            {
+                _keyboard.onTextInput -= OnText;
+            }
+        }
+
+        private void OnText(char letter)
+        {
+            _typed = letter == LabWord[_typed] ? _typed + 1 : letter == LabWord[0] ? 1 : 0;
+            if (_typed < LabWord.Length)
+            {
+                return;
+            }
+
+            _typed = 0;
+            if (GameFlow.Busy || _settings.IsOpen || _consent.IsOpen || !Application.CanStreamedLevelBeLoaded(Laboratorio.SceneName))
+            {
+                return;
+            }
+
+            _labFound = true;
+            if (!DevCapture.Active)
+            {
+                PlayerPrefs.SetInt(LabKey, 1);
+                PlayerPrefs.Save();
+            }
+
+            _confirming = false;
+            _screen = Screens.Cover;
+            _city = Home;
+            FillRows();
+            FillActions();
+            _row = _rows.IndexOf(Row.Laboratory);
+            _audio.Buy(0);
         }
 
         private void OnDestroy()
@@ -247,6 +311,11 @@ namespace GranVia.Gameplay
                 _rows.Add(Row.PlaytestData);
             }
 
+            if (LabOpen)
+            {
+                _rows.Add(Row.Laboratory);
+            }
+
             _rows.Add(Row.Quit);
             _row = 0;
         }
@@ -320,6 +389,11 @@ namespace GranVia.Gameplay
                         _audio.Open();
                     }
 
+                    break;
+
+                case Row.Laboratory:
+                    _audio.Buy(0);
+                    GameFlow.EnterMap(GameMap.Laboratory, 0f, false);
                     break;
 
                 case Row.Quit:
@@ -927,6 +1001,7 @@ namespace GranVia.Gameplay
             Row.Play => Loc.T("Jugar", "Play"),
             Row.Settings => Loc.T("Ajustes", "Settings"),
             Row.Credits => Loc.T("Créditos", "Credits"),
+            Row.Laboratory => GameMap.Laboratory.Name,
             Row.PlaytestData => Loc.T("Mis datos de prueba", "My playtest data"),
             _ => Loc.T("Salir", "Quit"),
         };
@@ -953,6 +1028,8 @@ namespace GranVia.Gameplay
             FillRows();
             FillActions();
         }
+
+        internal void DebugAccept() => Choose(_rows[_row]);
 
         /// <summary>Pone detrás la calle de un mapa (0..2), que en las capturas no se carga sola.</summary>
         internal void DebugBackdrop(int city)

@@ -17,5 +17,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/TimesSquare.unity
     guid: aa7f13545a3a7274b95eb0faec487431
+  - enabled: 1
+    path: Assets/_Project/Scenes/Laboratorio.unity
+    guid: 72181e9a773f4e6ea837934d587b987f
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

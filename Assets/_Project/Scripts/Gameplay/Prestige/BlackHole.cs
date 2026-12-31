@@ -126,8 +126,7 @@ namespace GranVia.Gameplay
         {
             if (_voidMaterial == null)
             {
-                _voidMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "Agujero" };
-                _voidMaterial.SetColor("_BaseColor", new Color(0.008f, 0.004f, 0.014f));
+                _voidMaterial = Resources.Load<Material>("Arsenal/Prestige/Agujero"); // Un asset y no Shader.Find: es el único con ese sombreador, y sin él la build no lo llevaría.
                 _crownMaterial = new Material(_voidMaterial) { name = "Agujero: contorno" };
                 _crownMaterial.SetColor("_BaseColor", InkFx.Hex(0x9A6BFF));
                 _crownMaterial.SetFloat("_Cull", (float)CullMode.Front);
