@@ -410,7 +410,22 @@ namespace GranVia.Gameplay
 
                 case PrestigeSkill.Amen:
                     values.AmenWarm = HuntSlider("Segundos hasta el rayo", values.AmenWarm, 0.5f, 8f);
-                    values.AmenWidth = HuntSlider("Ancho del rayo (m)", values.AmenWidth, 0.3f, 5f);
+                    values.AmenWidth = HuntSlider("Ancho del rayo al salir (m)", values.AmenWidth, 0.3f, 5f);
+                    values.AmenMax = HuntSlider("Ancho al que llega (m)", values.AmenMax, 0.3f, 8f);
+                    values.AmenGrow = HuntSlider("Segundos en engordar", values.AmenGrow, 0.5f, 8f);
+                    values.AmenEnd = HuntSlider("Explosiones del final (m)", values.AmenEnd, 0f, 6f);
+                    break;
+
+                case PrestigeSkill.Rosary:
+                    values.RosaryMax = Mathf.Round(HuntSlider("Cuentas como mucho", values.RosaryMax, 5f, 80f));
+                    values.RosaryBullets = Mathf.Round(HuntSlider("Balas por cuenta", values.RosaryBullets, 1f, 15f));
+                    values.RosaryKills = Mathf.Round(HuntSlider("Muertos por cuenta", values.RosaryKills, 1f, 10f));
+                    break;
+
+                case PrestigeSkill.Saints:
+                    values.SaintBullets = Mathf.Round(HuntSlider("Balas por estatua", values.SaintBullets, 1f, 20f));
+                    values.SaintTopple = Mathf.Round(HuntSlider("A cuántos tira cada una", values.SaintTopple, 1f, 5f));
+                    values.SaintChain = Mathf.Round(HuntSlider("Pasos del dominó", values.SaintChain, 1f, 8f));
                     break;
             }
 

@@ -28,6 +28,8 @@ namespace GranVia.Gameplay
         Tag, // Lanzagranadas, la tercera.
         Abyss, // Báculo, la segunda.
         Strings, // Báculo, la tercera.
+        Rosary, // Minigun, la segunda.
+        Saints, // Minigun, la tercera.
     }
 
     /// <summary>
@@ -44,7 +46,7 @@ namespace GranVia.Gameplay
             PrestigeSkill.Downpour, PrestigeSkill.Choir, PrestigeSkill.Rumor, PrestigeSkill.Powder,
             PrestigeSkill.NoBrakes, PrestigeSkill.Canal, PrestigeSkill.Splinter, PrestigeSkill.FullMoon,
             PrestigeSkill.Trumpet, PrestigeSkill.Traca, PrestigeSkill.Tag, PrestigeSkill.Risen, PrestigeSkill.Abyss, PrestigeSkill.Strings,
-            PrestigeSkill.Amen,
+            PrestigeSkill.Amen, PrestigeSkill.Rosary, PrestigeSkill.Saints,
         };
 
         public static PrestigeSkill Next(PrestigeSkill skill) => Order[(System.Array.IndexOf(Order, skill) + 1) % Order.Length];
@@ -184,6 +186,19 @@ namespace GranVia.Gameplay
             // Amén.
             public float AmenWarm = 3f;
             public float AmenWidth = 1f;
+            public float AmenMax = 2.4f; // El ancho al que llega si no se suelta...
+            public float AmenGrow = 3f; // ...en estos segundos.
+            public float AmenEnd = 2.6f; // Lo que abarca cada explosión del final.
+
+            // El rosario.
+            public float RosaryMax = 50f;
+            public float RosaryBullets = 3f; // Balas por cuenta.
+            public float RosaryKills = 2f; // A cuántos mata cada una.
+
+            // Santos de plomo.
+            public float SaintBullets = 3f; // Una estatua cada tantas balas.
+            public float SaintTopple = 2f; // A cuántos tira cada una.
+            public float SaintChain = 3f; // Pasos del dominó.
         }
 
         public static PrestigeSkill Current { get; private set; }
@@ -217,7 +232,7 @@ namespace GranVia.Gameplay
             PrestigeSkill.FullMoon => (WeaponId.Scythe, UpgradeStat.ScytheRadius),
             PrestigeSkill.Trumpet or PrestigeSkill.Traca or PrestigeSkill.Tag => (WeaponId.Launcher, UpgradeStat.Launcher),
             PrestigeSkill.Risen or PrestigeSkill.Abyss or PrestigeSkill.Strings => (WeaponId.Lab, UpgradeStat.PlagueStaff),
-            PrestigeSkill.Amen => (WeaponId.Minigun, UpgradeStat.Minigun),
+            PrestigeSkill.Amen or PrestigeSkill.Rosary or PrestigeSkill.Saints => (WeaponId.Minigun, UpgradeStat.Minigun),
             _ => (WeaponId.None, default),
         };
 
@@ -243,6 +258,8 @@ namespace GranVia.Gameplay
             PrestigeSkill.Abyss => "Tierra, trágame",
             PrestigeSkill.Strings => "Mover los hilos",
             PrestigeSkill.Amen => "Amén",
+            PrestigeSkill.Rosary => "El rosario",
+            PrestigeSkill.Saints => "Santos de plomo",
             _ => "Ninguna",
         };
 
@@ -255,7 +272,7 @@ namespace GranVia.Gameplay
             PrestigeSkill.FullMoon => "Guadaña",
             PrestigeSkill.Trumpet or PrestigeSkill.Traca or PrestigeSkill.Tag => "Lanzagranadas",
             PrestigeSkill.Risen or PrestigeSkill.Abyss or PrestigeSkill.Strings => "Báculo",
-            PrestigeSkill.Amen => "Minigun",
+            PrestigeSkill.Amen or PrestigeSkill.Rosary or PrestigeSkill.Saints => "Minigun",
             _ => "Sin habilidad",
         };
 
@@ -281,7 +298,9 @@ namespace GranVia.Gameplay
             PrestigeSkill.Risen => "Lanza el rayo: los que mata se levantan y van adonde apuntes después. Uno de cada diez se levanta gigante.",
             PrestigeSkill.Abyss => "Apunta a la gente: se abre un pozo, salen manos y se los llevan. Al cerrarse sale la grande.",
             PrestigeSkill.Strings => "Mantén el clic sobre un grupo: los cuelgas y los usas de maza con la mirada. Suelta y salen lanzados.",
-            PrestigeSkill.Amen => "Mantén el clic 3 segundos: las balas se vuelven un rayo.",
+            PrestigeSkill.Amen => "Mantén el clic 3 segundos: las balas se vuelven un rayo que engorda. Al soltar, explota todo por donde pasó.",
+            PrestigeSkill.Rosary => "Mantén el clic: los casquillos giran a tu alrededor. Suelta y salen todos a por la gente.",
+            PrestigeSkill.Saints => "Dispara a un grupo: se vuelven estatuas de plomo y caen unas sobre otras, como un dominó.",
             _ => "Las armas, como siempre.",
         };
 

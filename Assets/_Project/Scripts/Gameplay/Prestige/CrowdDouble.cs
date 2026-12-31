@@ -62,15 +62,17 @@ namespace GranVia.Gameplay
             private readonly string _name;
             private readonly Vector4 _color;
             private readonly Vector4 _glow;
+            private readonly bool _plain;
             private readonly Dictionary<int, Mesh> _meshes = new Dictionary<int, Mesh>();
             private CrowdAnimationProfile _profile;
             private Material _material;
             private CrowdLookBook _looks;
 
             /// <param name="color">Por lo que se multiplica su ropa: por encima de 1, brilla.</param>
-            public Cast(string name, Vector4 color, Vector4 glow)
+            /// <param name="plain">Sin los colores de su ropa: todo él de ese color, como una estatua.</param>
+            public Cast(string name, Vector4 color, Vector4 glow, bool plain = false)
             {
-                (_name, _color, _glow) = (name, color, glow);
+                (_name, _color, _glow, _plain) = (name, color, glow, plain);
             }
 
             public int Falls => Mathf.Max(1, _profile.DeathClipCount);
@@ -99,6 +101,11 @@ namespace GranVia.Gameplay
                 Material source = _profile.HasNearLevel ? _profile.NearMaterial : _profile.Material;
                 _looks = config.UsesWardrobe ? bootstrap.Looks : null;
                 _material = new Material(_looks != null ? _looks.Colorize(source) : source) { name = _name };
+                if (_plain)
+                {
+                    _material.SetTexture("_BaseMap", Texture2D.whiteTexture);
+                }
+
                 _material.SetVector("_BaseColor", _color); // SetVector: valores tal cual, también por encima de 1.
                 _material.SetVector("_EmissionColor", _glow);
                 return true;

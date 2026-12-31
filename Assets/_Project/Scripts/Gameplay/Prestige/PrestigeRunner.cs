@@ -55,6 +55,10 @@ namespace GranVia.Gameplay
 
         public StringsSkill Strings { get; } = new StringsSkill();
 
+        public RosarySkill Rosary { get; } = new RosarySkill();
+
+        public SaintsSkill Saints { get; } = new SaintsSkill();
+
         public DaggerSkill Daggers { get; } = new DaggerSkill();
 
         public PatternSkill Pattern { get; } = new PatternSkill();
@@ -105,6 +109,8 @@ namespace GranVia.Gameplay
             Risen.Drop();
             Abyss.Drop();
             Strings.Drop();
+            Rosary.Drop();
+            Saints.Drop();
             Daggers.Drop();
             Pattern.Drop();
             Arsenal.Instance?.Knife?.DropMarks();
@@ -129,6 +135,8 @@ namespace GranVia.Gameplay
             PrestigeSkill.Risen => Risen.Status,
             PrestigeSkill.Abyss => Abyss.Status,
             PrestigeSkill.Strings => Strings.Status,
+            PrestigeSkill.Rosary => Rosary.Status,
+            PrestigeSkill.Saints => Saints.Status,
             PrestigeSkill.Daggers => Daggers.Status,
             PrestigeSkill.Pattern => Pattern.Status,
             PrestigeSkill.Trumpet when Arsenal.Instance != null && Arsenal.Instance.Launcher != null => BlackHole.Current != null ? $"Tragados: {BlackHole.Current.Swallowed} · tírale más granadas" : Arsenal.Instance.Launcher.TrumpetNext ? "La próxima es la trompeta" : "Cargando la trompeta",
@@ -163,6 +171,7 @@ namespace GranVia.Gameplay
             Moon.Tick(arsenal);
             Risen.Tick(arsenal);
             Abyss.Tick(arsenal);
+            Saints.Tick(arsenal);
             Daggers.Tick(arsenal);
             Pattern.Tick(arsenal);
         }
@@ -175,6 +184,7 @@ namespace GranVia.Gameplay
             {
                 Choir.Tick(arsenal); // Con la cámara ya en su sitio: van con ella.
                 Strings.Tick(arsenal);
+                Rosary.Tick(arsenal);
             }
         }
 

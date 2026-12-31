@@ -16,6 +16,9 @@ namespace GranVia.Gameplay
     {
         private static Material _edge;
         private static Material _bone;
+        private static Material _gold;
+        private static Mesh _halo;
+        private static Mesh _thinHalo;
         private static Mesh _needle;
         private static Mesh _bullet;
 
@@ -70,6 +73,57 @@ namespace GranVia.Gameplay
             var mesh = new Mesh { name = name };
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>Una aureola de oro tumbada, de radio 1.</summary>
+        public static Transform NewHalo(Transform parent, bool thin = false)
+        {
+            if (_gold == null)
+            {
+                _gold = new Material(Bone) { name = "Aureola" };
+                _gold.SetColor("_BaseColor", InkFx.Gold);
+                _gold.EnableKeyword("_EMISSION");
+                _gold.SetColor("_EmissionColor", InkFx.Gold * 0.9f);
+            }
+
+            if (_halo == null)
+            {
+                _halo = Hoop(18, 5, 1f, 0.1f);
+                _thinHalo = Hoop(24, 4, 1f, 0.05f);
+            }
+
+            var halo = new GameObject("Aureola");
+            halo.transform.SetParent(parent, false);
+            halo.AddComponent<MeshFilter>().sharedMesh = thin ? _thinHalo : _halo;
+            var renderer = halo.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = _gold;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            return halo.transform;
+        }
+
+        private static Mesh Hoop(int around, int sides, float radius, float thick)
+        {
+            var vertices = new Vector3[around * sides];
+            var triangles = new int[around * sides * 6];
+            for (int i = 0; i < around; i++)
+            {
+                Quaternion turn = Quaternion.Euler(0f, i * 360f / around, 0f);
+                for (int k = 0; k < sides; k++)
+                {
+                    float angle = k * Mathf.PI * 2f / sides;
+                    vertices[i * sides + k] = turn * new Vector3(0f, Mathf.Sin(angle) * thick, radius + Mathf.Cos(angle) * thick);
+                    int next = (i + 1) % around;
+                    int up = (k + 1) % sides;
+                    int at = (i * sides + k) * 6;
+                    (triangles[at], triangles[at + 1], triangles[at + 2]) = (i * sides + k, i * sides + up, next * sides + k);
+                    (triangles[at + 3], triangles[at + 4], triangles[at + 5]) = (next * sides + k, i * sides + up, next * sides + up);
+                }
+            }
+
+            var mesh = new Mesh { name = "Aureola", vertices = vertices, triangles = triangles };
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;

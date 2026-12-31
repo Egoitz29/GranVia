@@ -29,7 +29,9 @@ faltan la pantalla de elección y que salgan en el árbol. Sustituyen a las tres
 | Báculo (Los que vuelven) | Lanzar el rayo: se levantan en violeta y van adonde apuntes después |
 | Báculo (Tierra, trágame) | Apuntar a un grupo y clic |
 | Báculo (Mover los hilos) | Mantener el clic sobre un grupo, mover la mirada y soltar |
-| Minigun | Clic mantenido 3 segundos |
+| Minigun (Amén) | Clic mantenido 3 segundos; soltar para el final |
+| Minigun (El rosario) | Mantener el clic y soltar |
+| Minigun (Santos de plomo) | Disparar a un grupo |
 
 Muertos por minuto que dio una prueba automática corta, de 10 a 45 segundos, con el arma recién comprada y sin más mejoras.
 Orientan, no son el equilibrio final:
@@ -61,7 +63,8 @@ Vamos arma por arma: se mejora la que había y se inventa otra distinta, solo en
 | Motosierra | Sin frenos: la sierra tira de ti | Abrir en canal: una sierra enorme parte la calle | De tal palo: los cortados sueltan astillas que matan | Para probar |
 | Lanzagranadas | La séptima trompeta: un agujero negro se traga a la gente | Traca: la granada va a botes y explota en cada uno | Tú la llevas: se pasan una bomba y explotan todos | Para probar |
 | Báculo | Los que vuelven: los muertos se levantan y te obedecen | Tierra, trágame: un pozo con manos se lleva a la gente | Mover los hilos: cuelgas a un grupo y lo usas de maza | Para probar |
-| Guadaña, minigun | La de abajo | Por hacer | | |
+| Minigun | Amén: un rayo que cruza la calle y al soltar explota | El rosario: los casquillos giran a tu alrededor y salen a por la gente | Santos de plomo: estatuas que caen como un dominó | Para probar |
+| Guadaña | La de abajo | Por hacer | | |
 
 Prueba automática de 12 segundos, muertos por minuto (cambia bastante de una pasada a otra):
 
@@ -183,6 +186,27 @@ abre a menos de 7 m de ti. Con Magia ampliada son más pozos, más grandes, y se
 **Mover los hilos:** el clic cuelga a 7 de hilos de tinta. Mientras lo mantienes (3,5 segundos como mucho) dan vueltas donde miras y matan a los que
 tocan; al soltar salen lanzados y revientan. Con Magia ampliada cuelgan más y sueltan el rayo encadenado desde donde están. La prueba automática no
 mueve la mirada como una persona, así que a mano debería matar más.
+
+### Minigun
+
+| Minigun, prueba automática de 20 segundos, dos pasadas (muertos por minuto) | Recién comprada | Árbol lleno |
+|---|---|---|
+| Sin habilidad | 1.114 - 1.169 | 4.003 - 4.016 |
+| Amén | 1.480 - 1.659 | 2.931 - 2.976 |
+| El rosario | 1.723 - 1.750 | 4.481 - 4.672 |
+| Santos de plomo | 1.746 - 1.808 | 4.526 - 4.610 |
+
+**Pendiente:** con el árbol lleno, Amén mata menos que la minigun sin habilidad. El rayo vacía la línea a la que apunta, y la minigun normal suelta 40
+balas explosivas por segundo. En la prueba la mirada gira despacio; barriendo deprisa debería matar más, pero no está medido.
+
+**Amén, lo que cambia:** el rayo tiene volumen: una columna con el corazón claro, dos cintas enroscadas y aureolas de oro que salen calle abajo.
+Engorda de 1 a 2,4 m en 3 segundos, y más con las balas que atraviesan. Al soltar, o al vaciarse la caja, explota todo por donde pasó.
+
+**El rosario:** cada 3 balas, un casquillo se queda girando a tu alrededor, hasta 50, y golpea a quien se arrima. Al soltar salen todos y cada uno
+mata a dos; uno de cada diez es gordo y mata a cuatro.
+
+**Santos de plomo:** cada 3 balas, el que la recibe se vuelve estatua, con su aureola, y se cae hacia atrás. Tira a otros dos, que también se vuelven
+estatuas, hasta tres pasos. En el suelo se rompen.
 
 ## Cómo se ven: el modelo con prestigio
 
