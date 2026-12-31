@@ -37,6 +37,18 @@ namespace GranVia.Gameplay
 
         public ChoirSkill Choir { get; } = new ChoirSkill();
 
+        public RumorSkill Rumor { get; } = new RumorSkill();
+
+        public PowderSkill Powder { get; } = new PowderSkill();
+
+        public CanalSkill Canal { get; } = new CanalSkill();
+
+        public SplinterSkill Splinter { get; } = new SplinterSkill();
+
+        public TracaSkill Traca { get; } = new TracaSkill();
+
+        public TagSkill Tag { get; } = new TagSkill();
+
         public RisenSkill Risen { get; } = new RisenSkill();
 
         public DaggerSkill Daggers { get; } = new DaggerSkill();
@@ -80,6 +92,12 @@ namespace GranVia.Gameplay
             Wander.Drop();
             Downpour.Drop();
             Choir.Drop();
+            Rumor.Drop();
+            Powder.Drop();
+            Canal.Drop();
+            Splinter.Drop();
+            Traca.Drop();
+            Tag.Drop();
             Risen.Drop();
             Daggers.Drop();
             Pattern.Drop();
@@ -95,13 +113,19 @@ namespace GranVia.Gameplay
             PrestigeSkill.Wander => Wander.Status,
             PrestigeSkill.Downpour => Downpour.Status,
             PrestigeSkill.Choir => Choir.Status,
+            PrestigeSkill.Rumor => Rumor.Status,
+            PrestigeSkill.Powder => Powder.Status,
+            PrestigeSkill.Canal => Canal.Status,
+            PrestigeSkill.Splinter => Splinter.Status,
+            PrestigeSkill.Traca => Traca.Status,
+            PrestigeSkill.Tag => Tag.Status,
             PrestigeSkill.FullMoon => Moon.Status,
             PrestigeSkill.Risen => Risen.Status,
             PrestigeSkill.Daggers => Daggers.Status,
             PrestigeSkill.Pattern => Pattern.Status,
-            PrestigeSkill.Trumpet when Arsenal.Instance != null && Arsenal.Instance.Launcher != null => Arsenal.Instance.Launcher.TrumpetNext ? "La próxima es la trompeta" : "Cargando la trompeta",
+            PrestigeSkill.Trumpet when Arsenal.Instance != null && Arsenal.Instance.Launcher != null => BlackHole.Current != null ? $"Tragados: {BlackHole.Current.Swallowed} · tírale más granadas" : Arsenal.Instance.Launcher.TrumpetNext ? "La próxima es la trompeta" : "Cargando la trompeta",
             PrestigeSkill.Amen when Arsenal.Instance != null && Arsenal.Instance.Minigun != null => Arsenal.Instance.Minigun.AmenHeat >= 1f ? "Rayo" : $"Cañones: {Arsenal.Instance.Minigun.AmenHeat * 100f:0} %",
-            PrestigeSkill.NoBrakes when Arsenal.Instance != null && Arsenal.Instance.Chainsaw != null => $"Velocidad: {Arsenal.Instance.Chainsaw.RideSpeed:0.0} m/s",
+            PrestigeSkill.NoBrakes when Arsenal.Instance != null && Arsenal.Instance.Chainsaw != null => $"Velocidad: {Arsenal.Instance.Chainsaw.RideSpeed:0.0} m/s{(Arsenal.Instance.Chainsaw.RideShare >= Chainsaw.SkidShare ? " · suelta y derrapas" : string.Empty)}",
             PrestigeSkill.Visit when Arsenal.Instance != null && Arsenal.Instance.Knife != null => $"Visitas seguidas: {Arsenal.Instance.Knife.Visits}",
             _ => string.Empty,
         };
@@ -122,6 +146,12 @@ namespace GranVia.Gameplay
             Sentence.Tick(arsenal);
             Wander.Tick(arsenal);
             Downpour.Tick(arsenal);
+            Rumor.Tick(arsenal);
+            Powder.Tick(arsenal);
+            Canal.Tick(arsenal);
+            Splinter.Tick(arsenal);
+            Traca.Tick(arsenal);
+            Tag.Tick(arsenal);
             Moon.Tick(arsenal);
             Risen.Tick();
             Daggers.Tick(arsenal);

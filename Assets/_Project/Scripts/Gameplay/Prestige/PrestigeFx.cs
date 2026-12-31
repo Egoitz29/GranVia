@@ -230,6 +230,16 @@ namespace GranVia.Gameplay
             rush._bow = Vector3.zero;
         }
 
+        /// <summary>Ráfaga que viene de frente y pasa rozando hacia atrás: la velocidad, vista desde quien va lanzado.</summary>
+        public static void Past(Vector3 eye, Vector3 forward, float speed)
+        {
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            Vector3 side = right * ((Random.value < 0.5f ? -1f : 1f) * Random.Range(1f, 2.4f)) + Vector3.up * Random.Range(-1.1f, 0.9f);
+            InkRush rush = Take();
+            rush.Begin(eye + forward * Random.Range(9f, 13f) + side * 1.3f, eye - forward * 2f + side, 11f / Mathf.Max(12f, speed * 2.2f));
+            rush._bow *= 0.3f;
+        }
+
         /// <summary>Surtidor de un reventón: hilos de humo que saltan hacia fuera por encima de la gente y caen.</summary>
         public static void Fountain(Vector3 center, Vector3 ground, float radius)
         {

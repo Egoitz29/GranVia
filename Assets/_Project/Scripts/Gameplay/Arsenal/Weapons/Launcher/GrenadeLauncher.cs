@@ -159,9 +159,25 @@ namespace GranVia.Gameplay
             shell.AddComponent<LauncherShell>().Launch(velocity, m.shellGravity, m.shellFuse, _player.transform, _arsenal.Effects,
                 (point, grounded) =>
                 {
+                    if (BlackHole.Feed(point))
+                    {
+                        return; // Se la ha tragado: reventará más grande.
+                    }
+
                     if (trumpet)
                     {
                         BlackHole.Open(_arsenal, point);
+                        return;
+                    }
+
+                    if (Prestige.Has(PrestigeSkill.Traca) && PrestigeRunner.Instance != null)
+                    {
+                        PrestigeRunner.Instance.Traca.Begin(_arsenal, point, direction);
+                        return;
+                    }
+
+                    if (Prestige.Has(PrestigeSkill.Tag) && PrestigeRunner.Instance != null && PrestigeRunner.Instance.Tag.Begin(_arsenal, point))
+                    {
                         return;
                     }
 

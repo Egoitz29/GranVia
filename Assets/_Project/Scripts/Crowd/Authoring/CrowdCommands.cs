@@ -1420,6 +1420,48 @@ namespace GranVia.Crowd
             return count;
         }
 
+        /// <summary>
+        /// Se lo traga algo (el agujero negro): muere y suelta su alma, pero no queda cuerpo, ni sangre, ni muñeco. Cuesta muy poco:
+        /// vale para decenas por fotograma, cuando con muñecos serían un montón de cuerpos chocando entre sí.
+        /// </summary>
+        public static bool Swallow(Entity agent, World world = null)
+        {
+            const float GraveDepth = 3f; // Más hondo que lo que remueven las explosiones.
+            world ??= World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return false;
+            }
+
+            EntityManager entityManager = world.EntityManager;
+            if (!entityManager.Exists(agent) || !entityManager.HasComponent<AgentDeath>(agent)
+                || entityManager.IsComponentEnabled<AgentDeath>(agent) || entityManager.HasComponent<AgentUntouchable>(agent))
+            {
+                return false;
+            }
+
+            AgentDeath death = entityManager.GetComponentData<AgentDeath>(agent);
+            LocalTransform transform = entityManager.GetComponentData<LocalTransform>(agent);
+            death.Bloodless = true;
+            death.FearSpread = true;
+            death.ContagionSpread = true;
+            death.StartHeight = transform.Position.y;
+            death.StartRotation = transform.Rotation;
+            death.Rigid = true; // Ni muñeco ni caída...
+            death.Elapsed = 1000f; // ...ya está en el suelo: AgentDeathSystem lo aparta enseguida.
+            transform.Position.y -= GraveDepth;
+            transform.Scale = 0.001f; // No se ve.
+            entityManager.SetComponentData(agent, transform);
+            entityManager.SetComponentData(agent, death);
+            entityManager.SetComponentEnabled<AgentDeath>(agent, true);
+            if (entityManager.HasComponent<AgentMark>(agent))
+            {
+                entityManager.SetComponentEnabled<AgentMark>(agent, false);
+            }
+
+            return true;
+        }
+
         private static bool Enqueue(World world, CrowdKillCommand command)
         {
             if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity)

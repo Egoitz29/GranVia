@@ -150,30 +150,32 @@ namespace GranVia.Gameplay
             // Cada clic, un tajo; a medio tajo queda en cola y sale en cuanto la espada empieza a volver. Mantenerlo es un clic tras otro.
             bool wild = Prestige.Has(PrestigeSkill.NoBrakes);
             bool holding = trigger && (repeat || wild);
+            bool canal = Prestige.Has(PrestigeSkill.Canal);
+            bool charging = canal && ChargeCanal(view, rig, ready, trigger, inHand, deltaTime);
             if (ready && Time.time < _asked)
             {
                 _asked = 0f;
                 _queued = true;
             }
 
-            if (!inHand)
+            if (!inHand || canal)
             {
-                _queued = false;
+                _queued = false; // En canal, el tajo sale al soltar.
             }
 
-            if (ready && (_queued || holding) && rig.CanChain)
+            if (ready && !canal && (_queued || holding) && rig.CanChain)
             {
                 _queued = false;
                 StartSwing(view, rig);
             }
 
             // Un tajo empezado se acaba aunque se suelte el clic: el motor sigue a todo gas hasta que vuelve.
-            bool gas = !Stalled && ((ready && holding) || (inHand && rig.IsChopping));
+            bool gas = !Stalled && ((ready && holding && !canal) || charging || (inHand && rig.IsChopping));
             _throttle = Mathf.MoveTowards(_throttle, gas ? 1f : 0f, deltaTime / (gas ? SpinUp : SpinDown));
             _bite = Mathf.MoveTowards(_bite, 0f, deltaTime * BiteFade);
             bool ride = wild && gas && holding && ready;
             Ride(view, rig, ride, deltaTime);
-            bool cool = ride && Time.time - _lastRideKill < RidePatience; // Mientras mate, no se calienta.
+            bool cool = (ride || canal) && Time.time - _lastRideKill < (canal ? CanalPatience : RidePatience); // Mientras mate, no se calienta.
             Heat = Mathf.Clamp01(Heat + (gas && !cool ? deltaTime / HeatTime : -deltaTime / (Stalled ? OverheatTime : CoolTime)));
 
             if (gas && _throttle > 0.5f)
@@ -211,7 +213,56 @@ namespace GranVia.Gameplay
             _sound.Tick(running, Mathf.Max(_throttle, rig.StartRev), _bite, Heat, Time.unscaledDeltaTime);
         }
 
+        // ------------------------------------------------------------ Abrir en canal
+
+        private const float CanalPatience = 2.5f;
+
+        private bool _canalArmed; // Apretado desde que la sierra podía: así no se carga con el clic de antes.
+
+        /// <summary>Una habilidad suya acaba de cortar a alguien lejos de la mano: también cuenta para no calentarse.</summary>
+        internal void Fed() => _lastRideKill = Time.time;
+
+        /// <summary>Coge fuerza mientras se aprieta; al soltar, o al tope, da el tajo que abre la calle. Devuelve si está cargando.</summary>
+        private bool ChargeCanal(WeaponView view, ChainsawRig rig, bool ready, bool trigger, bool inHand, float deltaTime)
+        {
+            if (PrestigeRunner.Instance == null)
+            {
+                return false;
+            }
+
+            CanalSkill canal = PrestigeRunner.Instance.Canal;
+            if (!inHand || Stalled)
+            {
+                canal.Charge = 0f;
+                _canalArmed = false;
+                return false;
+            }
+
+            if (ready && rig.CanChain && (trigger || Time.time < _asked))
+            {
+                _canalArmed = true;
+                canal.Charge = Mathf.Clamp01(canal.Charge + deltaTime / Mathf.Max(0.1f, Prestige.Values.CanalTime * _arsenal.MeleeTime));
+            }
+
+            if (!_canalArmed || (trigger && canal.Charge < 1f))
+            {
+                return _canalArmed;
+            }
+
+            float charge = canal.Charge;
+            canal.Charge = 0f;
+            _canalArmed = false;
+            _asked = 0f;
+            StartSwing(view, rig, ChainsawSwingKind.Vertical, () => canal.Launch(_arsenal, charge));
+            return false;
+        }
+
         // ------------------------------------------------------------ Sin frenos
+
+        /// <summary>Desde qué parte de lo que puede acelerar se derrapa al soltar.</summary>
+        internal const float SkidShare = 0.4f;
+
+        private const int SkidMost = 40;
 
         private const float RidePatience = 1.2f;
         private const float RideTick = 0.06f;
@@ -230,6 +281,55 @@ namespace GranVia.Gameplay
         /// <summary>«Sin frenos»: a cuánto tira la sierra ahora (m/s); 0 si no tira.</summary>
         internal float RideSpeed { get; private set; }
 
+        /// <summary>0..1: lo que ha ganado ya de lo que puede acelerar.</summary>
+        internal float RideShare => Mathf.Clamp01(_rideExtra / Mathf.Max(0.1f, Prestige.Values.RideMax - Prestige.Values.RideSpeed));
+
+        private float _nextRush;
+
+        /// <summary>Clava la sierra y da la vuelta: un tajo en redondo, más grande cuanto más lanzado iba.</summary>
+        private void Skid(WeaponView view, ChainsawRig rig)
+        {
+            float share = RideShare;
+            _rideExtra = 0f;
+            if (share < SkidShare || !_arsenal.UsingChainsaw || GameInput.MenuOpen)
+            {
+                return;
+            }
+
+            Transform eye = view.Eye;
+            Vector3 feet = _player.transform.position;
+            Vector3 forward = Flat(eye.forward);
+            float reach = Mathf.Lerp(0.6f, 1f, share) * Prestige.Values.RideSkid + _arsenal.MeleeReach;
+            MoonArc.Spawn(feet, forward, reach, 180f);
+            InkFx.Instance.Enso(feet + Vector3.up * 0.05f, reach * 0.3f, reach * 0.9f, 0.3f, InkFx.ShadowViolet, 0.14f, 0.12f, 0.4f);
+            for (int i = 0; i < 10; i++)
+            {
+                Vector3 out_ = Quaternion.Euler(0f, i * 36f, 0f) * forward;
+                InkFx.Instance.Smoke(feet + out_ * (reach * 0.55f) + Vector3.up * 0.3f, 1, 0.3f, new Vector2(0.6f, 1.1f), new Vector2(0.4f, 0.7f), out_ * 2.5f + Vector3.up * 0.6f, InkFx.Hex(0x6A54B0));
+            }
+
+            CrowdCommands.CollectNearestAgents(feet, reach, _near);
+            for (int i = 0; i < _near.Count && i < SkidMost; i++)
+            {
+                Vector3 out_ = Flat((Vector3)_near[i].Position - feet);
+                Vector3 point = (Vector3)_near[i].Position + Vector3.up * UnityEngine.Random.Range(0.8f, 1.2f);
+                CrowdCommands.KillWithImpact(_near[i].Agent, point, (out_ + Vector3.Cross(Vector3.up, out_) * -0.7f + Vector3.up * 0.3f) * 5f, massive: true);
+                if (i < 12)
+                {
+                    BloodStains.Instance?.Spray(point, out_, 1.4f);
+                }
+            }
+
+            _arsenal.Sounds.ScytheThrow();
+            if (_near.Count > 0)
+            {
+                _arsenal.Sounds.ScytheFlesh();
+            }
+
+            _player.AddShake(0.5f);
+            Rumble.Pulse(0.7f, 0.5f, 0.25f);
+        }
+
         /// <summary>La sierra tira del jugador hacia donde mira y corta a todos los que pilla delante. Cada muerto la acelera.</summary>
         private void Ride(WeaponView view, ChainsawRig rig, bool riding, float deltaTime)
         {
@@ -239,6 +339,7 @@ namespace GranVia.Gameplay
                 {
                     RideSpeed = 0f;
                     _player.Drive = 0f;
+                    Skid(view, rig);
                 }
 
                 _rideExtra = Mathf.MoveTowards(_rideExtra, 0f, deltaTime * 6f);
@@ -255,10 +356,18 @@ namespace GranVia.Gameplay
             _stuck = _player.GroundSpeed < RideSpeed * 0.35f ? _stuck + deltaTime : 0f;
             if (_stuck > 0.2f)
             {
-                _rideExtra = 0f; // Contra una pared pierde lo ganado.
+                Skid(view, rig); // Contra una pared pierde lo ganado, pero se lleva por delante a los de alrededor.
             }
 
             _player.Drive = RideSpeed;
+            if (RideShare > 0.15f && Time.time >= _nextRush)
+            {
+                _nextRush = Time.time + Mathf.Lerp(0.16f, 0.045f, RideShare);
+                Vector3 ahead = Flat(view.Eye.forward);
+                InkRush.Past(view.Eye.position, ahead, RideSpeed);
+                InkFx.Instance.Splash(_player.transform.position + ahead * 1.6f + Vector3.up * 0.1f, (Vector3.up - ahead * 0.3f).normalized, 3, new Vector2(3f, 6f), new Vector2(0.03f, 0.08f), InkFx.Ink, 0.9f);
+            }
+
             if (Time.time < _nextRideCut)
             {
                 return;
@@ -312,7 +421,7 @@ namespace GranVia.Gameplay
         /// Empieza un tajo: elige a quién (el más cercano delante) y qué tajo según a qué altura de su cuerpo se apunta
         /// (ver la clase). Corta al llegar la espada al final del golpe (<see cref="Hit"/>).
         /// </summary>
-        private void StartSwing(WeaponView view, ChainsawRig rig)
+        private void StartSwing(WeaponView view, ChainsawRig rig, ChainsawSwingKind? forced = null, System.Action then = null)
         {
             Transform eye = view.Eye;
             Vector3 feet = _player.transform.position;
@@ -335,7 +444,11 @@ namespace GranVia.Gameplay
             }
 
             ChainsawSwingKind kind;
-            if (DebugNextSwing.HasValue)
+            if (forced.HasValue)
+            {
+                kind = forced.Value;
+            }
+            else if (DebugNextSwing.HasValue)
             {
                 kind = DebugNextSwing.Value;
                 DebugNextSwing = null;
@@ -351,7 +464,11 @@ namespace GranVia.Gameplay
             }
 
             rig.SwingTime = _arsenal.MeleeTime;
-            rig.Swing(kind, () => Hit(view, rig));
+            rig.Swing(kind, () =>
+            {
+                Hit(view, rig);
+                then?.Invoke();
+            });
         }
 
         /// <summary>
@@ -454,6 +571,11 @@ namespace GranVia.Gameplay
                 if (BloodStains.Instance == null || BloodStains.Instance.BloodEnabled)
                 {
                     rig.BloodLevel++; // Se mancha un poco más con cada muerte.
+                }
+
+                if (Prestige.Has(PrestigeSkill.Splinter) && PrestigeRunner.Instance != null)
+                {
+                    PrestigeRunner.Instance.Splinter.Cut(_arsenal, victim, body, forward);
                 }
             }
 

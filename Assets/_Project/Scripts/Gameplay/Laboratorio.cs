@@ -320,12 +320,40 @@ namespace GranVia.Gameplay
                     values.ChoirMax = Mathf.Round(HuntSlider("Voces como mucho", values.ChoirMax, 1f, 6f));
                     values.ChoirRate = HuntSlider("Disparos por segundo de cada una", values.ChoirRate, 0.5f, 12f);
                     values.ChoirPatience = HuntSlider("Segundos sin matar hasta perder una", values.ChoirPatience, 2f, 30f);
+                    values.ChoirGlory = Mathf.Round(HuntSlider("Muertos hasta el Aleluya", values.ChoirGlory, 10f, 400f));
+                    values.ChoirGloryTime = HuntSlider("Segundos de Aleluya", values.ChoirGloryTime, 1f, 10f);
+                    break;
+
+                case PrestigeSkill.Rumor:
+                    values.RumorMax = Mathf.Round(HuntSlider("Saltos de cada bala como mucho", values.RumorMax, 1f, 12f));
+                    values.RumorGrow = HuntSlider("Segundos de ráfaga por salto", values.RumorGrow, 0.1f, 3f);
+                    values.RumorReach = HuntSlider("Lo que salta (m)", values.RumorReach, 1f, 12f);
+                    break;
+
+                case PrestigeSkill.Powder:
+                    values.PowderMax = Mathf.Round(HuntSlider("Cargas de un reguero", values.PowderMax, 2f, 25f));
+                    values.PowderBullets = Mathf.Round(HuntSlider("Balas por carga", values.PowderBullets, 1f, 15f));
+                    values.PowderBlast = HuntSlider("Explosión de cada carga (m)", values.PowderBlast, 1f, 6f);
                     break;
 
                 case PrestigeSkill.NoBrakes:
                     values.RideSpeed = HuntSlider("Velocidad al empezar (m/s)", values.RideSpeed, 3f, 20f);
                     values.RideMax = HuntSlider("Velocidad máxima (m/s)", values.RideMax, 5f, 30f);
                     values.RidePerKill = FineSlider("Lo que acelera cada muerto", values.RidePerKill, 0f, 1f);
+                    values.RideSkid = HuntSlider("Tajo del derrape (m)", values.RideSkid, 1f, 12f);
+                    break;
+
+                case PrestigeSkill.Canal:
+                    values.CanalTime = HuntSlider("Segundos en cargarla", values.CanalTime, 0.2f, 4f);
+                    values.CanalLength = HuntSlider("Hasta dónde llega (m)", values.CanalLength, 5f, 60f);
+                    values.CanalWidth = HuntSlider("Ancho del corte (m)", values.CanalWidth, 0.5f, 8f);
+                    break;
+
+                case PrestigeSkill.Splinter:
+                    values.SplinterCount = Mathf.Round(HuntSlider("Astillas de cada cortado", values.SplinterCount, 1f, 15f));
+                    values.SplinterChildren = Mathf.Round(HuntSlider("Astillas de los demás", values.SplinterChildren, 0f, 6f));
+                    values.SplinterChain = Mathf.Round(HuntSlider("Eslabones de la cadena", values.SplinterChain, 1f, 8f));
+                    values.SplinterRange = HuntSlider("Lo que vuelan (m)", values.SplinterRange, 2f, 20f);
                     break;
 
                 case PrestigeSkill.FullMoon:
@@ -339,6 +367,21 @@ namespace GranVia.Gameplay
                     values.TrumpetEvery = Mathf.Round(HuntSlider("Una de cada cuántas granadas", values.TrumpetEvery, 1f, 8f));
                     values.TrumpetRadius = HuntSlider("Desde dónde arrastra (m)", values.TrumpetRadius, 4f, 25f);
                     values.TrumpetTime = HuntSlider("Segundos abierto", values.TrumpetTime, 0.5f, 5f);
+                    break;
+
+                case PrestigeSkill.Traca:
+                    values.TracaHops = Mathf.Round(HuntSlider("Explosiones de cada traca", values.TracaHops, 1f, 15f));
+                    values.TracaHop = HuntSlider("Metros de cada bote", values.TracaHop, 2f, 12f);
+                    values.TracaBlast = FineSlider("Tamaño de cada explosión", values.TracaBlast, 0.3f, 1.5f);
+                    values.TracaFinale = FineSlider("Tamaño de la última", values.TracaFinale, 0.5f, 3f);
+                    break;
+
+                case PrestigeSkill.Tag:
+                    values.TagFuse = HuntSlider("Segundos de mecha", values.TagFuse, 0.5f, 6f);
+                    values.TagEvery = FineSlider("Cada cuánto se la pasan (s)", values.TagEvery, 0.05f, 1f);
+                    values.TagMax = Mathf.Round(HuntSlider("A cuántos llega", values.TagMax, 1f, 25f));
+                    values.TagReach = HuntSlider("Hasta dónde se la pasan (m)", values.TagReach, 1.5f, 10f);
+                    values.TagBlast = FineSlider("Tamaño de cada explosión", values.TagBlast, 0.3f, 1.5f);
                     break;
 
                 case PrestigeSkill.Risen:

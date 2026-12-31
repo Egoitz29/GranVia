@@ -759,6 +759,14 @@ namespace GranVia.Gameplay
                 {
                     PrestigeRunner.Instance.Downpour.Open(this, end);
                 }
+                else if (gun == _smg && Prestige.Has(PrestigeSkill.Rumor) && _hits.Count > 0)
+                {
+                    PrestigeRunner.Instance.Rumor.Begin(this, _hits[0].Agent, eye.position + direction * _hits[0].Distance, direction);
+                }
+                else if (gun == _smg && Prestige.Has(PrestigeSkill.Powder))
+                {
+                    PrestigeRunner.Instance.Powder.Spill(this, end);
+                }
             }
 
             CrowdCommands.Scare(eye.position, gun.ScareRadius);
@@ -775,10 +783,12 @@ namespace GranVia.Gameplay
         /// <summary>
         /// Una bala por el rayo: mata a los que atraviesa (perdiendo fuerza con cada cuerpo), sacude lo sólido donde se
         /// para y, con plomo maldito, estalla. Devuelve donde acaba (para la trazadora). La usan las armas de fuego y la minigun.
-        /// <paramref name="extraPierce"/>: cuerpos de más que atraviesa, además de los de <see cref="Pierce"/>.
+        /// <paramref name="extraPierce"/>: cuerpos de más que atraviesa, además de los de <see cref="Pierce"/>. Con <paramref name="curse"/>
+        /// a false no estalla aunque se tenga plomo maldito.
         /// </summary>
-        internal Vector3 ShootBullet(Ray ray, float range, float impact, int extraPierce = 0)
+        internal Vector3 ShootBullet(Ray ray, float range, float impact, int extraPierce = 0, bool curse = true)
         {
+            curse &= CursedRounds;
             int pierce = Pierce + extraPierce;
             Vector3 direction = ray.direction;
             bool solid = CrowdRagdollSystem.RaycastSolid(ray, out RaycastHit hit, range);
@@ -791,7 +801,7 @@ namespace GranVia.Gameplay
             for (int i = 0; i < victims; i++)
             {
                 Vector3 point = ray.GetPoint(_hits[i].Distance + 0.12f);
-                bool burst = i == 0 && CursedRounds && GibRadius > 0f; // La bala maldita estalla en el primero: lo revienta.
+                bool burst = i == 0 && curse && GibRadius > 0f; // La bala maldita estalla en el primero: lo revienta.
                 if (CrowdCommands.KillWithImpact(_hits[i].Agent, point, (direction + Vector3.up * 0.12f) * strength, burst))
                 {
                     BloodStains.Instance?.Spray(point, direction, 1f);
@@ -807,7 +817,7 @@ namespace GranVia.Gameplay
 
             // Los muertos del suelo no tienen colisionadores y las balas pasan de largo. La maldita estalla en el primero al que da:
             // antes lo hacía en el suelo de detrás y, apuntando a uno de lejos, no le llegaba.
-            if (CursedRounds && victims == 0 && CrowdRagdollSystem.PickBody(ray, reach, out float body))
+            if (curse && victims == 0 && CrowdRagdollSystem.PickBody(ray, reach, out float body))
             {
                 Vector3 point = ray.GetPoint(body);
                 BloodStains.Instance?.Spray(point, direction, 0.6f);
@@ -824,7 +834,7 @@ namespace GranVia.Gameplay
                 HitSolid(hit, direction, impact);
             }
 
-            if (CursedRounds && (victims > 0 || solid))
+            if (curse && (victims > 0 || solid))
             {
                 // En el suelo, la explosión sale a ras de suelo; en un cuerpo o una pared, el fuego
                 // sale donde pega la bala (separado un poco de la pared para que no se meta dentro).

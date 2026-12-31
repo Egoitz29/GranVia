@@ -19,9 +19,13 @@ faltan la pantalla de elección y que salgan en el árbol. Sustituyen a las tres
 | Cuchillo (El mismo patrón) | Clic: elegir bien a quién se apuñala |
 | Pistola | Mantener Q (B en el mando), pasar la mira por la gente y soltar |
 | Metralleta | Disparar: otra metralleta cada 25 muertos, hasta seis |
-| Motosierra | Clic mantenido y girar con la mirada |
+| Motosierra (Sin frenos) | Clic mantenido y girar con la mirada; soltar lanzado para derrapar |
+| Motosierra (Abrir en canal) | Mantener el clic y soltar |
+| Motosierra (De tal palo) | Cortar a alguien que tenga gente detrás |
 | Guadaña | Segar sin parar |
-| Lanzagranadas | Disparar: una de cada cuatro es el agujero negro |
+| Lanzagranadas (La séptima trompeta) | Disparar: una de cada cuatro es el agujero negro; las que le tires dentro lo agrandan |
+| Lanzagranadas (Traca) | Disparar a lo largo de la calle |
+| Lanzagranadas (Tú la llevas) | Darle a alguien que esté entre la gente |
 | Báculo | Lanzar el rayo: se levantan en violeta |
 | Minigun | Clic mantenido 3 segundos |
 
@@ -51,6 +55,9 @@ Vamos arma por arma: se mejora la que había y se inventa otra distinta, solo en
 |---|---|---|---|---|
 | Cuchillo | La visita: saltas de uno a otro | Siete puñales: abanico que va y vuelve | El mismo patrón: caen los que visten igual | Para probar |
 | Pistola | Sentencia: paras, marcas y una bala los recorre | Alma en pena: una bala que llevas con la mirada y estalla | Chaparrón: donde disparas, llueve plomo | Para probar |
+| Metralleta | El coro: otras metralletas disparan contigo | De boca en boca: cada bala salta de uno a otro | Reguero de pólvora: barres, sueltas y explota | Para probar |
+| Motosierra | Sin frenos: la sierra tira de ti | Abrir en canal: una sierra enorme parte la calle | De tal palo: los cortados sueltan astillas que matan | Para probar |
+| Lanzagranadas | La séptima trompeta: un agujero negro se traga a la gente | Traca: la granada va a botes y explota en cada uno | Tú la llevas: se pasan una bomba y explotan todos | Para probar |
 | Las demás | La de abajo | Por hacer | | |
 
 Prueba automática de 12 segundos, muertos por minuto (cambia bastante de una pasada a otra):
@@ -89,6 +96,63 @@ alrededor de la mira hay una cuenta atrás, naranja en el último segundo. Al so
 **Chaparrón:** donde pega la bala se abre una nube de tinta que llueve plomo 3 segundos (3,2 m de radio, unos 9 muertos por segundo). Otro tiro debajo
 la renueva y la agranda, y puede haber 3 a la vez. Con Bala perdida mata más deprisa y con Plomo maldito algunas gotas estallan. Con el árbol lleno
 es, con diferencia, la que más mata de la pistola: si se elige, habrá que ajustarla.
+
+### Metralleta
+
+| Metralleta, prueba automática (muertos por minuto) | Recién comprado | Árbol lleno |
+|---|---|---|
+| Sin habilidad | 338 | 2.955 |
+| El coro (30 segundos, contando lo que tarda en juntarse) | 1.091 | 5.198 |
+| De boca en boca (12 segundos) | 1.019 | 4.368 |
+| Reguero de pólvora (12 segundos) | 800 | 3.469 |
+
+**El coro, lo que cambia:** las voces salen de la tinta, se sostienen con un hilo de humo y disparan por turnos. Con las seis, cada 150 muertos llega
+el **Aleluya**: durante 3 segundos giran a tu alrededor disparando hacia fuera. Con Plomo maldito solo estallan unas 7 balas de las voces por segundo;
+con todas, el juego bajaba a unos 35 fotogramas por segundo.
+
+**De boca en boca:** la bala que da a uno salta al de al lado, hasta a 5 m. Empieza con un salto por bala y gana otro por cada segundo de ráfaga, hasta
+4; al soltar o recargar vuelve a uno. Bala perdida suma saltos y, con Plomo maldito, el último estalla.
+
+**Reguero de pólvora:** cada 5 balas dejan una carga en el suelo, unidas por una raya. Al soltar, al acabar el cargador o al llegar a 10 cargas prende
+por la punta más cercana y explota una detrás de otra (2,8 m cada una). Con el árbol lleno es la que menos añade: si se elige, habrá que subirla.
+
+### Motosierra
+
+| Motosierra, prueba automática de 12 segundos (muertos por minuto) | Recién comprado | Árbol lleno |
+|---|---|---|
+| Sin habilidad | 203 | 1.518 |
+| Sin frenos (cambia mucho según con qué se choque) | 1.143 | 3.026 - 4.524 |
+| Abrir en canal | 972 | 2.934 |
+| De tal palo (dos pasadas) | 1.026 - 1.331 | 1.956 - 2.217 |
+
+**Sin frenos, lo que cambia:** al ir lanzado se abre el plano y pasan ráfagas de humo rozando. Al soltar el clic a buena velocidad, o al darse contra
+una pared, derrapas: un tajo en redondo de hasta 5 m.
+
+**Abrir en canal:** el clic mantenido carga durante un segundo y una raya en el suelo dice por dónde irá. Al soltar, o sola al llegar al tope, sale del
+suelo una sierra de dos discos que corre 26 m en línea recta y parte por la mitad a todos los de una franja de 2,4 m. Un clic corto da una grieta
+corta. Las paredes la paran. Mientras parta a alguien, la motosierra no se calienta. Brazo largo la alarga y la ensancha.
+
+**De tal palo** («de tal palo, tal astilla»): a cada cortado le saltan 5 astillas de hueso hacia delante (9 m). Cada una mata a uno, y a ese le saltan
+otras 3, hasta tres pasos. Puede haber 70 en el aire. Conviene cortar por el borde de un grupo, con la gente detrás.
+
+### Lanzagranadas
+
+| Lanzagranadas, prueba automática de 12 segundos, dos pasadas (muertos por minuto) | Recién comprado | Árbol lleno |
+|---|---|---|
+| Sin habilidad | 1.410 - 1.448 | 3.524 - 3.755 |
+| La séptima trompeta | 2.835 - 2.970 | 4.392 - 4.631 |
+| Traca | 3.872 - 3.893 | 6.105 - 6.373 |
+| Tú la llevas | 2.804 - 3.206 | 4.466 - 5.345 |
+
+**La séptima trompeta, lo que cambia:** se va tragando a los que llegan al centro, seis por fotograma como mucho, sin dejar cuerpo ni sangre (dan su
+alma igual). Antes morían todos al reventar, unos 175 a la vez y cada uno con su muñeco, y el juego se paraba 130-160 ms. Las granadas que caen
+dentro lo agrandan, hasta cinco. La bola crece con lo que traga y tiene contorno violeta, para que se lea contra el cielo.
+
+**Traca:** la granada bota seis veces calle adelante (5,5 m por bote), por encima de las cabezas, y explota en cada uno. El último es el doble de
+gordo. En las paredes rebota.
+
+**Tú la llevas:** al que le das se le pone una bomba encima y la va pasando al de al lado, hasta ocho. A los 2,2 segundos explotan uno tras otro. Con
+el árbol lleno es la que más pesa: en una de las dos pasadas se quedó en unos 32 fotogramas por segundo durante seis segundos.
 
 ## Cómo funciona
 

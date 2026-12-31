@@ -219,7 +219,7 @@ namespace GranVia.Gameplay
             }
 
             float solid = Prestige.SolidDistance(_position, _heading, step + 0.15f, out RaycastHit wall);
-            if (solid < step + 0.15f)
+            if (wall.collider != null)
             {
                 arsenal.Effects.StoneHit(wall.point, wall.normal);
                 InkFx.Instance.Splash(wall.point, wall.normal, 3, new Vector2(1.5f, 3.5f), new Vector2(0.03f, 0.06f), InkFx.Ink, 0.7f);
