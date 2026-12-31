@@ -388,6 +388,24 @@ namespace GranVia.Gameplay
                     values.RisenKills = Mathf.Round(HuntSlider("A cuántos mata cada uno", values.RisenKills, 1f, 10f));
                     values.RisenMax = Mathf.Round(HuntSlider("Levantados a la vez", values.RisenMax, 1f, 80f));
                     values.RisenSpeed = HuntSlider("Velocidad (m/s)", values.RisenSpeed, 2f, 15f);
+                    values.RisenGiant = Mathf.Round(HuntSlider("Un gigante de cada", values.RisenGiant, 1f, 40f));
+                    break;
+
+                case PrestigeSkill.Abyss:
+                    values.AbyssRadius = HuntSlider("Radio del pozo (m)", values.AbyssRadius, 1.5f, 10f);
+                    values.AbyssPull = HuntSlider("Atrae desde (m de más)", values.AbyssPull, 0f, 12f);
+                    values.AbyssTime = HuntSlider("Segundos abierto", values.AbyssTime, 0.5f, 8f);
+                    values.AbyssRate = Mathf.Round(HuntSlider("Se llevan por segundo", values.AbyssRate, 1f, 40f));
+                    values.AbyssGiant = Mathf.Round(HuntSlider("Se lleva la mano grande", values.AbyssGiant, 0f, 100f));
+                    values.AbyssMax = Mathf.Round(HuntSlider("Pozos a la vez", values.AbyssMax, 1f, 5f));
+                    break;
+
+                case PrestigeSkill.Strings:
+                    values.StringsMax = Mathf.Round(HuntSlider("Marionetas", values.StringsMax, 1f, 20f));
+                    values.StringsTime = HuntSlider("Segundos colgadas", values.StringsTime, 1f, 10f);
+                    values.StringsRadius = HuntSlider("Radio del corro (m)", values.StringsRadius, 0.5f, 5f);
+                    values.StringsSpin = Mathf.Round(HuntSlider("Giro (grados por segundo)", values.StringsSpin, 0f, 900f));
+                    values.StringsBlast = HuntSlider("Reventón de cada una (m)", values.StringsBlast, 0.5f, 6f);
                     break;
 
                 case PrestigeSkill.Amen:

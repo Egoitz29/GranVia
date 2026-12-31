@@ -10,7 +10,8 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// Los que vuelven (<see cref="PrestigeSkill.Risen"/>): de cada muerto por el rayo del báculo se levanta su sombra, corre hacia los
-    /// vivos y mata a unos cuantos antes de caer. Los que matan las sombras no se levantan. El cuerpo se queda donde cayó.
+    /// vivos y mata a unos cuantos antes de caer. Van adonde pega el último rayo (<see cref="Order"/>), y uno de cada diez se levanta
+    /// gigante y pisotea a varios de una vez. Los que matan las sombras no se levantan. El cuerpo se queda donde cayó.
     /// </summary>
     internal sealed class RisenSkill
     {
@@ -19,13 +20,18 @@ namespace GranVia.Gameplay
         private const float FallTime = 0.8f;
         private const float MaxLife = 14f;
         private const float SeekRadius = 20f;
+        private const float OrderRadius = 9f;
+        private const float OrderTime = 4f;
+        private const float OrderRush = 1.5f; // Lo que corren de más cuando se les manda lejos.
         private const float Touch = 0.95f;
         private const float RestAfterKill = 0.22f;
         private const int SeeksPerFrame = 3;
-
-        private static readonly int PhaseId = Shader.PropertyToID("_AnimPhase");
-        private static readonly int FadeId = Shader.PropertyToID("_Fade");
-        private static readonly int LookId = Shader.PropertyToID("_Look");
+        private const float GiantSize = 2.3f;
+        private const float GiantTouch = 1.9f;
+        private const float GiantStomp = 2.6f;
+        private const float GiantRest = 0.5f;
+        private const int GiantKills = 6; // De cada pisotón.
+        private const int GiantStomps = 5;
 
         private enum Stage
         {
@@ -37,10 +43,11 @@ namespace GranVia.Gameplay
 
         private sealed class Shade
         {
-            public Transform Body;
-            public MeshRenderer Renderer;
-            public Mesh Mesh;
-            public float Look;
+            public CrowdDouble Double;
+            public CrowdDouble.Person Person;
+            public SmokeTrail Trail;
+            public bool Giant;
+            public float Scale;
             public Vector3 Feet;
             public Vector3 Heading;
             public Entity Prey;
@@ -50,97 +57,97 @@ namespace GranVia.Gameplay
             public float Walked;
             public float Rest;
             public int Clip;
-            public int Kills;
+            public int Kills; // El gigante cuenta pisotones.
         }
 
+        // Por encima de 1, para que brillen y se distingan de los vivos y de los cuerpos negros.
+        private readonly CrowdDouble.Cast _cast = new CrowdDouble.Cast("Levantado", new Vector4(0.8f, 0.42f, 1.5f, 1f), new Vector4(0.17f, 0.07f, 0.42f, 0f));
         private readonly List<Shade> _shades = new List<Shade>();
         private readonly HashSet<Entity> _hunted = new HashSet<Entity>();
         private readonly List<CrowdCommands.NearAgent> _near = new List<CrowdCommands.NearAgent>();
-        private MaterialPropertyBlock _block; // Unity no deja crearlo antes de Awake.
-        private CrowdAnimationProfile _profile;
-        private Material _material;
-        private CrowdLookBook _looks;
-        private readonly Dictionary<int, Mesh> _meshes = new Dictionary<int, Mesh>();
+        private Vector3 _order;
+        private Vector3 _eye;
+        private float _orderUntil;
         private int _taken;
+        private int _raised;
 
-        public string Status => $"Levantados: {_shades.Count} · han matado a {_taken}";
+        public string Status => $"Levantados: {_shades.Count} · han matado a {_taken} · gigante en {Every - _raised % Every}";
+
+        private static int Every => Mathf.Max(1, Mathf.RoundToInt(Prestige.Values.RisenGiant));
+
+        private bool Ordered => Time.time < _orderUntil;
 
         public void Drop()
         {
-            foreach (Shade shade in _shades)
-            {
-                Remove(shade);
-            }
-
+            _shades.ForEach(Remove);
             _shades.Clear();
             _hunted.Clear();
-            _taken = 0;
+            _taken = _raised = 0;
+            _orderUntil = 0f;
         }
 
         /// <summary>El rayo acaba de matar a este.</summary>
         public void Raise(Entity agent, Vector3 feet)
         {
-            if (!Prestige.Has(PrestigeSkill.Risen) || _shades.Count >= Mathf.RoundToInt(Prestige.Values.RisenMax) || !FindModel())
+            if (!Prestige.Has(PrestigeSkill.Risen) || _shades.Count >= Mathf.RoundToInt(Prestige.Values.RisenMax) || !_cast.Ready())
             {
                 return;
             }
 
             Vector3 away = Vector3.ProjectOnPlane(Random.insideUnitSphere, Vector3.up);
-            _shades.Add(new Shade { Feet = feet, Heading = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.forward, Clip = Random.Range(0, Mathf.Max(1, _profile.DeathClipCount)), Mesh = MeshOf(agent, out float look), Look = look });
+            CrowdDouble.Person person = _cast.Of(agent);
+            bool giant = ++_raised % Every == 0;
+            _shades.Add(new Shade
+            {
+                Person = person,
+                Giant = giant,
+                Scale = giant ? GiantSize : person.Scale,
+                Feet = feet,
+                Heading = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.forward,
+                Clip = Random.Range(0, _cast.Falls),
+            });
         }
 
-        /// <summary>La misma persona que ha caído: su silueta y, en <paramref name="look"/>, los colores de su ropa.</summary>
-        private Mesh MeshOf(Entity agent, out float look)
+        /// <summary>El rayo ha pegado ahí: toda la horda va para allá.</summary>
+        public void Order(Vector3 point)
         {
-            look = 0f;
-            Mesh all = _profile.HasNearLevel ? _profile.NearMesh : _profile.Mesh;
-            if (_looks == null)
+            if (!Prestige.Has(PrestigeSkill.Risen))
             {
-                return all;
+                return;
             }
 
-            EntityManager entities = World.DefaultGameObjectInjectionWorld.EntityManager;
-            int silhouette = 0;
-            if (entities.Exists(agent) && entities.HasComponent<AgentSilhouette>(agent) && entities.HasComponent<AgentLook>(agent))
+            if (Prestige.SolidDistance(point + Vector3.up * 0.5f, Vector3.down, 8f, out RaycastHit floor) < 8f)
             {
-                silhouette = entities.GetComponentData<AgentSilhouette>(agent).Index;
-                look = entities.GetComponentData<AgentLook>(agent).Value;
+                point = floor.point;
             }
 
-            if (!_meshes.TryGetValue(silhouette, out Mesh mesh))
+            _order = point;
+            _orderUntil = Time.time + OrderTime;
+            bool any = false;
+            foreach (Shade shade in _shades)
             {
-                mesh = _meshes[silhouette] = _looks.BuildOne(all, silhouette);
+                if (shade.Stage != Stage.Hunting)
+                {
+                    continue;
+                }
+
+                any = true;
+                if (Flat(shade.Feet - point) > OrderRadius)
+                {
+                    Release(shade); // Deja al que perseguía.
+                }
             }
 
-            return mesh;
+            if (any)
+            {
+                InkFx.Instance.Enso(point, 2.6f, 0.9f, 0.24f, InkFx.ShadowViolet, 0.25f, 0.5f, 0.4f);
+                PrestigeFx.Wisps(point + Vector3.up * 2.2f, 4, 0.3f, Vector3.up * 0.8f, 0.4f, 0.8f, 0.6f);
+            }
         }
 
-        private bool FindModel()
+        public void Tick(Arsenal arsenal)
         {
-            if (_profile != null)
-            {
-                return true;
-            }
-
-            var bootstrap = Object.FindAnyObjectByType<CrowdSimulationBootstrap>();
-            CrowdRenderConfig config = bootstrap != null ? bootstrap.RenderConfig : null;
-            if (config == null || !config.UsesAnimatedModel)
-            {
-                return false;
-            }
-
-            _profile = config.AnimationProfile;
-            Material source = _profile.HasNearLevel ? _profile.NearMaterial : _profile.Material;
-            _looks = config.UsesWardrobe ? bootstrap.Looks : null;
-            _material = new Material(_looks != null ? _looks.Colorize(source) : source) { name = "Sombra levantada" };
-            // SetVector: valores tal cual, por encima de 1, para que brillen y se distingan de los vivos y de los cuerpos negros.
-            _material.SetVector("_BaseColor", new Vector4(0.6f, 0.25f, 1.7f, 1f));
-            _material.SetVector("_EmissionColor", new Vector4(0.16f, 0.03f, 0.6f, 0f));
-            return true;
-        }
-
-        public void Tick()
-        {
+            _eye = arsenal.View.Eye.position;
             int seeks = 0;
             for (int i = _shades.Count - 1; i >= 0; i--)
             {
@@ -150,27 +157,29 @@ namespace GranVia.Gameplay
                 switch (shade.Stage)
                 {
                     case Stage.Waiting when shade.Clock >= Wait:
-                        Build(shade);
+                        Build(arsenal, shade);
                         Enter(shade, Stage.Rising);
                         break;
 
                     case Stage.Rising:
-                        // La caída, al revés.
-                        Pose(shade, DeathPhase(shade.Clip, 1f - shade.Clock / RiseTime), 1f);
-                        if (shade.Clock >= RiseTime)
+                        // La caída, al revés. El gigante crece mientras se levanta.
+                        float up = Mathf.Clamp01(shade.Clock / RiseTime);
+                        Pose(shade, CrowdDouble.Cast.FallPhase(shade.Clip, 1f - up), 1f, shade.Giant ? Mathf.Lerp(shade.Person.Scale, shade.Scale, Mathf.SmoothStep(0f, 1f, up)) : shade.Scale);
+                        if (up >= 1f)
                         {
                             Enter(shade, Stage.Hunting);
+                            shade.Trail.Emitting = true;
                         }
 
                         break;
 
                     case Stage.Hunting:
-                        Hunt(shade, ref seeks);
+                        Hunt(arsenal, shade, ref seeks);
                         break;
 
                     case Stage.Falling:
                         float down = shade.Clock / FallTime;
-                        Pose(shade, DeathPhase(shade.Clip, down), 1f - Mathf.Clamp01((down - 0.6f) / 0.4f));
+                        Pose(shade, CrowdDouble.Cast.FallPhase(shade.Clip, down), 1f - Mathf.Clamp01((down - 0.45f) / 0.55f), shade.Scale);
                         if (down >= 1f)
                         {
                             Remove(shade);
@@ -188,12 +197,18 @@ namespace GranVia.Gameplay
             shade.Clock = 0f;
         }
 
-        private void Hunt(Shade shade, ref int seeks)
+        private void Hunt(Arsenal arsenal, Shade shade, ref int seeks)
         {
-            if (shade.Kills >= Mathf.RoundToInt(Prestige.Values.RisenKills) || shade.Life > MaxLife)
+            int most = shade.Giant ? GiantStomps : Mathf.RoundToInt(Prestige.Values.RisenKills);
+            if (shade.Kills >= most || shade.Life > MaxLife)
             {
                 Release(shade);
                 Enter(shade, Stage.Falling);
+                shade.Trail.Emitting = false;
+                // Se deshace en humo y tinta.
+                Vector3 middle = shade.Feet + Vector3.up * shade.Scale;
+                PrestigeFx.Wisps(middle, shade.Giant ? 14 : 4, 0.35f * shade.Scale, Vector3.up * 1.2f, 0.32f * shade.Scale, 0.8f, 0.5f);
+                InkFx.Instance.Splash(middle, Vector3.up, shade.Giant ? 24 : 6, new Vector2(2f, 6f), new Vector2(0.04f, 0.1f) * Mathf.Sqrt(shade.Scale), InkFx.Ink, 0.9f);
                 return;
             }
 
@@ -210,39 +225,83 @@ namespace GranVia.Gameplay
                     }
                 }
 
-                Pose(shade, Mathf.Repeat(shade.Walked / _profile.CycleDistance, 1f), 1f);
+                Pose(shade, _cast.WalkPhase(shade.Walked / shade.Scale), 1f, shade.Scale);
                 return;
             }
 
             Vector3 to = (Vector3)prey - shade.Feet;
             var flat = new Vector3(to.x, 0f, to.z);
             float distance = flat.magnitude;
-            if (distance <= Touch)
+            float touch = shade.Giant ? GiantTouch : Touch;
+            if (distance <= touch)
             {
-                Vector3 push = flat.normalized;
-                if (shade.Rest <= 0f && CrowdCommands.KillWithImpact(shade.Prey, (Vector3)prey + Vector3.up * 1.2f, push * 4.5f + Vector3.up, massive: true))
+                if (shade.Rest <= 0f)
                 {
-                    LabBolt.Hit((Vector3)prey + Vector3.up * 1.2f, 0.6f);
-                    shade.Kills++;
-                    shade.Rest = RestAfterKill;
-                    _taken++;
-                    Release(shade);
+                    Strike(arsenal, shade, prey, distance > 0.01f ? flat / distance : shade.Heading);
                 }
             }
             else
             {
-                float step = Mathf.Min(distance - Touch * 0.8f, Prestige.Values.RisenSpeed * Time.deltaTime);
+                float speed = Prestige.Values.RisenSpeed * (Ordered && distance > 4f ? OrderRush : 1f);
+                float step = Mathf.Min(distance - touch * 0.8f, speed * Time.deltaTime);
                 shade.Heading = Vector3.Slerp(shade.Heading, flat / distance, 1f - Mathf.Exp(-12f * Time.deltaTime));
                 shade.Feet += flat / distance * step + Vector3.up * (to.y * Mathf.Clamp01(step / distance));
                 shade.Walked += step;
             }
 
-            Pose(shade, Mathf.Repeat(shade.Walked / _profile.CycleDistance, 1f), 1f);
+            Pose(shade, _cast.WalkPhase(shade.Walked / shade.Scale), 1f, shade.Scale);
+        }
+
+        private void Strike(Arsenal arsenal, Shade shade, Vector3 prey, Vector3 push)
+        {
+            if (!shade.Giant)
+            {
+                if (CrowdCommands.KillWithImpact(shade.Prey, prey + Vector3.up * 1.2f, push * 4.5f + Vector3.up, massive: true))
+                {
+                    LabBolt.Hit(prey + Vector3.up * 1.2f, 0.6f);
+                    shade.Kills++;
+                    shade.Rest = RestAfterKill;
+                    _taken++;
+                    Release(shade);
+                }
+
+                return;
+            }
+
+            // El pisotón: los de alrededor saltan hacia fuera.
+            Vector3 foot = shade.Feet + push * 1.1f;
+            CrowdCommands.CollectNearestAgents(foot, GiantStomp, _near);
+            int crushed = 0;
+            foreach (CrowdCommands.NearAgent near in _near)
+            {
+                Vector3 away = Vector3.ProjectOnPlane((Vector3)near.Position - shade.Feet, Vector3.up).normalized;
+                if (CrowdCommands.KillWithImpact(near.Agent, (Vector3)near.Position + Vector3.up, away * 6f + Vector3.up * 4.5f, massive: true) && ++crushed >= GiantKills)
+                {
+                    break;
+                }
+            }
+
+            _taken += crushed;
+            shade.Kills++;
+            shade.Rest = GiantRest;
+            Release(shade);
+            float far = Vector3.Distance(arsenal.View.Eye.position, foot);
+            InkFx.Instance.Enso(foot, 0.5f, GiantStomp * 1.15f, 0.32f, InkFx.ShadowViolet, 0.14f, 0.05f, 0.35f);
+            InkFx.Instance.Splash(foot + Vector3.up * 0.2f, Vector3.up, 14, new Vector2(3f, 7f), new Vector2(0.05f, 0.13f), InkFx.Ink, 1f);
+            PrestigeFx.Wisps(foot + Vector3.up * 1.6f, 4, 0.9f, Vector3.up, 0.4f, 0.7f, 0.45f);
+            arsenal.Sounds.BodyImpact(far);
+            arsenal.Player.AddShake(Mathf.Clamp(1.6f / Mathf.Max(3f, far), 0.02f, 0.4f));
         }
 
         private bool Seek(Shade shade)
         {
-            CrowdCommands.CollectNearestAgents(shade.Feet, SeekRadius, _near);
+            // Mandados, buscan alrededor de donde pegó el rayo; si allí ya no queda nadie, cada uno a lo suyo.
+            return (Ordered && Seek(shade, _order, OrderRadius)) || Seek(shade, shade.Feet, SeekRadius);
+        }
+
+        private bool Seek(Shade shade, Vector3 around, float radius)
+        {
+            CrowdCommands.CollectNearestAgents(around, radius, _near);
             int looked = 0;
             foreach (CrowdCommands.NearAgent near in _near)
             {
@@ -256,7 +315,7 @@ namespace GranVia.Gameplay
                     break;
                 }
 
-                if (PlagueChain.Clear(shade.Feet + Vector3.up, (Vector3)near.Position + Vector3.up))
+                if (PlagueChain.Clear(shade.Feet + Vector3.up * 1.6f, (Vector3)near.Position + Vector3.up * 1.6f))
                 {
                     shade.Prey = near.Agent;
                     _hunted.Add(near.Agent);
@@ -276,41 +335,42 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>Ver el shader: 0..1 andando; cada caída, 1 + 2 · caída + lo que lleva.</summary>
-        private static float DeathPhase(int clip, float progress) => 1f + 2f * clip + Mathf.Clamp(progress, 0f, 0.999f);
-
-        private void Build(Shade shade)
+        private void Build(Arsenal arsenal, Shade shade)
         {
-            var body = new GameObject("Levantado");
-            body.AddComponent<MeshFilter>().sharedMesh = shade.Mesh;
-            shade.Renderer = body.AddComponent<MeshRenderer>();
-            shade.Renderer.sharedMaterial = _material;
-            shade.Body = body.transform;
-            LabBolt.Hit(shade.Feet + Vector3.up * 0.5f, 0.9f);
-            InkFx.Instance?.Enso(shade.Feet, 0.2f, 0.9f, 0.22f, InkFx.ShadowViolet, 0.25f, 0.3f, 0.4f);
+            shade.Double = _cast.Build(shade.Person);
+            shade.Double.Body.position = shade.Feet;
+            var back = new GameObject("Estela").transform; // A la espalda, a la altura del pecho.
+            back.SetParent(shade.Double.Body, false);
+            back.localPosition = new Vector3(0f, 1.25f, -0.15f);
+            shade.Trail = PrestigeFx.AddTrail(back, shade.Giant ? 0.5f : 0.2f, shade.Giant ? 0.5f : 0.35f, 0.8f);
+            shade.Trail.Emitting = false;
+
+            float size = shade.Giant ? 2.2f : 1f;
+            LabBolt.Hit(shade.Feet + Vector3.up * 0.5f, 0.9f * size);
+            InkFx ink = InkFx.Instance;
+            ink.Enso(shade.Feet, 0.2f, 0.9f * size, 0.22f * size, InkFx.ShadowViolet, 0.25f, 0.3f, 0.4f);
+            ink.Splash(shade.Feet + Vector3.up * 0.1f, Vector3.up, shade.Giant ? 26 : 6, new Vector2(2f, 5f) * Mathf.Sqrt(size), new Vector2(0.04f, 0.1f) * Mathf.Sqrt(size), InkFx.Ink, 0.7f);
+            PrestigeFx.Wisps(shade.Feet + Vector3.up * size, shade.Giant ? 12 : 3, 0.35f * size, Vector3.up * 1.5f, 0.32f * size, 0.8f, 0.5f);
+            if (shade.Giant)
+            {
+                ink.Smoke(shade.Feet + Vector3.up * 0.8f, 4, 0.8f, new Vector2(0.7f, 1.3f), new Vector2(0.5f, 0.8f), Vector3.up * 1.6f, InkFx.Hex(0x6A54B0));
+                arsenal.Sounds.SmallBlast(Vector3.Distance(arsenal.View.Eye.position, shade.Feet));
+            }
         }
 
-        private void Pose(Shade shade, float phase, float fade)
-        {
-            if (shade.Body == null)
-            {
-                return;
-            }
+        private static float Flat(Vector3 offset) => new Vector2(offset.x, offset.z).magnitude;
 
-            shade.Body.SetPositionAndRotation(shade.Feet, Quaternion.LookRotation(shade.Heading));
-            _block ??= new MaterialPropertyBlock();
-            _block.SetFloat(PhaseId, phase);
-            _block.SetFloat(FadeId, fade);
-            _block.SetFloat(LookId, shade.Look);
-            shade.Renderer.SetPropertyBlock(_block);
+        private void Pose(Shade shade, float phase, float fade, float scale)
+        {
+            // Pegado a la cara taparía media pantalla: se deshace.
+            float close = Flat(shade.Feet - _eye) / Mathf.Max(1f, scale * 0.75f);
+            shade.Double.Pose(shade.Feet, Quaternion.LookRotation(shade.Heading), scale, phase, Mathf.Min(fade, Mathf.Clamp01((close - 0.9f) / 1.1f)));
         }
 
         private static void Remove(Shade shade)
         {
-            if (shade.Body != null)
-            {
-                Object.Destroy(shade.Body.gameObject);
-            }
+            shade.Trail?.Release();
+            shade.Double?.Remove();
         }
     }
 }

@@ -47,7 +47,7 @@ namespace GranVia.Gameplay
             ? _bullet
             : _bullet = Spindle("Bala", 7, (-0.17f, 0f), (-0.17f, 0.07f), (-0.13f, 0.07f), (-0.12f, 0.055f), (-0.1f, 0.068f), (0.04f, 0.066f), (0.13f, 0.042f), (0.19f, 0f));
 
-        private static Mesh Spindle(string name, int sides, params (float z, float r)[] rings)
+        internal static Mesh Spindle(string name, int sides, params (float z, float r)[] rings)
         {
             var vertices = new List<Vector3>();
             var triangles = new List<int>();

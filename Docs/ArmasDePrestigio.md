@@ -26,7 +26,9 @@ faltan la pantalla de elección y que salgan en el árbol. Sustituyen a las tres
 | Lanzagranadas (La séptima trompeta) | Disparar: una de cada cuatro es el agujero negro; las que le tires dentro lo agrandan |
 | Lanzagranadas (Traca) | Disparar a lo largo de la calle |
 | Lanzagranadas (Tú la llevas) | Darle a alguien que esté entre la gente |
-| Báculo | Lanzar el rayo: se levantan en violeta |
+| Báculo (Los que vuelven) | Lanzar el rayo: se levantan en violeta y van adonde apuntes después |
+| Báculo (Tierra, trágame) | Apuntar a un grupo y clic |
+| Báculo (Mover los hilos) | Mantener el clic sobre un grupo, mover la mirada y soltar |
 | Minigun | Clic mantenido 3 segundos |
 
 Muertos por minuto que dio una prueba automática corta, de 10 a 45 segundos, con el arma recién comprada y sin más mejoras.
@@ -58,7 +60,8 @@ Vamos arma por arma: se mejora la que había y se inventa otra distinta, solo en
 | Metralleta | El coro: otras metralletas disparan contigo | De boca en boca: cada bala salta de uno a otro | Reguero de pólvora: barres, sueltas y explota | Para probar |
 | Motosierra | Sin frenos: la sierra tira de ti | Abrir en canal: una sierra enorme parte la calle | De tal palo: los cortados sueltan astillas que matan | Para probar |
 | Lanzagranadas | La séptima trompeta: un agujero negro se traga a la gente | Traca: la granada va a botes y explota en cada uno | Tú la llevas: se pasan una bomba y explotan todos | Para probar |
-| Las demás | La de abajo | Por hacer | | |
+| Báculo | Los que vuelven: los muertos se levantan y te obedecen | Tierra, trágame: un pozo con manos se lleva a la gente | Mover los hilos: cuelgas a un grupo y lo usas de maza | Para probar |
+| Guadaña, minigun | La de abajo | Por hacer | | |
 
 Prueba automática de 12 segundos, muertos por minuto (cambia bastante de una pasada a otra):
 
@@ -153,6 +156,34 @@ gordo. En las paredes rebota.
 
 **Tú la llevas:** al que le das se le pone una bomba encima y la va pasando al de al lado, hasta ocho. A los 2,2 segundos explotan uno tras otro. Con
 el árbol lleno es la que más pesa: en una de las dos pasadas se quedó en unos 32 fotogramas por segundo durante seis segundos.
+
+**Ojo con las tablas de arriba:** el reloj de la prueba empezaba al elegir la habilidad y no al atacar, unos 2,5 segundos antes. En la del
+lanzagranadas, las tres habilidades matan en realidad cerca de un 20 % más de lo que pone, y «Sin habilidad» está bien. En las de las otras armas
+puede pasar lo mismo. Está arreglado desde el báculo; las anteriores no se han repetido.
+
+### Báculo
+
+| Báculo, prueba automática de 12 segundos, dos pasadas (muertos por minuto) | Recién comprado | Árbol lleno |
+|---|---|---|
+| Sin habilidad | 669 - 670 | 4.529 - 4.789 |
+| Los que vuelven | 1.862 - 1.873 | 5.371 - 5.627 |
+| Tierra, trágame | 2.295 - 2.430 | 4.937 - 5.119 |
+| Mover los hilos | 1.475 - 1.494 | 4.314 - 4.598 |
+
+Con el árbol lleno las tres se notan poco en muertos, porque el báculo solo ya mata muchísimo. Mover los hilos se queda igual o algo por debajo.
+
+**Los que vuelven, lo que cambia:** la horda obedece: donde pega el rayo, allá van durante 4 segundos. Uno de cada diez se levanta gigante (2,3 veces
+más alto) y da cinco pisotones de hasta 6 muertos. Dejan estela de humo, se deshacen en tinta al caer y se vuelven transparentes si se te ponen
+delante de la cara.
+
+**Tierra, trágame:** donde apuntas se abre un pozo de tinta de 4,2 m durante 2,4 segundos. Atrae a los de alrededor, y salen manos de hueso que los
+agarran por la cabeza y se los llevan. Al cerrarse sale una mano enorme y se lleva hasta 25 más. No deja cuerpos. Hay dos pozos a la vez, y nunca se
+abre a menos de 7 m de ti. Con Magia ampliada son más pozos, más grandes, y se llevan a más. Es la que menos pesa de las tres.
+
+**Mover los hilos:** el clic cuelga a 7 de hilos de tinta. Mientras lo mantienes (3,5 segundos como mucho) dan vueltas donde miras y matan a los que
+tocan; al soltar salen lanzados y revientan. Con Magia ampliada cuelgan más y sueltan el rayo encadenado desde donde están. La prueba automática no
+mueve la mirada como una persona, así que a mano debería matar más.
+
 ## Cómo se ven: el modelo con prestigio
 
 Con la habilidad puesta, su arma lleva adornos encima del modelo de siempre y el acero más oscuro. Al quitarla, vuelve a ser la normal.

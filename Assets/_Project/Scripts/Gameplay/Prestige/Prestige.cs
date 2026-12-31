@@ -26,6 +26,8 @@ namespace GranVia.Gameplay
         Splinter, // Motosierra, la tercera.
         Traca, // Lanzagranadas, la segunda.
         Tag, // Lanzagranadas, la tercera.
+        Abyss, // Báculo, la segunda.
+        Strings, // Báculo, la tercera.
     }
 
     /// <summary>
@@ -41,7 +43,8 @@ namespace GranVia.Gameplay
             PrestigeSkill.None, PrestigeSkill.Visit, PrestigeSkill.Daggers, PrestigeSkill.Pattern, PrestigeSkill.Sentence, PrestigeSkill.Wander,
             PrestigeSkill.Downpour, PrestigeSkill.Choir, PrestigeSkill.Rumor, PrestigeSkill.Powder,
             PrestigeSkill.NoBrakes, PrestigeSkill.Canal, PrestigeSkill.Splinter, PrestigeSkill.FullMoon,
-            PrestigeSkill.Trumpet, PrestigeSkill.Traca, PrestigeSkill.Tag, PrestigeSkill.Risen, PrestigeSkill.Amen,
+            PrestigeSkill.Trumpet, PrestigeSkill.Traca, PrestigeSkill.Tag, PrestigeSkill.Risen, PrestigeSkill.Abyss, PrestigeSkill.Strings,
+            PrestigeSkill.Amen,
         };
 
         public static PrestigeSkill Next(PrestigeSkill skill) => Order[(System.Array.IndexOf(Order, skill) + 1) % Order.Length];
@@ -161,6 +164,22 @@ namespace GranVia.Gameplay
             public float RisenKills = 3f;
             public float RisenMax = 40f;
             public float RisenSpeed = 6.5f;
+            public float RisenGiant = 10f; // Uno de cada tantos se levanta gigante.
+
+            // Tierra, trágame.
+            public float AbyssRadius = 4.2f;
+            public float AbyssPull = 4f; // Metros de más desde donde atrae.
+            public float AbyssTime = 2.4f;
+            public float AbyssRate = 9f; // A cuántos se llevan las manos por segundo.
+            public float AbyssGiant = 25f; // A cuántos se lleva la mano grande.
+            public float AbyssMax = 2f; // Pozos a la vez.
+
+            // Mover los hilos.
+            public float StringsMax = 7f;
+            public float StringsTime = 3.5f;
+            public float StringsRadius = 2.5f; // Del corro que hacen.
+            public float StringsSpin = 300f; // Grados por segundo.
+            public float StringsBlast = 2.2f;
 
             // Amén.
             public float AmenWarm = 3f;
@@ -197,7 +216,7 @@ namespace GranVia.Gameplay
             PrestigeSkill.NoBrakes or PrestigeSkill.Canal or PrestigeSkill.Splinter => (WeaponId.Chainsaw, UpgradeStat.Chainsaw),
             PrestigeSkill.FullMoon => (WeaponId.Scythe, UpgradeStat.ScytheRadius),
             PrestigeSkill.Trumpet or PrestigeSkill.Traca or PrestigeSkill.Tag => (WeaponId.Launcher, UpgradeStat.Launcher),
-            PrestigeSkill.Risen => (WeaponId.Lab, UpgradeStat.PlagueStaff),
+            PrestigeSkill.Risen or PrestigeSkill.Abyss or PrestigeSkill.Strings => (WeaponId.Lab, UpgradeStat.PlagueStaff),
             PrestigeSkill.Amen => (WeaponId.Minigun, UpgradeStat.Minigun),
             _ => (WeaponId.None, default),
         };
@@ -221,6 +240,8 @@ namespace GranVia.Gameplay
             PrestigeSkill.Traca => "Traca",
             PrestigeSkill.Tag => "Tú la llevas",
             PrestigeSkill.Risen => "Los que vuelven",
+            PrestigeSkill.Abyss => "Tierra, trágame",
+            PrestigeSkill.Strings => "Mover los hilos",
             PrestigeSkill.Amen => "Amén",
             _ => "Ninguna",
         };
@@ -233,7 +254,7 @@ namespace GranVia.Gameplay
             PrestigeSkill.NoBrakes or PrestigeSkill.Canal or PrestigeSkill.Splinter => "Motosierra",
             PrestigeSkill.FullMoon => "Guadaña",
             PrestigeSkill.Trumpet or PrestigeSkill.Traca or PrestigeSkill.Tag => "Lanzagranadas",
-            PrestigeSkill.Risen => "Báculo",
+            PrestigeSkill.Risen or PrestigeSkill.Abyss or PrestigeSkill.Strings => "Báculo",
             PrestigeSkill.Amen => "Minigun",
             _ => "Sin habilidad",
         };
@@ -257,7 +278,9 @@ namespace GranVia.Gameplay
             PrestigeSkill.Trumpet => "Dispara: una de cada cuatro granadas abre un agujero negro. Las que le tires dentro lo agrandan.",
             PrestigeSkill.Traca => "Dispara a lo largo de la calle: la granada va a botes, explota en cada uno y el último es el más gordo.",
             PrestigeSkill.Tag => "Dale a uno entre la gente: se van pasando la bomba y, al acabarse la mecha, explotan todos.",
-            PrestigeSkill.Risen => "Lanza el rayo: los que mata se levantan y matan por ti.",
+            PrestigeSkill.Risen => "Lanza el rayo: los que mata se levantan y van adonde apuntes después. Uno de cada diez se levanta gigante.",
+            PrestigeSkill.Abyss => "Apunta a la gente: se abre un pozo, salen manos y se los llevan. Al cerrarse sale la grande.",
+            PrestigeSkill.Strings => "Mantén el clic sobre un grupo: los cuelgas y los usas de maza con la mirada. Suelta y salen lanzados.",
             PrestigeSkill.Amen => "Mantén el clic 3 segundos: las balas se vuelven un rayo.",
             _ => "Las armas, como siempre.",
         };

@@ -301,7 +301,7 @@ namespace GranVia.Gameplay
                     else if (parts[1] == "informe")
                     {
                         PrestigeRunner runner = PrestigeRunner.Instance;
-                        Log($"prestigio {Prestige.Name(Prestige.Current)} {(parts.Length > 2 ? parts[2] : string.Empty)}: {runner.Kills} muertos, {runner.PerMinute:0}/min, {runner.MostAtOnce} en un fotograma como mucho. {runner.Status()}");
+                        Log($"prestigio {Prestige.Name(Prestige.Current)} {(parts.Length > 2 ? parts[2] : string.Empty)}: {runner.Kills} muertos, {runner.PerMinute:0}/min, {runner.MostAtOnce} en un fotograma como mucho. Arma: {Arsenal.Instance.Current}. {runner.Status()}");
                     }
                     else
                     {
@@ -2196,6 +2196,7 @@ namespace GranVia.Gameplay
         /// <summary>Usa sin parar el arma de la mano (con Sentencia, su Q), girando poco a poco. No espera a acabar.</summary>
         private static IEnumerator PrestigeAttack(float seconds, float turn)
         {
+            PrestigeRunner.Instance.ResetCount(); // Se mide desde el primer ataque: si no, la espera de antes baja los «por minuto».
             var attacker = FindAnyObjectByType<FirstPersonPlayer>();
             float end = Time.unscaledTime + seconds;
             float next = 0f;
