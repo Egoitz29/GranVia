@@ -66,6 +66,9 @@ namespace GranVia.Gameplay
             _takes.Play(FireTake, 0f, null, _takes.Is(WeaponTakes.Draw) ? 0.09f : 0.03f);
         }
 
+        /// <summary>0..1: la energía que le queda al cristal del último rayo.</summary>
+        public float Energy => _energy;
+
         /// <summary>El cristal da un latido (cada salto de la cadena).</summary>
         public void Pulse(float energy) => _energy = Mathf.Max(_energy, energy);
 

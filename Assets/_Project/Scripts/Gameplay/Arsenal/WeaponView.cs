@@ -35,6 +35,7 @@ namespace GranVia.Gameplay
         private MinigunRig _minigun;
         private LauncherRig _launcher;
         private PlagueRig _plague;
+        private PrestigeDress _dress;
 
         private WeaponId _shown = WeaponId.None;
         private WeaponId _wanted = WeaponId.None;
@@ -179,8 +180,19 @@ namespace GranVia.Gameplay
                 rig.Holder.gameObject.SetActive(false);
             }
 
+            _dress = new PrestigeDress(this, _backwards == true);
             return true;
         }
+
+        /// <summary>El arma que se lleva en la mano con ese nombre; el báculo es la del laboratorio. Null si no es ninguna.</summary>
+        internal WeaponRig RigOf(WeaponId weapon) => _inHand.TryGetValue(weapon == WeaponId.Lab ? WeaponId.Plague : weapon, out WeaponRig rig) ? rig : null;
+
+        /// <summary>El FBX del que ha salido un arma, con todo en reposo.</summary>
+        internal GameObject ModelOf(WeaponRig rig) =>
+            Resources.Load<GameObject>(rig is GunRig gun && gun.Animated ? AnimatedPath(rig.Name) : ModelPath(rig.Name));
+
+        /// <summary>El material que comparten todas las piezas que lo llevan, por su nombre en Blender; null si aún no lo lleva ninguna.</summary>
+        internal Material SharedMaterial(string name) => _madeMaterials.TryGetValue(name, out Material material) ? material : null;
 
         /// <summary>Saca las piezas del FBX de un arma a un objeto propio, con los materiales del juego.</summary>
         private (Transform, Dictionary<string, WeaponPart>) Unpack(string weapon, GameObject prefab, int layer)
@@ -290,7 +302,7 @@ namespace GranVia.Gameplay
         }
 
         /// <summary>Los materiales se comparten entre todas las armas: uno por nombre de material del FBX.</summary>
-        private void SetupMaterials(GameObject model)
+        internal void SetupMaterials(GameObject model)
         {
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
             {
@@ -325,6 +337,7 @@ namespace GranVia.Gameplay
 
         private void OnDestroy()
         {
+            _dress?.Dispose();
             foreach (WeaponRig rig in _rigs)
             {
                 rig.Dispose();
@@ -374,6 +387,7 @@ namespace GranVia.Gameplay
             _kickRoll.Hit(UnityEngine.Random.Range(-1f, 1f) * roll * strength, speed, roll * 2f);
             _kickYaw.Hit(UnityEngine.Random.Range(-1f, 1f) * yaw * strength, speed, yaw * 2f);
             gun?.Fired();
+            _dress?.Shot(RigOf(_shown));
         }
 
         public void Reload(float duration) => ShownGun()?.Reload(duration);
@@ -532,6 +546,8 @@ namespace GranVia.Gameplay
             {
                 rig.Tick(deltaTime);
             }
+
+            _dress.Step(deltaTime);
         }
 
         private void UpdateRaise(float deltaTime)

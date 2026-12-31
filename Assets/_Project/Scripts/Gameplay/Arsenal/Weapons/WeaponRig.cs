@@ -76,6 +76,9 @@ namespace GranVia.Gameplay
             return _parts.TryGetValue(key, out WeaponPart part) ? part : null;
         }
 
+        /// <summary>Una pieza del FBX por su nombre completo; null si no está.</summary>
+        internal Transform Piece(string name) => _parts.TryGetValue(name, out WeaponPart part) ? part.Transform : null;
+
         protected Vector3 MarkerPosition(string suffix)
         {
             WeaponPart part = Part(suffix);
