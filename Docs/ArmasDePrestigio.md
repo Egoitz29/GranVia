@@ -153,6 +153,22 @@ gordo. En las paredes rebota.
 
 **Tú la llevas:** al que le das se le pone una bomba encima y la va pasando al de al lado, hasta ocho. A los 2,2 segundos explotan uno tras otro. Con
 el árbol lleno es la que más pesa: en una de las dos pasadas se quedó en unos 32 fotogramas por segundo durante seis segundos.
+## Cómo se ven: el modelo con prestigio
+
+Con la habilidad puesta, su arma lleva adornos encima del modelo de siempre y el acero más oscuro. Al quitarla, vuelve a ser la normal.
+
+| Arma | Lo que lleva | Lo que se mueve |
+|---|---|---|
+| Cuchillo | Seis dagas de sombra en la guarda, garras y cuernos, lomo de sierra, filo y grietas morados, y una calavera con cresta de llamas en el pomo | Las dagas salen con la puñalada y vuelven a brotar. Cuelga una daga pequeña |
+| Pistola | Una gárgola con alas que muerde el cañón, su espinazo y su cola por la corredera, tintero, gotas y un ojo detrás | Aletea con cada disparo y el ojo mira a los lados |
+| Metralleta | Tres calaveras encapuchadas, un abanico de tubos de órgano, vidrieras y un pentagrama en la culata | Canta una con cada bala, por turnos. Tintinea una campana |
+| Motosierra | Seis escapes con fuego, dos bombonas, dientes de sombra en la cadena, colmillos, velocímetro y un toro con la cresta en llamas | La aguja, las luces y las llamas siguen al motor. El toro tiembla y cuelgan unos dados |
+| Guadaña | Filo morado, vértebras y costillas en el lomo, luna llena, otra hoja por detrás y las fases de la luna en el mango | El filo se enciende con el tajo. Se balancean una luna y un jirón de tela |
+| Lanzagranadas | Campana y pistones de trompeta, un agujero negro en el cajón, una calavera con alas y nimbo, y un portal detrás | Se hunden los pistones, aletea la calavera y se enciende un sello por granada, hasta siete |
+| Báculo | Corona y ojos en llamas, garra de cuatro dedos, cinco ánimas, manos que se alzan y un manto roto | Las ánimas y las esquirlas dan vueltas, más deprisa con el rayo. Cuelgan dos cabezas |
+| Minigun | Dos aureolas, manos que rezan, cinco cirios, vidrieras y un cristal entre garras de hueso | Las aureolas giran con los cañones, una al revés. Tiemblan las llamas y se balancea un rosario |
+
+Las piezas las hace `Tools/Blender/create_arsenal_prestigio.py` (`<Arma>Prestige.fbx`) y las cuelga y mueve `PrestigeDress.cs`; las que se llaman `Cuelga...` se balancean solas. Los modelos básicos no se tocan.
 
 ## Cómo funciona
 

@@ -120,7 +120,10 @@ namespace GranVia.Gameplay
             _glow.SetColor("_EmissionColor", new Color(2.6f, 0.3f, 0.07f) * (Heat * Heat));
             foreach (Renderer renderer in barrels.Transform.GetComponentsInChildren<Renderer>())
             {
-                renderer.SetPropertyBlock(Heat > 0f ? _glow : null);
+                if (!renderer.name.Contains(PrestigeDress.Mark)) // Los adornos de prestigio ya brillan por su cuenta.
+                {
+                    renderer.SetPropertyBlock(Heat > 0f ? _glow : null);
+                }
             }
         }
 

@@ -281,6 +281,19 @@ namespace GranVia.Gameplay
             }
         }
 
+        /// <summary>Lo que se le cuelga (los adornos de prestigio) también se corta al entrar en un cuerpo. Con <paramref name="on"/> en false, deja de ser suyo.</summary>
+        internal void Cover(Renderer renderer, bool on)
+        {
+            if (on)
+            {
+                _blade.Add(renderer);
+            }
+            else
+            {
+                _blade.Remove(renderer);
+            }
+        }
+
         /// <summary>
         /// Las armas se pintan encima de todo, así que la hoja clavada se vería entera por delante del cuerpo: el
         /// shader recorta lo que pasa del plano de la herida.

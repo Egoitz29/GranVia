@@ -103,6 +103,28 @@ namespace GranVia.Gameplay
                     Set(material, Kind.Plain, new Color(0.3f, 0.16f, 0.55f), Color.white, 0f, 0.3f, 0f, 0f);
                     material.SetColor("_EmissionColor", new Color(1.3f, 0.75f, 2.6f));
                     break;
+                case "ToonDarkSteel": // El acero de las armas con su habilidad de prestigio puesta (PrestigeDress).
+                case "DarkSteel":
+                    Set(material, Kind.Plain, new Color(0.18f, 0.175f, 0.24f), Color.white, 0f, 0.35f, 0f, 0f);
+                    break;
+                case "ToonDarkSteelWorn":
+                case "DarkSteelWorn":
+                    Set(material, Kind.Plain, new Color(0.34f, 0.345f, 0.43f), Color.white, 0f, 0.35f, 0f, 0f);
+                    break;
+                case "ToonVioletGlow": // Las brasas violetas de los adornos de prestigio y su centro, casi blanco: PrestigeDress las hace latir.
+                case "VioletGlow":
+                    Set(material, Kind.Plain, new Color(0.5f, 0.3f, 0.95f), Color.white, 0f, 0.1f, 0f, 0f);
+                    material.SetColor("_EmissionColor", new Color(0.17f, 0.07f, 0.62f));
+                    break;
+                case "ToonVioletCore":
+                case "VioletCore":
+                    Set(material, Kind.Plain, new Color(0.86f, 0.8f, 1f), Color.white, 0f, 0.1f, 0f, 0f);
+                    material.SetColor("_EmissionColor", new Color(0.42f, 0.34f, 0.62f));
+                    break;
+                case "ToonVioletSteel": // Acero ahumado, entre negro y morado.
+                case "VioletSteel":
+                    Set(material, Kind.Plain, new Color(0.2f, 0.16f, 0.3f), Color.white, 0f, 0.35f, 0f, 0f);
+                    break;
                 case "ToonHole":
                     Set(material, Kind.Plain, new Color(0.07f, 0.06f, 0.09f), Color.white, 0f, 0f, 0f, 0f);
                     break;
