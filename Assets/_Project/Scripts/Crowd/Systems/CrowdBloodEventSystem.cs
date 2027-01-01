@@ -113,6 +113,7 @@ namespace GranVia.Crowd
             _deadQuery = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform>()
                 .WithAllRW<AgentDeath>()
+                .WithNone<AgentLimp>() // Los que lleva un agujero negro aún no han muerto.
                 .Build(this);
             _events = new NativeList<CrowdBloodEvent>(256, Allocator.Persistent);
             _ready = new NativeList<CrowdBloodEvent>(256, Allocator.Persistent);

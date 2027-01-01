@@ -69,6 +69,9 @@ namespace GranVia.Gameplay
         /// <summary>0..1: la energía que le queda al cristal del último rayo.</summary>
         public float Energy => _energy;
 
+        /// <summary>Con el cristal encendido: al sacarlo, desde que la mano izquierda abre los dedos.</summary>
+        public bool Awake => _awake >= 1f;
+
         /// <summary>El cristal da un latido (cada salto de la cadena).</summary>
         public void Pulse(float energy) => _energy = Mathf.Max(_energy, energy);
 

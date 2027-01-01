@@ -229,6 +229,9 @@ namespace GranVia.Gameplay
         public static bool PadAccept => Down(Gamepad.current?.buttonSouth);
         public static bool PadAcceptHeld => Holding(Gamepad.current?.buttonSouth);
 
+        /// <summary>En el menú del árbol: pasar de pestaña.</summary>
+        public static bool TabPressed => Down(Keyboard.current?.pKey) || Down(Gamepad.current?.leftShoulder) || Down(Gamepad.current?.rightShoulder);
+
         /// <summary>En el árbol: centrar la vista, moverla y acercarla.</summary>
         public static bool PadCenter => Down(Gamepad.current?.buttonWest);
         public static Vector2 PadPan => Gamepad.current != null ? Gamepad.current.rightStick.ReadValue() : Vector2.zero;

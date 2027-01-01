@@ -262,6 +262,16 @@ namespace GranVia.Crowd
             /// <summary>Escena de física en la que está su muñeco (ver <see cref="CrowdPhysicsTurns"/>).</summary>
             public int Turn;
             public bool IsTwin;
+
+            /// <summary>El agujero negro que lo lleva, o null, y desde hace cuántos segundos (ver <see cref="Carry"/>).</summary>
+            public CrowdHole Hole;
+            public float HoleTime;
+
+            /// <summary>Lo lleva un agujero y sigue vivo (ver <see cref="AgentLimp"/>): conserva su color hasta que muere (<see cref="Die"/>).</summary>
+            public bool Limp;
+
+            /// <summary>El agujero que lo llevaba ya lo ha soltado: le toca morir.</summary>
+            public bool Freed;
         }
 
         private struct Candidate
@@ -277,6 +287,9 @@ namespace GranVia.Crowd
 
             /// <summary>Lo mató la onda de una bala maldita (ver <see cref="AgentDeath.Blasted"/>): va detrás de los de bala.</summary>
             public bool Blasted;
+
+            /// <summary>Se lo lleva un agujero negro (ver <see cref="AgentDeath.Swallowed"/>).</summary>
+            public bool Swallowed;
 
             public readonly int Priority => Cut ? 0 : Shot && !Blasted ? 1 : Shot ? 2 : 3;
         }
@@ -426,6 +439,8 @@ namespace GranVia.Crowd
             _dropped = null;
             _bodyBlasts.Clear();
             _jolts.Clear();
+            _holes.Clear();
+            _thrown.Clear();
 
             if (_modeEntity != Entity.Null && EntityManager.Exists(_modeEntity))
             {
@@ -508,6 +523,7 @@ namespace GranVia.Crowd
                 _activations = 0;
                 RagdollNewDeaths(settings, cameraPosition);
                 GibFallenBodies(settings, cameraPosition); // Después de los recién muertos, que van antes.
+                GibThrown();
                 BreakPending();
             }
         }
@@ -613,7 +629,12 @@ namespace GranVia.Crowd
                     continue;
                 }
 
-                slot.Age += deltaTime;
+                if (slot.Limp && slot.Freed)
+                {
+                    Die(slot);
+                }
+
+                slot.Age = slot.Limp ? 0f : slot.Age + deltaTime;
                 bool touched = slot.GreyRadius > 0f;
                 bool inking = false; // Con la tinta aún abriéndose.
                 if (touched)
@@ -656,6 +677,16 @@ namespace GranVia.Crowd
 
                 if (slot.State == SlotState.Falling)
                 {
+                    if ((_holes.Count > 0 || slot.Hole != null) && Carry(slot, deltaTime))
+                    {
+                        continue; // Ni se frena ni se da por quieto hasta que el agujero lo suelte.
+                    }
+
+                    if (slot.Limp)
+                    {
+                        Die(slot); // El agujero se cerró antes de que tuviera ragdoll, o no le alcanza.
+                    }
+
                     slot.SimulationTime += deltaTime;
                     slot.Unchecked += deltaTime;
                     if (_crowded && turn % CrowdedCheckFrames != 0)
@@ -765,7 +796,7 @@ namespace GranVia.Crowd
             int falling = _fallingSlots.Count;
             SetCrowded(Crowded(_crowded ? falling * 2 : falling)); // Para volver a lo normal tienen que quedar la mitad.
             _turns.SetCrowded(_crowded);
-            float nearPhysics = NearPhysicsDistance(falling);
+            float fallingNear = NearPhysicsDistance(falling);
             for (int index = _used.Next(-1); index >= 0; index = _used.Next(index))
             {
                 Slot slot = _slots[index];
@@ -776,6 +807,7 @@ namespace GranVia.Crowd
 
                 float distance = Vector3.Distance(slot.State == SlotState.Resting ? _restPlaces[index] : slot.Ragdoll.Hips.position, cameraPosition);
                 slot.NearCamera = distance < SmoothTintDistance;
+                float nearPhysics = slot.Hole != null ? HoleInterpolatedDistance : fallingNear;
                 if (slot.State == SlotState.Falling && distance < nearPhysics - DistanceHysteresis)
                 {
                     _turns.KeepInStep(slot.Turn); // El jugador se ha acercado antes de que se pare.
@@ -978,6 +1010,7 @@ namespace GranVia.Crowd
 
             slot.Twin = null;
             slot.IsTwin = false;
+            LetGo(slot);
             slot.Ragdoll.Deactivate();
             SetState(slot, SlotState.Free);
             if (FindSlot(slot.Agent) == slot)
@@ -1114,7 +1147,7 @@ namespace GranVia.Crowd
                 }
 
                 bool priority = candidate.Cut || candidate.Shot;
-                if (!priority && !near && falling >= MaxFallingForMassDeaths)
+                if (!priority && !near && falling >= (candidate.Swallowed ? MaxFallingForSwallowed : MaxFallingForMassDeaths))
                 {
                     FallWithAnimation(candidate.Agent);
                     continue;
@@ -1127,7 +1160,7 @@ namespace GranVia.Crowd
 
                 // De cerca, como los de bala: si hace falta crece el pool o le quita el suyo a un cuerpo en el suelo más lejano.
                 Slot slot;
-                using (MarkerAcquire.Auto()) slot = AcquireSlot(cameraPosition, candidate.DistanceSq, candidate.Cut, candidate.Shot || near, near);
+                using (MarkerAcquire.Auto()) slot = AcquireSlot(cameraPosition, candidate.DistanceSq, candidate.Cut, candidate.Shot || candidate.Swallowed || near, near);
                 if (slot == null)
                 {
                     if (priority)
@@ -1139,7 +1172,7 @@ namespace GranVia.Crowd
                 }
 
                 // Con muchísimos cayendo, los de lejos se reparten: la física de cada grupo va en un fotograma distinto.
-                bool apart = candidate.DistanceSq > CrowdedInterpolatedDistance * CrowdedInterpolatedDistance;
+                bool apart = !candidate.Swallowed && candidate.DistanceSq > CrowdedInterpolatedDistance * CrowdedInterpolatedDistance;
                 Place(slot, apart ? _turns.Choose(slot.Turn, falling) : 0);
                 StartRagdoll(slot, candidate.Agent, cameraPosition);
                 activations++;
@@ -1147,7 +1180,7 @@ namespace GranVia.Crowd
                 falling++;
 
                 // Desde el primer paso: si caen muchos a la vez, solo los más cercanos con la física buena.
-                float nearPhysics = NearPhysicsDistance(falling);
+                float nearPhysics = candidate.Swallowed ? HoleInterpolatedDistance : NearPhysicsDistance(falling);
                 slot.Ragdoll.SetFarPhysics(candidate.DistanceSq > nearPhysics * nearPhysics, Crowded(falling));
             }
 
@@ -1180,9 +1213,9 @@ namespace GranVia.Crowd
                 // Los cortados, a cualquier distancia: lejos se nota igual que caen enteros.
                 // Los de bala también, a cualquier distancia: esperan su ragdoll (hasta medio segundo, ver AgentDeathSystem).
                 bool cut = death.IsBroken;
-                if (!death.Rigid && death.Elapsed > 0f && (cut || death.Shot || distanceSq < RagdollDistance * RagdollDistance))
+                if (!death.Rigid && death.Elapsed > 0f && (cut || death.Shot || death.Swallowed || distanceSq < RagdollDistance * RagdollDistance))
                 {
-                    Found.Add(new Candidate { Agent = entity, DistanceSq = distanceSq, Cut = cut, Shot = death.Shot, Blasted = death.Blasted });
+                    Found.Add(new Candidate { Agent = entity, DistanceSq = distanceSq, Cut = cut, Shot = death.Shot, Blasted = death.Blasted, Swallowed = death.Swallowed });
                 }
             }
         }
@@ -1548,6 +1581,8 @@ namespace GranVia.Crowd
             }
 
             slot.SimulationTime = 0f;
+            slot.Limp = EntityManager.HasComponent<AgentLimp>(agent) && EntityManager.IsComponentEnabled<AgentLimp>(agent);
+            slot.Freed = false;
             SetState(slot, SlotState.Falling);
             SetAgent(slot, agent);
             slot.NearCamera = true;
@@ -1578,7 +1613,8 @@ namespace GranVia.Crowd
             {
                 int silhouette = EntityManager.GetComponentData<AgentSilhouette>(agent).Index;
                 using var dress = MarkerDress.Auto();
-                slot.Ragdoll.Dress(_looks.FallenBody(silhouette), loose ? _looks.LooseHat(silhouette) : null, loose ? _looks.LooseGlasses(silhouette) : null, EntityManager.GetComponentData<AgentLook>(agent).Value);
+                bool limp = EntityManager.HasComponent<AgentLimp>(agent) && EntityManager.IsComponentEnabled<AgentLimp>(agent);
+                slot.Ragdoll.Dress(limp ? _looks.LimpBody(silhouette) : _looks.FallenBody(silhouette), loose ? _looks.LooseHat(silhouette) : null, loose ? _looks.LooseGlasses(silhouette) : null, EntityManager.GetComponentData<AgentLook>(agent).Value);
             }
         }
 
@@ -1838,6 +1874,7 @@ namespace GranVia.Crowd
             }
 
             SetAgent(slot, agent);
+            slot.Limp = false;
             slot.NearCamera = true;
             _slotOf[agent] = slot;
             slot.GreyRadius = 0f;

@@ -98,6 +98,12 @@ namespace GranVia.Gameplay
         /// <summary>La punta de la hoja en el mundo.</summary>
         public Vector3 Tip => MarkerPosition("Tip");
 
+        /// <summary>El centro del cuchillo en el mundo, tal como está en la mano.</summary>
+        public Vector3 BladeCenter => _body.TransformPoint(Measure().center);
+
+        /// <summary>Cómo está girado: la punta hacia +z y la hoja a lo ancho en y.</summary>
+        public Quaternion BladeRotation => _body.rotation * Measure().rotation;
+
         public override bool AnimatesRaise => true;
 
         public override float RaiseTime => _motion.draw.time;
@@ -149,22 +155,6 @@ namespace GranVia.Gameplay
         public int FleshHits { get; private set; }
 
         public Vector3 LastFlesh { get; private set; }
-
-        /// <summary>Una copia suelta, sin la mano y con la punta hacia su +Z, para lanzarla por la calle («Siete puñales»).</summary>
-        internal GameObject CloneForThrow(float size)
-        {
-            Vector3 grip = _body.position;
-            var root = new GameObject("Puñal");
-            GameObject copy = UnityEngine.Object.Instantiate(_body.gameObject, root.transform);
-            copy.transform.SetPositionAndRotation(Vector3.zero, Quaternion.FromToRotation(Tip - grip, Vector3.forward) * _body.rotation);
-            root.transform.localScale = Vector3.one * size;
-            foreach (Transform piece in copy.GetComponentsInChildren<Transform>(true))
-            {
-                piece.gameObject.layer = 0;
-            }
-
-            return root;
-        }
 
         public override void Cancel()
         {
@@ -269,6 +259,76 @@ namespace GranVia.Gameplay
 
             Holder.SetLocalPositionAndRotation(position, rotation);
             Sink(_aim.HasValue && _aimSinks && (_hitDone ? _impact == KnifeImpact.Flesh && weight > 0.5f : weight > 0.25f));
+        }
+
+        // ------------------------------------------------------------ Siete sombras
+
+        private (Vector3 center, Quaternion rotation, Vector3 half)? _measure;
+
+        /// <summary>Centro, giro y medias medidas del cuchillo (sin la mano), en el espacio de <see cref="_body"/>.</summary>
+        private (Vector3 center, Quaternion rotation, Vector3 half) Measure()
+        {
+            if (_measure.HasValue)
+            {
+                return _measure.Value;
+            }
+
+            Transform part = Part().Transform;
+            Matrix4x4 toBody = Matrix4x4.TRS(part.localPosition, part.localRotation, part.localScale);
+            Bounds mesh = part.GetComponent<MeshFilter>().sharedMesh.bounds;
+            var box = new Bounds(toBody.MultiplyPoint3x4(mesh.center), Vector3.zero);
+            for (int corner = 0; corner < 8; corner++)
+            {
+                var sign = new Vector3((corner & 1) * 2 - 1, (corner & 2) - 1, (corner >> 2) * 2 - 1);
+                box.Encapsulate(toBody.MultiplyPoint3x4(mesh.center + Vector3.Scale(mesh.extents, sign)));
+            }
+
+            Vector3 e = box.extents;
+            WeaponPart tip = Part("Tip");
+            Vector3 along = e.y >= e.x && e.y >= e.z ? Vector3.up : e.x >= e.z ? Vector3.right : Vector3.forward;
+            along *= tip == null || Vector3.Dot(tip.Transform.localPosition - box.center, along) >= 0f ? 1f : -1f;
+            Vector3 broad = Vector3.zero; // De los otros dos ejes, el más ancho.
+            foreach (Vector3 axis in new[] { Vector3.right, Vector3.up, Vector3.forward })
+            {
+                if (Mathf.Abs(Vector3.Dot(axis, along)) < 0.5f && Vector3.Dot(axis, e) > Vector3.Dot(broad, e))
+                {
+                    broad = axis;
+                }
+            }
+
+            Vector3 thin = Vector3.Cross(broad, along);
+            var half = new Vector3(Mathf.Abs(Vector3.Dot(thin, e)), Vector3.Dot(broad, e), Mathf.Abs(Vector3.Dot(along, e)));
+            _measure = (box.center, Quaternion.LookRotation(along, broad), half);
+            return _measure.Value;
+        }
+
+        /// <summary>Cuelga algo del cuchillo, con la punta hacia +z: se mueve y se esconde con él.</summary>
+        /// <param name="half">Medias medidas del cuchillo: grueso, ancho y largo.</param>
+        public void AttachToBlade(Transform child, out Vector3 half)
+        {
+            (Vector3 center, Quaternion rotation, Vector3 size) = Measure();
+            half = size;
+            child.SetParent(_body, false);
+            child.SetLocalPositionAndRotation(center, rotation);
+            child.gameObject.layer = Part().Transform.gameObject.layer;
+        }
+
+        /// <summary>Una copia de sombra del cuchillo, sin mano ni sangre, para lanzarla al mundo: centrada y con la punta hacia +z.</summary>
+        public GameObject CloneGhost(Func<Material, Material> ghost, Material depth)
+        {
+            (Vector3 center, Quaternion rotation, _) = Measure();
+            Transform part = Part().Transform;
+            var copy = new GameObject("Cuchillo de sombra");
+            copy.transform.SetPositionAndRotation(center, rotation);
+            GameObject piece = UnityEngine.Object.Instantiate(part.gameObject);
+            piece.layer = 0;
+            piece.transform.SetPositionAndRotation(part.localPosition, part.localRotation);
+            piece.transform.localScale = part.localScale;
+            piece.transform.SetParent(copy.transform, true);
+            var renderer = piece.GetComponent<MeshRenderer>();
+            renderer.ResetLocalBounds(); // Los de la mano van agrandados para que no los recorte la cámara.
+            WeaponView.MakeGhost(renderer, piece.GetComponent<MeshFilter>(), ghost, depth);
+            return copy;
         }
 
         // ------------------------------------------------------------ La hoja dentro del cuerpo

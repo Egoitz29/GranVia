@@ -10,7 +10,8 @@ namespace GranVia.Gameplay
     /// fuertes y atravesando a uno más): cuanto más larga la ráfaga, más se abren. Disparando frena al jugador. Al
     /// soltar, los cañones siguen girando un rato: volver a apretar enseguida dispara antes. Una caja de
     /// <see cref="MinigunMotion.magazine"/> balas; R o la caja vacía la cambian. La maneja <see cref="Arsenal"/>; cómo se
-    /// ve lo lleva <see cref="MinigunRig"/>; los números, <see cref="MinigunMotion"/>.
+    /// ve lo lleva <see cref="MinigunRig"/>; los números, <see cref="MinigunMotion"/>. Con «Amén» no hay balas: mientras se
+    /// aprieta sale un láser recto (<see cref="AmenBeam"/>) que gasta la misma caja.
     /// </summary>
     internal sealed class Minigun
     {
@@ -25,17 +26,18 @@ namespace GranVia.Gameplay
         private int _shotCount;
         private readonly AmenBeam _beam;
         private float _nextBeamAmmo;
+        private float _glow;
 
         public Minigun(Arsenal arsenal, FirstPersonPlayer player)
         {
             _arsenal = arsenal;
             _player = player;
             _sound = new MinigunSound(arsenal.gameObject);
-            _beam = new AmenBeam(arsenal);
+            _beam = AmenBeam.Create(arsenal);
         }
 
-        /// <summary>«Amén»: lo calientes que están los cañones; con 1, las balas son un rayo. Sin la habilidad, 0.</summary>
-        internal float AmenHeat { get; private set; }
+        /// <summary>«Amén»: el láser está encendido.</summary>
+        internal bool BeamLit => _beam.Lit;
 
         private const float BeamAmmoPerSecond = 20f;
 
@@ -84,28 +86,23 @@ namespace GranVia.Gameplay
             }
 
             _spin = Mathf.MoveTowards(_spin, spinning ? 1f : 0f, deltaTime / (spinning ? m.spinUp : inHand ? m.spinDown : 0.3f));
-            bool firing = spinning && _spin >= m.fireSpin && Ammo > 0;
             bool amen = Prestige.Has(PrestigeSkill.Amen);
-            _burst = firing ? _burst + deltaTime : amen ? 0f : Mathf.MoveTowards(_burst, 0f, deltaTime * 3f);
-            float heat = amen ? Mathf.Clamp01(_burst / Mathf.Max(0.1f, Prestige.Values.AmenWarm)) : 0f;
-            AmenHeat = heat >= AmenHeat ? heat : Mathf.MoveTowards(AmenHeat, heat, deltaTime * 1.5f); // Al soltar se enfrían poco a poco, pero hay que empezar de nuevo.
-            bool beam = firing && heat >= 1f;
+            bool firing = spinning && (amen || _spin >= m.fireSpin) && Ammo > 0; // El láser no espera a los cañones.
+            bool beam = amen && firing;
+            _burst = firing && !amen ? _burst + deltaTime : Mathf.MoveTowards(_burst, 0f, deltaTime * 3f);
+            _glow = Mathf.MoveTowards(_glow, beam ? 1f : 0f, deltaTime * (beam ? 6f : 1.5f)); // Al soltar se apagan poco a poco.
             _firing = Mathf.MoveTowards(_firing, firing ? 1f : 0f, deltaTime * 12f);
-            Spread = Mathf.Lerp(m.spreadMin, m.spreadMax, Mathf.Clamp01(_burst / m.spreadTime));
+            Spread = amen ? 0f : Mathf.Lerp(m.spreadMin, m.spreadMax, Mathf.Clamp01(_burst / m.spreadTime));
 
+            _beam.Set(beam);
             if (beam)
             {
-                _beam.Fire(view.Eye, rig.Muzzle);
                 _nextShot = Time.time;
                 if (!_arsenal.InfiniteAmmo && Time.time >= _nextBeamAmmo)
                 {
                     _nextBeamAmmo = Time.time + 1f / BeamAmmoPerSecond;
                     Ammo--;
                 }
-            }
-            else
-            {
-                _beam.Rest();
             }
 
             if (firing)
@@ -121,7 +118,15 @@ namespace GranVia.Gameplay
                     Fire(view, rig, m, shots == 0);
                 }
 
-                _player.HoldShake(0.22f);
+                if (beam)
+                {
+                    Rumble.Hold(0.22f); // Solo el mando: la vista no tiembla, para que el láser no se mueva de donde se apunta.
+                }
+                else
+                {
+                    _player.HoldShake(0.22f);
+                }
+
                 if (Time.time >= _nextScare)
                 {
                     _nextScare = Time.time + 0.3f;
@@ -140,10 +145,14 @@ namespace GranVia.Gameplay
 
             rig.Spin = _spin;
             rig.Firing = _firing;
-            rig.Heat = AmenHeat;
+            rig.Glow = _glow;
+            rig.Locked = beam;
+            rig.AimDistance = beam ? _beam.Reach : float.MaxValue;
+            rig.Rounds = Ammo / MinigunRig.ShotsPerRound;
+            rig.Charge = Mathf.Clamp01(Ammo / (float)Mathf.Max(1, Magazine));
             rig.Trigger = inHand && trigger;
             _player.Slowdown = Mathf.Max(_player.Slowdown, m.slowdown * (inHand ? Mathf.Max(_firing, _spin * 0.5f) : 0f));
-            _sound.Tick(inHand, Mathf.Max(_spin, rig.DrawSpin), _firing, Time.unscaledDeltaTime);
+            _sound.Tick(inHand, Mathf.Max(_spin, rig.DrawSpin), _firing, beam, Time.unscaledDeltaTime);
         }
 
         private void StartReload(MinigunRig rig)
@@ -168,6 +177,7 @@ namespace GranVia.Gameplay
             }
 
             _shotCount++;
+            rig.Feed();
             Transform eye = view.Eye;
             Vector2 offset = Random.insideUnitCircle * Spread;
             Vector3 direction = eye.rotation * Quaternion.Euler(offset.y, offset.x, 0f) * Vector3.forward;

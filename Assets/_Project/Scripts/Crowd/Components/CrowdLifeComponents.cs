@@ -87,6 +87,9 @@ namespace GranVia.Crowd
         /// <summary>La salpicadura al morir la pone el arma, en la herida (el cuchillo): no la del centro del cuerpo.</summary>
         public bool OwnSplash;
 
+        /// <summary>Se lo lleva un agujero negro (ver <see cref="CrowdHole"/>): cae como ragdoll también lejos de la cámara.</summary>
+        public bool Swallowed;
+
         /// <summary>Ya ha asustado a los que lo han visto caer (ver <see cref="AgentFearSystem"/>).</summary>
         public bool FearSpread;
 
@@ -296,6 +299,16 @@ namespace GranVia.Crowd
     }
 
     /// <summary>
+    /// Inerte pero vivo: lo lleva un agujero negro (ver <see cref="CrowdHole"/>). Tiene ya <see cref="AgentDeath"/> activado, para que se pare
+    /// y sea un ragdoll, pero cuenta como vivo y su muerte (almas, sangre, tinta, miedo) no ocurre hasta que esto se desactiva: al
+    /// reventar el agujero (<see cref="CrowdRagdollSystem"/>) o si se queda sin ragdoll (<see cref="AgentDeathSystem"/>). Activable:
+    /// desactivada = lo normal.
+    /// </summary>
+    public struct AgentLimp : IComponentData, IEnableableComponent
+    {
+    }
+
+    /// <summary>
     /// El muerto lo representa un ragdoll físico (GameObject con huesos) en vez de la malla VAT,
     /// que queda oculta. <see cref="AgentDeathSystem"/> no lo toca mientras tenga este componente.
     /// Lo pone y lo quita <see cref="CrowdRagdollSystem"/>.
@@ -484,6 +497,9 @@ namespace GranVia.Crowd
         /// maldita (también <see cref="AgentDeath.Blasted"/>). Tienen prioridad para el ragdoll mientras no haya demasiados.
         /// </summary>
         public bool Shot;
+
+        /// <summary>A los que mata esta orden se los lleva un agujero negro (ver <see cref="AgentDeath.Swallowed"/>).</summary>
+        public bool Swallowed;
 
         /// <summary>A menos de estos metros de la Muerte, un tajo alcanza aunque quede algo de lado.</summary>
         private const float ArcTouching = 0.7f;

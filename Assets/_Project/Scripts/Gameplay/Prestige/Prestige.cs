@@ -23,8 +23,8 @@ namespace GranVia.Gameplay
     }
 
     /// <summary>
-    /// La habilidad de prestigio que se lleva puesta y sus números. En prueba: solo la pone el laboratorio (panel F1 o tecla F2);
-    /// en la partida es siempre <see cref="PrestigeSkill.None"/> y las armas van como siempre.
+    /// La habilidad de prestigio que se lleva puesta y sus números. En la partida se compra una por mapa (<see cref="PrestigeMenu"/>)
+    /// con la ficha de haberse pasado el anterior, en la pestaña de prestigio del menú del árbol, y se lleva puesta en ese mapa. En el laboratorio, con el panel (F1) o F2.
     /// Lo que pasa cada fotograma lo lleva <see cref="PrestigeRunner"/>.
     /// </summary>
     internal static class Prestige
@@ -60,12 +60,11 @@ namespace GranVia.Gameplay
             public float VisitEvery = 10f; // Cada cuántas visitas, un tajo en redondo.
             public float VisitCircle = 3.5f;
 
-            // Siete puñales.
+            // Siete sombras.
             public float DaggerCount = 7f;
             public float DaggerSpread = 50f; // Grados de punta a punta del abanico.
             public float DaggerRange = 14f;
-            public float DaggerPierce = 2f; // A cuántos atraviesa cada uno a la ida, y otros tantos a la vuelta.
-            public float DaggerVolleys = 3f; // Tandas seguidas antes de que vuelvan solos.
+            public float DaggerPierce = 2f; // A cuántos mata cada una a la ida, y otros tantos a la vuelta.
 
             // Cortados por el mismo patrón.
             public float PatternRadius = 25f;
@@ -93,8 +92,8 @@ namespace GranVia.Gameplay
             // El coro.
             public float ChoirEvery = 25f;
             public float ChoirMax = 6f;
-            public float ChoirRate = 3f; // Disparos por segundo de cada una.
             public float ChoirPatience = 10f;
+            public float ChoirSpread = 5f; // Grados que se desvían de donde miras, además de lo que se abra tu metralleta.
 
             // Sin frenos.
             public float RideSpeed = 9f;
@@ -102,15 +101,15 @@ namespace GranVia.Gameplay
             public float RidePerKill = 0.12f;
 
             // Luna llena.
-            public float MoonReach = 12f;
-            public float MoonKills = 75f; // Muertos hasta el máximo.
-            public float MoonWait = 3f;
-            public float MoonShrink = 5f; // Segundos en encoger del todo.
+            public float MoonRange = 45f; // Lo que recorre la onda (m), siempre lo mismo.
+            public float MoonWidth = 7f; // Donde más grande es: nace como el tajo y se abre poco a poco.
+            public float MoonPeak = 24f; // A cuántos metros llega a ese ancho.
+            public float MoonSpeed = 27f;
 
             // La séptima trompeta.
-            public float TrumpetEvery = 4f;
-            public float TrumpetRadius = 12f;
-            public float TrumpetTime = 1.5f;
+            public float TrumpetWorth = 2f; // A cuánta gente junta cada granada: la de tantas granadas normales.
+            public float TrumpetTime = 3.6f; // Que se les vea dar vueltas y acercarse antes de reventar.
+            public float TrumpetForce = 5f; // Con cuánto (m/s) salen los cuerpos; una granada normal, 11.
 
             // Los que vuelven.
             public float RisenKills = 3f;
@@ -118,8 +117,7 @@ namespace GranVia.Gameplay
             public float RisenSpeed = 6.5f;
 
             // Amén.
-            public float AmenWarm = 3f;
-            public float AmenWidth = 1f;
+            public float AmenWidth = 0.6f;
         }
 
         public static PrestigeSkill Current { get; private set; }
@@ -127,6 +125,116 @@ namespace GranVia.Gameplay
         public static Tuning Values { get; private set; } = new Tuning();
 
         public static bool Has(PrestigeSkill skill) => Current == skill;
+
+        // ------------------------------------------------------------ La comprada en la partida
+
+        /// <summary>
+        /// Las que se pueden comprar ya, una por arma como mucho. Para abrir otra: añadirla aquí, darle su valor en <see cref="StatOf"/> y su
+        /// ficha en el catálogo de la partida. Las demás armas salen en el menú como «Por llegar».
+        /// </summary>
+        public static readonly PrestigeSkill[] Offered =
+        {
+            PrestigeSkill.Daggers, PrestigeSkill.Downpour, PrestigeSkill.Choir, PrestigeSkill.Trumpet, PrestigeSkill.Risen,
+        };
+
+        /// <summary>La comprada para el mapa en el que se está. La guarda y la carga <see cref="SaveGame"/>.</summary>
+        public static PrestigeSkill Chosen { get; private set; }
+
+        /// <summary>La comprada aquí, con el mapa ya acabado, para el siguiente: la recoge su partida al entrar.</summary>
+        public static PrestigeSkill ForNext { get; private set; }
+
+        /// <summary>Ya se ha pasado el mapa anterior a este: en el menú del árbol sale la pestaña.</summary>
+        public static bool Unlocked { get; private set; }
+
+        private static string _carriedMap; // Solo para las capturas, que no leen ni escriben partidas.
+        private static PrestigeSkill _carried;
+
+        internal static void SetOwned(PrestigeSkill chosen, PrestigeSkill forNext, bool unlocked)
+        {
+            Chosen = chosen;
+            ForNext = forNext;
+            Unlocked = unlocked;
+        }
+
+        /// <summary>Se compra: para este mapa, y se lleva puesta desde ya, o para el siguiente.</summary>
+        internal static void Buy(PrestigeSkill skill, bool forNext)
+        {
+            if (forNext)
+            {
+                ForNext = skill;
+            }
+            else
+            {
+                Chosen = skill;
+                Apply();
+            }
+        }
+
+        /// <summary>Se entra desde el final de un mapa en el siguiente. En las capturas, así llega la habilidad.</summary>
+        internal static void Carry(string map)
+        {
+            _carriedMap = map;
+            _carried = ForNext;
+        }
+
+        internal static bool TryTakeCarried(string map, out PrestigeSkill skill)
+        {
+            skill = _carried;
+            bool here = _carriedMap == map;
+            _carriedMap = here ? null : _carriedMap;
+            return here;
+        }
+
+        /// <summary>La que da ese valor, o ninguna si es una mejora corriente.</summary>
+        public static PrestigeSkill OfStat(UpgradeStat stat) => stat switch
+        {
+            UpgradeStat.SevenShadows => PrestigeSkill.Daggers,
+            UpgradeStat.Downpour => PrestigeSkill.Downpour,
+            UpgradeStat.Choir => PrestigeSkill.Choir,
+            UpgradeStat.Risen => PrestigeSkill.Risen,
+            UpgradeStat.Trumpet => PrestigeSkill.Trumpet,
+            _ => PrestigeSkill.None,
+        };
+
+        /// <summary>Es la ficha de una habilidad de prestigio (nombre, texto y precio): no sale en el árbol, se compra en su pestaña.</summary>
+        public static bool IsSkill(UpgradeDefinition upgrade) => OfStat(upgrade.Stat) != PrestigeSkill.None;
+
+        /// <summary>En la partida: se lleva puesta la comprada para este mapa.</summary>
+        internal static void Apply()
+        {
+            PrestigeSkill worn = System.Array.IndexOf(Offered, Chosen) >= 0 ? Chosen : PrestigeSkill.None;
+            if (Laboratorio.Active || worn == Current)
+            {
+                return;
+            }
+
+            if (worn != PrestigeSkill.None)
+            {
+                PrestigeRunner.CreateInstance();
+            }
+
+            Choose(worn);
+        }
+
+        /// <summary>El valor de su ficha en el catálogo.</summary>
+        public static UpgradeStat StatOf(PrestigeSkill skill) => skill switch
+        {
+            PrestigeSkill.Daggers => UpgradeStat.SevenShadows,
+            PrestigeSkill.Downpour => UpgradeStat.Downpour,
+            PrestigeSkill.Choir => UpgradeStat.Choir,
+            PrestigeSkill.Risen => UpgradeStat.Risen,
+            PrestigeSkill.Trumpet => UpgradeStat.Trumpet,
+            _ => throw new System.ArgumentOutOfRangeException(nameof(skill), skill, "Aún no tiene ficha en el catálogo."),
+        };
+
+        public static PrestigeSkill Parse(string name) => System.Enum.TryParse(name, out PrestigeSkill skill) ? skill : PrestigeSkill.None;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ForgetChoice()
+        {
+            SetOwned(PrestigeSkill.None, PrestigeSkill.None, false);
+            _carriedMap = null;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void Forget()
@@ -160,7 +268,7 @@ namespace GranVia.Gameplay
         public static string Name(PrestigeSkill skill) => skill switch
         {
             PrestigeSkill.Visit => "La visita",
-            PrestigeSkill.Daggers => "Siete puñales",
+            PrestigeSkill.Daggers => "Siete sombras",
             PrestigeSkill.Pattern => "El mismo patrón",
             PrestigeSkill.Sentence => "Sentencia",
             PrestigeSkill.Wander => "Alma en pena",
@@ -191,21 +299,21 @@ namespace GranVia.Gameplay
         public static string HowTo(PrestigeSkill skill) => skill switch
         {
             PrestigeSkill.Visit => "Mantén el clic: cada puñalada te lleva a la siguiente persona. Cada diez, un tajo en redondo.",
-            PrestigeSkill.Daggers => "Clic: lanzas siete puñales. Suelta y vuelven a tu mano, matando también a la vuelta.",
+            PrestigeSkill.Daggers => "Cada puñalada lanza siete sombras que van y vuelven, matando a la ida y a la vuelta.",
             PrestigeSkill.Pattern => "Apuñala a uno: caen los de alrededor que visten la misma prenda. Las puntadas dicen quiénes.",
             PrestigeSkill.Sentence => "Mantén Q, pasa la mira por la gente y suelta. Una bala recorre a todos los marcados.",
             PrestigeSkill.Wander => "Dispara y no sueltes: la bala va adonde miras. Estalla al soltar o a los 3 segundos.",
             PrestigeSkill.Downpour => "Dispara: donde pega la bala llueve plomo. Otro tiro debajo agranda la nube.",
-            PrestigeSkill.Choir => "Mata con la metralleta: van apareciendo otras que disparan contigo.",
+            PrestigeSkill.Choir => "Mata con la metralleta: van apareciendo otras, hechas de sombra, que disparan hacia donde miras.",
             PrestigeSkill.NoBrakes => "Mantén el clic: la sierra tira de ti. Gira con la mirada.",
-            PrestigeSkill.FullMoon => "Siega sin parar: la hoja crece con cada muerto.",
-            PrestigeSkill.Trumpet => "Dispara: una de cada cuatro granadas abre un agujero negro.",
+            PrestigeSkill.FullMoon => "Cada tajo lanza una onda morada que recorre la calle y corta a todos los que pilla.",
+            PrestigeSkill.Trumpet => "Dispara: cada granada abre un pequeño agujero negro que junta a la gente y revienta.",
             PrestigeSkill.Risen => "Lanza el rayo: los que mata se levantan y matan por ti.",
-            PrestigeSkill.Amen => "Mantén el clic 3 segundos: las balas se vuelven un rayo.",
+            PrestigeSkill.Amen => "Mantén el clic: en vez de balas, un láser recto que atraviesa a todos justo donde apuntas.",
             _ => "Las armas, como siempre.",
         };
 
-        private static readonly RaycastHit[] Solids = new RaycastHit[32];
+        private static readonly RaycastHit[] Solids = new RaycastHit[256]; // De sobra: con un montón de cuerpos cayendo delante, la pared tiene que caber.
 
         /// <summary>Hasta dónde llega un rayo antes de dar en algo que no sea un cuerpo ni el jugador.</summary>
         public static float SolidDistance(Vector3 from, Vector3 direction, float range, out RaycastHit first)

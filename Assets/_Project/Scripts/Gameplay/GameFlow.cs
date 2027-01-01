@@ -428,6 +428,16 @@ namespace GranVia.Gameplay
             }
         }
 
+        /// <summary>El que va antes, o null si es el primero.</summary>
+        public GameMap Previous
+        {
+            get
+            {
+                int index = Array.IndexOf(All, this);
+                return index > 0 ? All[index - 1] : null;
+            }
+        }
+
         /// <summary>El mapa en el que se está; en el laboratorio, la Gran Vía.</summary>
         public static GameMap Current
         {

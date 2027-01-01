@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_Downpour
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: downpour
+  displayName: "Chaparrón"
+  description: "Donde pega la bala de la pistola se abre una nube que llueve plomo tres segundos. Otro disparo debajo la renueva y la agranda. Hasta tres nubes a la vez."
+  icon: {fileID: 0}
+  branch: 7
+  nodePosition: {x: 2.75, y: 0}
+  glyph: 11
+  keystone: 1
+  flavor: "Nunca llueve a gusto de todos."
+  displayNameEn: "Downpour"
+  descriptionEn: "Where the pistol's bullet hits, a cloud opens and rains lead for three seconds. Another shot beneath it renews it and makes it grow. Up to three clouds at once."
+  flavorEn: "It never rains but it pours."
+  baseCost: 600
+  costGrowth: 1
+  maxLevel: 1
+  stat: 46
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 0
+  requirements:
+  - upgrade: {fileID: 11400000, guid: cf0b5b45c9a09156ab2e4ee052f476cd, type: 2}
+    minLevel: 1

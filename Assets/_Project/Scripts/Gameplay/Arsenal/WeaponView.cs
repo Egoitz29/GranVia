@@ -411,27 +411,55 @@ namespace GranVia.Gameplay
         /// <summary>Una copia de la granada (sin mano ni anilla) para lanzarla al mundo.</summary>
         public GameObject CloneGrenade(Vector3 position) => _grenade.Clone(position);
 
-        /// <summary>Una copia de la metralleta (sin manos) para que flote en el mundo («El coro»).</summary>
-        internal GameObject CloneSmg(out Transform muzzle)
+        /// <summary>Una copia de la metralleta para que flote en el mundo («El coro»): sin manos ni brazos y con cada material cambiado por el que dé <paramref name="ghost"/>.</summary>
+        /// <param name="depth">Se pinta antes que el color y solo deja el fondo: así, medio transparente, no se le ven las tripas.</param>
+        internal GameObject CloneSmg(Func<Material, Material> ghost, Material depth, out Transform muzzle)
         {
-            GameObject copy = Instantiate(_smg.Holder.gameObject);
+            GameObject copy = _smg.CloneAtRest();
             copy.name = "Voz del coro";
             muzzle = copy.transform;
             foreach (Transform piece in copy.GetComponentsInChildren<Transform>(true))
             {
                 piece.gameObject.layer = 0;
-                if (piece.name.Contains("Hand"))
+                if (piece.name.Contains("_Hand"))
                 {
-                    piece.gameObject.SetActive(false);
+                    piece.gameObject.SetActive(false); // Con la mano va el brazo: es la misma malla.
+                    continue;
                 }
-                else if (piece.name == "Smg_Muzzle")
+
+                if (piece.name == "Smg_Muzzle")
                 {
                     muzzle = piece;
+                }
+
+                if (piece.TryGetComponent(out MeshRenderer part) && piece.TryGetComponent(out MeshFilter filter))
+                {
+                    MakeGhost(part, filter, ghost, depth);
                 }
             }
 
             copy.SetActive(true);
             return copy;
+        }
+
+        /// <summary>Una pieza hecha de sombra: sus materiales cambiados y, debajo, otra vez la malla solo para el fondo (ver WeaponGhost.shader).</summary>
+        internal static void MakeGhost(MeshRenderer part, MeshFilter filter, Func<Material, Material> ghost, Material depth)
+        {
+            Material[] materials = part.sharedMaterials;
+            var depths = new Material[materials.Length];
+            for (int i = 0; i < materials.Length; i++)
+            {
+                materials[i] = ghost(PrestigeDress.Plain(materials[i]));
+                depths[i] = depth;
+            }
+
+            part.sharedMaterials = materials;
+            var back = new GameObject("Fondo");
+            back.transform.SetParent(part.transform, false);
+            back.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            MeshRenderer backRenderer = back.AddComponent<MeshRenderer>();
+            backRenderer.sharedMaterials = depths;
+            backRenderer.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         /// <summary>Una copia de la guadaña (sin manos) para lanzarla al mundo; ver <see cref="ScytheRig.CloneForThrow"/>.</summary>

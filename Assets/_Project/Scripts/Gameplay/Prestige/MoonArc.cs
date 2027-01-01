@@ -4,52 +4,7 @@ using UnityEngine.Rendering;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Luna llena (<see cref="PrestigeSkill.FullMoon"/>): la hoja de la guadaña crece con cada muerto y, al máximo, el tajo da la vuelta
-    /// entera. Aquí va cuánto ha crecido; el tajo lo da <see cref="ScytheAttack"/>.
-    /// </summary>
-    internal sealed class MoonBlade
-    {
-        private float _lastKill;
-
-        /// <summary>0 como siempre, 1 luna llena. Sin la habilidad, 0.</summary>
-        public static float Share => PrestigeRunner.Instance != null && Prestige.Has(PrestigeSkill.FullMoon) ? PrestigeRunner.Instance.Moon._share : 0f;
-
-        /// <summary>Los que caen como mucho de un tajo.</summary>
-        public const int MaxVictims = 120;
-
-        private float _share;
-
-        public float Length { get; set; }
-
-        public string Status => $"Hoja: {Length:0.0} m{(_share >= 1f ? " · luna llena" : string.Empty)}";
-
-        public void Drop() => _share = 0f;
-
-        public void Killed(int kills)
-        {
-            if (Prestige.Has(PrestigeSkill.FullMoon) && Arsenal.Instance != null && Arsenal.Instance.Current == WeaponId.Scythe)
-            {
-                _share = Mathf.Clamp01(_share + kills / Mathf.Max(1f, Prestige.Values.MoonKills));
-                _lastKill = Time.time;
-            }
-        }
-
-        public void Tick(Arsenal arsenal)
-        {
-            if (Time.time - _lastKill > Prestige.Values.MoonWait)
-            {
-                _share = Mathf.MoveTowards(_share, 0f, Time.deltaTime / Mathf.Max(0.1f, Prestige.Values.MoonShrink));
-            }
-
-            if (Prestige.Has(PrestigeSkill.FullMoon) && ScytheAttack.Instance != null)
-            {
-                Length = ScytheAttack.Instance.SweepLength;
-            }
-        }
-    }
-
-    /// <summary>
-    /// El tajo grande, dibujado en la calle: una pincelada de tinta en media luna, con el borde morado, que barre de derecha a izquierda y
+    /// El tajo en redondo del cuchillo (<see cref="PrestigeSkill.Visit"/>), dibujado en la calle: una pincelada de tinta en media luna, con el borde morado, que barre de derecha a izquierda y
     /// se seca desde las cerdas; por el filo, una línea de luz fina, y detrás salta tinta y queda humo.
     /// </summary>
     internal sealed class MoonArc : MonoBehaviour
@@ -80,7 +35,7 @@ namespace GranVia.Gameplay
                 _inkMaterial.SetFloat("_EdgeGlow", 1.1f);
             }
 
-            var arc = new GameObject("Luna llena").AddComponent<MoonArc>();
+            var arc = new GameObject("Tajo en redondo").AddComponent<MoonArc>();
             arc.transform.SetPositionAndRotation(feet, Quaternion.LookRotation(forward));
             arc._length = length;
             arc._halfAngle = halfAngle;

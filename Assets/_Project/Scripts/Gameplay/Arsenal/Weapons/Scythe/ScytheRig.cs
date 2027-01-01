@@ -151,6 +151,20 @@ namespace GranVia.Gameplay
 
         public bool IsSwinging => _swingTime >= 0f && _swingTime < _swingDuration * _motion.swingingUntil;
 
+        /// <summary>La diagonal del tajo que se está dando, vista de frente (grados; positivo: más alto por la derecha).</summary>
+        public float SwingRoll
+        {
+            get
+            {
+                Quaternion pose = Quaternion.Euler(0f, 0f, _swingTilt * _motion.tiltVariation) * _motion.SwingPose(0f);
+                Vector3 across = Vector3.Cross(pose * Vector3.forward, Vector3.forward); // Donde el plano de la hoja corta al de la pantalla.
+                return across.sqrMagnitude < 1e-6f ? 0f : Mathf.Atan(across.y / (Mathf.Abs(across.x) < 1e-4f ? 1e-4f : across.x)) * Mathf.Rad2Deg;
+            }
+        }
+
+        /// <summary>Lo que le queda a la hoja para acabar de cruzar (s).</summary>
+        public float CutTimeLeft => _swingTime < 0f ? 0f : Mathf.Max(0f, _motion.cutEnd * _swingDuration - _swingTime);
+
         /// <summary>Las manos están arriba, vacías, esperando a que vuelva (ver <see cref="Reach"/>).</summary>
         public bool IsWaiting => _empty && _takes.Is(Catching);
 
@@ -396,7 +410,7 @@ namespace GranVia.Gameplay
             }
 
             View.Place(Holder, position, rotation, true);
-            Holder.localScale = Vector3.one * (Mathf.Lerp(m.scaleMin, m.scaleMax, Power) * (1f + 0.5f * MoonBlade.Share)); // Con luna llena, aún más grande.
+            Holder.localScale = Vector3.one * Mathf.Lerp(m.scaleMin, m.scaleMax, Power);
             if (m.hideShaftEnd && swing > 0f)
             {
                 KeepShaftEndHidden(m, Mathf.SmoothStep(0f, 1f, swing * 4f));

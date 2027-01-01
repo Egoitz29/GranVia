@@ -22,6 +22,7 @@ namespace GranVia.Crowd
         // Todas las consultas son explícitas (sin SystemAPI): con los jobs de componentes activables
         // de este sistema, las consultas generadas por SystemAPI se cruzaban entre sí en Entities 6.5.
         private EntityQuery _aliveQuery;
+        private EntityQuery _limpQuery;
         private EntityQuery _killQuery;
         private EntityQuery _dyingQuery;
         private EntityQuery _settingsQuery;
@@ -32,6 +33,7 @@ namespace GranVia.Crowd
         private ComponentLookup<AgentAnimationGait> _gaitLookup;
         private ComponentLookup<AgentGrey> _greyLookup;
         private ComponentLookup<AgentCut> _cutLookup;
+        private ComponentLookup<AgentLimp> _limpLookup;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -42,9 +44,14 @@ namespace GranVia.Crowd
                 .WithNone<AgentUntouchable>()
                 .Build(ref state);
 
+            // Los que lleva un agujero negro: aún vivos (ver AgentLimp).
+            _limpQuery = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<CrowdAgent, AgentLimp>()
+                .Build(ref state);
+
             _killQuery = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent, LocalTransform>()
-                .WithPresentRW<AgentDeath>()
+                .WithPresentRW<AgentDeath, AgentLimp>()
                 .WithNone<AgentUntouchable>()
                 .Build(ref state);
 
@@ -82,6 +89,7 @@ namespace GranVia.Crowd
             _gaitLookup = state.GetComponentLookup<AgentAnimationGait>(true);
             _greyLookup = state.GetComponentLookup<AgentGrey>();
             _cutLookup = state.GetComponentLookup<AgentCut>();
+            _limpLookup = state.GetComponentLookup<AgentLimp>();
 
             state.RequireForUpdate(_settingsQuery);
             state.RequireForUpdate(_stateQuery);
@@ -99,7 +107,7 @@ namespace GranVia.Crowd
             int alive = _aliveQuery.CalculateEntityCount();
             Entity stateEntity = _stateQuery.GetSingletonEntity();
             CrowdPopulation population = entityManager.GetComponentData<CrowdPopulation>(stateEntity);
-            population.Alive = alive;
+            population.Alive = alive + _limpQuery.CalculateEntityCount();
             entityManager.SetComponentData(stateEntity, population);
 
             // 1. Órdenes de muerte pendientes.
@@ -161,6 +169,7 @@ namespace GranVia.Crowd
             _gaitLookup.Update(ref state);
             _greyLookup.Update(ref state);
             _cutLookup.Update(ref state);
+            _limpLookup.Update(ref state);
 
             state.Dependency = new AdvanceDyingAgentsJob
             {
@@ -168,6 +177,7 @@ namespace GranVia.Crowd
                 Gaits = _gaitLookup,
                 Greys = _greyLookup,
                 Cuts = _cutLookup,
+                Limps = _limpLookup,
                 DeltaTime = deltaTime,
                 FadeDuration = math.max(settings.DeathFadeDuration, 0.01f),
                 FallDuration = math.max(settings.DeathFallDuration, 0.01f),
@@ -235,7 +245,7 @@ namespace GranVia.Crowd
     /// <summary>Marca como muertos a los vivos afectados por alguna orden.</summary>
     [BurstCompile]
     [WithAll(typeof(CrowdAgent))]
-    [WithPresent(typeof(AgentDeath))]
+    [WithPresent(typeof(AgentDeath), typeof(AgentLimp))]
     [WithNone(typeof(AgentUntouchable))] // Ni las explosiones le alcanzan (el político y el líder).
     public partial struct ApplyKillCommandsJob : IJobEntity
     {
@@ -251,6 +261,7 @@ namespace GranVia.Crowd
             Entity entity,
             ref AgentDeath death,
             EnabledRefRW<AgentDeath> isDying,
+            EnabledRefRW<AgentLimp> isLimp,
             in LocalTransform transform)
         {
             if (isDying.ValueRO)
@@ -260,6 +271,7 @@ namespace GranVia.Crowd
 
             float2 position = transform.Position.xz;
             bool killed = false;
+            bool limp = false;
             for (int i = 0; i < Commands.Length && !killed; i++)
             {
                 CrowdKillCommand command = Commands[i];
@@ -289,6 +301,9 @@ namespace GranVia.Crowd
                 {
                     death.Bloodless = command.Bloodless;
                     death.Infects = command.Infects;
+                    limp = command.Swallowed; // Todavía no muere (ver AgentLimp).
+                    death.Swallowed |= command.Swallowed;
+                    death.OwnSplash |= command.Swallowed; // No le han dado ningún golpe: la sangre, al reventar.
                     death.Shot |= command.Shot;
                     death.Blasted |= command.Shot; // Solo la onda de una bala maldita manda órdenes de muerte «de bala».
                 }
@@ -298,6 +313,7 @@ namespace GranVia.Crowd
             {
                 // El resto del estado (tiempo y visibilidad inicial) lo fija AdvanceDyingAgentsJob.
                 isDying.ValueRW = true;
+                isLimp.ValueRW = limp;
             }
         }
 
@@ -427,6 +443,9 @@ namespace GranVia.Crowd
         /// <summary>El plano del tajo (ver <see cref="AgentCut"/>). Cada agente escribe solo el suyo.</summary>
         [NativeDisableParallelForRestriction] public ComponentLookup<AgentCut> Cuts;
 
+        /// <summary>Los que lleva un agujero negro (ver <see cref="AgentLimp"/>). Cada agente escribe solo el suyo.</summary>
+        [NativeDisableParallelForRestriction] public ComponentLookup<AgentLimp> Limps;
+
         /// <summary>
         /// Toda muerte abre la mancha de tinta (<see cref="AgentGrey"/>). El toque del dedo ya trae su punto; si
         /// no, sale de donde pegó el golpe (armas, explosiones, siega) o, sin golpe, de un sitio del pecho o la
@@ -512,7 +531,10 @@ namespace GranVia.Crowd
                 int clipCount = Gaits.HasComponent(entity) ? Gaits[entity].DeathClipCount : 0;
                 float phase = Phases.HasComponent(entity) ? Phases[entity].Value : 0f;
                 Prepare(entity, phase, clipCount, Seed, ref death, fade, transform);
-                StartInk(entity, death, transform);
+                if (!death.Swallowed) // Ese aún vive: su tinta, cuando muera.
+                {
+                    StartInk(entity, death, transform);
+                }
             }
 
             // La tinta de la Muerte crece desde su punto y, hasta que le cubre, no se apaga entero.
@@ -549,7 +571,7 @@ namespace GranVia.Crowd
                 // a la cámara tampoco cae con la animación (ver NearRagdollPatience).
                 bool near = HasViewpoint
                             && math.distancesq(transform.Position, Viewpoint) < CrowdRagdollSystem.RagdollDistance * CrowdRagdollSystem.RagdollDistance;
-                float patience = near ? NearRagdollPatience : death.Shot ? ShotRagdollPatience : RagdollPatience;
+                float patience = near ? NearRagdollPatience : death.Shot || death.Swallowed ? ShotRagdollPatience : RagdollPatience;
                 if (death.Elapsed < patience || death.IsBroken)
                 {
                     return;
@@ -557,6 +579,13 @@ namespace GranVia.Crowd
 
                 death.Rigid = true;
                 death.Elapsed = 1e-4f;
+            }
+
+            if (death.Swallowed && Limps.HasComponent(entity) && Limps.IsComponentEnabled(entity))
+            {
+                // Se ha quedado sin ragdoll, así que el agujero no puede llevarlo: cae y muere aquí.
+                Limps.SetComponentEnabled(entity, false);
+                StartInk(entity, death, transform);
             }
 
             // Con animaciones de muerte horneadas, la caída la hace la animación; si no, cae rígido.

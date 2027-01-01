@@ -269,6 +269,18 @@ namespace GranVia.Crowd
             return true;
         }
 
+        /// <summary>Un agujero negro atrapa a los que están a menos de <paramref name="radius"/> metros: flotan sin fuerzas (ver <see cref="CrowdHole"/>) y no mueren hasta que los suelta (<see cref="AgentLimp"/>).</summary>
+        public static bool Swallow(float3 center, float radius, World world = null)
+        {
+            return radius > 0f && Enqueue(world, new CrowdKillCommand
+            {
+                Mode = CrowdKillMode.Area,
+                Center = center.xz,
+                Radius = radius,
+                Swallowed = true,
+            });
+        }
+
         /// <summary>
         /// Explosión: mata en círculo y los cuerpos salen despedidos desde el centro a <paramref name="speed"/> m/s.
         /// Con <paramref name="shot"/> (la onda de una bala) los muertos cuentan como de bala (<see cref="AgentDeath.Shot"/>):
@@ -387,15 +399,19 @@ namespace GranVia.Crowd
         {
             public Entity Agent;
             public float Distance;
+
+            /// <summary>Base y altura del cuerpo (quien está sentado queda por detrás de sus pies y más bajo).</summary>
+            public float3 Feet;
+            public float Height;
         }
 
         /// <summary>
         /// Los peatones vivos que atraviesa el rayo antes de <paramref name="maxDistance"/>, del más cercano al
         /// más lejano (las balas atraviesan a varios). Recorre a todos, repartidos entre los núcleos: una vez por disparo, no
         /// por frame. Los mira donde están, sin copiarlos antes: con 50 000, las copias costaban 1,5 ms por bala, y la minigun
-        /// dispara 40 por segundo.
+        /// dispara 40 por segundo. Con <paramref name="width"/> el rayo es así de grueso (m, del centro al borde: un láser).
         /// </summary>
-        public static void PickAgentsAlongRay(Ray ray, float maxDistance, System.Collections.Generic.List<RayHit> hits, World world = null)
+        public static void PickAgentsAlongRay(Ray ray, float maxDistance, System.Collections.Generic.List<RayHit> hits, World world = null, float width = 0f)
         {
             hits.Clear();
             if (!TryGetState(world, out EntityManager entityManager, out _))
@@ -414,6 +430,7 @@ namespace GranVia.Crowd
                 Origin = ray.origin,
                 Direction = math.normalizesafe((float3)ray.direction),
                 MaxDistance = maxDistance,
+                Width = width,
                 Found = found.AsParallelWriter(),
             }.ScheduleParallel(_bodyQuery, default).Complete();
 
@@ -442,6 +459,7 @@ namespace GranVia.Crowd
             public float3 Origin;
             public float3 Direction;
             public float MaxDistance;
+            public float Width;
             public NativeQueue<RayHit>.ParallelWriter Found;
 
             public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
@@ -452,7 +470,7 @@ namespace GranVia.Crowd
                 NativeArray<AgentLocomotion> bodies = chunk.GetNativeArray(ref Bodies);
                 var alive = new ChunkEntityEnumerator(useEnabledMask, chunkEnabledMask, chunk.Count);
                 float2 along = Direction.xz;
-                float corridor = RayCorridor * RayCorridor * math.lengthsq(along);
+                float corridor = (RayCorridor + Width) * (RayCorridor + Width) * math.lengthsq(along);
                 while (alive.NextEntityIndex(out int i))
                 {
                     float2 offset = transforms[i].Position.xz - Origin.xz;
@@ -463,10 +481,11 @@ namespace GranVia.Crowd
                     }
 
                     float3 feet = PickBody(transforms[i], activities[i], out float height);
-                    if (RayHitsVerticalCylinder(Origin, Direction, feet, bodies[i].Radius * PickRadiusFactor, height, out float distance)
+                    var low = new float3(feet.x, feet.y - Width, feet.z);
+                    if (RayHitsVerticalCylinder(Origin, Direction, low, bodies[i].Radius * PickRadiusFactor + Width, height + 2f * Width, out float distance)
                         && distance < MaxDistance)
                     {
-                        Found.Enqueue(new RayHit { Agent = entities[i], Distance = distance });
+                        Found.Enqueue(new RayHit { Agent = entities[i], Distance = distance, Feet = feet, Height = height });
                     }
                 }
             }
@@ -700,6 +719,25 @@ namespace GranVia.Crowd
             }
 
             position = entityManager.GetComponentData<LocalTransform>(agent).Position;
+            return true;
+        }
+
+        /// <summary>La altura de la calle en ese punto, sin contar los cuerpos que haya encima (los vivos suben al pisarlos).</summary>
+        public static bool TryGetStreetHeight(Vector3 point, out float height, World world = null)
+        {
+            height = point.y;
+            if (!TryGetState(world, out EntityManager entityManager, out Entity stateEntity))
+            {
+                return false;
+            }
+
+            BlobAssetReference<GranVia.Core.WalkableHeightField> street = entityManager.GetComponentData<CrowdEnvironment>(stateEntity).HeightField;
+            if (!street.IsCreated)
+            {
+                return false;
+            }
+
+            height = street.Value.SampleHeight(new float2(point.x, point.z));
             return true;
         }
 

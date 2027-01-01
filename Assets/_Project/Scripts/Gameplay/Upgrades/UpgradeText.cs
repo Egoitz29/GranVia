@@ -93,6 +93,12 @@ namespace GranVia.Gameplay.Upgrades
                 UpgradeStat.Pistol => value >= 1f
                     ? Loc.T("Pistola: tecla 2", "Pistol: key 2")
                     : Loc.T("Sin pistola", "No pistol"),
+                UpgradeStat.SevenShadows => value >= 1f
+                    ? Loc.T("Cada puñalada lanza siete sombras", "Every stab throws seven shadows")
+                    : Loc.T("Puñalada corriente", "Ordinary stab"),
+                UpgradeStat.Downpour => value >= 1f
+                    ? Loc.T("Donde disparas, llueve plomo", "Where you shoot, it rains lead")
+                    : Loc.T("Balas corrientes", "Ordinary bullets"),
                 UpgradeStat.Smg => value >= 1f
                     ? Loc.T("Metralleta: tecla 3", "Submachine gun: key 3")
                     : Loc.T("Sin metralleta", "No submachine gun"),

@@ -16,7 +16,7 @@ namespace GranVia.Gameplay
     /// </summary>
     internal sealed class WeaponEffects : MonoBehaviour
     {
-        private const int TracerCount = 16;
+        private const int TracerCount = 32;
         private const int ScorchCount = 24;
         private const float TracerTime = 0.07f;
         private const float ScorchCoolTime = 5f;
@@ -137,7 +137,7 @@ namespace GranVia.Gameplay
             _debrisMaterial = Solid(lit, InkFx.SlabDark, 0f, 0.15f);
             _brassMaterial = Solid(lit, InkFx.Brass, 1f, 0.55f);
 
-            _flash = InkFx.NewSystem("Fogonazo", _flashMaterial, 24, 0f, transform);
+            _flash = InkFx.NewSystem("Fogonazo", _flashMaterial, 48, 0f, transform);
             _flash.gameObject.layer = armsLayer;
             InkFx.SetFade(_flash, 0.4f);
             InkFx.SetSize(_flash, AnimationCurve.EaseInOut(0f, 0.75f, 1f, 1.15f));

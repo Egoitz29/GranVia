@@ -12,7 +12,7 @@ namespace GranVia.Gameplay.Upgrades.Tree
     ///  - nodos nuevos: un destello agudo; pasar por encima: un tic; abrir y cerrar: un soplo.
     /// Se generan poco a poco (una pieza por frame) para no dar un tirón al cargar.
     /// </summary>
-    internal sealed class TreeAudio
+    internal sealed partial class TreeAudio
     {
         private const int Rate = 44100;
 

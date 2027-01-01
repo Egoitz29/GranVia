@@ -22,6 +22,9 @@ namespace GranVia.Crowd
         /// <summary>Las del cuerpo caído: ojos en aspa y sin sombrero ni gafas, que se sueltan aparte.</summary>
         public int[] Fallen;
 
+        /// <summary>Como <see cref="Fallen"/>, con sus ojos de siempre: quien flota en un agujero negro aún está vivo (<see cref="AgentLimp"/>).</summary>
+        public int[] Limp;
+
         /// <summary>El sombrero, o -1.</summary>
         public int Hat = -1;
 
@@ -303,6 +306,7 @@ namespace GranVia.Crowd
                 // Bajo el sombrero la coronilla no se ve (y asomaría por los bajos).
                 Living = Indices(wardrobe, names.Where(name => hat == null || name != "Coronilla_Pelo")),
                 Fallen = Indices(wardrobe, names.Where(name => name != hat && name != glasses).Select(name => name.StartsWith("Ojos_") ? "Ojos_Muertos" : name)),
+                Limp = Indices(wardrobe, names.Where(name => name != hat && name != glasses)),
             };
         }
 

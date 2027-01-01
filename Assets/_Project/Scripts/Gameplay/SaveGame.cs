@@ -55,6 +55,9 @@ namespace GranVia.Gameplay
             public int maxStreak;
             public int errands;
             public int flockKills;
+            public string prestige; // La habilidad de prestigio comprada para este mapa (PrestigeSkill); vacía, ninguna.
+            public string nextPrestige; // La comprada aquí, al acabarlo, para el siguiente.
+            public bool prestigeUnlocked; // Se llegó a este mapa pasándose el anterior.
             public GameEnding.RunStats stats;
             public PlayerPlace player; // Las partidas de antes no lo traen: se empieza al principio de la calle.
         }
@@ -62,11 +65,13 @@ namespace GranVia.Gameplay
         /// <summary>Lo básico de una partida guardada, para enseñarla sin cargarla.</summary>
         public readonly struct Summary
         {
-            public Summary(int dead, int total, DateTime savedAt)
+            public Summary(int dead, int total, DateTime savedAt, PrestigeSkill skill, PrestigeSkill forNext)
             {
+                Skill = skill;
                 Dead = dead;
                 Total = total;
                 SavedAt = savedAt;
+                ForNext = forNext;
             }
 
             public int Dead { get; }
@@ -76,6 +81,15 @@ namespace GranVia.Gameplay
 
             /// <summary>Cuándo se guardó, en hora local.</summary>
             public DateTime SavedAt { get; }
+
+            /// <summary>La habilidad de prestigio comprada para ese mapa.</summary>
+            public PrestigeSkill Skill { get; }
+
+            /// <summary>La comprada en él para el siguiente.</summary>
+            public PrestigeSkill ForNext { get; }
+
+            /// <summary>No queda nadie vivo.</summary>
+            public bool Finished => Total > 0 && Dead >= Total;
         }
 
         private enum LoadState { WaitingForCrowd, Restoring, Done }
@@ -137,7 +151,7 @@ namespace GranVia.Gameplay
                 savedAt = File.GetLastWriteTime(path);
             }
 
-            summary = new Summary(data.dead, data.spawned, savedAt);
+            summary = new Summary(data.dead, data.spawned, savedAt, Prestige.Parse(data.prestige), Prestige.Parse(data.nextPrestige));
             return true;
         }
 
@@ -215,6 +229,8 @@ namespace GranVia.Gameplay
                 _pending = SaveFiles.Read(SavePath, ReadSave, out string source);
                 SaveFiles.Repair(SavePath, source);
             }
+
+            LoadPrestige(_pending);
         }
 
         /// <summary>El jugador entra en la partida que se veía detrás del menú: desde ahora se guarda.</summary>
@@ -222,6 +238,33 @@ namespace GranVia.Gameplay
         {
             _onlySeen = false;
             _nextAutosave = Time.time + autosaveInterval;
+        }
+
+        /// <summary>
+        /// La habilidad de prestigio de este mapa: la suya o, si no tiene, la que se compró para él al acabar el anterior. Con
+        /// <paramref name="data"/> null, la de una partida nueva.
+        /// </summary>
+        private void LoadPrestige(SaveData data)
+        {
+            PrestigeSkill bought = PrestigeSkill.None; // En el mapa anterior, para este.
+            bool unlocked = data != null && data.prestigeUnlocked;
+            if (DevCapture.Active)
+            {
+                unlocked |= Prestige.TryTakeCarried(Map, out PrestigeSkill carried);
+                bought = unlocked ? carried : PrestigeSkill.None;
+            }
+            else if (!_untouchable && !Demo.Active)
+            {
+                GameMap map = Array.Find(GameMap.All, known => known.Scene == Map);
+                if (map?.Previous != null && TryGetSummary(map.Previous.Scene, out Summary before))
+                {
+                    unlocked |= before.Finished;
+                    bought = before.ForNext;
+                }
+            }
+
+            PrestigeSkill own = Prestige.Parse(data?.prestige);
+            Prestige.SetOwned(own != PrestigeSkill.None ? own : bought, Prestige.Parse(data?.nextPrestige), unlocked || own != PrestigeSkill.None || bought != PrestigeSkill.None);
         }
 
         private void OnDestroy()
@@ -486,6 +529,9 @@ namespace GranVia.Gameplay
                 maxStreak = SoulCollectFx.Instance != null ? SoulCollectFx.Instance.MaxStreak : 0,
                 errands = DeathList.Instance != null ? DeathList.Instance.Completed : 0,
                 flockKills = CityLife.HuntKills,
+                prestige = Prestige.Chosen != PrestigeSkill.None ? Prestige.Chosen.ToString() : null,
+                nextPrestige = Prestige.ForNext != PrestigeSkill.None ? Prestige.ForNext.ToString() : null,
+                prestigeUnlocked = Prestige.Unlocked,
                 stats = GameEnding.Instance != null ? GameEnding.Instance.CaptureStats() : null,
                 player = player != null ? player.CurrentPlace : default,
             };
@@ -523,6 +569,10 @@ namespace GranVia.Gameplay
         public void DeleteSave()
         {
             _held = false;
+            bool unlocked = Prestige.Unlocked;
+            LoadPrestige(null); // Lo comprado en este mapa se va con sus almas; lo que se trajo del anterior, no.
+            Prestige.SetOwned(Prestige.Chosen, PrestigeSkill.None, unlocked || Prestige.Unlocked);
+            Prestige.Apply();
             if (_untouchable)
             {
                 return;

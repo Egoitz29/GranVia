@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_Risen
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: risen
+  displayName: "Los que vuelven"
+  description: "De cada muerto por el rayo del báculo se levanta su sombra, que corre hacia los vivos y mata a unos cuantos antes de caer."
+  icon: {fileID: 0}
+  branch: 8
+  nodePosition: {x: 0, y: 0}
+  glyph: 17
+  keystone: 1
+  flavor: "Morir no era el final del turno."
+  displayNameEn: "The Risen"
+  descriptionEn: "Everyone killed by the staff's bolt leaves a shadow that rises, runs at the living and kills a few before it falls."
+  flavorEn: "Death was not the end of the shift."
+  baseCost: 600
+  costGrowth: 1
+  maxLevel: 1
+  stat: 49
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 0
+  requirements: []

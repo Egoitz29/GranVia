@@ -34,6 +34,8 @@ namespace GranVia.Crowd
             entityManager.AddComponentData(prototype, new AgentCut());
             entityManager.AddComponentData(prototype, new AgentDeath());
             entityManager.SetComponentEnabled<AgentDeath>(prototype, false); // Nace vivo.
+            entityManager.AddComponentData(prototype, new AgentLimp());
+            entityManager.SetComponentEnabled<AgentLimp>(prototype, false);
             entityManager.AddComponentData(prototype, new AgentMark());
             entityManager.SetComponentEnabled<AgentMark>(prototype, false); // Y sin marcar.
             entityManager.AddComponentData(prototype, new AgentFear());

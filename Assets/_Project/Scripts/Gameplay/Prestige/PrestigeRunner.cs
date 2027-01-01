@@ -6,7 +6,7 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// Lleva las habilidades de prestigio (<see cref="Prestige"/>) que hacen algo cada fotograma y cuenta los muertos por minuto, para
-    /// compararlas. En prueba: solo la crea <see cref="Laboratorio"/>.
+    /// compararlas. La crea <see cref="Laboratorio"/> y, en la partida, <see cref="Prestige.Apply"/> al comprar la habilidad.
     /// </summary>
     internal sealed class PrestigeRunner : MonoBehaviour
     {
@@ -26,8 +26,6 @@ namespace GranVia.Gameplay
 
         /// <summary>Muertos por minuto en el último minuto de juego.</summary>
         public float PerMinute => _recentKills * 60f / Mathf.Clamp(_clock, 5f, RateWindow);
-
-        public MoonBlade Moon { get; } = new MoonBlade();
 
         public SentenceSkill Sentence { get; } = new SentenceSkill();
 
@@ -75,7 +73,7 @@ namespace GranVia.Gameplay
         /// <summary>Se cambia de habilidad, o se llena la calle otra vez: lo que hubiera a medias se olvida.</summary>
         public void Drop()
         {
-            Moon.Drop();
+            MoonWave.DropAll();
             Sentence.Drop();
             Wander.Drop();
             Downpour.Drop();
@@ -95,12 +93,11 @@ namespace GranVia.Gameplay
             PrestigeSkill.Wander => Wander.Status,
             PrestigeSkill.Downpour => Downpour.Status,
             PrestigeSkill.Choir => Choir.Status,
-            PrestigeSkill.FullMoon => Moon.Status,
+            PrestigeSkill.FullMoon => MoonWave.Status,
             PrestigeSkill.Risen => Risen.Status,
             PrestigeSkill.Daggers => Daggers.Status,
             PrestigeSkill.Pattern => Pattern.Status,
-            PrestigeSkill.Trumpet when Arsenal.Instance != null && Arsenal.Instance.Launcher != null => Arsenal.Instance.Launcher.TrumpetNext ? "La próxima es la trompeta" : "Cargando la trompeta",
-            PrestigeSkill.Amen when Arsenal.Instance != null && Arsenal.Instance.Minigun != null => Arsenal.Instance.Minigun.AmenHeat >= 1f ? "Rayo" : $"Cañones: {Arsenal.Instance.Minigun.AmenHeat * 100f:0} %",
+            PrestigeSkill.Amen when Arsenal.Instance != null && Arsenal.Instance.Minigun != null => Arsenal.Instance.Minigun.BeamLit ? "Láser encendido" : "Láser apagado",
             PrestigeSkill.NoBrakes when Arsenal.Instance != null && Arsenal.Instance.Chainsaw != null => $"Velocidad: {Arsenal.Instance.Chainsaw.RideSpeed:0.0} m/s",
             PrestigeSkill.Visit when Arsenal.Instance != null && Arsenal.Instance.Knife != null => $"Visitas seguidas: {Arsenal.Instance.Knife.Visits}",
             _ => string.Empty,
@@ -108,6 +105,11 @@ namespace GranVia.Gameplay
 
         private void Update()
         {
+            if (Prestige.Has(PrestigeSkill.Trumpet))
+            {
+                CrowdRagdollSystem.PrepareForHoles();
+            }
+
             if (!GameInput.MenuOpen)
             {
                 _clock += Time.deltaTime;
@@ -122,7 +124,6 @@ namespace GranVia.Gameplay
             Sentence.Tick(arsenal);
             Wander.Tick(arsenal);
             Downpour.Tick(arsenal);
-            Moon.Tick(arsenal);
             Risen.Tick();
             Daggers.Tick(arsenal);
             Pattern.Tick(arsenal);
@@ -154,7 +155,6 @@ namespace GranVia.Gameplay
                 MostAtOnce = Mathf.Max(MostAtOnce, kills);
                 _recentKills += kills;
                 _recent.Enqueue((_clock, kills));
-                Moon.Killed(kills);
                 Sentence.Killed(kills);
                 Choir.Killed(kills);
             }

@@ -79,6 +79,23 @@ namespace GranVia.Gameplay
         /// <summary>Una pieza del FBX por su nombre completo; null si no está.</summary>
         internal Transform Piece(string name) => _parts.TryGetValue(name, out WeaponPart part) ? part.Transform : null;
 
+        /// <summary>Una copia del arma con cada pieza en su sitio, aunque la de verdad esté a media recarga.</summary>
+        public GameObject CloneAtRest()
+        {
+            GameObject copy = Object.Instantiate(Holder.gameObject);
+            foreach (WeaponPart part in _parts.Values)
+            {
+                if (part.Transform != null && part.Transform.parent == Holder)
+                {
+                    Transform piece = copy.transform.GetChild(part.Transform.GetSiblingIndex());
+                    piece.SetLocalPositionAndRotation(part.Position, part.Rotation);
+                    piece.gameObject.SetActive(true);
+                }
+            }
+
+            return copy;
+        }
+
         protected Vector3 MarkerPosition(string suffix)
         {
             WeaponPart part = Part(suffix);

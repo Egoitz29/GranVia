@@ -22,6 +22,9 @@ namespace GranVia.Gameplay.Upgrades
     /// líneas y descubre los nodos nuevos. Si no llega, el nodo tiembla y suena sordo. Se mueve
     /// arrastrando (cualquier botón) y se acerca con la rueda; C centra.
     ///
+    /// Con el mapa anterior pasado (o este acabado) el menú tiene una segunda pestaña, la de prestigio (<see cref="PrestigeMenu"/>),
+    /// que se dibuja encima y se maneja sola.
+    ///
     /// Todo se dibuja por código: iconos y piezas en un atlas (<see cref="TreeAtlasPainter"/>), en una
     /// tanda de GL desde OnGUI, con la calle desenfocada detrás (<see cref="TreeBackdrop"/>) y sonidos
     /// generados (<see cref="TreeAudio"/>). La partida sigue corriendo con el menú abierto (es un
@@ -227,6 +230,9 @@ namespace GranVia.Gameplay.Upgrades
         private float _closeHoverAmount;
         private bool _pressLanguage;
         private bool _languageHover;
+        private bool _pressTab;
+        private bool _tabHover;
+        private float _tabHoverAmount;
         private float _languageHoverAmount;
         private Vector2 _pressPosition;
         private Node _rightPress;
@@ -306,6 +312,7 @@ namespace GranVia.Gameplay.Upgrades
             _backdrop = new TreeBackdrop(gameObject);
             _audio = new TreeAudio(gameObject);
             StartCoroutine(_audio.Build());
+            PrestigeBackstage.Begin();
         }
 
         private void OnDisable()
@@ -397,6 +404,7 @@ namespace GranVia.Gameplay.Upgrades
                 _press = null;
                 _dragging = false;
                 _hover = null;
+                PrestigeMenu.CloseTab();
                 _audio?.Close();
                 if (_player != null && _player.IsFirstPerson)
                 {
@@ -434,6 +442,7 @@ namespace GranVia.Gameplay.Upgrades
             _nodes.Clear();
             _edges.Clear();
             _byId.Clear();
+            _hover = _press = _rightPress = _tooltipNode = null;
             _root = new Node
             {
                 Size = RootSize,
@@ -446,7 +455,7 @@ namespace GranVia.Gameplay.Upgrades
             int index = 0;
             foreach (UpgradeDefinition upgrade in catalog.Upgrades)
             {
-                if (upgrade == null)
+                if (upgrade == null || Prestige.IsSkill(upgrade))
                 {
                     continue;
                 }
@@ -677,6 +686,10 @@ namespace GranVia.Gameplay.Upgrades
                 {
                     SetOpen(false);
                 }
+                else if (_open && PrestigeMenu.TabUnlocked && Controls.TabPressed)
+                {
+                    ToggleTab();
+                }
                 else if (_open && keyboard != null && keyboard.lKey.wasPressedThisFrame)
                 {
                     ToggleLanguage();
@@ -705,7 +718,13 @@ namespace GranVia.Gameplay.Upgrades
 
             _ui = UiScale;
             UpdateStates(now, null);
-            if (_open)
+            if (_open && PrestigeMenu.TabOpen)
+            {
+                _hover = _press = _rightPress = null; // Está delante la otra pestaña.
+                _dragging = _closeHover = _languageHover = _tabHover = false;
+                _pressClose = _pressLanguage = _pressTab = false;
+            }
+            else if (_open)
             {
                 HandlePointer(now, dt);
                 if (_fitPending && !_viewTouched && _press == null && !_dragging && now - _lastPurchase > 0.3f)
@@ -740,7 +759,8 @@ namespace GranVia.Gameplay.Upgrades
 
             _closeHover = CloseButtonCenter().x > 0f && (_pointer - CloseButtonCenter()).magnitude < 22f * _ui;
             _languageHover = !_closeHover && (_pointer - LanguageButtonCenter()).magnitude < 22f * _ui;
-            Node hover = _closeHover || _languageHover || _dragging ? null : PickNode(_pointer, now);
+            _tabHover = PrestigeMenu.TabUnlocked && PrestigeMenu.TabRect(1).Contains(_pointer);
+            Node hover = _closeHover || _languageHover || _tabHover || _dragging ? null : PickNode(_pointer, now);
             if (hover != _hover)
             {
                 _hover = hover;
@@ -760,7 +780,8 @@ namespace GranVia.Gameplay.Upgrades
             {
                 _pressPosition = _pointer;
                 _lastDrag = _pointer;
-                _press = _closeHover || _languageHover ? null : hover;
+                _press = hover;
+                _pressTab = _tabHover;
                 _pressClose = _closeHover;
                 _pressLanguage = _languageHover;
                 _dragging = false;
@@ -788,7 +809,7 @@ namespace GranVia.Gameplay.Upgrades
             bool held = mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed;
             if (held)
             {
-                if (!_dragging && mouse.leftButton.isPressed && _repeats == 0 && !_pressClose && !_pressLanguage
+                if (!_dragging && mouse.leftButton.isPressed && _repeats == 0 && !_pressClose && !_pressLanguage && !_pressTab
                     && (_pointer - _pressPosition).magnitude > DragThreshold * _ui)
                 {
                     _dragging = true;
@@ -831,6 +852,10 @@ namespace GranVia.Gameplay.Upgrades
                     {
                         ToggleLanguage();
                     }
+                    else if (_pressTab && _tabHover)
+                    {
+                        ToggleTab();
+                    }
                     else if (_press != null && hover == _press && _repeats == 0)
                     {
                         Click(_press);
@@ -848,6 +873,7 @@ namespace GranVia.Gameplay.Upgrades
                 _press = null;
                 _pressClose = false;
                 _pressLanguage = false;
+                _pressTab = false;
                 _dragging = false;
             }
 
@@ -868,8 +894,8 @@ namespace GranVia.Gameplay.Upgrades
         /// </summary>
         private void HandlePad(float now, float dt)
         {
-            _closeHover = _languageHover = _dragging = false;
-            _pressClose = _pressLanguage = false;
+            _closeHover = _languageHover = _tabHover = _dragging = false;
+            _pressClose = _pressLanguage = _pressTab = false;
             if (_hover == null || _hover.Shown(now) == Visibility.Hidden)
             {
                 PointAt(NearestNode(_pan, Vector2.zero, now), false);
@@ -1061,6 +1087,7 @@ namespace GranVia.Gameplay.Upgrades
             bool showTooltip = _hover != null && !_dragging;
             _tooltipAmount = Mathf.MoveTowards(_tooltipAmount, showTooltip ? 1f : 0f, dt * (showTooltip ? 9f : 7f));
             _closeHoverAmount = Mathf.MoveTowards(_closeHoverAmount, _closeHover ? 1f : 0f, dt * 8f);
+            _tabHoverAmount = Mathf.MoveTowards(_tabHoverAmount, _tabHover ? 1f : 0f, dt * 8f);
             _languageHoverAmount = Mathf.MoveTowards(_languageHoverAmount, _languageHover ? 1f : 0f, dt * 8f);
             _denyFlash = Mathf.Max(0f, _denyFlash - dt * 2.5f);
             _screenFlash = Mathf.Max(0f, _screenFlash - dt * 2.4f);
@@ -1374,6 +1401,11 @@ namespace GranVia.Gameplay.Upgrades
         private float NodePixels(Node node, Visibility shown) =>
             (shown == Visibility.Hinted ? HintSize : node.Size) * _ui * _zoom * OpenZoom;
 
+        /// <summary>Dónde está la calavera y lo que mide, en píxeles: de ella sale la del menú de prestigio.</summary>
+        internal Vector2 SkullCenter => ToScreen(Vector2.zero);
+
+        internal float SkullSize => RootSize * _ui * _zoom * OpenZoom;
+
         private Vector2 CloseButtonCenter() => new Vector2(Screen.width - 44f * _ui, 44f * _ui);
 
         /// <summary>Botón de idioma, a la izquierda del de cerrar.</summary>
@@ -1383,6 +1415,20 @@ namespace GranVia.Gameplay.Upgrades
         {
             Loc.Toggle();
             _audio?.Hover();
+        }
+
+        /// <summary>Del árbol al prestigio y al revés.</summary>
+        internal void ToggleTab()
+        {
+            if (PrestigeMenu.TabOpen)
+            {
+                PrestigeMenu.CloseTab();
+                _audio?.Hover();
+            }
+            else
+            {
+                PrestigeMenu.OpenTab(_audio);
+            }
         }
 
         private Node PickNode(Vector2 pointer, float now)
@@ -1530,16 +1576,27 @@ namespace GranVia.Gameplay.Upgrades
 
             EnsureStyles();
             float now = Time.unscaledTime;
-            float alpha = Smooth(_openAmount);
+            float shown = Smooth(_openAmount);
+            float alpha = shown * (1f - PrestigeMenu.TabAmount); // En la pestaña de prestigio solo queda el fondo: el dial sale de esta misma calavera.
             _badges.Clear();
             _hints.Clear();
 
             _batch.Begin();
-            DrawBackground(now, alpha);
+            DrawBackground(now, shown, alpha);
+            if (alpha <= 0f)
+            {
+                _batch.End();
+                return;
+            }
+
             DrawEdges(now, alpha);
+            bool away = PrestigeMenu.TabAmount > 0f; // La calavera la lleva él.
             foreach (Node node in _nodes)
             {
-                DrawNode(node, now, alpha);
+                if (!away || !node.IsRoot)
+                {
+                    DrawNode(node, now, alpha);
+                }
             }
 
             DrawEffects(now, alpha);
@@ -1558,7 +1615,7 @@ namespace GranVia.Gameplay.Upgrades
             }
         }
 
-        private void DrawBackground(float now, float alpha)
+        private void DrawBackground(float now, float alpha, float rings)
         {
             var screen = new Rect(0f, 0f, Screen.width, Screen.height);
             _batch.Fill(screen, new Color(Backdrop.r, Backdrop.g, Backdrop.b, 0.72f * alpha));
@@ -1583,7 +1640,7 @@ namespace GranVia.Gameplay.Upgrades
             for (int i = 0; i < radii.Length; i++)
             {
                 float radius = radii[i] * Scale;
-                _batch.Circle(root, radius, 1.2f * _ui, new Color(Bone.r, Bone.g, Bone.b, (i == 3 ? 0.075f : 0.05f) * alpha),
+                _batch.Circle(root, radius, 1.2f * _ui, new Color(Bone.r, Bone.g, Bone.b, (i == 3 ? 0.075f : 0.05f) * rings),
                     i == 3 ? 180 : 140, i % 2 == 0 ? 0.55f : 1f, now * (i % 2 == 0 ? 1.5f : -1f));
             }
 
@@ -1594,7 +1651,7 @@ namespace GranVia.Gameplay.Upgrades
                 var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                 float length = (i % 6 == 0 ? 16f : 7f) * _ui;
                 _batch.Line(root + direction * (outer + 3f * _ui), root + direction * (outer + 3f * _ui + length), 1.3f * _ui,
-                    new Color(Bone.r, Bone.g, Bone.b, (i % 6 == 0 ? 0.11f : 0.06f) * alpha));
+                    new Color(Bone.r, Bone.g, Bone.b, (i % 6 == 0 ? 0.11f : 0.06f) * rings));
             }
 
             // Ceniza que flota.
@@ -1956,6 +2013,13 @@ namespace GranVia.Gameplay.Upgrades
             _batch.Sprite(TreeSprite.Glow, new Vector2(42f, 50f) * _ui, 70f * _ui, new Color(soul.r, soul.g, soul.b, 0.12f * alpha), 1f);
             _batch.Glyph(UpgradeGlyph.Soul, new Vector2(42f, 50f) * _ui, 40f * _ui, new Color(soul.r, soul.g, soul.b, alpha));
 
+            // Con pestañas, el título del árbol es la primera.
+            if (PrestigeMenu.TabUnlocked)
+            {
+                DrawCornerButtons(alpha);
+                return;
+            }
+
             // Adorno bajo el título.
             float middle = 0.5f * Screen.width;
             float y = 56f * _ui;
@@ -1964,6 +2028,11 @@ namespace GranVia.Gameplay.Upgrades
             _batch.Line(new Vector2(middle + 12f * _ui, y), new Vector2(middle + 150f * _ui, y), 1.4f * _ui, line);
             _batch.Sprite(TreeSprite.DiamondFace, new Vector2(middle, y), 13f * _ui, new Color(Bone.r, Bone.g, Bone.b, 0.75f * alpha));
 
+            DrawCornerButtons(alpha);
+        }
+
+        private void DrawCornerButtons(float alpha)
+        {
             // Botón de cerrar.
             Vector2 close = CloseButtonCenter();
             float hover = _closeHoverAmount;
@@ -2038,8 +2107,15 @@ namespace GranVia.Gameplay.Upgrades
             string rate = _rate > 0.05f ? Loc.F($"almas  ·  +{UpgradeText.Number(_rate)} por segundo", $"souls  ·  +{UpgradeText.Number(_rate)} per second") : Loc.T("almas", "souls");
             Label(new Rect(72f * _ui, 62f * _ui, 500f * _ui, 22f * _ui), rate, _rateStyle, new Color(Bone.r, Bone.g, Bone.b, 0.6f * alpha), 1f);
 
-            Label(new Rect(0f, 20f * _ui, Screen.width, 30f * _ui), GameFonts.Title(Loc.T("EL ÁRBOL DE LA MUERTE", "THE TREE OF DEATH")), _titleStyle,
-                new Color(Bone.r, Bone.g, Bone.b, 0.85f * alpha), 1f);
+            if (PrestigeMenu.TabUnlocked)
+            {
+                PrestigeMenu.DrawTabs(0, _tabHoverAmount, alpha);
+            }
+            else
+            {
+                Label(new Rect(0f, 20f * _ui, Screen.width, 30f * _ui), GameFonts.Title(Loc.T("EL ÁRBOL DE LA MUERTE", "THE TREE OF DEATH")), _titleStyle,
+                    new Color(Bone.r, Bone.g, Bone.b, 0.85f * alpha), 1f);
+            }
 
             int owned = 0, total = 0, keystones = 0, keystonesOwned = 0;
             foreach (Node node in _nodes)

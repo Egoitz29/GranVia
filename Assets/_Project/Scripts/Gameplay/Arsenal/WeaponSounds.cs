@@ -18,6 +18,29 @@ namespace GranVia.Gameplay
         /// <summary>Lo que tardan los silbidos del tajo en llegar a su cima (s).</summary>
         private const float SlashPeak = 0.12f;
 
+        /// <summary>Volumen de cada bala que cae de una nube de Chaparrón (el disparo de la pistola va a 0,62).</summary>
+        private const float RainVolume = 0.16f;
+
+        /// <summary>Segundos entre dos balas de la lluvia, al azar entre estos dos para que no suene a máquina: unas 11 por segundo, haya las nubes que haya.</summary>
+        private const float RainGapMin = 0.055f;
+        private const float RainGapMax = 0.125f;
+
+        /// <summary>Voces solo para la lluvia: bastan para que ninguna corte a otra (el disparo dura 0,32 s) y no tocan las de los disparos ni los golpes.</summary>
+        private const int RainVoices = 6;
+
+        private readonly AudioSource[] _rainVoices = new AudioSource[RainVoices];
+        private int _nextRainVoice;
+        private float _nextRain;
+
+        /// <summary>El coro entero con cada disparo tuyo. Con la cadencia mejorada no hace falta en todos: se quedaría en un ruido continuo.</summary>
+        private const float ChoirVolume = 0.42f;
+        private const float ChoirGap = 0.075f;
+
+        private readonly AudioSource _choirSource; // Aparte: su tono no tuerce el de los disparos.
+        private readonly AudioClip[] _choirShots;
+        private int _lastChoirShot;
+        private float _nextChoirShot;
+
         private readonly AudioSource[] _hitVoices = new AudioSource[HitVoices];
         private readonly AudioClip[] _stoneHits;
         private readonly AudioClip[] _bodyHits;
@@ -60,6 +83,7 @@ namespace GranVia.Gameplay
         private readonly AudioClip _scytheGrab;
         private readonly AudioClip _knifeDraw;
         private readonly AudioClip _knifeToss;
+        private readonly AudioClip _knifeShadows;
         private readonly AudioClip _knifeCatch;
         private readonly AudioClip _knifeClink;
         private readonly AudioClip[] _knifeStabs;
@@ -90,6 +114,14 @@ namespace GranVia.Gameplay
                 _hitVoices[i].priority = 96; // Si faltan voces, caen antes que los disparos.
             }
 
+            for (int i = 0; i < RainVoices; i++)
+            {
+                _rainVoices[i] = host.AddComponent<AudioSource>();
+                _rainVoices[i].playOnAwake = false;
+                _rainVoices[i].spatialBlend = 0f;
+                _rainVoices[i].priority = 128; // Si faltan voces, caen antes que los disparos y los golpes.
+            }
+
             Current = this;
             _stoneHits = new[] { StoneHitClip(1, 150f, 1900f), StoneHitClip(2, 185f, 2500f), StoneHitClip(3, 125f, 1500f) };
             _bodyHits = new[] { BodyHitClip(1, 96f, 520f), BodyHitClip(2, 118f, 680f), BodyHitClip(3, 82f, 430f) };
@@ -107,6 +139,13 @@ namespace GranVia.Gameplay
             {
                 _smg = Shot("Metralleta", 0.32f, 70f, 230f, 0.7f, 2);
             }
+
+            // El coro de la metralleta lo escribe Tools/Sonido/coro.js: seis armas en un solo golpe, grave y ancho.
+            _choirShots = RecordedSet("Arsenal/Smg/ChoirShot", 4, () => Shot("Coro", 0.36f, 30f, 90f, 0.8f, 4));
+            _choirSource = host.AddComponent<AudioSource>();
+            _choirSource.playOnAwake = false;
+            _choirSource.spatialBlend = 0f;
+            _choirSource.priority = 32;
 
             _explosion = Explosion();
             _smallBlasts = RecordedSet("Arsenal/Blast/SmallBlast", 4, Explosion);
@@ -132,6 +171,7 @@ namespace GranVia.Gameplay
             _scytheGrab = ScytheGrabClip();
             _knifeDraw = KnifeDrawClip();
             _knifeToss = KnifeTossClip();
+            _knifeShadows = KnifeShadowsClip();
             _knifeCatch = KnifeCatchClip();
             _knifeStabs = RecordedSet("Arsenal/Knife/KnifeStab", 4, Cut);
             _knifeMisses = RecordedSet("Arsenal/Knife/KnifeMiss", 4, KnifeTossClip);
@@ -148,6 +188,41 @@ namespace GranVia.Gameplay
         public void Shoot(bool automatic)
         {
             Play(automatic ? _smg : _pistol, (automatic ? 0.36f : 0.62f) * UnityEngine.Random.Range(0.92f, 1.06f), 0.06f);
+        }
+
+        /// <summary>Las metralletas del coro, debajo de tu disparo: un solo golpe hondo que crece con las que haya (<paramref name="full"/>, de 0 a 1).</summary>
+        public void ChoirShot(float full)
+        {
+            if (Time.time < _nextChoirShot)
+            {
+                return;
+            }
+
+            _nextChoirShot = Time.time + ChoirGap;
+            _choirSource.pitch = 1f + UnityEngine.Random.Range(-0.02f, 0.02f);
+            _choirSource.PlayOneShot(Another(_choirShots, ref _lastChoirShot), ChoirVolume * Mathf.Lerp(0.4f, 1f, Mathf.Sqrt(Mathf.Clamp01(full))));
+        }
+
+        /// <summary>Las balas que caen de una nube: el disparo de la pistola, bastante más bajo. Se puede llamar en cada fotograma: lleva su propio ritmo.</summary>
+        public void RainShot(float distance)
+        {
+            if (Time.time < _nextRain)
+            {
+                return;
+            }
+
+            _nextRain = Time.time + UnityEngine.Random.Range(RainGapMin, RainGapMax);
+            AudioSource voice = _rainVoices[_nextRainVoice];
+            if (voice == null)
+            {
+                return; // La partida se está cerrando.
+            }
+
+            _nextRainVoice = (_nextRainVoice + 1) % RainVoices;
+            voice.clip = _pistol;
+            voice.volume = RainVolume * Mathf.Clamp(1.1f - distance / 50f, 0.35f, 1f) * UnityEngine.Random.Range(0.75f, 1.1f);
+            voice.pitch = 1f + UnityEngine.Random.Range(-0.08f, 0.08f);
+            voice.Play();
         }
 
         /// <summary>Una bala en piedra o asfalto: un chasquido seco, distinto cada vez; de vez en cuando rebota y silba.</summary>
@@ -258,6 +333,9 @@ namespace GranVia.Gameplay
         public void KnifeMiss() => PlayHit(Another(_knifeMisses, ref _lastKnifeMiss), 0.24f * UnityEngine.Random.Range(0.85f, 1.1f), 0.08f, 0f);
 
         public void KnifeClink() => Play(_knifeClink, 0.35f, 0.08f);
+
+        /// <summary>Las siete sombras del cuchillo: un solo soplo que va y vuelve, y dura lo que su viaje.</summary>
+        public void KnifeShadows(float duration) => PlayHit(_knifeShadows, 0.42f, 0.03f, 0f, Mathf.Clamp(KnifeShadowsTime / duration, 0.7f, 1.8f));
 
         /// <summary>Cuándo mató la mano por última vez: ese desgarro del alma se calla, ya suena el jadeo (<see cref="SoulCollectFx"/>).</summary>
         internal float HandTouchTime { get; private set; } = -10f;
@@ -534,6 +612,22 @@ namespace GranVia.Gameplay
                 float shape = Mathf.Exp(-Mathf.Pow((t - 0.05f) / 0.035f, 2f)) + 0.6f * Mathf.Exp(-Mathf.Pow((t - 0.165f) / 0.03f, 2f));
                 float high = Low(ref a, Noise(random), 1200f + 2600f * shape);
                 return (high - Low(ref b, high, 700f)) * shape;
+            });
+        }
+
+        private const float KnifeShadowsTime = 0.36f;
+
+        /// <summary>Humo que sale lanzado, se apaga a lo lejos y vuelve más suave: aire grave, sin filo de metal.</summary>
+        private static AudioClip KnifeShadowsClip()
+        {
+            var random = new Random(47);
+            float a = 0f, b = 0f;
+            return Make("Sombras del cuchillo", KnifeShadowsTime, t =>
+            {
+                float p = t / KnifeShadowsTime;
+                float shape = Mathf.Exp(-Mathf.Pow((p - 0.16f) / 0.13f, 2f)) + 0.55f * Mathf.Exp(-Mathf.Pow((p - 0.78f) / 0.14f, 2f)) + 0.12f * Mathf.Sin(Mathf.PI * p);
+                float air = Low(ref a, Noise(random), 350f + 1500f * shape);
+                return (air - Low(ref b, air, 160f)) * shape;
             });
         }
 

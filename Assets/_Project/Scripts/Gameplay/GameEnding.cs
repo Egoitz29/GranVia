@@ -69,6 +69,9 @@ namespace GranVia.Gameplay
 
         public bool IsOver => _phase != Phase.Playing;
 
+        /// <summary>El mapa ya está acabado: el resumen, o paseando después por la calle vacía.</summary>
+        internal bool Finished => _phase == Phase.Summary || _phase == Phase.Wandering;
+
         /// <summary>Hay botón ancho encima de los demás: el siguiente mapa o, en la demo, la lista de deseados.</summary>
         private bool HasWide => _nextMap != null || Demo.ShowsWishlist;
 
@@ -323,6 +326,11 @@ namespace GranVia.Gameplay
 
         private void UpdateSummary(float deltaTime)
         {
+            if (_nextMap != null && !Demo.Active)
+            {
+                PrestigeBackstage.Prepare(); // Al seguir al siguiente mapa se abre el menú de prestigio.
+            }
+
             if (_rowsIn < _summary.Length)
             {
                 _rowsTime += deltaTime;
@@ -346,7 +354,7 @@ namespace GranVia.Gameplay
                     Audio?.Open();
                     _padButton = HasWide ? 2 : 3; // Nunca de entrada «Volver a empezar», que borra la partida.
                 }
-                else if (!before && Controls.PadActive && !GameFlow.Busy)
+                else if (!before && Controls.PadActive && !GameFlow.Busy && !PrestigeMenu.IsOpen)
                 {
                     TickPad();
                 }
@@ -439,13 +447,30 @@ namespace GranVia.Gameplay
         {
             if (_nextMap != null)
             {
-                GameFlow.EnterMap(_nextMap, _nextDarkness, false);
+                // La opción de prestigio salta aquí, antes de entrar; si ya hay una comprada para ese mapa, se entra sin más.
+                if (PrestigeMenu.OwnedOn(_nextMap) != PrestigeSkill.None)
+                {
+                    EnterNext();
+                }
+                else
+                {
+                    PrestigeMenu.OpenAtEnding(_nextMap, _nextStarted, Audio, EnterNext);
+                }
             }
             else
             {
                 Demo.OpenWishlist();
             }
         }
+
+        private void EnterNext()
+        {
+            Prestige.Carry(_nextMap.Scene);
+            GameFlow.EnterMap(_nextMap, _nextDarkness, false);
+        }
+
+        /// <summary>Para las capturas: el botón del siguiente mapa.</summary>
+        internal void DebugNext() => PressWide();
 
         private void Restart()
         {
@@ -506,6 +531,12 @@ namespace GranVia.Gameplay
                 {
                     lines.Add((quarterNames[i], FormatTime(_quarterTimes[i])));
                 }
+            }
+
+            GameMap next = GameMap.Current.Next;
+            if (next != null && !Demo.Active && PrestigeMenu.OwnedOn(next) == PrestigeSkill.None)
+            {
+                lines.Add((Loc.T("Ficha de prestigio", "Prestige token"), "+1")); // Para gastarla al seguir al siguiente mapa.
             }
 
             _summary = lines.ToArray();
@@ -648,7 +679,7 @@ namespace GranVia.Gameplay
             Rect wander = Demo.Active ? default : SummaryButton(1);
             Rect next = HasWide ? SummaryButton(2) : default;
             Rect menu = SummaryButton(3);
-            bool active = _buttonsTime >= ButtonsGuard && !GameFlow.Busy;
+            bool active = _buttonsTime >= ButtonsGuard && !GameFlow.Busy && !PrestigeMenu.IsOpen;
             if (repaint)
             {
                 Vector2 mouse = Event.current.mousePosition;

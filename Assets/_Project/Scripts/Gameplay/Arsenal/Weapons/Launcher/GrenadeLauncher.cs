@@ -31,11 +31,6 @@ namespace GranVia.Gameplay
             _player = player;
         }
 
-        private int _fired;
-
-        /// <summary>«La séptima trompeta»: la próxima granada abre un agujero negro.</summary>
-        internal bool TrumpetNext => Prestige.Has(PrestigeSkill.Trumpet) && (_fired + 1) % Mathf.Max(1, Mathf.RoundToInt(Prestige.Values.TrumpetEvery)) == 0;
-
         public int Ammo { get; private set; } = -1;
 
         public int Magazine => _arsenal.Scaled(_arsenal.View.Launcher.Motion.magazine);
@@ -148,20 +143,12 @@ namespace GranVia.Gameplay
             Vector3 direction = (aim - start).sqrMagnitude > 1f ? (aim - start).normalized : eye.forward;
             Vector3 velocity = direction * m.shellSpeed + _player.GetComponent<CharacterController>().velocity * 0.3f;
             GameObject shell = MakeShell(start);
-            bool trumpet = TrumpetNext;
-            _fired++;
-            if (trumpet)
-            {
-                shell.transform.localScale = Vector3.one * 2.4f;
-                _arsenal.Sounds.PlagueShot();
-            }
-
             shell.AddComponent<LauncherShell>().Launch(velocity, m.shellGravity, m.shellFuse, _player.transform, _arsenal.Effects,
                 (point, grounded) =>
                 {
-                    if (trumpet)
+                    if (Prestige.Has(PrestigeSkill.Trumpet)) // «La séptima trompeta»: junta a la gente antes de estallar.
                     {
-                        BlackHole.Open(_arsenal, point);
+                        BlackHole.Open(_arsenal, point, _arsenal.BlastRadius * m.blastScale);
                         return;
                     }
 
@@ -195,12 +182,15 @@ namespace GranVia.Gameplay
             float radius = Mathf.Clamp(_arsenal.BlastRadius * ScatterShare, ScatterMinRadius, ScatterMaxRadius);
             LauncherMotion m = _arsenal.View.Launcher.Motion;
             float turn = Random.Range(0f, 360f);
+            bool trumpet = Prestige.Has(PrestigeSkill.Trumpet); // Con ella, también estas empujan poco.
+            float impulse = trumpet ? Prestige.Values.TrumpetForce : m.blastImpulse * 0.8f;
+            float? lift = trumpet ? BlackHole.Lift : null;
             for (int i = 0; i < count; i++)
             {
                 Vector3 outward = Quaternion.AngleAxis(turn + 360f * i / count, Vector3.up) * Vector3.forward;
                 Vector3 velocity = outward * Random.Range(5f, 6.5f) + Vector3.up * Random.Range(4.5f, 5.5f);
                 MakeShell(point + Vector3.up * 0.4f).AddComponent<LauncherShell>().Launch(velocity, 1f, 3f, _player.transform, _arsenal.Effects,
-                    (at, grounded) => _arsenal.Blast(at, radius, m.blastImpulse * 0.8f, grounded, loudness: m.blastLoudness * 0.8f), unarmed: 0.35f);
+                    (at, grounded) => _arsenal.Blast(at, radius, impulse, grounded, loudness: m.blastLoudness * 0.8f, lift: lift), unarmed: 0.35f);
             }
         }
 

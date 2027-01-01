@@ -50,6 +50,8 @@ namespace GranVia.Crowd
         /// <summary>Bit k: el especial k es intocable (<see cref="AgentUntouchable"/>).</summary>
         private readonly int _untouchableMask;
         private Mesh[] _fallen;
+        private Mesh[] _limp;
+        private int _limpReady;
         private Mesh[] _cameos;
         private readonly Dictionary<int, CrowdLoosePiece> _loose = new Dictionary<int, CrowdLoosePiece>();
         private Source _skinned;
@@ -268,6 +270,32 @@ namespace GranVia.Crowd
             }
 
             return _fallen[silhouette];
+        }
+
+        /// <summary>
+        /// El cuerpo de quien va como un muñeco pero sigue vivo: el caído, con sus ojos de siempre. Al morir hay que ponerle
+        /// <see cref="FallenBody"/>, que es el que se sabe romper.
+        /// </summary>
+        public Mesh LimpBody(int silhouette)
+        {
+            _limp ??= new Mesh[_recipes.Count];
+            if (_limp[silhouette] == null)
+            {
+                _skinned ??= new Source(_wardrobe.SkinnedMesh, true);
+                _limp[silhouette] = _skinned.Combine(_recipes[silhouette].Limp, $"Cuerpo vivo {silhouette}");
+                _owned.Add(_limp[silhouette]);
+            }
+
+            return _limp[silhouette];
+        }
+
+        /// <summary>Deja hecho el <see cref="LimpBody"/> de una silueta más. Llamado cada fotograma, los hace todos sin que se note.</summary>
+        public void PrepareLimpBody()
+        {
+            if (_limpReady < _recipes.Count)
+            {
+                LimpBody(_limpReady++);
+            }
         }
 
         /// <summary>El sombrero suelto de una silueta, o null si no lleva.</summary>

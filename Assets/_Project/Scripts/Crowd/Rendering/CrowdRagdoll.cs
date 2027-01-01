@@ -258,6 +258,16 @@ namespace GranVia.Crowd
         public Rigidbody[] Bodies => bodies;
         public Transform Hips => hips;
         public Rigidbody Chest => chest;
+        public Transform Head => head;
+
+        /// <summary>Hacia dónde mira ahora su vientre: hacia arriba, está boca arriba.</summary>
+        public Vector3 Front => hips.TransformDirection(_hipsFront);
+
+
+        /// <summary>El sombrero del prefab, para saber dónde va en la cabeza (ver <see cref="CrowdPuppet"/>). Null si no tiene.</summary>
+        internal Transform HatTransform => hat != null ? hat.transform : null;
+        internal float HeightScale => heightScale;
+        internal SkinnedMeshRenderer BodyRenderer => System.Array.Find(renderers, part => part is SkinnedMeshRenderer) as SkinnedMeshRenderer;
         public bool IsSimulating { get; private set; }
 
         private Transform _inkBone;
@@ -416,6 +426,18 @@ namespace GranVia.Crowd
                     }
                 }
             }
+        }
+
+        /// <summary>Le cambia solo el cuerpo, ya en marcha: el de quien flotaba vivo por el de muerto. Entero, no roto.</summary>
+        public void ChangeBody(Mesh body)
+        {
+            if (_body == null || IsBroken)
+            {
+                return;
+            }
+
+            _body.sharedMesh = body;
+            ShowBody();
         }
 
         /// <summary>La forma con la que choca cada sombrero: con la del bombín para todos, la chistera y la pamela se hundían en el suelo.</summary>
@@ -1362,6 +1384,16 @@ namespace GranVia.Crowd
                 float distance = (Vector3.Distance(body.worldCenterOfMass, point) - nearest) / (ImpactReach * scale);
                 float share = Mathf.Lerp(ImpactBodyShare, 1f, Mathf.Exp(-distance * distance));
                 body.AddForce(velocity * share, ForceMode.VelocityChange);
+            }
+        }
+
+        /// <summary>Sin peso flota: lo lleva un agujero negro (ver <see cref="CrowdHole"/>).</summary>
+        public void SetWeightless(bool weightless)
+        {
+            ReleaseBrakes();
+            foreach (Rigidbody body in bodies)
+            {
+                body.useGravity = !weightless;
             }
         }
 

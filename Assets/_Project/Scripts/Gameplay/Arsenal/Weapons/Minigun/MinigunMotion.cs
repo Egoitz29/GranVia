@@ -16,10 +16,11 @@ namespace GranVia.Gameplay
 
         public Vector3 restRotation = new Vector3(-3f, -14f, 6f);
 
-        [Tooltip("Girando o disparando: se sube y se pone recta, apuntando.")]
+        [Tooltip("Girando o disparando: se sube y los cañones se ponen en línea con la mira (hacia dónde miran lo calcula MinigunRig).")]
         public Vector3 firePosition = new Vector3(0.22f, -0.37f, 0.51f);
 
-        public Vector3 fireRotation = new Vector3(-1f, -7f, 2f);
+        [Tooltip("Lo que se ladea disparando (grados).")]
+        public float fireRoll = 2f;
 
         [Header("Al sacarla (el gesto, en Tools/Blender/tomas_minigun.py)")]
         public TakeMotion draw = new TakeMotion

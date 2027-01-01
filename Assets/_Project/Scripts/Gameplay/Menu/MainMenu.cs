@@ -356,8 +356,9 @@ namespace GranVia.Gameplay
 
         private void Play(int city, bool fromScratch)
         {
+            City to = _cities[city];
             _audio.Buy(0);
-            GameFlow.EnterMap(_cities[city].Map, _cities[city].Darkness, fromScratch);
+            GameFlow.EnterMap(to.Map, to.Darkness, fromScratch);
         }
 
         private void Back()

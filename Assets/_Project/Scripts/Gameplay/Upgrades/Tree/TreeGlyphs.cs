@@ -18,14 +18,16 @@ namespace GranVia.Gameplay.Upgrades.Tree
         Cloud = 8,
         CloudRing = 9,
         Recharge = 10,
-        Fangs = 11,
+        /// <summary>Antes las fauces de la sombra (fuera del árbol): su celda la ocupa el Chaparrón de la pistola.</summary>
+        Downpour = 11,
         Moon = 12,
         /// <summary>Antes la marca del contagio (fuera del árbol): su celda la ocupa el hálito helado.</summary>
         Frost = 13,
         Breath = 14,
         /// <summary>Antes el mal fulminante (fuera del árbol): su celda la ocupa la hora final.</summary>
         Doom = 15,
-        Chain = 16,
+        /// <summary>Antes la cadena del contagio (fuera del árbol): su celda la ocupan las siete sombras del cuchillo.</summary>
+        SevenShadows = 16,
         Plague = 17,
         Soul = 18,
         Chalice = 19,
@@ -77,12 +79,12 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 case UpgradeGlyph.Cloud: Cloud(c); break;
                 case UpgradeGlyph.CloudRing: CloudRing(c); break;
                 case UpgradeGlyph.Recharge: Recharge(c); break;
-                case UpgradeGlyph.Fangs: Fangs(c); break;
+                case UpgradeGlyph.Downpour: Downpour(c); break;
                 case UpgradeGlyph.Moon: Moon(c); break;
                 case UpgradeGlyph.Frost: Frost(c); break;
                 case UpgradeGlyph.Breath: Breath(c); break;
                 case UpgradeGlyph.Doom: Doom(c); break;
-                case UpgradeGlyph.Chain: Chain(c); break;
+                case UpgradeGlyph.SevenShadows: SevenShadows(c); break;
                 case UpgradeGlyph.Plague: Plague(c); break;
                 case UpgradeGlyph.Soul: Soul(c, true); break;
                 case UpgradeGlyph.Chalice: Chalice(c); break;
@@ -443,17 +445,19 @@ namespace GranVia.Gameplay.Upgrades.Tree
             c.Pop();
         }
 
-        private static void Fangs(GlyphCanvas c)
+        private static void Downpour(GlyphCanvas c)
         {
-            // Fauces abiertas: boca oscura con colmillos claros arriba y dientes abajo.
-            c.Paint(G.Ellipse(0f, 0f, 0.9f, 0.62f));
-            c.Erase(G.Poly(-0.66f, 0.5f, -0.3f, 0.6f, -0.46f, -0.3f));
-            c.Erase(G.Poly(0.66f, 0.5f, 0.3f, 0.6f, 0.46f, -0.3f));
-            c.Erase(G.Poly(-0.22f, 0.62f, 0.02f, 0.64f, -0.1f, 0.2f));
-            c.Erase(G.Poly(0.22f, 0.62f, -0.02f, 0.64f, 0.1f, 0.2f));
-            c.Erase(G.Poly(-0.58f, -0.44f, -0.22f, -0.58f, -0.38f, -0.06f));
-            c.Erase(G.Poly(0.58f, -0.44f, 0.22f, -0.58f, 0.38f, -0.06f));
-            c.Erase(G.Poly(-0.14f, -0.62f, 0.14f, -0.62f, 0f, -0.24f));
+            // Un nubarrón del que caen tres balas de punta.
+            c.Paint(G.Circle(-0.42f, 0.36f, 0.32f));
+            c.Paint(G.Circle(0f, 0.52f, 0.4f));
+            c.Paint(G.Circle(0.44f, 0.36f, 0.32f));
+            c.Paint(G.Box(0f, 0.2f, 0.62f, 0.17f, 0.1f));
+            for (int i = -1; i <= 1; i++)
+            {
+                c.Push(0.46f * i, i == 0 ? -0.56f : -0.36f, 0.42f, 180f);
+                BulletShape(c);
+                c.Pop();
+            }
         }
 
         private static void Moon(GlyphCanvas c)
@@ -504,17 +508,21 @@ namespace GranVia.Gameplay.Upgrades.Tree
             }
         }
 
-        private static void Chain(GlyphCanvas c)
+        private static void SevenShadows(GlyphCanvas c)
         {
-            Link(c, -0.46f, -0.46f, 45f);
-            Link(c, 0.46f, 0.46f, 45f);
-            Link(c, 0f, 0f, -45f);
-        }
+            // Siete sombras que salen en abanico de la empuñadura, afiladas por los dos lados.
+            for (int i = -3; i <= 3; i++)
+            {
+                float angle = i * 19f * Pi / 180f;
+                float x = (float)Math.Sin(angle), y = (float)Math.Cos(angle);
+                float tip = 1.62f - 0.19f * Math.Abs(i);
+                float belly = tip * 0.68f;
+                c.Paint(G.Taper(0.4f * x, -0.78f + 0.4f * y, belly * x, -0.78f + belly * y, 0.05f, 0.17f));
+                c.Paint(G.Taper(belly * x, -0.78f + belly * y, tip * x, -0.78f + tip * y, 0.17f, 0.02f));
+            }
 
-        private static void Link(GlyphCanvas c, float x, float y, float degrees)
-        {
-            c.Paint(G.Box(x, y, 0.36f, 0.2f, 0.2f, degrees));
-            c.Erase(G.Box(x, y, 0.36f - 0.1f, 0.2f - 0.1f, 0.1f, degrees));
+            c.Paint(G.Box(0f, -0.55f, 0.24f, 0.05f, 0.03f)); // Guarda.
+            c.Paint(G.Box(0f, -0.76f, 0.09f, 0.18f, 0.05f)); // Mango.
         }
 
         private static void Plague(GlyphCanvas c)

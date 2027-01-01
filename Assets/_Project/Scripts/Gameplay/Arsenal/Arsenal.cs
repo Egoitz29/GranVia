@@ -294,6 +294,9 @@ namespace GranVia.Gameplay
         internal WeaponSounds Sounds => _sounds;
         internal float Spread => UsingMinigun && _minigun != null ? _minigun.Spread : _spread;
         internal float HitMarker => _hitMarker;
+
+        /// <summary>Se ha dado a alguien: la mira lo marca.</summary>
+        internal void MarkHit() => _hitMarker = 1f;
         internal Chainsaw Chainsaw => _chainsaw;
         internal Knife Knife => _knife;
         internal Minigun Minigun => _minigun;
@@ -301,6 +304,9 @@ namespace GranVia.Gameplay
 
         /// <summary>Cuándo disparó por última vez la pistola o la metralleta.</summary>
         internal float LastGunShot { get; private set; } = -10f;
+
+        /// <summary>Balas que han disparado la pistola y la metralleta (el coro las cuenta para disparar a la vez).</summary>
+        internal int GunShots { get; private set; }
 
         internal bool IsUnlocked(WeaponId weapon) => weapon switch
         {
@@ -742,6 +748,7 @@ namespace GranVia.Gameplay
             }
 
             LastGunShot = Time.time;
+            GunShots++;
             Transform eye = _view.Eye;
             Vector2 offset = Random.insideUnitCircle * _spread;
             Vector3 direction = eye.rotation * Quaternion.Euler(offset.y, offset.x, 0f) * Vector3.forward;
@@ -918,9 +925,10 @@ namespace GranVia.Gameplay
         /// los muertos caen siempre como ragdoll, igual que el que recibe el disparo. Los de cerca del centro salen en
         /// trozos (ver <see cref="GibRadius"/>), sea cual sea el arma. De los ya caídos, una granada o una bala maldita revienta a unos
         /// pocos de los más cercanos (ver <see cref="CrowdCommands.GibBodies"/>); los demás, con una granada, saltan en el sitio, sin física
-        /// (<see cref="CrowdRagdollSystem.JoltBodies"/>); con una bala no se mueven.
+        /// (<see cref="CrowdRagdollSystem.JoltBodies"/>); con una bala no se mueven. Con <paramref name="bloody"/> salpica aunque dentro
+        /// no quede nadie vivo (los que llevaba un agujero negro).
         /// </summary>
-        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false, bool gibBodies = true, float loudness = 1f)
+        public void Blast(Vector3 center, float radius, float impulse, bool grounded = true, bool shot = false, bool gibBodies = true, float loudness = 1f, float? lift = null, bool bloody = false)
         {
             Vector3 ground = center;
             int count = RayAll(center + Vector3.up * 0.3f, Vector3.down, 12f);
@@ -934,15 +942,16 @@ namespace GranVia.Gameplay
             }
 
             bool big = radius > 2.5f;
+            float rise = lift ?? (big ? BlastLift : 0.5f);
             // Se mira antes de matar (las muertes se aplican después, en la simulación): ¿había alguien vivo dentro?
-            bool victims = CrowdCommands.AnyAgentInRadius(ground, radius);
+            bool victims = bloody || CrowdCommands.AnyAgentInRadius(ground, radius);
 
             // La granada lanza los cuerpos por los aires; la onda de una bala maldita, apenas.
             float gibs = Mathf.Min(GibRadius, radius * (big ? GibShare : CursedGibShare));
-            CrowdCommands.KillInBlast(ground, radius, impulse, big ? BlastLift : 0.5f, gibs, shot);
+            CrowdCommands.KillInBlast(ground, radius, impulse, rise, gibs, shot);
             if (gibBodies && gibs > 0f)
             {
-                CrowdCommands.GibBodies(ground, shot ? Mathf.Max(gibs, CursedBodyReach) : gibs, impulse, big ? BlastLift : 0.5f, shot);
+                CrowdCommands.GibBodies(ground, shot ? Mathf.Max(gibs, CursedBodyReach) : gibs, impulse, rise, shot);
             }
 
             if (!shot)

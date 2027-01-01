@@ -43,7 +43,7 @@ namespace GranVia.Gameplay.Lab
 
         /// <summary>El alcance (m) y el tamaño en vuelo de la que se tiene.</summary>
         internal static float CurrentReach => ReachAt(Level);
-        internal static float CurrentScale => FlightScale * SizeAt(Level) * (1f + 2f * MoonBlade.Share);
+        internal static float CurrentScale => FlightScale * SizeAt(Level);
 
         private static ScytheBoomerang _instance;
 
@@ -268,7 +268,7 @@ namespace GranVia.Gameplay.Lab
         private const float ArcSweep = 300f;
 
         private const float ArcWidth = 0.26f;
-        private static readonly Color ArcColor = new Color(1.3f, 0.7f, 3f, 0.95f);
+        internal static readonly Color ArcColor = new Color(1.3f, 0.7f, 3f, 0.95f);
 
         /// <summary>Cortes de todas las guadañas lanzadas desde que empezó la partida (para las capturas de prueba).</summary>
         internal static int TotalCuts;
@@ -311,7 +311,7 @@ namespace GranVia.Gameplay.Lab
         private int _cuts;
         private float _hitStop;
         private float _nextCutSound;
-        private static readonly Color BladeEdge = new Color(0.5f, 0.2f, 1f); // El morado del filo de la estela.
+        internal static readonly Color BladeEdge = new Color(0.5f, 0.2f, 1f); // El morado del filo de la estela.
 
         private float _sinceWhoosh; // Grados girados desde el último silbido.
         private AudioSource _voice; // Va pegada a la guadaña: el giro se oye donde está.

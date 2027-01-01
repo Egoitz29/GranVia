@@ -135,16 +135,6 @@ namespace GranVia.Gameplay
 
         private bool HandApart => HandVictims > 0;
 
-        /// <summary>Hasta dónde llega ahora el tajo (m), con lo que haya crecido la hoja (<see cref="MoonBlade"/>).</summary>
-        internal float SweepLength
-        {
-            get
-            {
-                float length = sweepReach + radius + ExtraReach;
-                return Mathf.Lerp(length, Mathf.Max(length, Prestige.Values.MoonReach + ExtraReach), MoonBlade.Share);
-            }
-        }
-
         public bool KillsSingleTarget => HandApart || radius <= 0f;
 
         /// <summary>La siega ya tiene radio: la Muerte empuña la guadaña.</summary>
@@ -318,10 +308,9 @@ namespace GranVia.Gameplay
 
             Vector3 feet = _player.transform.position;
             Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
-            float moon = MoonBlade.Share; // Luna llena: 0 sin ella.
-            float length = SweepLength;
-            float halfAngle = Mathf.Lerp(sweepHalfAngle, 180f, moon);
-            int most = moon > 0f ? MoonBlade.MaxVictims : MaxVictims(radius);
+            float length = sweepReach + radius + ExtraReach;
+            float halfAngle = sweepHalfAngle;
+            int most = MaxVictims(radius);
             bool someone = CrowdCommands.TryFindAgentInCone(feet, forward, length, halfAngle, out _, out _, centered: true);
 
             // El plano del tajo: el del barrido, inclinado como la hoja (y algo más, para que la raya se lea en diagonal).
@@ -332,16 +321,16 @@ namespace GranVia.Gameplay
             // cruza su cuerpo: apuntando al cuello salta la cabeza, al pecho se parte y a las rodillas pierde las piernas.
             Vector3 bladeNormal = Quaternion.AngleAxis(_lastTilt, eye.forward) * eye.up;
             Vector3 bladePoint = eye.position;
-            if (moon > 0f)
-            {
-                // Con la hoja larga, la menor inclinación pasaría por encima o por debajo de los de lejos: se va poniendo plana.
-                bladeNormal = Vector3.Slerp(bladeNormal, Vector3.up, moon);
-                bladePoint.y = Mathf.Lerp(bladePoint.y, feet.y + 1.2f, moon);
-                MoonArc.Spawn(feet, forward, length, halfAngle);
-            }
-
             CrowdCommands.KillInArc(feet, forward, length, halfAngle, sweep, sweepImpulse, feet.y + 1.1f, cutNormal,
                 bladePoint, bladeNormal, maxVictims: most);
+            if (Prestige.Has(PrestigeSkill.FullMoon))
+            {
+                // Sale de donde va la hoja y con su misma diagonal. Con más alcance, más ancha; siempre igual de larga.
+                ScytheRig scythe = Arsenal.Instance.View.Scythe;
+                MoonWave.Launch(feet, forward, eye, scythe.SwingRoll, scythe.CutTimeLeft, radius + ExtraReach);
+                Arsenal.Instance.Sounds.ScytheThrow();
+            }
+
             if (someone)
             {
                 Arsenal.Instance.Sounds.ScytheFlesh();

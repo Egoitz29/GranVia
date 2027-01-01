@@ -1,7 +1,7 @@
 # Armas de prestigio: una habilidad rota para el arma que elijas
 
-30 de diciembre de 2026. **Las ocho habilidades ya se pueden probar en el Laboratorio.** En la partida todavía no están:
-faltan la pantalla de elección y que salgan en el árbol. Sustituyen a las tres habilidades de
+30 de diciembre de 2026. **Las ocho habilidades ya se pueden probar en el Laboratorio.** **En la partida están Siete sombras**
+(cuchillo) **y Chaparrón** (pistola): se elige en el menú de prestigio al pasarse un mapa. Las demás salen en ese menú como «Por llegar». Sustituyen a las tres habilidades de
 [HabilidadesDePrestigio.md](HabilidadesDePrestigio.md), que quedan descartadas.
 
 ## Cómo probarlas
@@ -15,15 +15,15 @@ faltan la pantalla de elección y que salgan en el árbol. Sustituyen a las tres
 | Arma | Cómo se usa |
 |---|---|
 | Cuchillo (La visita) | Clic mantenido |
-| Cuchillo (Siete puñales) | Clic para lanzar, soltar para que vuelvan |
+| Cuchillo (Siete sombras) | Cada puñalada las lanza; vuelven solas |
 | Cuchillo (El mismo patrón) | Clic: elegir bien a quién se apuñala |
 | Pistola | Mantener Q (B en el mando), pasar la mira por la gente y soltar |
 | Metralleta | Disparar: otra metralleta cada 25 muertos, hasta seis |
 | Motosierra | Clic mantenido y girar con la mirada |
-| Guadaña | Segar sin parar |
-| Lanzagranadas | Disparar: una de cada cuatro es el agujero negro |
+| Guadaña | Clic: cada tajo lanza una onda |
+| Lanzagranadas | Disparar: cada granada es un pequeño agujero negro |
 | Báculo | Lanzar el rayo: se levantan en violeta |
-| Minigun | Clic mantenido 3 segundos |
+| Minigun | Clic mantenido: láser desde el primer momento |
 
 Muertos por minuto que dio una prueba automática corta, de 10 a 45 segundos, con el arma recién comprada y sin más mejoras.
 Orientan, no son el equilibrio final:
@@ -34,10 +34,10 @@ Orientan, no son el equilibrio final:
 | Pistola | 105 | 30 muertos por Sentencia |
 | Metralleta | 196 | 497 |
 | Motosierra | 162 | 2.127 |
-| Guadaña | 334 | 1.550 |
+| Guadaña (antes de la onda; sin volver a medir) | 334 | 1.550 |
 | Lanzagranadas | 1.455 | 1.965 |
 | Báculo | 558 | 1.787 |
-| Minigun | 930 | 1.478 |
+| Minigun | 930 | 3.722 (láser, 31 dic, 10 segundos barriendo; con el rayo de antes, 1.478) |
 
 Con el árbol lleno, la metralleta llegó a 5.549 y la guadaña a 2.643: habrá que bajarlas.
 
@@ -49,7 +49,7 @@ Vamos arma por arma: se mejora la que había y se inventa otra distinta, solo en
 
 | Arma | Primera | Segunda | Tercera | Estado |
 |---|---|---|---|---|
-| Cuchillo | La visita: saltas de uno a otro | Siete puñales: abanico que va y vuelve | El mismo patrón: caen los que visten igual | Para probar |
+| Cuchillo | La visita: saltas de uno a otro | **Siete sombras**: abanico que va y vuelve | El mismo patrón: caen los que visten igual | Elegida: Siete sombras |
 | Pistola | Sentencia: paras, marcas y una bala los recorre | Alma en pena: una bala que llevas con la mirada y estalla | Chaparrón: donde disparas, llueve plomo | Para probar |
 | Las demás | La de abajo | Por hacer | | |
 
@@ -58,13 +58,18 @@ Prueba automática de 12 segundos, muertos por minuto (cambia bastante de una pa
 | Cuchillo | Recién comprado | Árbol lleno |
 |---|---|---|
 | La visita | 1.416 | 2.888 |
-| Siete puñales | 1.348 | 2.484 |
+| Siete puñales (antes de ser sombras; sin volver a medir) | 1.348 | 2.484 |
 | El mismo patrón | 827 | 1.982 |
 
 **La visita, lo que cambia:** un puñal de tinta marca a quién irás, cada diez visitas das un tajo en redondo, la cadena aguanta 1,2 segundos sin
 nadie cerca y, ya lanzado, vas casi sin parones.
 
-**Siete puñales:** cada tanda son siete, cada uno atraviesa a dos a la ida y a dos a la vuelta. Se clavan a 14 m; tras tres tandas vuelven solos.
+**Siete sombras** (antes Siete puñales): de cada puñalada salen siete cuchillos de sombra, de dentro del que llevas en la mano, medio transparentes y
+morados como las metralletas del coro (`WeaponGhost.shader`). Se abren en flor, no en fila: a los lados, por arriba y por abajo; los que van por alto
+vuelven por bajo. Llegan a 14 m y se vuelven a meter dentro del cuchillo. Cada uno mata a dos a la ida y a dos a la vuelta. Son siempre los mismos
+siete: el viaje dura lo que el cuchillo en poder dar otra puñalada (0,36 s sin mejoras), así que no se acumulan. Filo rápido los acelera y Brazo largo
+los lleva más lejos. Suena un solo soplo por lanzamiento. El de la mano lleva un aura de humo de tinta y chispazos de estática (`KnifeAura.cs`), que se aviva
+al salir y al entrar.
 
 **El mismo patrón** («cortados por el mismo patrón»): al apuñalar a uno caen hasta 20 de alrededor (25 m) con la misma prenda, cosidos por
 tres agujas de hueso con hilo de humo. Un puñal marca al que se apuñalaría y las puntadas violetas, a los que caerían con él. Hay 14 prendas.
@@ -92,20 +97,71 @@ es, con diferencia, la que más mata de la pistola: si se elige, habrá que ajus
 
 ## Cómo se ven: el modelo con prestigio
 
-Con la habilidad puesta, su arma lleva adornos encima del modelo de siempre y el acero más oscuro. Al quitarla, vuelve a ser la normal.
+Con la habilidad puesta, su arma se transforma: el acero se oscurece y de él salen hueso, latón y luces moradas. Al quitarla, vuelve a ser la normal.
+
+Las reglas de estos adornos, desde el 1 de enero de 2027:
+
+- Una figura principal por arma, hundida en su acero o sostenida por él.
+- Nada cuelga. El latón solo remata los bordes.
+- Lo demás va a ras, encajado en la chapa con un borde oscuro.
+- Un marco va recto y centrado en su chapa, sin pisar tornillos ni filetes.
+- Lo que sobresale queda fuera del paso de las manos. Al sacar y al recargar, como mucho un roce de un instante.
 
 | Arma | Lo que lleva | Lo que se mueve |
 |---|---|---|
-| Cuchillo | Seis dagas de sombra en la guarda, garras y cuernos, lomo de sierra, filo y grietas morados, y una calavera con cresta de llamas en el pomo | Las dagas salen con la puñalada y vuelven a brotar. Cuelga una daga pequeña |
-| Pistola | Una gárgola con alas que muerde el cañón, su espinazo y su cola por la corredera, tintero, gotas y un ojo detrás | Aletea con cada disparo y el ojo mira a los lados |
-| Metralleta | Tres calaveras encapuchadas, un abanico de tubos de órgano, vidrieras y un pentagrama en la culata | Canta una con cada bala, por turnos. Tintinea una campana |
-| Motosierra | Seis escapes con fuego, dos bombonas, dientes de sombra en la cadena, colmillos, velocímetro y un toro con la cresta en llamas | La aguja, las luces y las llamas siguen al motor. El toro tiembla y cuelgan unos dados |
-| Guadaña | Filo morado, vértebras y costillas en el lomo, luna llena, otra hoja por detrás y las fases de la luna en el mango | El filo se enciende con el tajo. Se balancean una luna y un jirón de tela |
-| Lanzagranadas | Campana y pistones de trompeta, un agujero negro en el cajón, una calavera con alas y nimbo, y un portal detrás | Se hunden los pistones, aletea la calavera y se enciende un sello por granada, hasta siete |
-| Báculo | Corona y ojos en llamas, garra de cuatro dedos, cinco ánimas, manos que se alzan y un manto roto | Las ánimas y las esquirlas dan vueltas, más deprisa con el rayo. Cuelgan dos cabezas |
-| Minigun | Dos aureolas, manos que rezan, cinco cirios, vidrieras y un cristal entre garras de hueso | Las aureolas giran con los cañones, una al revés. Tiemblan las llamas y se balancea un rosario |
+| Cuchillo | Guarda de acero con un ojo y dos garras, seis dagas de sombra en el lomo, filo y grietas morados, y una calavera con cuernos y cresta encajada en el pomo | Las dagas salen con la puñalada y vuelven a brotar una tras otra |
+| Pistola | Una gárgola que muerde el cañón y se funde con la corredera, con alas de bisagra y una cola que corre medio hundida por el costado y acaba en punta de flecha; la recámara encendida, las estrías como lluvia y un ojo en la tapa de atrás | Aletea con cada disparo, pliega las alas al recargar y el ojo mira a los lados |
+| Metralleta | Tres capillas de acero en el raíl, con una calavera que canta en cada una; una galería de ventanas en el cajón, tubos de órgano junto al cañón y un pentagrama en la culata | Canta una con cada bala, por turnos |
+| Motosierra | Una calavera de toro en el marco del parabrisas, seis escapes con fuego, velocímetro, dos bombonas, llamas pintadas, colmillos y dientes de sombra en la cadena | La aguja, las luces y las llamas siguen al motor. El toro tiembla |
+| Guadaña | Filo morado, vértebras y costillas sobre un surco encendido, la luna embutida en la hoja, otra hoja por detrás y las fases de la luna en un raíl del mango | El filo se enciende con el tajo |
+| Lanzagranadas | Una calavera con capucha de acero y alas de chapa; su aliento corre por un surco hasta tres pistones y una campana. En el costado, un ojo de buey con un agujero negro: la bola y su anillo salen hacia fuera. Un portal detrás | Se hunden los pistones, aletea la calavera y se enciende un sello por granada, hasta siete. El agujero negro gira y se cierra al recargar |
+| Báculo | Corona de acero clavada en la calavera, ojos en llamas, garra de cuatro dedos que sale de casquillos de acero, cuello anillado y cinco ánimas | Las ánimas dan vueltas al cristal, más deprisa con el rayo. Al sacarlo nacen cuando la mano lo enciende |
+| Minigun | Tambor de acero con ventanas encendidas, un costillar que abraza los cañones, dos aureolas en sus surcos, vidrieras a ras, un cristal sujeto por tres garras y, en la caja, una ojiva de luz que sostienen cuatro dedos de hueso | Las aureolas giran con los cañones, una al revés que la otra. Las cinco luces del alimentador y las cinco de la caja se apagan según se gasta |
 
-Las piezas las hace `Tools/Blender/create_arsenal_prestigio.py` (`<Arma>Prestige.fbx`) y las cuelga y mueve `PrestigeDress.cs`; las que se llaman `Cuelga...` se balancean solas. Los modelos básicos no se tocan.
+Las piezas las hace `Tools/Blender/create_arsenal_prestigio.py` (`<Arma>Prestige.fbx`) y las cuelga y mueve `PrestigeDress.cs`. Los modelos básicos no se tocan.
+
+## El menú: el dial
+
+Desde el 1 de enero de 2027. La calavera en el centro y las ocho armas alrededor, con las mismas piezas, estados y colores que el árbol de mejoras: no
+lleva nada que no esté ya en el juego. Hubo una versión en 3D con engranajes y vidrieras, y se quitó por recargada.
+
+- **Abrirlo** desde el árbol: es la misma calavera, que se queda mientras las mejoras se van y salen las armas.
+- **Señalar** un arma: una manecilla de hueso gira hasta ella, la calavera la mira y debajo sale su nombre y el de su habilidad.
+- **Elegirla**: su ficha vuela y crece hasta ser una página de pergamino. El icono se funde en el arma de siempre, la tinta le trepa, le brotan debajo
+  las piezas de prestigio, se inunda la página y un tajo de guadaña la limpia: el arma ya está cambiada. Son los modelos del juego y la pincelada de la
+  onda de la guadaña. Dura cuatro segundos, y tres si ya se ha visto. Un clic en el arma la acaba de golpe o la repite; arrastrando se gira.
+- **Comprarla**: la ficha vuela de la esquina a la página y se queda estampada como un sello.
+- Las que aún no se pueden comprar llevan candado, pero también se las puede ver evolucionar.
+- Con teclado: flechas, Intro y Esc. Con mando: palanca izquierda o cruceta, A y B; la palanca derecha gira el arma.
+
+Cómo está hecho, todo en `Scripts/Gameplay/Prestige/`:
+
+| Archivo | Qué hace |
+|---|---|
+| `PrestigeMenu.cs` | Las reglas, los textos y la entrada |
+| `PrestigeDialView.cs` | El dial, con `HudPainter` |
+| `PrestigeEvolution.cs` | La página, la evolución del arma y sus tiempos |
+| `PrestigeStage.cs` y `Resources/Prestige/PrestigeStage.shader` | Pintan el arma, el pergamino, la tinta y el tajo, sin ninguna cámara |
+| `PrestigeModel.cs` | Saca las piezas de un FBX |
+| `PrestigeBackstage.cs` y `PrestigeStage.Rehearsal.cs` | Lo preparan para que al abrirlo no haya tirón: un poco al cargar el mapa y el resto mientras se mira el árbol o el resumen final |
+| `Upgrades/Tree/TreeAudio.Prestige.cs` | Los sonidos |
+
+- Si cambia mucho la forma de un arma o su icono, hay que retocar `Stances`, en `PrestigeEvolution.cs`: su postura y la de su icono.
+- En las capturas: `menu dial ARMA` señala, `menu prestigio ARMA` elige y `menu comprar` compra.
+
+## Cómo está en la partida
+
+- Ya se pueden comprar: Siete sombras (cuchillo), Chaparrón (pistola), El coro (metralleta), La séptima trompeta (lanzagranadas) y Los que vuelven (báculo).
+- Las habilidades no salen en el árbol. Se compran en el menú de prestigio (`PrestigeMenu.cs`), que es la segunda pestaña del menú del árbol (P o clic; con mando, LB o RB).
+- Al pasarse un mapa, «Siguiente mapa» lo abre solo. Pasarse un mapa da una ficha, que se gasta ahí en una habilidad para el siguiente, o se sigue sin comprar.
+- La pestaña aparece cuando se ha pasado el mapa anterior o el actual ya está acabado. Quien no compró al final puede hacerlo en el mapa nuevo.
+- Una por mapa y solo para ese mapa. Cada habilidad cuesta una ficha, no almas (el precio de su mejora en el catálogo no se usa). Se notan en cuanto se tiene el arma.
+- La ficha no se guarda aparte: está mientras no se haya comprado la habilidad de ese mapa, así que no se acumulan.
+- Se guarda con la partida: la de cada mapa en la suya, y la comprada al final, en la del mapa acabado, de donde la toma el siguiente. Si se vuelve
+  a empezar un mapa, se conserva la que se trajo del anterior y se pierde la comprada en él.
+- Para abrir otra arma (y quitarle el candado en el dial): añadirla a `Prestige.Offered`, darle su valor en `Prestige.StatOf` y `Prestige.OfStat`, y poner su ficha (nombre, texto y precio)
+  en `UpgradeCatalog`.
+- Lo de abajo es la propuesta original; donde diga otra cosa, manda esto.
 
 ## Cómo funciona
 
@@ -126,10 +182,10 @@ Los números son para empezar a probar.
 | Pistola | **Sentencia** | Paras el tiempo, marcas a 30 con la mirada y caen todos a la vez |
 | Metralleta | **El coro** | Otras metralletas flotan a tu alrededor y disparan contigo |
 | Motosierra | **Sin frenos** | La sierra tira de ti como una moto y corta todo lo que pillas |
-| Guadaña | **Luna llena** | La hoja crece con cada muerto hasta barrer la calle en círculo |
-| Lanzagranadas | **La séptima trompeta** | Un agujero negro se traga a la gente y revienta |
+| Guadaña | **Luna llena** | Cada tajo lanza una onda morada que recorre la calle y corta a quien pilla |
+| Lanzagranadas | **La séptima trompeta** | Cada granada junta a la gente en un pequeño agujero negro y revienta |
 | Báculo | **Los que vuelven** | Los que matas se levantan y matan por ti |
-| Minigun | **Amén** | Las balas se funden en un rayo que cruza la calle entera |
+| Minigun | **Amén** | En vez de balas, un láser que cruza la calle entera justo por donde apuntas y corta a la gente por donde le da |
 
 ### Cuchillo: La visita
 > «Llama a una puerta. Y a la siguiente. Y a la siguiente.»
@@ -150,10 +206,11 @@ Los números son para empezar a probar.
 ### Metralleta: El coro
 > «Empieza una voz. Luego cantan todas.»
 
-- **Qué hace.** Cada 25 muertos aparece otra metralleta flotando a tu alrededor, hasta 6. Disparan cuando tú disparas y cada una busca a su propia víctima.
+- **Qué hace.** Cada 25 muertos aparece otra metralleta flotando a tu alrededor, hasta 6. No las empuña nadie: son armas de sombra, medio transparentes y envueltas en humo de tinta. Disparan cuando tú disparas, a tu misma cadencia, y hacia donde miras: no apuntan solas y se abren más que la tuya.
 - **Cómo se juega.** Quieres mantener el coro entero: si pasas 10 segundos sin matar, se apaga una.
 - **Con el árbol.** Todas aprovechan Bala perdida y Plomo maldito.
-- **Riesgo.** Siete armas disparando a la vez, en ruido y en rendimiento. Las que flotan irían detrás y arriba, para no tapar.
+- **Sonido.** Las del coro no suenan cada una por su lado: con cada disparo tuyo suena debajo un solo golpe, grave y ancho, más fuerte cuantas más haya (`Tools/Sonido/coro.js`).
+- **Riesgo.** Siete armas disparando a la vez, en rendimiento. Las que flotan irían detrás y arriba, para no tapar.
 
 ### Motosierra: Sin frenos
 > «El enterrador llega tarde. Hoy no.»
@@ -164,20 +221,18 @@ Los números son para empezar a probar.
 - **Riesgo.** Engancharse con bancos y farolas. Tendría que resbalar por ellos y no pararse.
 
 ### Guadaña: Luna llena
-> «Crece con cada noche. Crece con cada nombre.»
-
-- **Qué hace.** Cada muerto alarga la hoja, de los 3 m de ahora a 12 m. Al llegar al máximo, el tajo da la vuelta entera a tu alrededor.
-- **Cómo se juega.** Vas de grupo en grupo para que no mengüe: empieza a encoger a los 3 segundos sin matar.
-- **Con el árbol.** Brazo largo sube el máximo, y la Guadaña errante sale volando con el tamaño que tenga.
-- **Riesgo.** La hoja atravesaría fachadas y árboles, y un tajo podría matar a más de cien a la vez.
+- **Qué hace.** Cada tajo normal suelta hacia delante una media luna morada que recorre 45 m, siempre los mismos, y corta a todos los que pilla. La pinta la hoja al pasar, en su mismo plano y con su misma diagonal (sale de `ScytheMotion`: si cambia el tajo, cambia la onda). Se despega despacio, coge velocidad y se abre poco a poco: de 2 m a 7 m de ancho a los 24 m. Desde ahí mengua y se deshace. Muy ancha se tiende un poco, para no pasar por encima de la gente. Solo la para la fachada (`MoonWave.cs` y `MoonWave.shader`). La hoja ya no crece.
+- **Cómo se juega.** Miras a lo largo de la calle, donde haya más gente en fila, y siegas.
+- **Con el árbol.** El radio de la guadaña y Brazo largo la ensanchan, y con menos recarga salen más seguidas. La Guadaña errante (Q) no lanza onda.
+- **Riesgo.** Mata muchísimo y deja muchos cuerpos: corta a 12 por fotograma como mucho cada onda. Falta medirla.
 
 ### Lanzagranadas: La séptima trompeta
 > «Las otras seis eran para avisar.»
 
-- **Qué hace.** Una de cada cuatro granadas abre un agujero negro. Durante segundo y medio arrastra a todos los que están a 12 m, los aprieta en una bola y revienta.
-- **Cómo se juega.** Guardas la cuarta para la plaza más llena.
-- **Con el árbol.** Con Cargador hondo y Manos sin carne llega antes, y con Plomo maldito la bola suelta granadas.
-- **Riesgo.** Es de las más caras: hoy nada arrastra a la gente viva por la calle.
+- **Qué hace.** Cada granada abre un pequeño agujero negro que sube a 2,6 m y dura 3,6 segundos. En el primer tercio va atrapando, de dentro afuera, a la gente que alcanzarían dos granadas (5,7 m sin mejoras): se quedan como ragdoll sin peso, aún vivos (con sus ojos de siempre, no en cruz), y le dan vueltas ondulando, cada vez más cerca (`CrowdRagdollSystem.Holes.cs`). Al reventar mueren (ahí cuentan y sueltan el alma) y salen despedidos, sobre todo hacia arriba, y descuartizados, como los que una granada normal pilla de cerca. El agujero deforma la calle, lleva un disco de tinta y crece con cada uno que atrapa (`BlackHole.shader`).
+- **Cómo se juega.** Apuntas al centro del grupo: cada granada rinde como dos.
+- **Con el árbol.** Réquiem agranda también lo que arrastra, y con Plomo maldito el reventón suelta granadas.
+- **Riesgo.** Cada granada deja el doble de cuerpos con física, y ahora durante más de tres segundos: es lo que hay que vigilar en rendimiento, sobre todo con varios agujeros a la vez.
 
 ### Báculo: Los que vuelven
 > «Morir era solo la primera parte.»
@@ -190,9 +245,10 @@ Los números son para empezar a probar.
 ### Minigun: Amén
 > «Así termina la letanía.»
 
-- **Qué hace.** Tras 3 segundos disparando, los cañones se ponen al rojo y las balas se convierten en un rayo de metro y medio de ancho que atraviesa a todos hasta el final de la calle.
-- **Cómo se juega.** Barres la avenida despacio, como con una manguera. Si sueltas, vuelves a empezar los 3 segundos.
-- **Con el árbol.** Cargador hondo alarga el rayo antes de recargar, y Plomo maldito deja un reguero de explosiones.
+- **Qué hace.** No hay balas: mientras aprietas sale un láser recto, sin dispersión ni temblor de cámara, que va al centro de la mira y atraviesa a todos hasta la primera pared. Corta a cada uno por donde le da: barriendo, de lado a lado siguiendo el barrido; quieto y a un costado, solo ese brazo o esa pierna. A más de 45 m corta a 15 por segundo como mucho y los demás caen enteros. Mide 60 cm de ancho y mata a 75 por segundo como mucho, los más cercanos primero.
+- **Cómo se ve.** Como el rayo del báculo: tinta por fuera, violeta y el corazón casi blanco, con dos hebras enroscadas. Los cañones se encienden en violeta. Suena un acorde grave sostenido.
+- **Cómo se juega.** Barres la avenida como con una manguera. La caja dura unos 10 segundos y luego se cambia.
+- **Con el árbol.** Cargador hondo alarga el láser antes de recargar, y Plomo maldito deja un reguero de explosiones.
 - **Riesgo.** Vaciar la calle demasiado deprisa. A cambio, un rayo debería costarle menos a la gráfica que cientos de balas (sin medir).
 
 ## El problema: la minigun llega muy tarde

@@ -38,7 +38,6 @@ namespace GranVia.Gameplay
         private readonly List<Cloud> _clouds = new List<Cloud>();
         private ParticleSystem _puffs;
         private ParticleSystem _rain;
-        private float _nextThud;
 
         public string Status => _clouds.Count == 0 ? "Dispara: donde pega, llueve" : $"Nubes: {_clouds.Count} de {Prestige.Values.RainClouds:0}";
 
@@ -74,19 +73,12 @@ namespace GranVia.Gameplay
 
                 cloud = new Cloud { Ground = ground, Top = ground.y + Height, RainFrom = Time.time + RainDelay };
                 _clouds.Add(cloud);
-                arsenal.Sounds.ScytheThrow();
             }
 
             cloud.Shots++;
             cloud.Until = Time.time + life;
             cloud.Radius = Prestige.Values.RainRadius * Mathf.Min(MaxGrow, 1f + GrowPerShot * (cloud.Shots - 1));
             cloud.Puffs += 9f;
-
-            // El borde de lo que moja, pintado en el suelo mientras dure.
-            if (cloud.Shots == 1 || cloud.Shots <= 1 + Mathf.CeilToInt((MaxGrow - 1f) / GrowPerShot))
-            {
-                InkFx.Instance.Enso(cloud.Ground, cloud.Radius * 0.3f, cloud.Radius, 0.2f, InkFx.ShadowViolet, 0.25f, Mathf.Max(0.1f, life - 0.7f), 0.45f);
-            }
         }
 
         public void Tick(Arsenal arsenal)
@@ -103,6 +95,7 @@ namespace GranVia.Gameplay
 
             float rate = Prestige.Values.RainRate * (1f + 0.25f * arsenal.Pierce);
             bool blasted = false;
+            float nearest = float.MaxValue; // La nube más cercana de las que ya llueven: la que se oye.
             for (int i = _clouds.Count - 1; i >= 0; i--)
             {
                 Cloud cloud = _clouds[i];
@@ -120,6 +113,7 @@ namespace GranVia.Gameplay
                 }
 
                 Pour(cloud, area);
+                nearest = Mathf.Min(nearest, Vector3.Distance(arsenal.View.Eye.position, cloud.Ground));
                 cloud.Kills = Mathf.Min(cloud.Kills + rate * area * Time.deltaTime, 3f);
                 while (cloud.Kills >= 1f)
                 {
@@ -131,6 +125,12 @@ namespace GranVia.Gameplay
 
                     Hit(arsenal, cloud, agent, feet, ref blasted);
                 }
+            }
+
+            // Suenan las balas que caen, haya o no alguien debajo. Sin golpe en el cuerpo: taparía los tiros y le quitaría voces a los del jugador.
+            if (nearest < float.MaxValue)
+            {
+                arsenal.Sounds.RainShot(nearest);
             }
         }
 
@@ -147,11 +147,6 @@ namespace GranVia.Gameplay
             BloodStains.Instance?.Spray(head, (Vector3.down + aside).normalized, 0.8f);
             InkFx.Instance.Footstep(feet, InkFx.ShadowViolet, 0.75f);
             PrestigeFx.Wisps(head, 2, 0.15f, Vector3.up * 0.7f, 0.2f, 0.5f, 0.4f);
-            if (Time.time >= _nextThud)
-            {
-                _nextThud = Time.time + 0.06f;
-                arsenal.Sounds.BodyImpact(Vector3.Distance(arsenal.View.Eye.position, head));
-            }
 
             // Con plomo maldito, una de cada pocas gotas estalla; como mucho una por fotograma.
             if (!blasted && arsenal.CursedLevel > 0 && Random.value < 0.2f)

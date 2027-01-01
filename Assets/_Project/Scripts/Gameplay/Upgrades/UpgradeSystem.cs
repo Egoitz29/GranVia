@@ -110,6 +110,11 @@ namespace GranVia.Gameplay.Upgrades
 
         public UpgradeAvailability GetAvailability(UpgradeDefinition upgrade)
         {
+            if (Prestige.IsSkill(upgrade))
+            {
+                return UpgradeAvailability.Locked; // Las habilidades de prestigio se compran en su pestaña (PrestigeMenu).
+            }
+
             if (upgrade.IsMaxed(GetLevel(upgrade)))
             {
                 return UpgradeAvailability.Maxed;
@@ -300,6 +305,8 @@ namespace GranVia.Gameplay.Upgrades
                 DeathAbilities.Instance.Apply(Mathf.RoundToInt(GetStat(UpgradeStat.ColdBreath)), Mathf.RoundToInt(GetStat(UpgradeStat.DanseMacabre)),
                     Mathf.RoundToInt(GetStat(UpgradeStat.FinalHour)), magicWait, magicPower);
             }
+
+            Prestige.Apply();
 
             if (_player == null)
             {

@@ -281,11 +281,10 @@ namespace GranVia.Gameplay
                     break;
 
                 case PrestigeSkill.Daggers:
-                    values.DaggerCount = Mathf.Round(HuntSlider("Puñales por tanda", values.DaggerCount, 1f, 15f));
+                    values.DaggerCount = Mathf.Round(HuntSlider("Sombras", values.DaggerCount, 1f, 15f));
                     values.DaggerSpread = HuntSlider("Abanico (grados)", values.DaggerSpread, 0f, 180f);
                     values.DaggerRange = HuntSlider("Hasta dónde llegan (m)", values.DaggerRange, 4f, 30f);
-                    values.DaggerPierce = Mathf.Round(HuntSlider("A cuántos atraviesa cada uno", values.DaggerPierce, 1f, 10f));
-                    values.DaggerVolleys = Mathf.Round(HuntSlider("Tandas antes de volver", values.DaggerVolleys, 1f, 6f));
+                    values.DaggerPierce = Mathf.Round(HuntSlider("A cuántos mata cada una, y otros tantos al volver", values.DaggerPierce, 1f, 10f));
                     break;
 
                 case PrestigeSkill.Pattern:
@@ -318,7 +317,7 @@ namespace GranVia.Gameplay
                 case PrestigeSkill.Choir:
                     values.ChoirEvery = Mathf.Round(HuntSlider("Muertos por cada voz", values.ChoirEvery, 1f, 100f));
                     values.ChoirMax = Mathf.Round(HuntSlider("Voces como mucho", values.ChoirMax, 1f, 6f));
-                    values.ChoirRate = HuntSlider("Disparos por segundo de cada una", values.ChoirRate, 0.5f, 12f);
+                    values.ChoirSpread = HuntSlider("Dispersión de más (grados)", values.ChoirSpread, 0f, 15f);
                     values.ChoirPatience = HuntSlider("Segundos sin matar hasta perder una", values.ChoirPatience, 2f, 30f);
                     break;
 
@@ -329,16 +328,16 @@ namespace GranVia.Gameplay
                     break;
 
                 case PrestigeSkill.FullMoon:
-                    values.MoonReach = HuntSlider("Alcance máximo (m)", values.MoonReach, 4f, 25f);
-                    values.MoonKills = Mathf.Round(HuntSlider("Muertos hasta el máximo", values.MoonKills, 5f, 300f));
-                    values.MoonWait = HuntSlider("Segundos sin matar hasta encoger", values.MoonWait, 0.5f, 10f);
-                    values.MoonShrink = HuntSlider("Segundos en encoger del todo", values.MoonShrink, 0.5f, 20f);
+                    values.MoonRange = HuntSlider("Lo que recorre la onda (m)", values.MoonRange, 10f, 100f);
+                    values.MoonWidth = HuntSlider("Ancho donde es más grande (m)", values.MoonWidth, 2f, 20f);
+                    values.MoonPeak = HuntSlider("A cuántos metros es más grande", values.MoonPeak, 1f, 40f);
+                    values.MoonSpeed = HuntSlider("Velocidad (m/s)", values.MoonSpeed, 10f, 80f);
                     break;
 
                 case PrestigeSkill.Trumpet:
-                    values.TrumpetEvery = Mathf.Round(HuntSlider("Una de cada cuántas granadas", values.TrumpetEvery, 1f, 8f));
-                    values.TrumpetRadius = HuntSlider("Desde dónde arrastra (m)", values.TrumpetRadius, 4f, 25f);
-                    values.TrumpetTime = HuntSlider("Segundos abierto", values.TrumpetTime, 0.5f, 5f);
+                    values.TrumpetWorth = HuntSlider("Junta a la gente de cuántas granadas", values.TrumpetWorth, 1f, 5f);
+                    values.TrumpetTime = HuntSlider("Segundos abierto", values.TrumpetTime, 1f, 8f);
+                    values.TrumpetForce = HuntSlider("Fuerza con la que salen (m/s)", values.TrumpetForce, 1f, 12f);
                     break;
 
                 case PrestigeSkill.Risen:
@@ -348,8 +347,7 @@ namespace GranVia.Gameplay
                     break;
 
                 case PrestigeSkill.Amen:
-                    values.AmenWarm = HuntSlider("Segundos hasta el rayo", values.AmenWarm, 0.5f, 8f);
-                    values.AmenWidth = HuntSlider("Ancho del rayo (m)", values.AmenWidth, 0.3f, 5f);
+                    values.AmenWidth = FineSlider("Ancho del láser (m)", values.AmenWidth, 0.1f, 3f);
                     break;
             }
 

@@ -8,6 +8,7 @@ namespace GranVia.Gameplay
     /// <summary>
     /// La minigun, hecha por código: el motor eléctrico de los cañones (un zumbido que sube de tono al coger velocidad,
     /// con el traqueteo del mecanismo) y, encima, cada disparo (grabado), seco y corto para que la ráfaga se oiga como un rugido.
+    /// Con «Amén», en vez de los disparos, el láser: un acorde grave y sostenido, como de órgano, con la descarga del báculo por debajo.
     /// </summary>
     internal sealed class MinigunSound
     {
@@ -20,12 +21,16 @@ namespace GranVia.Gameplay
 
         private readonly AudioSource _motor;
         private readonly AudioSource _shots;
+        private readonly GameObject _host;
+        private AudioSource _beam;
+        private float _beamVolume;
         private readonly AudioClip[] _shotClips;
         private int _lastShot = -1;
         private float _volume;
 
         public MinigunSound(GameObject host)
         {
+            _host = host;
             _motor = Source(host, MotorClip());
             _shots = Source(host, null);
 
@@ -65,8 +70,10 @@ namespace GranVia.Gameplay
         /// <param name="inHand">En la mano.</param>
         /// <param name="spin">0 parados, 1 a toda velocidad.</param>
         /// <param name="firing">0..1: disparando.</param>
-        public void Tick(bool inHand, float spin, float firing, float deltaTime)
+        /// <param name="beam">El láser está encendido.</param>
+        public void Tick(bool inHand, float spin, float firing, bool beam, float deltaTime)
         {
+            Beam(beam, deltaTime);
             _volume = Mathf.MoveTowards(_volume, inHand && spin > 0.01f ? 1f : 0f, deltaTime * 8f);
             bool on = _volume > 0f;
             if (on && !_motor.isPlaying)
@@ -87,6 +94,33 @@ namespace GranVia.Gameplay
             _motor.volume = _volume * Mathf.Lerp(0.04f, 0.18f, Mathf.Sqrt(spin)) * (1f - 0.45f * firing); // Disparando se aparta: mandan los tiros.
         }
 
+        private void Beam(bool lit, float deltaTime)
+        {
+            _beamVolume = Mathf.MoveTowards(_beamVolume, lit ? 1f : 0f, deltaTime * (lit ? 12f : 6f));
+            if (_beamVolume <= 0f)
+            {
+                if (_beam != null && _beam.isPlaying)
+                {
+                    _beam.Stop();
+                }
+
+                return;
+            }
+
+            if (_beam == null)
+            {
+                _beam = Source(_host, BeamClip()); // Solo si se lleva la habilidad.
+            }
+
+            if (!_beam.isPlaying)
+            {
+                _beam.Play();
+            }
+
+            _beam.volume = 0.3f * _beamVolume;
+            _beam.pitch = Mathf.Lerp(0.8f, 1f, _beamVolume); // Al apagarse, cae.
+        }
+
         private static AudioSource Source(GameObject host, AudioClip loop)
         {
             var source = host.AddComponent<AudioSource>();
@@ -98,21 +132,46 @@ namespace GranVia.Gameplay
             return source;
         }
 
-        /// <summary>Un segundo sin costura: el zumbido del motor, sus armónicos y el traqueteo de los seis cañones.</summary>
+        /// <summary>El zumbido del motor, sus armónicos y el traqueteo de los seis cañones.</summary>
         private static AudioClip MotorClip()
         {
-            const int fade = Rate / 20;
             var random = new Random(31);
             float a = 0f, b = 0f;
-            var raw = new float[Rate + fade];
-            for (int i = 0; i < raw.Length; i++)
+            return Loop("Minigun: motor", t =>
             {
-                float t = (float)i / Rate;
                 float hum = Mathf.Sin(2f * Mathf.PI * 220f * t) * 0.5f + Mathf.Sin(2f * Mathf.PI * 440f * t) * 0.25f + Mathf.Sin(2f * Mathf.PI * 1320f * t) * 0.08f;
                 float noise = WeaponSounds.Noise(random);
                 float rattle = WeaponSounds.Low(ref a, noise, 1500f) * Mathf.Exp(-Mathf.Repeat(t * 54f, 1f) * 12f) * 1.2f;
                 float air = WeaponSounds.Low(ref b, noise, 1600f) * 0.07f; // Apenas un soplo: más fuerte sonaba a aspiradora.
-                raw[i] = (float)Math.Tanh(1.4f * (hum + rattle + air));
+                return (float)Math.Tanh(1.4f * (hum + rattle + air));
+            });
+        }
+
+        /// <summary>El láser: la, mi, la y do sostenidos (parejas casi iguales, que laten) y una descarga áspera. Hercios enteros: así no hay costura.</summary>
+        private static AudioClip BeamClip()
+        {
+            var random = new Random(33);
+            float a = 0f, b = 0f, c = 0f;
+            return Loop("Minigun: láser", t =>
+            {
+                float Tone(float hz) => Mathf.Sin(2f * Mathf.PI * hz * t);
+                float chord = (Tone(110f) + Tone(112f)) * 0.42f + (Tone(165f) + Tone(168f)) * 0.26f + (Tone(220f) + Tone(223f)) * 0.2f + (Tone(262f) + Tone(266f)) * 0.12f + Tone(440f) * 0.06f;
+                float buzz = Tone(55f);
+                buzz = Mathf.Sign(buzz) * Mathf.Pow(Mathf.Abs(buzz), 0.4f);
+                float noise = WeaponSounds.Noise(random);
+                float sizzle = (WeaponSounds.Low(ref a, noise, 3200f) - WeaponSounds.Low(ref b, noise, 900f)) * (0.22f + 0.08f * Tone(27f));
+                return (float)Math.Tanh(1.3f * (chord + WeaponSounds.Low(ref c, buzz, 900f) * 0.35f + sizzle));
+            });
+        }
+
+        /// <summary>Un segundo sin costura: el final se funde con el principio.</summary>
+        private static AudioClip Loop(string name, Func<float, float> sample)
+        {
+            const int fade = Rate / 20;
+            var raw = new float[Rate + fade];
+            for (int i = 0; i < raw.Length; i++)
+            {
+                raw[i] = sample((float)i / Rate);
             }
 
             var samples = new float[Rate];
@@ -129,7 +188,7 @@ namespace GranVia.Gameplay
                 samples[i] *= 0.9f / peak;
             }
 
-            AudioClip clip = AudioClip.Create("Minigun: motor", Rate, 1, Rate, false);
+            AudioClip clip = AudioClip.Create(name, Rate, 1, Rate, false);
             clip.SetData(samples, 0);
             return clip;
         }

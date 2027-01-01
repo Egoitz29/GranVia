@@ -210,6 +210,30 @@ namespace GranVia.Gameplay
                             CityAtmosphere.Instance?.SnapToCurrent();
                         }
                     }
+                    else if (parts[1] == "prestigio") // menu prestigio ARMA : en el menú de prestigio ya abierto, el arma ARMA (0..7)
+                    {
+                        PrestigeMenu.DebugCard((int)Number(parts[2]));
+                        if (parts.Length > 3) // menu prestigio ARMA comprar : la compra y entra en el mapa, también con el editor sin foco
+                        {
+                            PrestigeMenu.DebugBuyAndGo();
+                        }
+                    }
+                    else if (parts[1] == "dial") // menu dial ARMA : en el de prestigio, señala esa ficha, como al pasar el ratón (-1, ninguna)
+                    {
+                        PrestigeMenu.DebugPoint((int)Number(parts[2]));
+                    }
+                    else if (parts[1] == "comprar") // menu comprar : en el de prestigio, compra la del arma elegida, sin salir
+                    {
+                        PrestigeMenu.DebugBuy();
+                    }
+                    else if (parts[1] == "pestaña") // menu pestaña : con el árbol abierto, del árbol al prestigio y al revés
+                    {
+                        menu.ToggleTab();
+                    }
+                    else if (parts[1] == "siguiente") // menu siguiente : en el resumen final, el botón del siguiente mapa
+                    {
+                        GameEnding.Instance.DebugNext();
+                    }
                     else if (parts[1] == "entrar" || parts[1] == "volver")
                     {
                         if (parts[1] == "entrar")
@@ -282,9 +306,9 @@ namespace GranVia.Gameplay
                     {
                         Laboratorio.Instance.StartLikeParis();
                     }
-                    else if (parts[1] == "trompeta") // trompeta N: una de cada N granadas
+                    else if (parts[1] == "trompeta") // trompeta N: cada granada junta a la gente de N
                     {
-                        Prestige.Values.TrumpetEvery = Number(parts[2]);
+                        Prestige.Values.TrumpetWorth = Number(parts[2]);
                     }
                     else if (parts[1] == "arbol")
                     {

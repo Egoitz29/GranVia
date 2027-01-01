@@ -146,14 +146,17 @@ namespace GranVia.Gameplay
                 CutCircle();
                 MarkNext(view);
             }
-            else if (Prestige.Has(PrestigeSkill.Daggers))
-            {
-                Throw(view, rig, trigger);
-            }
             else if (((trigger && repeat) || Time.time < _asked) && view.CanAct && !rig.IsStabbing)
             {
                 _asked = 0f;
-                Begin(view, rig);
+                if (Prestige.Has(PrestigeSkill.Daggers))
+                {
+                    ThrowShadows(rig);
+                }
+                else
+                {
+                    Begin(view, rig);
+                }
             }
 
             if (rig.IsStriking)
@@ -162,32 +165,19 @@ namespace GranVia.Gameplay
             }
         }
 
-        // ------------------------------------------------------------ Siete puñales
+        // ------------------------------------------------------------ Siete sombras
 
-        /// <summary>Cada puñalada suelta un abanico; al soltar el clic, o con todas las tandas fuera, vuelven.</summary>
-        private void Throw(WeaponView view, KnifeRig rig, bool trigger)
+        /// <summary>La puñalada suelta las siete sombras, que tardan en ir y volver lo mismo que el cuchillo en poder dar otra.</summary>
+        private void ThrowShadows(KnifeRig rig)
         {
-            DaggerSkill daggers = PrestigeRunner.Instance.Daggers;
-            if (rig.IsStabbing || daggers.Returning)
+            float duration = StabDuration;
+            _recovering = true;
+            _target = Entity.Null;
+            rig.Stab(duration, () =>
             {
-                return;
-            }
-
-            if (daggers.Full || (!trigger && Time.time >= _asked))
-            {
-                daggers.Recall(_arsenal);
-            }
-            else if (view.CanAct)
-            {
-                _asked = 0f;
-                _recovering = true;
-                _target = Entity.Null;
-                rig.Stab(StabDuration, () =>
-                {
-                    PrestigeRunner.Instance.Daggers.Throw(_arsenal);
-                    return KnifeImpact.Miss;
-                });
-            }
+                PrestigeRunner.Instance.Daggers.Throw(_arsenal, duration);
+                return KnifeImpact.Miss;
+            });
         }
 
         // ------------------------------------------------------------ La visita

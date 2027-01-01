@@ -41,6 +41,7 @@ namespace GranVia.Crowd
             _dyingQuery = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<CrowdAgent>()
                 .WithAllRW<AgentDeath>()
+                .WithNone<AgentLimp>() // Los que lleva un agujero negro aún no han muerto.
                 .WithAll<LocalTransform>()
                 .Build(ref state);
 

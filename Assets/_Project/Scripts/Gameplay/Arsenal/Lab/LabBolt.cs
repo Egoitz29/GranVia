@@ -121,7 +121,7 @@ namespace GranVia.Gameplay.Lab
             }
         }
 
-        private static Material Solid(string name, float intensity, int queue)
+        internal static Material Solid(string name, float intensity, int queue)
         {
             Material material = InkFx.Additive(name, Texture2D.whiteTexture, intensity, true);
             material.SetFloat("_Additive", 0f);

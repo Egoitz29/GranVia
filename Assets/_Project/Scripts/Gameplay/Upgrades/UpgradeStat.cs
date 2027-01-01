@@ -144,6 +144,21 @@ namespace GranVia.Gameplay.Upgrades
 
         /// <summary>Cuervos de la Bandada de la Muerte. 0 = sin bandada. Cada uno caza al mismo ritmo: con el doble, el doble de cazas.</summary>
         FlockCrows = 45,
+
+        /// <summary>1 o más = la pistola abre la nube del Chaparrón (<see cref="GranVia.Gameplay.PrestigeSkill.Downpour"/>). Solo si se eligió al pasar de mapa.</summary>
+        Downpour = 46,
+
+        /// <summary>1 o más = cada puñalada lanza las siete sombras (<see cref="GranVia.Gameplay.PrestigeSkill.Daggers"/>). Solo si se eligió al pasar de mapa.</summary>
+        SevenShadows = 47,
+
+        /// <summary>La ficha de El coro, de la metralleta (<see cref="GranVia.Gameplay.PrestigeSkill.Choir"/>).</summary>
+        Choir = 48,
+
+        /// <summary>La ficha de Los que vuelven, del báculo (<see cref="GranVia.Gameplay.PrestigeSkill.Risen"/>).</summary>
+        Risen = 49,
+
+        /// <summary>La ficha de La séptima trompeta, los agujeros negros del lanzagranadas (<see cref="GranVia.Gameplay.PrestigeSkill.Trumpet"/>).</summary>
+        Trumpet = 50,
     }
 
     /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>

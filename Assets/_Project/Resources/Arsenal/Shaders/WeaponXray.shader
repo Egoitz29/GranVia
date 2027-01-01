@@ -1,6 +1,7 @@
-// El arco de luz que deja la hoja de la guadaña búmeran al girar (ver ScytheBoomerangFlight). La gente que tiene
-// delante lo tapa. Con _ZTest a 8 (siempre) se vería a través de todo: queda muy raro.
-// El stencil deja pintar cada píxel una sola vez: las piezas que se pisan no se suman.
+// El arco de luz que deja la hoja de la guadaña búmeran al girar (ver ScytheBoomerangFlight) y los haces del cuchillo
+// (ver ShadowBeam). La gente que tiene delante lo tapa. Con _ZTest a 8 (siempre) se vería a través de todo: queda muy raro.
+// El stencil deja pintar cada píxel una sola vez: las piezas que se pisan no se suman. Los haces se cruzan y se apagan
+// por la cola: van sin él (_StencilComp a 8), o la cola transparente de uno haría un hueco en otro.
 Shader "GranVia/Arsenal/WeaponXray"
 {
     Properties
@@ -8,6 +9,7 @@ Shader "GranVia/Arsenal/WeaponXray"
         [HDR] _BaseColor("Color (alfa: cuánto tapa)", Color) = (0.42, 0.25, 1, 0.8)
         _VertexFade("Alfa del vértice", Range(0, 1)) = 0
         [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest("Prueba de fondo", Float) = 4
+        [Enum(UnityEngine.Rendering.CompareFunction)] _StencilComp("Prueba de una sola vez", Float) = 6
     }
 
     SubShader
@@ -26,7 +28,7 @@ Shader "GranVia/Arsenal/WeaponXray"
                 Ref 32
                 ReadMask 32
                 WriteMask 32
-                Comp NotEqual
+                Comp [_StencilComp]
                 Pass Replace
             }
 

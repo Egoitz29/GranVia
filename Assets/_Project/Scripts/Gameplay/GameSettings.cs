@@ -169,7 +169,10 @@ namespace GranVia.Gameplay
         public static void Flush() => PlayerPrefs.Save();
 
         /// <summary>Al cuadrado: así la mitad de la barra suena a la mitad.</summary>
-        private static void ApplyVolume() => AudioListener.volume = _volume * _volume;
+        private static void ApplyVolume() => AudioListener.volume = Silent ? 0f : _volume * _volume;
+
+        /// <summary>Las pruebas automáticas nunca suenan: capturas, modo sin ventana o lo abierto con «-mudo» (copias y compilaciones de prueba).</summary>
+        private static bool Silent => DevCapture.Active || Application.isBatchMode || Array.IndexOf(System.Environment.GetCommandLineArgs(), "-mudo") >= 0;
 
         private static bool Keeps => !Laboratorio.Active && !DevCapture.Active;
 
