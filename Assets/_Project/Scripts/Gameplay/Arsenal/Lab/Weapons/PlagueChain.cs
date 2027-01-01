@@ -34,6 +34,7 @@ namespace GranVia.Gameplay.Lab
         private float _maxKills = 9f;
         private float _delay = 0.1f;
         private float _hold = 0.3f;
+        private float _nextSpark;
         private int _blocked; // Más cercanos que tapaba una pared en la cadena de ahora (para el informe).
 
         public override string Name => "Plaga encadenada";
@@ -88,14 +89,61 @@ namespace GranVia.Gameplay.Lab
             PlagueRig staff = Arsenal.View.Plague;
             staff.Caught ??= Arsenal.Sounds.Slap;
             staff.Lit ??= Arsenal.Sounds.PlagueDraw;
+            Spark();
+        }
+
+        /// <summary>Mover los hilos, con «Magia ampliada»: las marionetas sueltan la cadena desde donde cuelgan, al ritmo del báculo.</summary>
+        private void Spark()
+        {
+            PrestigeRunner prestige = PrestigeRunner.Instance;
+            if (prestige == null || !prestige.Strings.Holding || Arsenal.MagicPower <= 0)
+            {
+                _nextSpark = Time.time + Interval;
+                return;
+            }
+
+            if (Time.time < _nextSpark)
+            {
+                return;
+            }
+
+            _nextSpark = Time.time + Interval;
+            System.Func<Vector3> head = prestige.Strings.NextHead();
+            if (TryNext(head(), out Vector3 chest))
+            {
+                var first = new Link { Chest = chest, Time = Time.time };
+                LabBolt.Spawn(head, () => first.Position, InkFx.ShadowViolet, 0.4f, BoltWidth);
+                LabBolt.Hit(chest);
+                Run(Chain(first));
+            }
         }
 
         public override void OnPress()
         {
             PlagueRig staff = Arsenal.View.Plague;
+            PrestigeRunner prestige = PrestigeRunner.Instance;
+            if (prestige != null && Prestige.Has(PrestigeSkill.Strings) && !prestige.Strings.Grab(Arsenal, Ground()))
+            {
+                return; // Ya los tiene colgados, o aquí no hay a quién.
+            }
+
             staff.Fire();
             Recoil(staff.Motion.modelKick, staff.Motion.cameraKick);
             Arsenal.Sounds.PlagueShot();
+            if (prestige != null && Prestige.Has(PrestigeSkill.Strings))
+            {
+                return;
+            }
+
+            if (prestige != null && Prestige.Has(PrestigeSkill.Abyss))
+            {
+                Vector3 ground = Ground();
+                LabBolt.Spawn(() => Muzzle, () => ground, InkFx.ShadowViolet, 0.3f, BoltWidth, true);
+                LabBolt.Hit(ground, 0.9f);
+                prestige.Abyss.Open(Arsenal, ground);
+                return;
+            }
+
             if (!PickAgent(_range, out Entity agent, out Vector3 chest) || !Clear(Eye.position, chest) || !Zap(agent, chest))
             {
                 // Al aire: el rayo sale igual y muere donde pega.
@@ -115,6 +163,19 @@ namespace GranVia.Gameplay.Lab
             LabBolt.Spawn(() => Muzzle, () => first.Position, InkFx.ShadowViolet, 0.4f, BoltWidth, true);
             LabBolt.Hit(chest);
             Run(Chain(first));
+        }
+
+        public override void OnRelease() => PrestigeRunner.Instance?.Strings.Release(Arsenal);
+
+        /// <summary>Donde se apunta, a ras de suelo: los pies de alguien o lo primero sólido.</summary>
+        private Vector3 Ground()
+        {
+            if (PickAgent(_range, out _, out Vector3 chest))
+            {
+                return chest - Vector3.up * ChestHeight;
+            }
+
+            return AimPoint(_range, out RaycastHit hit) ? hit.point : AimRay.GetPoint(_range * 0.5f);
         }
 
         public override void OnHold()

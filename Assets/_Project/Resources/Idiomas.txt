@@ -140,6 +140,7 @@ It's only work. A lot of work.|Ce n’est que du travail. Beaucoup de travail.|E
 One after another, until it's done.|L’un après l’autre, jusqu’au dernier.|Einer nach dem anderen, bis zum letzten.|Um atrás do outro, até acabar.|一个接一个，直到结束。|Один за другим, пока не кончатся.|一人、また一人。終わるまで。|하나씩 하나씩, 끝날 때까지.|Jeden po drugim, aż do końca.
 Filling the street…|La rue se remplit…|Die Straße füllt sich…|Enchendo a rua…|街道正在涌入人群…|Улица заполняется…|通りに人が集まっています…|거리를 채우는 중…|Ulica się zapełnia…
 # --- Menús
+Laboratory|Laboratoire|Labor|Laboratório|实验室|Лаборатория|実験室|실험실|Laboratorium
 Credits|Crédits|Mitwirkende|Créditos|制作人员|Авторы|クレジット|제작진|Twórcy
 A game by|Un jeu de|Ein Spiel von|Um jogo de|制作|Игра от|制作|제작|Gra autorstwa
 Egoitz and Mikel|Egoitz et Mikel|Egoitz und Mikel|Egoitz e Mikel|Egoitz 和 Mikel|Egoitz и Mikel|Egoitz、Mikel|Egoitz, Mikel|Egoitz i Mikel

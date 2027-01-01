@@ -88,6 +88,8 @@ namespace GranVia.Gameplay
         private float _dip; // Metros por debajo de la altura normal de los ojos.
         private float _dipSpeed;
         private float _runView; // 0..1
+        private const float DriveViewWiden = 0.16f; // Y cuando tira de él la motosierra (ver Drive).
+        private float _driveView; // 0..1
         private float _killPulse; // 1 al matar, y se apaga: el punto de mira da un salto.
         private SoulBank _bank;
 
@@ -215,7 +217,7 @@ namespace GranVia.Gameplay
             if (_camera != null)
             {
                 // El de los ajustes y, corriendo, algo más. Los brazos se ven siempre igual: DeathArmView.Lens.
-                float half = Mathf.Tan(0.5f * GameSettings.VerticalFieldOfView * Mathf.Deg2Rad) * (1f + RunViewWiden * _runView);
+                float half = Mathf.Tan(0.5f * GameSettings.VerticalFieldOfView * Mathf.Deg2Rad) * (1f + RunViewWiden * _runView + DriveViewWiden * _driveView);
                 _camera.fieldOfView = 2f * Mathf.Rad2Deg * Mathf.Atan(half);
             }
         }
@@ -350,6 +352,15 @@ namespace GranVia.Gameplay
                 ApplyFieldOfView();
             }
 
+            float driving = Mathf.Clamp01((Drive - 7f) / 9f);
+            float pulled = Mathf.Lerp(_driveView, driving, 1f - Mathf.Exp(-4f * deltaTime));
+            pulled = Mathf.Abs(pulled - driving) < 0.002f ? driving : pulled;
+            if (pulled != _driveView)
+            {
+                _driveView = pulled;
+                ApplyFieldOfView();
+            }
+
             Vector3 side = Quaternion.Euler(0f, _yaw, 0f) * Vector3.right;
             return side * (Mathf.Sin(0.5f * _stepPhase) * BobSide * bob)
                    + Vector3.down * ((0.5f - 0.5f * Mathf.Cos(_stepPhase)) * BobHeight * bob + _dip);
@@ -362,6 +373,7 @@ namespace GranVia.Gameplay
             _dip = 0f;
             _dipSpeed = 0f;
             _runView = 0f;
+            _driveView = 0f;
             ApplyFieldOfView();
         }
 

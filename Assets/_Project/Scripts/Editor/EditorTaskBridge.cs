@@ -14,12 +14,14 @@ namespace GranVia.EditorTools
     ///   reimport RUTA               reimporta un asset (p. ej. un FBX tras exportarlo de Blender)
     ///   menu Gran Vía/Arte/…        ejecuta una opción de menú
     ///   info RUTA                   mallas, materiales, LOD y texturas de un asset
+    ///   play SEGUNDOS               da a Play como el jugador (no es una captura), apunta en play.txt en qué escena está y sale
     ///   escena RUTA                 abre una escena (p. ej. Assets/_Project/Scenes/GranViaCrowd.unity)
     /// </summary>
     [InitializeOnLoad]
     internal static class EditorTaskBridge
     {
         private const string Folder = "Temp/GranViaEditor";
+        private const string PlayKey = "GranVia.Tarea.Play"; // Segundos de Play que quedan por pedir; sobrevive a la recarga del dominio.
         private static double _nextPoll;
 
         static EditorTaskBridge()
@@ -37,6 +39,15 @@ namespace GranVia.EditorTools
             }
 
             _nextPoll = EditorApplication.timeSinceStartup + 0.5;
+            float left = SessionState.GetFloat(PlayKey, 0f);
+            if (left > 0f && EditorApplication.isPlaying && UnityEngine.Time.realtimeSinceStartup > 0f && UnityEngine.Time.timeSinceLevelLoad > 0f)
+            {
+                left -= 0.5f;
+                SessionState.SetFloat(PlayKey, left);
+                File.WriteAllText(Path.Combine(Folder, "play.txt"), $"escena {UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}, menú {GranVia.Gameplay.MainMenu.Instance != null}, quedan {left} s");
+                EditorApplication.isPlaying = left > 0f;
+            }
+
             if (!File.Exists(TaskPath) || EditorApplication.isPlayingOrWillChangePlaymode
                 || EditorApplication.isCompiling || EditorApplication.isUpdating)
             {
@@ -85,6 +96,10 @@ namespace GranVia.EditorTools
                     return EditorApplication.ExecuteMenuItem(argument) ? "ok" : "no existe esa opción";
                 case "info":
                     return Describe(argument);
+                case "play":
+                    SessionState.SetFloat(PlayKey, float.Parse(argument, System.Globalization.CultureInfo.InvariantCulture));
+                    EditorApplication.isPlaying = true;
+                    return "ok";
                 case "escena":
                     // Un worktree recién abierto empieza con una escena vacía: así se abre la del juego sin tocar el editor.
                     UnityEditor.SceneManagement.EditorSceneManager.OpenScene(argument);

@@ -152,6 +152,17 @@ namespace GranVia.Gameplay
                         return;
                     }
 
+                    if (Prestige.Has(PrestigeSkill.Traca) && PrestigeRunner.Instance != null)
+                    {
+                        PrestigeRunner.Instance.Traca.Begin(_arsenal, point, direction);
+                        return;
+                    }
+
+                    if (Prestige.Has(PrestigeSkill.Tag) && PrestigeRunner.Instance != null && PrestigeRunner.Instance.Tag.Begin(_arsenal, point))
+                    {
+                        return;
+                    }
+
                     _arsenal.Blast(point, _arsenal.BlastRadius * m.blastScale, m.blastImpulse, grounded, loudness: m.blastLoudness);
                     Scatter(point);
                 });

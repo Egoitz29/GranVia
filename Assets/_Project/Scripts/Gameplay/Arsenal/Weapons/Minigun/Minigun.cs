@@ -39,6 +39,9 @@ namespace GranVia.Gameplay
         /// <summary>«Amén»: el láser está encendido.</summary>
         internal bool BeamLit => _beam.Lit;
 
+        /// <summary>Echando balas (o el rayo) este fotograma.</summary>
+        internal bool Shooting { get; private set; }
+
         private const float BeamAmmoPerSecond = 20f;
 
         public int Ammo { get; private set; } = -1;
@@ -88,6 +91,7 @@ namespace GranVia.Gameplay
             _spin = Mathf.MoveTowards(_spin, spinning ? 1f : 0f, deltaTime / (spinning ? m.spinUp : inHand ? m.spinDown : 0.3f));
             bool amen = Prestige.Has(PrestigeSkill.Amen);
             bool firing = spinning && (amen || _spin >= m.fireSpin) && Ammo > 0; // El láser no espera a los cañones.
+            Shooting = firing;
             bool beam = amen && firing;
             _burst = firing && !amen ? _burst + deltaTime : Mathf.MoveTowards(_burst, 0f, deltaTime * 3f);
             _glow = Mathf.MoveTowards(_glow, beam ? 1f : 0f, deltaTime * (beam ? 6f : 1.5f)); // Al soltar se apagan poco a poco.
@@ -181,7 +185,14 @@ namespace GranVia.Gameplay
             Transform eye = view.Eye;
             Vector2 offset = Random.insideUnitCircle * Spread;
             Vector3 direction = eye.rotation * Quaternion.Euler(offset.y, offset.x, 0f) * Vector3.forward;
-            Vector3 end = _arsenal.ShootBullet(new Ray(eye.position, direction), m.range, m.impact, m.pierce);
+            var ray = new Ray(eye.position, direction);
+            PrestigeRunner prestige = PrestigeRunner.Instance;
+            if (prestige != null && Prestige.Has(PrestigeSkill.Saints))
+            {
+                prestige.Saints.Shoot(_arsenal, ray, m.range);
+            }
+
+            Vector3 end = _arsenal.ShootBullet(ray, m.range, m.impact, m.pierce);
 
             Vector3 muzzle = rig.Muzzle;
             if (_shotCount % 3 != 0)
@@ -189,7 +200,15 @@ namespace GranVia.Gameplay
                 _arsenal.Effects.Tracer(muzzle, end); // Dos de cada tres: con todas, una cortina.
             }
 
-            _arsenal.Effects.Casing(rig.Ejector, eye.right * 0.5f - eye.forward * 0.2f, -eye.up * 0.5f);
+            if (prestige != null && Prestige.Has(PrestigeSkill.Rosary))
+            {
+                prestige.Rosary.Feed(rig.Ejector); // El casquillo no cae.
+            }
+            else
+            {
+                _arsenal.Effects.Casing(rig.Ejector, eye.right * 0.5f - eye.forward * 0.2f, -eye.up * 0.5f);
+            }
+
             view.Kick(m.modelKick);
             _player.AddRecoil(m.cameraKick, Random.Range(-0.6f, 0.6f) * m.cameraKick);
             if (withEffects)

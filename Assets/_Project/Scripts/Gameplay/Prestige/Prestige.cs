@@ -20,6 +20,16 @@ namespace GranVia.Gameplay
         Pattern, // Cuchillo, la tercera.
         Wander, // Pistola, la segunda.
         Downpour, // Pistola, la tercera.
+        Rumor, // Metralleta, la segunda.
+        Powder, // Metralleta, la tercera.
+        Canal, // Motosierra, la segunda.
+        Splinter, // Motosierra, la tercera.
+        Traca, // Lanzagranadas, la segunda.
+        Tag, // Lanzagranadas, la tercera.
+        Abyss, // Báculo, la segunda.
+        Strings, // Báculo, la tercera.
+        Rosary, // Minigun, la segunda.
+        Saints, // Minigun, la tercera.
     }
 
     /// <summary>
@@ -33,7 +43,10 @@ namespace GranVia.Gameplay
         public static readonly PrestigeSkill[] Order =
         {
             PrestigeSkill.None, PrestigeSkill.Visit, PrestigeSkill.Daggers, PrestigeSkill.Pattern, PrestigeSkill.Sentence, PrestigeSkill.Wander,
-            PrestigeSkill.Downpour, PrestigeSkill.Choir, PrestigeSkill.NoBrakes, PrestigeSkill.FullMoon, PrestigeSkill.Trumpet, PrestigeSkill.Risen, PrestigeSkill.Amen,
+            PrestigeSkill.Downpour, PrestigeSkill.Choir, PrestigeSkill.Rumor, PrestigeSkill.Powder,
+            PrestigeSkill.NoBrakes, PrestigeSkill.Canal, PrestigeSkill.Splinter, PrestigeSkill.FullMoon,
+            PrestigeSkill.Trumpet, PrestigeSkill.Traca, PrestigeSkill.Tag, PrestigeSkill.Risen, PrestigeSkill.Abyss, PrestigeSkill.Strings,
+            PrestigeSkill.Amen, PrestigeSkill.Rosary, PrestigeSkill.Saints,
         };
 
         public static PrestigeSkill Next(PrestigeSkill skill) => Order[(System.Array.IndexOf(Order, skill) + 1) % Order.Length];
@@ -95,10 +108,32 @@ namespace GranVia.Gameplay
             public float ChoirPatience = 10f;
             public float ChoirSpread = 5f; // Grados que se desvían de donde miras, además de lo que se abra tu metralleta.
 
+            // De boca en boca.
+            public float RumorMax = 4f; // Saltos de cada bala, con la ráfaga lanzada.
+            public float RumorGrow = 1f; // Segundos de ráfaga por cada salto más.
+            public float RumorReach = 5f;
+
+            // Reguero de pólvora.
+            public float PowderMax = 10f; // Cargas de un reguero.
+            public float PowderBullets = 5f; // Balas por carga.
+            public float PowderBlast = 2.8f;
+
             // Sin frenos.
             public float RideSpeed = 9f;
             public float RideMax = 14f;
             public float RidePerKill = 0.12f;
+            public float RideSkid = 5f; // Alcance del tajo del derrape, a toda velocidad.
+
+            // Abrir en canal.
+            public float CanalTime = 1f; // Segundos en cargarla entera.
+            public float CanalLength = 26f;
+            public float CanalWidth = 2.4f;
+
+            // De tal palo, tal astilla.
+            public float SplinterCount = 5f; // Astillas de cada cortado...
+            public float SplinterChildren = 3f; // ...y de cada uno que mata una astilla.
+            public float SplinterChain = 3f; // Cuántas veces pasa de uno a otro.
+            public float SplinterRange = 9f;
 
             // Luna llena.
             public float MoonRange = 45f; // Lo que recorre la onda (m), siempre lo mismo.
@@ -111,13 +146,51 @@ namespace GranVia.Gameplay
             public float TrumpetTime = 3.6f; // Que se les vea dar vueltas y acercarse antes de reventar.
             public float TrumpetForce = 5f; // Con cuánto (m/s) salen los cuerpos; una granada normal, 11.
 
+            // Traca.
+            public float TracaHops = 6f; // Explosiones, contando la última.
+            public float TracaHop = 5.5f; // Metros de cada bote.
+            public float TracaBlast = 0.7f; // Lo que abarca cada una, respecto a una granada normal.
+            public float TracaFinale = 1.3f;
+
+            // Tú la llevas.
+            public float TagFuse = 2.2f;
+            public float TagEvery = 0.24f; // Cada cuánto se la pasa a otro.
+            public float TagMax = 8f; // A cuántos llega cada granada.
+            public float TagReach = 4.5f;
+            public float TagBlast = 0.72f;
+
             // Los que vuelven.
             public float RisenKills = 3f;
             public float RisenMax = 40f;
             public float RisenSpeed = 6.5f;
 
+            // Tierra, trágame.
+            public float AbyssRadius = 4.2f;
+            public float AbyssPull = 4f; // Metros de más desde donde atrae.
+            public float AbyssTime = 2.4f;
+            public float AbyssRate = 9f; // A cuántos se llevan las manos por segundo.
+            public float AbyssGiant = 25f; // A cuántos se lleva la mano grande.
+            public float AbyssMax = 2f; // Pozos a la vez.
+
+            // Mover los hilos.
+            public float StringsMax = 7f;
+            public float StringsTime = 3.5f;
+            public float StringsRadius = 2.5f; // Del corro que hacen.
+            public float StringsSpin = 300f; // Grados por segundo.
+            public float StringsBlast = 2.2f;
+
             // Amén.
             public float AmenWidth = 0.6f;
+
+            // El rosario.
+            public float RosaryMax = 50f;
+            public float RosaryBullets = 3f; // Balas por cuenta.
+            public float RosaryKills = 2f; // A cuántos mata cada una.
+
+            // Santos de plomo.
+            public float SaintBullets = 3f; // Una estatua cada tantas balas.
+            public float SaintTopple = 2f; // A cuántos tira cada una.
+            public float SaintChain = 3f; // Pasos del dominó.
         }
 
         public static PrestigeSkill Current { get; private set; }
@@ -256,12 +329,12 @@ namespace GranVia.Gameplay
         {
             PrestigeSkill.Visit or PrestigeSkill.Daggers or PrestigeSkill.Pattern => (WeaponId.Knife, UpgradeStat.Knife),
             PrestigeSkill.Sentence or PrestigeSkill.Wander or PrestigeSkill.Downpour => (WeaponId.Pistol, UpgradeStat.Pistol),
-            PrestigeSkill.Choir => (WeaponId.Smg, UpgradeStat.Smg),
-            PrestigeSkill.NoBrakes => (WeaponId.Chainsaw, UpgradeStat.Chainsaw),
+            PrestigeSkill.Choir or PrestigeSkill.Rumor or PrestigeSkill.Powder => (WeaponId.Smg, UpgradeStat.Smg),
+            PrestigeSkill.NoBrakes or PrestigeSkill.Canal or PrestigeSkill.Splinter => (WeaponId.Chainsaw, UpgradeStat.Chainsaw),
             PrestigeSkill.FullMoon => (WeaponId.Scythe, UpgradeStat.ScytheRadius),
-            PrestigeSkill.Trumpet => (WeaponId.Launcher, UpgradeStat.Launcher),
-            PrestigeSkill.Risen => (WeaponId.Lab, UpgradeStat.PlagueStaff),
-            PrestigeSkill.Amen => (WeaponId.Minigun, UpgradeStat.Minigun),
+            PrestigeSkill.Trumpet or PrestigeSkill.Traca or PrestigeSkill.Tag => (WeaponId.Launcher, UpgradeStat.Launcher),
+            PrestigeSkill.Risen or PrestigeSkill.Abyss or PrestigeSkill.Strings => (WeaponId.Lab, UpgradeStat.PlagueStaff),
+            PrestigeSkill.Amen or PrestigeSkill.Rosary or PrestigeSkill.Saints => (WeaponId.Minigun, UpgradeStat.Minigun),
             _ => (WeaponId.None, default),
         };
 
@@ -274,11 +347,21 @@ namespace GranVia.Gameplay
             PrestigeSkill.Wander => "Alma en pena",
             PrestigeSkill.Downpour => "Chaparrón",
             PrestigeSkill.Choir => "El coro",
+            PrestigeSkill.Rumor => "De boca en boca",
+            PrestigeSkill.Powder => "Reguero de pólvora",
             PrestigeSkill.NoBrakes => "Sin frenos",
+            PrestigeSkill.Canal => "Abrir en canal",
+            PrestigeSkill.Splinter => "De tal palo",
             PrestigeSkill.FullMoon => "Luna llena",
             PrestigeSkill.Trumpet => "La séptima trompeta",
+            PrestigeSkill.Traca => "Traca",
+            PrestigeSkill.Tag => "Tú la llevas",
             PrestigeSkill.Risen => "Los que vuelven",
+            PrestigeSkill.Abyss => "Tierra, trágame",
+            PrestigeSkill.Strings => "Mover los hilos",
             PrestigeSkill.Amen => "Amén",
+            PrestigeSkill.Rosary => "El rosario",
+            PrestigeSkill.Saints => "Santos de plomo",
             _ => "Ninguna",
         };
 
@@ -286,12 +369,12 @@ namespace GranVia.Gameplay
         {
             PrestigeSkill.Visit or PrestigeSkill.Daggers or PrestigeSkill.Pattern => "Cuchillo",
             PrestigeSkill.Sentence or PrestigeSkill.Wander or PrestigeSkill.Downpour => "Pistola",
-            PrestigeSkill.Choir => "Metralleta",
-            PrestigeSkill.NoBrakes => "Motosierra",
+            PrestigeSkill.Choir or PrestigeSkill.Rumor or PrestigeSkill.Powder => "Metralleta",
+            PrestigeSkill.NoBrakes or PrestigeSkill.Canal or PrestigeSkill.Splinter => "Motosierra",
             PrestigeSkill.FullMoon => "Guadaña",
-            PrestigeSkill.Trumpet => "Lanzagranadas",
-            PrestigeSkill.Risen => "Báculo",
-            PrestigeSkill.Amen => "Minigun",
+            PrestigeSkill.Trumpet or PrestigeSkill.Traca or PrestigeSkill.Tag => "Lanzagranadas",
+            PrestigeSkill.Risen or PrestigeSkill.Abyss or PrestigeSkill.Strings => "Báculo",
+            PrestigeSkill.Amen or PrestigeSkill.Rosary or PrestigeSkill.Saints => "Minigun",
             _ => "Sin habilidad",
         };
 
@@ -305,11 +388,21 @@ namespace GranVia.Gameplay
             PrestigeSkill.Wander => "Dispara y no sueltes: la bala va adonde miras. Estalla al soltar o a los 3 segundos.",
             PrestigeSkill.Downpour => "Dispara: donde pega la bala llueve plomo. Otro tiro debajo agranda la nube.",
             PrestigeSkill.Choir => "Mata con la metralleta: van apareciendo otras, hechas de sombra, que disparan hacia donde miras.",
-            PrestigeSkill.NoBrakes => "Mantén el clic: la sierra tira de ti. Gira con la mirada.",
+            PrestigeSkill.Rumor => "Mantén el clic: cada bala salta de uno a otro, y cuanto más dura la ráfaga, más saltos da.",
+            PrestigeSkill.Powder => "Barre la calle a tiros y suelta: la pólvora que dejan prende y explota de punta a punta.",
+            PrestigeSkill.NoBrakes => "Mantén el clic: la sierra tira de ti. Gira con la mirada. Suelta lanzado y derrapas con un tajo en redondo.",
+            PrestigeSkill.Canal => "Mantén el clic y suelta: una sierra enorme sale del suelo y parte la calle en línea recta.",
+            PrestigeSkill.Splinter => "Corta a uno con gente detrás: le saltan astillas que matan a otros, y a esos también les saltan.",
             PrestigeSkill.FullMoon => "Cada tajo lanza una onda morada que recorre la calle y corta a todos los que pilla.",
             PrestigeSkill.Trumpet => "Dispara: cada granada abre un pequeño agujero negro que junta a la gente y revienta.",
+            PrestigeSkill.Traca => "Dispara a lo largo de la calle: la granada va a botes, explota en cada uno y el último es el más gordo.",
+            PrestigeSkill.Tag => "Dale a uno entre la gente: se van pasando la bomba y, al acabarse la mecha, explotan todos.",
             PrestigeSkill.Risen => "Lanza el rayo: los que mata se levantan y matan por ti.",
+            PrestigeSkill.Abyss => "Apunta a la gente: se abre un pozo, salen manos y se los llevan. Al cerrarse sale la grande.",
+            PrestigeSkill.Strings => "Mantén el clic sobre un grupo: los cuelgas y los usas de maza con la mirada. Suelta y salen lanzados.",
             PrestigeSkill.Amen => "Mantén el clic: en vez de balas, un láser recto que atraviesa a todos justo donde apuntas.",
+            PrestigeSkill.Rosary => "Mantén el clic: los casquillos giran a tu alrededor. Suelta y salen todos a por la gente.",
+            PrestigeSkill.Saints => "Dispara a un grupo: se vuelven estatuas de plomo y caen unas sobre otras, como un dominó.",
             _ => "Las armas, como siempre.",
         };
 

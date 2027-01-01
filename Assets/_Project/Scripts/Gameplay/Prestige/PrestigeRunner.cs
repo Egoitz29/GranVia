@@ -35,7 +35,27 @@ namespace GranVia.Gameplay
 
         public ChoirSkill Choir { get; } = new ChoirSkill();
 
+        public RumorSkill Rumor { get; } = new RumorSkill();
+
+        public PowderSkill Powder { get; } = new PowderSkill();
+
+        public CanalSkill Canal { get; } = new CanalSkill();
+
+        public SplinterSkill Splinter { get; } = new SplinterSkill();
+
+        public TracaSkill Traca { get; } = new TracaSkill();
+
+        public TagSkill Tag { get; } = new TagSkill();
+
         public RisenSkill Risen { get; } = new RisenSkill();
+
+        public AbyssSkill Abyss { get; } = new AbyssSkill();
+
+        public StringsSkill Strings { get; } = new StringsSkill();
+
+        public RosarySkill Rosary { get; } = new RosarySkill();
+
+        public SaintsSkill Saints { get; } = new SaintsSkill();
 
         public DaggerSkill Daggers { get; } = new DaggerSkill();
 
@@ -78,7 +98,17 @@ namespace GranVia.Gameplay
             Wander.Drop();
             Downpour.Drop();
             Choir.Drop();
+            Rumor.Drop();
+            Powder.Drop();
+            Canal.Drop();
+            Splinter.Drop();
+            Traca.Drop();
+            Tag.Drop();
             Risen.Drop();
+            Abyss.Drop();
+            Strings.Drop();
+            Rosary.Drop();
+            Saints.Drop();
             Daggers.Drop();
             Pattern.Drop();
             Arsenal.Instance?.Knife?.DropMarks();
@@ -94,11 +124,21 @@ namespace GranVia.Gameplay
             PrestigeSkill.Downpour => Downpour.Status,
             PrestigeSkill.Choir => Choir.Status,
             PrestigeSkill.FullMoon => MoonWave.Status,
+            PrestigeSkill.Rumor => Rumor.Status,
+            PrestigeSkill.Powder => Powder.Status,
+            PrestigeSkill.Canal => Canal.Status,
+            PrestigeSkill.Splinter => Splinter.Status,
+            PrestigeSkill.Traca => Traca.Status,
+            PrestigeSkill.Tag => Tag.Status,
             PrestigeSkill.Risen => Risen.Status,
+            PrestigeSkill.Abyss => Abyss.Status,
+            PrestigeSkill.Strings => Strings.Status,
+            PrestigeSkill.Rosary => Rosary.Status,
+            PrestigeSkill.Saints => Saints.Status,
             PrestigeSkill.Daggers => Daggers.Status,
             PrestigeSkill.Pattern => Pattern.Status,
             PrestigeSkill.Amen when Arsenal.Instance != null && Arsenal.Instance.Minigun != null => Arsenal.Instance.Minigun.BeamLit ? "Láser encendido" : "Láser apagado",
-            PrestigeSkill.NoBrakes when Arsenal.Instance != null && Arsenal.Instance.Chainsaw != null => $"Velocidad: {Arsenal.Instance.Chainsaw.RideSpeed:0.0} m/s",
+            PrestigeSkill.NoBrakes when Arsenal.Instance != null && Arsenal.Instance.Chainsaw != null => $"Velocidad: {Arsenal.Instance.Chainsaw.RideSpeed:0.0} m/s{(Arsenal.Instance.Chainsaw.RideShare >= Chainsaw.SkidShare ? " · suelta y derrapas" : string.Empty)}",
             PrestigeSkill.Visit when Arsenal.Instance != null && Arsenal.Instance.Knife != null => $"Visitas seguidas: {Arsenal.Instance.Knife.Visits}",
             _ => string.Empty,
         };
@@ -124,7 +164,15 @@ namespace GranVia.Gameplay
             Sentence.Tick(arsenal);
             Wander.Tick(arsenal);
             Downpour.Tick(arsenal);
+            Rumor.Tick(arsenal);
+            Powder.Tick(arsenal);
+            Canal.Tick(arsenal);
+            Splinter.Tick(arsenal);
+            Traca.Tick(arsenal);
+            Tag.Tick(arsenal);
             Risen.Tick();
+            Abyss.Tick(arsenal);
+            Saints.Tick(arsenal);
             Daggers.Tick(arsenal);
             Pattern.Tick(arsenal);
         }
@@ -136,6 +184,8 @@ namespace GranVia.Gameplay
             if (arsenal != null && arsenal.View != null && arsenal.Player != null)
             {
                 Choir.Tick(arsenal); // Con la cámara ya en su sitio: van con ella.
+                Strings.Tick(arsenal);
+                Rosary.Tick(arsenal);
             }
         }
 

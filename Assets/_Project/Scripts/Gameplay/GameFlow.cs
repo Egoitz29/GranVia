@@ -171,7 +171,7 @@ namespace GranVia.Gameplay
 
             flow._map = map;
             flow._darkness = fromScratch ? 0f : darkness;
-            flow._photos = new MenuPhotos(map.Scene);
+            flow._photos = new MenuPhotos(map.Photo);
             (string spanish, string english) = Phrases[UnityEngine.Random.Range(0, Phrases.Length)];
             flow._phrase = Loc.T(spanish, english);
             flow.StartCoroutine(flow.Enter(fromScratch));
@@ -396,6 +396,9 @@ namespace GranVia.Gameplay
             new GameMap("TimesSquare", "Times Square", "Times Square", "Times Square duerme", "Times Square sleeps"),
         };
 
+        /// <summary>El de probar armas (<see cref="Laboratorio"/>). No está en <see cref="All"/>: no lleva partida ni ficha en el menú.</summary>
+        public static readonly GameMap Laboratory = new GameMap(Laboratorio.SceneName, "Laboratorio", "Laboratory", "La Gran Vía duerme", "The Gran Vía sleeps");
+
         private readonly string _spanish;
         private readonly string _english;
         private readonly string _endSpanish;
@@ -412,6 +415,9 @@ namespace GranVia.Gameplay
 
         /// <summary>Nombre de su escena, que es también el de su partida (<see cref="SaveFiles"/>).</summary>
         public string Scene { get; }
+
+        /// <summary>De qué mapa son sus fotos (<see cref="MenuPhotos"/>).</summary>
+        public string Photo => this == Laboratory ? SaveFiles.OriginalMap : Scene;
 
         public string Name => Loc.T(_spanish, _english);
 

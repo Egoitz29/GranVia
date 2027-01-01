@@ -19,11 +19,19 @@
 | Cuchillo (El mismo patrón) | Clic: elegir bien a quién se apuñala |
 | Pistola | Mantener Q (B en el mando), pasar la mira por la gente y soltar |
 | Metralleta | Disparar: otra metralleta cada 25 muertos, hasta seis |
-| Motosierra | Clic mantenido y girar con la mirada |
+| Motosierra (Sin frenos) | Clic mantenido y girar con la mirada; soltar lanzado para derrapar |
+| Motosierra (Abrir en canal) | Mantener el clic y soltar |
+| Motosierra (De tal palo) | Cortar a alguien que tenga gente detrás |
 | Guadaña | Clic: cada tajo lanza una onda |
-| Lanzagranadas | Disparar: cada granada es un pequeño agujero negro |
-| Báculo | Lanzar el rayo: se levantan en violeta |
-| Minigun | Clic mantenido: láser desde el primer momento |
+| Lanzagranadas (La séptima trompeta) | Disparar: cada granada es un pequeño agujero negro |
+| Lanzagranadas (Traca) | Disparar a lo largo de la calle |
+| Lanzagranadas (Tú la llevas) | Darle a alguien que esté entre la gente |
+| Báculo (Los que vuelven) | Lanzar el rayo: se levantan en violeta |
+| Báculo (Tierra, trágame) | Apuntar a un grupo y clic |
+| Báculo (Mover los hilos) | Mantener el clic sobre un grupo, mover la mirada y soltar |
+| Minigun (Amén) | Clic mantenido: láser desde el primer momento |
+| Minigun (El rosario) | Mantener el clic y soltar |
+| Minigun (Santos de plomo) | Disparar a un grupo |
 
 Muertos por minuto que dio una prueba automática corta, de 10 a 45 segundos, con el arma recién comprada y sin más mejoras.
 Orientan, no son el equilibrio final:
@@ -51,7 +59,12 @@ Vamos arma por arma: se mejora la que había y se inventa otra distinta, solo en
 |---|---|---|---|---|
 | Cuchillo | La visita: saltas de uno a otro | **Siete sombras**: abanico que va y vuelve | El mismo patrón: caen los que visten igual | Elegida: Siete sombras |
 | Pistola | Sentencia: paras, marcas y una bala los recorre | Alma en pena: una bala que llevas con la mirada y estalla | Chaparrón: donde disparas, llueve plomo | Para probar |
-| Las demás | La de abajo | Por hacer | | |
+| Metralleta | El coro: otras metralletas disparan contigo | De boca en boca: cada bala salta de uno a otro | Reguero de pólvora: barres, sueltas y explota | Para probar |
+| Motosierra | Sin frenos: la sierra tira de ti | Abrir en canal: una sierra enorme parte la calle | De tal palo: los cortados sueltan astillas que matan | Para probar |
+| Lanzagranadas | La séptima trompeta: un agujero negro se traga a la gente | Traca: la granada va a botes y explota en cada uno | Tú la llevas: se pasan una bomba y explotan todos | Para probar |
+| Báculo | Los que vuelven: los muertos se levantan y matan por ti | Tierra, trágame: un pozo con manos se lleva a la gente | Mover los hilos: cuelgas a un grupo y lo usas de maza | Para probar |
+| Minigun | Amén: un láser recto que atraviesa a todos | El rosario: los casquillos giran a tu alrededor y salen a por la gente | Santos de plomo: estatuas que caen como un dominó | Para probar |
+| Guadaña | La de abajo | Por hacer | | |
 
 Prueba automática de 12 segundos, muertos por minuto (cambia bastante de una pasada a otra):
 
@@ -94,6 +107,96 @@ alrededor de la mira hay una cuenta atrás, naranja en el último segundo. Al so
 **Chaparrón:** donde pega la bala se abre una nube de tinta que llueve plomo 3 segundos (3,2 m de radio, unos 9 muertos por segundo). Otro tiro debajo
 la renueva y la agranda, y puede haber 3 a la vez. Con Bala perdida mata más deprisa y con Plomo maldito algunas gotas estallan. Con el árbol lleno
 es, con diferencia, la que más mata de la pistola: si se elige, habrá que ajustarla.
+
+### Metralleta
+
+En esta tabla y las siguientes, las filas de El coro, La séptima trompeta, Los que vuelven y Amén se midieron con otra versión de esas
+habilidades, que no es la del juego: hay que repetirlas.
+
+| Metralleta, prueba automática (muertos por minuto) | Recién comprado | Árbol lleno |
+|---|---|---|
+| Sin habilidad | 338 | 2.955 |
+| El coro (30 segundos, contando lo que tarda en juntarse) | 1.091 | 5.198 |
+| De boca en boca (12 segundos) | 1.019 | 4.368 |
+| Reguero de pólvora (12 segundos) | 800 | 3.469 |
+
+**De boca en boca:** la bala que da a uno salta al de al lado, hasta a 5 m. Empieza con un salto por bala y gana otro por cada segundo de ráfaga, hasta
+4; al soltar o recargar vuelve a uno. Bala perdida suma saltos y, con Plomo maldito, el último estalla.
+
+**Reguero de pólvora:** cada 5 balas dejan una carga en el suelo, unidas por una raya. Al soltar, al acabar el cargador o al llegar a 10 cargas prende
+por la punta más cercana y explota una detrás de otra (2,8 m cada una). Con el árbol lleno es la que menos añade: si se elige, habrá que subirla.
+
+### Motosierra
+
+| Motosierra, prueba automática de 12 segundos (muertos por minuto) | Recién comprado | Árbol lleno |
+|---|---|---|
+| Sin habilidad | 203 | 1.518 |
+| Sin frenos (cambia mucho según con qué se choque) | 1.143 | 3.026 - 4.524 |
+| Abrir en canal | 972 | 2.934 |
+| De tal palo (dos pasadas) | 1.026 - 1.331 | 1.956 - 2.217 |
+
+**Sin frenos, lo que cambia:** al ir lanzado se abre el plano y pasan ráfagas de humo rozando. Al soltar el clic a buena velocidad, o al darse contra
+una pared, derrapas: un tajo en redondo de hasta 5 m.
+
+**Abrir en canal:** el clic mantenido carga durante un segundo y una raya en el suelo dice por dónde irá. Al soltar, o sola al llegar al tope, sale del
+suelo una sierra de dos discos que corre 26 m en línea recta y parte por la mitad a todos los de una franja de 2,4 m. Un clic corto da una grieta
+corta. Las paredes la paran. Mientras parta a alguien, la motosierra no se calienta. Brazo largo la alarga y la ensancha.
+
+**De tal palo** («de tal palo, tal astilla»): a cada cortado le saltan 5 astillas de hueso hacia delante (9 m). Cada una mata a uno, y a ese le saltan
+otras 3, hasta tres pasos. Puede haber 70 en el aire. Conviene cortar por el borde de un grupo, con la gente detrás.
+
+### Lanzagranadas
+
+| Lanzagranadas, prueba automática de 12 segundos, dos pasadas (muertos por minuto) | Recién comprado | Árbol lleno |
+|---|---|---|
+| Sin habilidad | 1.410 - 1.448 | 3.524 - 3.755 |
+| La séptima trompeta | 2.835 - 2.970 | 4.392 - 4.631 |
+| Traca | 3.872 - 3.893 | 6.105 - 6.373 |
+| Tú la llevas | 2.804 - 3.206 | 4.466 - 5.345 |
+
+**Traca:** la granada bota seis veces calle adelante (5,5 m por bote), por encima de las cabezas, y explota en cada uno. El último es el doble de
+gordo. En las paredes rebota.
+
+**Tú la llevas:** al que le das se le pone una bomba encima y la va pasando al de al lado, hasta ocho. A los 2,2 segundos explotan uno tras otro. Con
+el árbol lleno es la que más pesa: en una de las dos pasadas se quedó en unos 32 fotogramas por segundo durante seis segundos.
+
+**Ojo con las tablas de arriba:** el reloj de la prueba empezaba al elegir la habilidad y no al atacar, unos 2,5 segundos antes. En la del
+lanzagranadas, las tres habilidades matan en realidad cerca de un 20 % más de lo que pone, y «Sin habilidad» está bien. En las de las otras armas
+puede pasar lo mismo. Está arreglado desde el báculo; las anteriores no se han repetido.
+
+### Báculo
+
+| Báculo, prueba automática de 12 segundos, dos pasadas (muertos por minuto) | Recién comprado | Árbol lleno |
+|---|---|---|
+| Sin habilidad | 669 - 670 | 4.529 - 4.789 |
+| Los que vuelven | 1.862 - 1.873 | 5.371 - 5.627 |
+| Tierra, trágame | 2.295 - 2.430 | 4.937 - 5.119 |
+| Mover los hilos | 1.475 - 1.494 | 4.314 - 4.598 |
+
+Con el árbol lleno las tres se notan poco en muertos, porque el báculo solo ya mata muchísimo. Mover los hilos se queda igual o algo por debajo.
+
+**Tierra, trágame:** donde apuntas se abre un pozo de tinta de 4,2 m durante 2,4 segundos. Atrae a los de alrededor, y salen manos de hueso que los
+agarran por la cabeza y se los llevan. Al cerrarse sale una mano enorme y se lleva hasta 25 más. No deja cuerpos. Hay dos pozos a la vez, y nunca se
+abre a menos de 7 m de ti. Con Magia ampliada son más pozos, más grandes, y se llevan a más. Es la que menos pesa de las tres.
+
+**Mover los hilos:** el clic cuelga a 7 de hilos de tinta. Mientras lo mantienes (3,5 segundos como mucho) dan vueltas donde miras y matan a los que
+tocan; al soltar salen lanzados y revientan. Con Magia ampliada cuelgan más y sueltan el rayo encadenado desde donde están. La prueba automática no
+mueve la mirada como una persona, así que a mano debería matar más.
+
+### Minigun
+
+| Minigun, prueba automática de 20 segundos, dos pasadas (muertos por minuto) | Recién comprada | Árbol lleno |
+|---|---|---|
+| Sin habilidad | 1.114 - 1.169 | 4.003 - 4.016 |
+| Amén | 1.480 - 1.659 | 2.931 - 2.976 |
+| El rosario | 1.723 - 1.750 | 4.481 - 4.672 |
+| Santos de plomo | 1.746 - 1.808 | 4.526 - 4.610 |
+
+**El rosario:** cada 3 balas, un casquillo se queda girando a tu alrededor, hasta 50, y golpea a quien se arrima. Al soltar salen todos y cada uno
+mata a dos; uno de cada diez es gordo y mata a cuatro.
+
+**Santos de plomo:** cada 3 balas, el que la recibe se vuelve estatua, con su aureola, y se cae hacia atrás. Tira a otros dos, que también se vuelven
+estatuas, hasta tres pasos. En el suelo se rompen.
 
 ## Cómo se ven: el modelo con prestigio
 
