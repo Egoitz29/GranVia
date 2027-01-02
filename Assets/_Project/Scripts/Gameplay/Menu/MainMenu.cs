@@ -11,7 +11,7 @@ namespace GranVia.Gameplay
     /// mientras se carga, una foto), y la elección de mapa, con una ficha por ciudad que se apaga según los muertos que lleva. Con el ratón, o con las flechas (o WASD) e Intro; Esc
     /// vuelve. Los ajustes son los de la pausa (<see cref="SettingsPanel"/>).
     /// Entrar en un mapa y volver aquí es cosa de <see cref="GameFlow"/>.
-    /// Escribiendo LABORATORIO, en mayúsculas, aparece la entrada al <see cref="Laboratorio"/>, y ya se queda.
+    /// Escribiendo LABORATORIO, en mayúsculas, aparece la entrada al <see cref="Laboratorio"/>, y ya se queda. Lleva a las mismas fichas, sin partidas, para elegir el mapa.
     /// </summary>
     public sealed class MainMenu : MonoBehaviour
     {
@@ -98,6 +98,7 @@ namespace GranVia.Gameplay
         private int _city;
         private int _action;
         private bool _confirming;
+        private bool _lab; // Las fichas son para entrar en el laboratorio: ni enseñan ni tocan las partidas.
         private int _pressed = -1;
         private Vector2 _lastPointer;
         private MenuBackdrop _backdrop;
@@ -324,7 +325,11 @@ namespace GranVia.Gameplay
         {
             _actions.Clear();
             City city = _cities[_city];
-            if (Demo.Blocks(city.Map))
+            if (_lab)
+            {
+                _actions.Add(Action.Start);
+            }
+            else if (Demo.Blocks(city.Map))
             {
                 // Con candado: no se puede entrar.
             }
@@ -361,7 +366,9 @@ namespace GranVia.Gameplay
                     break;
 
                 case Row.Play:
+                case Row.Laboratory:
                     _screen = Screens.Maps;
+                    _lab = row == Row.Laboratory;
                     _confirming = false;
                     FillActions();
                     _audio.Open();
@@ -391,11 +398,6 @@ namespace GranVia.Gameplay
 
                     break;
 
-                case Row.Laboratory:
-                    _audio.Buy(0);
-                    GameFlow.EnterMap(GameMap.Laboratory, 0f, false);
-                    break;
-
                 case Row.Quit:
 #if UNITY_EDITOR
                     UnityEditor.EditorApplication.isPlaying = false;
@@ -410,6 +412,11 @@ namespace GranVia.Gameplay
         {
             switch (action)
             {
+                case Action.Start when _lab:
+                    _audio.Buy(0);
+                    GameFlow.EnterMap(GameMap.Laboratory[_city], 0f, false);
+                    break;
+
                 case Action.Start:
                 case Action.Continue:
                     Play(_city, false);
@@ -894,7 +901,7 @@ namespace GranVia.Gameplay
 
             float u = U;
             float scale = u / HudPainter.Unit;
-            HudPainter.Text(new Rect(0f, Y(90f), Screen.width, 90f * u), Loc.T("Elige ciudad", "Choose a city"), 64f * scale, TextAnchor.MiddleCenter,
+            HudPainter.Text(new Rect(0f, Y(90f), Screen.width, 90f * u), _lab ? LabName : Loc.T("Elige ciudad", "Choose a city"), 64f * scale, TextAnchor.MiddleCenter,
                 HudPainter.WithAlpha(HudPainter.Bone, alpha), FontStyle.Bold);
             for (int i = 0; i < _cities.Length; i++)
             {
@@ -908,10 +915,11 @@ namespace GranVia.Gameplay
         private void DrawCard(int index, float alpha, float u, float scale)
         {
             City city = _cities[index];
+            float darkness = _lab ? 0f : city.Darkness;
             Rect card = CardRect(index);
             float lit = Mathf.SmoothStep(0f, 1f, city.Lit);
             bool chosen = index == _city;
-            city.Photos.Draw(card, city.Darkness, city.Focus, 1f + 0.05f * lit, Mathf.Lerp(0.5f, 1f, lit), alpha);
+            city.Photos.Draw(card, darkness, city.Focus, 1f + 0.05f * lit, Mathf.Lerp(0.5f, 1f, lit), alpha);
 
             // Sombra abajo, para el texto; más alta en la elegida, que lleva las opciones.
             float shade = Mathf.Lerp(300f, 430f, lit) * u;
@@ -926,9 +934,13 @@ namespace GranVia.Gameplay
             {
                 HudPainter.Frame(card.center, 0.5f * card.size, 0f, Mathf.Lerp(1.4f, 3f, lit) * u,
                     HudPainter.WithAlpha(Color.Lerp(HudPainter.BoneDim, HudPainter.Violet, lit), Mathf.Lerp(0.45f, 1f, lit) * alpha));
-                HudPainter.Bar(new Vector2(card.x + inset, bottom - 4f * u), card.width - 2f * inset, city.Darkness, 3.2f * u,
-                    Color.Lerp(HudPainter.VioletDeep, HudPainter.Violet, lit), alpha);
-                if (Demo.Blocks(city.Map))
+                if (!_lab)
+                {
+                    HudPainter.Bar(new Vector2(card.x + inset, bottom - 4f * u), card.width - 2f * inset, darkness, 3.2f * u,
+                        Color.Lerp(HudPainter.VioletDeep, HudPainter.Violet, lit), alpha);
+                }
+
+                if (!_lab && Demo.Blocks(city.Map))
                 {
                     HudPainter.Glyph(UpgradeGlyph.Lock, new Vector2(card.xMax - inset - 14f * u, bottom - 36f * u), 34f * u, HudPainter.WithAlpha(HudPainter.Bone, 0.85f * alpha));
                 }
@@ -949,16 +961,20 @@ namespace GranVia.Gameplay
             }
 
             float bright = Mathf.Lerp(0.75f, 1f, lit) * alpha;
-            var state = new Rect(card.x + inset, bottom - 54f * u, card.width - 2f * inset, 36f * u);
+            var state = new Rect(card.x + inset, bottom - (_lab ? 0f : 54f) * u, card.width - 2f * inset, 36f * u);
             float nameSize = 50f * scale;
             nameSize *= Mathf.Min(1f, state.width / HudPainter.Measure(city.Name, nameSize, FontStyle.Bold).x); // Hay idiomas en los que no cabe.
             HudPainter.Text(new Rect(state.x, state.y - 64f * u, state.width, 64f * u), city.Name, nameSize, TextAnchor.MiddleLeft,
                 HudPainter.WithAlpha(HudPainter.BoneWarm, bright), FontStyle.Bold);
-            HudPainter.Text(state, chosen && _confirming ? Loc.F($"Se borrarán {Deaths(city.Dead)}", $"{Deaths(city.Dead)} will be erased") : State(city), 26f * scale,
-                TextAnchor.MiddleLeft, HudPainter.WithAlpha(chosen && _confirming ? HudPainter.Ember : HudPainter.Bone, bright));
-            if (city.HasGame && !city.Finished && !(chosen && _confirming))
+            if (!_lab)
             {
-                HudPainter.Text(state, Percent(city.Darkness), 26f * scale, TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, bright), FontStyle.Bold);
+                HudPainter.Text(state, chosen && _confirming ? Loc.F($"Se borrarán {Deaths(city.Dead)}", $"{Deaths(city.Dead)} will be erased") : State(city), 26f * scale,
+                    TextAnchor.MiddleLeft, HudPainter.WithAlpha(chosen && _confirming ? HudPainter.Ember : HudPainter.Bone, bright));
+            }
+
+            if (!_lab && city.HasGame && !city.Finished && !(chosen && _confirming))
+            {
+                HudPainter.Text(state, Percent(darkness), 26f * scale, TextAnchor.MiddleRight, HudPainter.WithAlpha(HudPainter.Violet, bright), FontStyle.Bold);
             }
 
             if (!chosen)
@@ -996,13 +1012,15 @@ namespace GranVia.Gameplay
             return !city.Finished ? Deaths(city.Dead) : Demo.Active ? Loc.T("Medianoche", "Midnight") : Loc.T("No queda nadie", "Nobody left");
         }
 
+        private static string LabName => Loc.T("Laboratorio", "Laboratory");
+
         private static string Label(Row row) => row switch
         {
             Row.Continue => Loc.T("Continuar", "Continue"),
             Row.Play => Loc.T("Jugar", "Play"),
             Row.Settings => Loc.T("Ajustes", "Settings"),
             Row.Credits => Loc.T("Créditos", "Credits"),
-            Row.Laboratory => GameMap.Laboratory.Name,
+            Row.Laboratory => LabName,
             Row.PlaytestData => Loc.T("Mis datos de prueba", "My playtest data"),
             _ => Loc.T("Salir", "Quit"),
         };
@@ -1045,6 +1063,7 @@ namespace GranVia.Gameplay
             _screen = screen == "mapas" || screen == "borrar" ? Screens.Maps : Screens.Cover;
             _city = _screen == Screens.Maps ? city : Home;
             _confirming = screen == "borrar";
+            _lab = false;
             FillActions();
             if (screen == "permiso")
             {

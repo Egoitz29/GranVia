@@ -10,7 +10,8 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// Laboratorio: la escena <see cref="SceneName"/> es la misma calle que la del juego, pero para probar armas y
-    /// cosas nuevas. Al darle a Play allí:
+    /// cosas nuevas. Los otros mapas se abren igual con su propia escena (<see cref="GameMap.Laboratory"/>): se eligen al entrar
+    /// desde el menú o arriba en el panel. Allí:
     ///  - El árbol de mejoras a cero y almas de sobra para comprar (en el panel, todo al máximo de un botón).
     ///  - Munición y granadas infinitas.
     ///  - No se carga ni se guarda la partida (la de verdad no se toca) y la partida no se acaba al matar a todos.
@@ -19,7 +20,7 @@ namespace GranVia.Gameplay
     ///  - Las armas se compran en el árbol; con «Armas sin comprar» en el panel están todas.
     ///  - F2: las habilidades de prestigio (<see cref="Prestige"/>), una detrás de otra, y F3 cambia entre las de la misma arma; en el panel, arriba, con sus números.
     ///  - 4: las armas experimentales (<see cref="LabArsenal"/>; una clase por arma en Arsenal/Lab/Weapons).
-    /// Se crea sola en esa escena; en la del juego no hace nada.
+    /// Se crea sola en el laboratorio; en la partida no hace nada.
     /// </summary>
     public sealed class Laboratorio : MonoBehaviour
     {
@@ -40,7 +41,22 @@ namespace GranVia.Gameplay
         private Rect _window = new Rect(20f, 40f, 580f, 900f);
 
         /// <summary>Estamos en el laboratorio.</summary>
-        public static bool Active => SceneManager.GetActiveScene().name == SceneName;
+        public static bool Active
+        {
+            get
+            {
+                string scene = SceneManager.GetActiveScene().name;
+                return scene == SceneName || (_scene != null && scene == _scene);
+            }
+        }
+
+        private static string _scene; // El mapa del juego que está abierto como laboratorio, o null.
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => _scene = null;
+
+        /// <summary>Justo antes de cargar un mapa: si es de laboratorio, su escena no toca la partida guardada.</summary>
+        internal static void Prepare(GameMap map) => _scene = map != null && map.IsLaboratory ? map.Scene : null;
 
         public static Laboratorio Instance { get; private set; }
 
@@ -142,6 +158,7 @@ namespace GranVia.Gameplay
             SetAll(false); // El árbol empieza a cero: se compra con las almas de sobra o se sube desde el panel (F1).
             FillSouls();
             _unlocked = true;
+            GiveWeapon(); // Al cambiar de mapa, la habilidad puesta sigue.
         }
 
         private static void FillSouls()
@@ -246,6 +263,26 @@ namespace GranVia.Gameplay
             SoulBank.Instance?.LoadState(0, 0);
             Time.timeScale = 1f;
             Repopulate();
+        }
+
+        private void DrawMaps()
+        {
+            GUILayout.Label("Mapa (al cambiar se empieza otra vez; la habilidad puesta se queda)");
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < GameMap.All.Length; i++)
+            {
+                bool here = GameMap.Current == GameMap.All[i];
+                GameMap map = GameMap.Laboratory[i];
+                if (GUILayout.Toggle(here, map.Name, GUI.skin.button) && !here && !GameFlow.Busy && Application.CanStreamedLevelBeLoaded(map.Scene))
+                {
+                    SetPanel(false);
+                    GameInput.MenuOpen = true; // Que no se dispare mientras se va a negro. Lo quita GameFlow.
+                    GameFlow.EnterMap(map, 0f, false);
+                }
+            }
+
+            GUILayout.EndHorizontal();
+            GUILayout.Space(6f);
         }
 
         private void DrawPrestige()
@@ -557,6 +594,7 @@ namespace GranVia.Gameplay
         {
             _scroll = GUILayout.BeginScrollView(_scroll); // Todo, que ya no cabe de una vez.
             GUILayout.Label("Todo se resetea al salir de Play. La partida guardada no se toca.");
+            DrawMaps();
             DrawPrestige();
             GUILayout.Space(6f);
 

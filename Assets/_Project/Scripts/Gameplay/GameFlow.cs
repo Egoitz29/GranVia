@@ -134,6 +134,7 @@ namespace GranVia.Gameplay
             AudioListener.pause = false;
             CityLife.RestoreHuntKills(0);
             CityState.Reset();
+            Laboratorio.Prepare(null);
 
             // La gente sigue en el mundo de Entities aunque su escena ya no esté.
             World world = World.DefaultGameObjectInjectionWorld;
@@ -252,6 +253,7 @@ namespace GranVia.Gameplay
                 SaveGame.Delete(_map.Scene); // Con el mapa ya quitado: si no, su guardado automático podría devolverla.
             }
 
+            Laboratorio.Prepare(_map); // Con el mapa anterior ya quitado: hasta aquí, cada uno sigue siendo lo que era.
             yield return SceneManager.LoadSceneAsync(_map.Scene);
             while (Time.realtimeSinceStartup - start < GiveUpSeconds
                    && (SaveGame.Instance == null || !SaveGame.Instance.Loaded || Time.realtimeSinceStartup - start < MinimumSeconds))
@@ -396,8 +398,11 @@ namespace GranVia.Gameplay
             new GameMap("TimesSquare", "Times Square", "Times Square", "Times Square duerme", "Times Square sleeps"),
         };
 
-        /// <summary>El de probar armas (<see cref="Laboratorio"/>). No está en <see cref="All"/>: no lleva partida ni ficha en el menú.</summary>
-        public static readonly GameMap Laboratory = new GameMap(Laboratorio.SceneName, "Laboratorio", "Laboratory", "La Gran Vía duerme", "The Gran Vía sleeps");
+        /// <summary>
+        /// Los mismos mapas, en el mismo orden, para probar armas (<see cref="Laboratorio"/>). No llevan partida. La Gran Vía
+        /// tiene su propia escena; los demás usan la del juego.
+        /// </summary>
+        public static readonly GameMap[] Laboratory = Array.ConvertAll(All, map => new GameMap(map));
 
         private readonly string _spanish;
         private readonly string _english;
@@ -411,13 +416,24 @@ namespace GranVia.Gameplay
             _english = english;
             _endSpanish = endSpanish;
             _endEnglish = endEnglish;
+            Photo = scene;
         }
+
+        /// <summary>El de laboratorio de un mapa.</summary>
+        private GameMap(GameMap map) : this(map.Scene == SaveFiles.OriginalMap ? Laboratorio.SceneName : map.Scene, map._spanish, map._english, map._endSpanish, map._endEnglish)
+        {
+            Photo = map.Photo;
+            IsLaboratory = true;
+        }
+
+        /// <summary>Se entra a probar, sin partida.</summary>
+        public bool IsLaboratory { get; }
 
         /// <summary>Nombre de su escena, que es también el de su partida (<see cref="SaveFiles"/>).</summary>
         public string Scene { get; }
 
         /// <summary>De qué mapa son sus fotos (<see cref="MenuPhotos"/>).</summary>
-        public string Photo => this == Laboratory ? SaveFiles.OriginalMap : Scene;
+        public string Photo { get; }
 
         public string Name => Loc.T(_spanish, _english);
 
@@ -444,7 +460,7 @@ namespace GranVia.Gameplay
             }
         }
 
-        /// <summary>El mapa en el que se está; en el laboratorio, la Gran Vía.</summary>
+        /// <summary>El mapa en el que se está; en la escena del laboratorio, la Gran Vía.</summary>
         public static GameMap Current
         {
             get
