@@ -97,6 +97,7 @@ namespace GranVia.Gameplay
         private bool _kept;
         private bool _tab; // Es la pestaña del árbol: sin «Volver» ni «Ir a».
         private bool _forNext; // Se compra para el mapa siguiente.
+        private bool _earned; // Hay un mapa pasado que da la ficha: el anterior, o este si ya está acabado.
         private bool _onGo; // Con teclado o mando: se está en «Ir a», no en el dial.
         private PrestigeSkill _owned; // La que ya se tiene para ese mapa.
         private TreeAudio _audio;
@@ -132,8 +133,8 @@ namespace GranVia.Gameplay
         /// <summary>Cuánto ha sustituido ya a lo que hay en el árbol, de 0 a 1. Si se cierra el menú entero, lo del árbol ya no vuelve a salir.</summary>
         internal static float TabAmount => _instance == null || !_instance._tab ? 0f : UpgradeTreeMenu.Instance.IsOpen ? Mathf.SmoothStep(0f, 1f, _instance._shown) : 1f;
 
-        /// <summary>El menú del árbol tiene esta pestaña: se ha pasado el mapa anterior, o este ya está acabado.</summary>
-        internal static bool TabUnlocked => !Demo.Active && !Laboratorio.Active && (Prestige.Unlocked || CurrentFinished);
+        /// <summary>El menú del árbol tiene esta pestaña: en la partida, desde el principio. Sin un mapa pasado se puede mirar todo, pero no hay ficha.</summary>
+        internal static bool TabUnlocked => !Demo.Active && !Laboratorio.Active;
 
         private static bool CurrentFinished => GameEnding.Instance != null && GameEnding.Instance.Finished;
 
@@ -183,6 +184,7 @@ namespace GranVia.Gameplay
         {
             _map = map;
             _forNext = forNext;
+            _earned = forNext || Prestige.Unlocked || CurrentFinished;
             _tab = tab;
             _kept = kept;
             _audio = audio;
@@ -325,10 +327,10 @@ namespace GranVia.Gameplay
         private bool Open => _card >= 0 && _upgrades[_card] != null;
 
         /// <summary>
-        /// La ficha de haberse pasado el mapa anterior al que se compra: está hasta que se gasta. No hace falta guardarla, porque este menú
-        /// solo sale con ese mapa pasado y la habilidad comprada sí se guarda.
+        /// La ficha de haberse pasado el mapa anterior al que se compra: está hasta que se gasta. No hace falta guardarla: se
+        /// guardan que ese mapa está pasado (<see cref="Prestige.Unlocked"/>) y la habilidad comprada.
         /// </summary>
-        private int Tokens => _owned == PrestigeSkill.None ? 1 : 0;
+        private int Tokens => _earned && _owned == PrestigeSkill.None ? 1 : 0;
 
         private bool CanBuy => Open && Tokens > 0;
 
@@ -687,14 +689,17 @@ namespace GranVia.Gameplay
 
         private static string TokensText(int tokens) => tokens == 1 ? Loc.T("1 ficha", "1 token") : Loc.T("0 fichas", "0 tokens");
 
-        /// <summary>Lo que pone el botón de comprar: 0, se puede; 1, aún no se vende; 2, ya se tiene; 3, ya se tiene otra.</summary>
+        /// <summary>Lo que pone el botón de comprar: 0, se puede; 1, aún no se vende; 2, ya se tiene; 3, ya se tiene otra; 4, no hay ficha.</summary>
         private static string BuyText(int state) => state switch
         {
             0 => Loc.T("Comprar: 1 ficha", "Buy: 1 token"),
             1 => Loc.T("Aún no se puede comprar", "Can't be bought yet"),
             2 => Loc.T("Ya es tuya", "Already yours"),
-            _ => Loc.T("Solo una por mapa", "Only one per map"),
+            3 => Loc.T("Solo una por mapa", "Only one per map"),
+            _ => Loc.T("Te falta una ficha", "You need a token"),
         };
+
+        private static string EarnText => Loc.T("Pásate este mapa para ganar una ficha: con ella se compra una habilidad.", "Clear this map to earn a token: it buys one skill.");
 
         private static string NoteText(bool tab, bool forNext, bool kept) => tab
             ? forNext ? Loc.T("Esta calle ya está vacía: lo que compres es para el siguiente mapa.", "This street is empty now: what you buy is for the next map.")
@@ -711,8 +716,8 @@ namespace GranVia.Gameplay
             var texts = new List<(string, FontStyle)>();
             void Add(FontStyle font, params string[] lines) => texts.AddRange(Array.ConvertAll(lines, line => (line, font)));
             GameMap map = GameMap.Current;
-            Add(FontStyle.Bold, TitleText, PromptText, BackText, TokensText(0), TokensText(1), BuyText(0), BuyText(1), BuyText(2), BuyText(3));
-            Add(FontStyle.Italic, MapText(map), SoonText, NoteText(true, false, false), NoteText(true, true, false), NoteText(false, false, false), NoteText(false, false, true));
+            Add(FontStyle.Bold, TitleText, PromptText, BackText, TokensText(0), TokensText(1), BuyText(0), BuyText(1), BuyText(2), BuyText(3), BuyText(4));
+            Add(FontStyle.Italic, MapText(map), SoonText, EarnText, NoteText(true, false, false), NoteText(true, true, false), NoteText(false, false, false), NoteText(false, false, true));
             Add(FontStyle.Normal, SharpeningText);
             if (map.Next != null)
             {
@@ -986,11 +991,15 @@ namespace GranVia.Gameplay
             }
 
             HudPainter.Text(new Rect(84f * u, 22f * u, 500f * u, 44f * u), TokensText(Tokens), 32f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Bone, alpha), FontStyle.Bold);
-            HudPainter.Text(new Rect(85f * u, 62f * u, 500f * u, 26f * u), MapText(_map), 19f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Bone, 0.62f * alpha), FontStyle.Italic);
+            if (_earned)
+            {
+                HudPainter.Text(new Rect(85f * u, 62f * u, 500f * u, 26f * u), MapText(_map), 19f, TextAnchor.MiddleLeft, HudPainter.WithAlpha(HudPainter.Bone, 0.62f * alpha), FontStyle.Italic);
+            }
+
             WriteName(alpha);
             if (chosen > 0.01f)
             {
-                int state = !Open ? 1 : _owned == _skills[_card] ? 2 : _owned != PrestigeSkill.None ? 3 : 0;
+                int state = !Open ? 1 : _owned == _skills[_card] ? 2 : _owned != PrestigeSkill.None ? 3 : Tokens > 0 ? 0 : 4;
                 DrawButton(ButtonRect(BuyTarget), BuyText(state), _buyLit, (CanBuy ? 1f : 0.7f) * chosen);
             }
 
@@ -1000,7 +1009,7 @@ namespace GranVia.Gameplay
                 DrawButton(ButtonRect(GoTarget), GoText(_map), _goLit, alpha);
             }
 
-            Line(new Vector2(0.5f * Screen.width, _page.y + (NoteTop - PageTop) * u), Screen.width - 2f * Margin * u, NoteText(_tab, _forNext, _kept), 19f, HudPainter.WithAlpha(HudPainter.BoneDim, 0.8f * alpha), FontStyle.Italic);
+            Line(new Vector2(0.5f * Screen.width, _page.y + (NoteTop - PageTop) * u), Screen.width - 2f * Margin * u, _earned ? NoteText(_tab, _forNext, _kept) : EarnText, 19f, HudPainter.WithAlpha(HudPainter.BoneDim, 0.8f * alpha), FontStyle.Italic);
         }
 
         /// <summary>Debajo del dial, siempre en el mismo sitio, el arma señalada y su habilidad. Sin ninguna, lo que hay que hacer.</summary>

@@ -4,13 +4,9 @@ using UnityEngine;
 namespace GranVia.Gameplay.Upgrades.Tree
 {
     /// <summary>
-    /// Sonidos del árbol de mejoras, generados por código (sin archivos de audio):
-    ///  - comprar: una campanada (parciales de campana de iglesia) con un golpe grave debajo; la
-    ///    nota sube por la escala pentatónica menor con cada compra seguida,
-    ///  - piedra angular: dos campanas graves a la quinta, retumbo y cola larga,
-    ///  - no llega: un golpe sordo de dos notas,
-    ///  - nodos nuevos: un destello agudo; pasar por encima: un tic; abrir y cerrar: un soplo.
-    /// Se generan poco a poco (una pieza por frame) para no dar un tirón al cargar.
+    /// Sonidos del árbol de mejoras, generados por código (sin archivos de audio). Los de comprar y desbloquear, en TreeAudio.Purchases.cs; los del
+    /// menú de prestigio, en TreeAudio.Prestige.cs. Aquí, cómo suenan, el soplo de abrir y cerrar y las piezas comunes.
+    /// Los clips se crean poco a poco (uno por frame) para no dar un tirón al cargar.
     /// </summary>
     internal sealed partial class TreeAudio
     {
@@ -20,13 +16,10 @@ namespace GranVia.Gameplay.Upgrades.Tree
         private static readonly int[] Steps = { 0, 3, 5, 7, 10, 12, 15, 17, 19, 22 };
 
         private readonly AudioSource _source;
-        private readonly AudioClip[] _buy = new AudioClip[Steps.Length];
-        private AudioClip _hover;
-        private AudioClip _error;
-        private AudioClip _reveal;
+        private readonly AudioClip[] _family = new AudioClip[FamilyCount];
         private AudioClip _open;
         private AudioClip _close;
-        private AudioClip _keystone;
+        private float _lastRaise;
 
         public TreeAudio(GameObject host)
         {
@@ -37,39 +30,75 @@ namespace GranVia.Gameplay.Upgrades.Tree
             _source.priority = 24;
         }
 
-        public int BuySteps => Steps.Length;
-
         public IEnumerator Build()
         {
-            _hover = Make("Árbol: pasar", Tick());
-            yield return null;
-            _error = Make("Árbol: no llega", Thud());
-            yield return null;
-            _reveal = Make("Árbol: descubrir", Shimmer());
-            yield return null;
+            var family = ComputeFamily();
             _open = Make("Árbol: abrir", Whoosh(0.42f, 350f, 2600f, 0.9f));
             yield return null;
             _close = Make("Árbol: cerrar", Whoosh(0.3f, 2200f, 300f, 0.6f));
-            yield return null;
-            for (int i = 0; i < Steps.Length; i++)
+            while (!family.IsCompleted)
             {
-                float fundamental = 311.13f * Mathf.Pow(2f, Steps[i] / 12f); // Desde Mi bemol 4.
-                _buy[i] = Make($"Árbol: comprar {i}", Purchase(fundamental));
                 yield return null;
             }
 
-            _keystone = Make("Árbol: piedra angular", KeystoneSound());
+            for (int i = 0; i < FamilyCount; i++)
+            {
+                float[] samples = family.Result[i];
+                _family[i] = AudioClip.Create($"Árbol {i}", samples.Length / 2, 2, Rate, false);
+                _family[i].SetData(samples, 0);
+                yield return null;
+            }
         }
 
-        public void Hover() => Play(_hover, 0.1f);
+        public void Hover() => Play(_family[HoverClip], 0.1f);
 
-        public void Buy(int step) => Play(_buy[Mathf.Clamp(step, 0, _buy.Length - 1)], 0.5f);
+        /// <summary>Una compra; <paramref name="step"/>, cuántas van seguidas: cada una, una nota más arriba.</summary>
+        public void Buy(int step) => Play(_family[BuyClip + Note(step)], 0.5f);
 
-        public void Keystone() => Play(_keystone, 0.85f);
+        /// <summary>Una mejora que no se tenía: la compra, con más peso.</summary>
+        public void BuyNew(int step)
+        {
+            Buy(step);
+            Play(_family[NewClip], 0.42f);
+        }
 
-        public void Error(float volume = 0.45f) => Play(_error, volume);
+        /// <summary>Otro nivel más, manteniendo pulsado. Si van muy seguidos no suenan todos.</summary>
+        public void Raise(int step)
+        {
+            if (Time.unscaledTime - _lastRaise > 0.065f)
+            {
+                _lastRaise = Time.unscaledTime;
+                Play(_family[RaiseClip + Note(step)], 0.36f);
+            }
+        }
 
-        public void Reveal(float volume = 0.28f) => Play(_reveal, volume);
+        /// <summary>El último nivel de una mejora.</summary>
+        public void Complete() => Play(_family[FullClip], 0.6f);
+
+        public void Keystone() => Play(_family[KeystoneClip], 0.85f);
+
+        public void Error(float volume = 0.45f) => Play(_family[ErrorClip], volume);
+
+        public void Reveal(float volume = 0.28f) => Play(_family[FoundClip], volume);
+
+        /// <summary>La tinta sale hacia lo que se va a descubrir.</summary>
+        public void Flow() => Play(_family[FlowClip], 0.16f);
+
+        /// <summary>Aparecen a la vez tantas mejoras, o solo algún «?».</summary>
+        public void Discover(int nodes)
+        {
+            if (nodes > 0)
+            {
+                Play(_family[FoundClip + Mathf.Min(nodes, MostFound) - 1], 0.30f);
+            }
+            else
+            {
+                Play(_family[HintClip], 0.22f);
+            }
+        }
+
+        /// <summary>La nota de la escala; al llegar arriba se queda dando vueltas a las tres últimas.</summary>
+        private static int Note(int step) => step < Scale ? Mathf.Max(0, step) : Scale - 3 + (step - Scale) % 3;
 
         public void Open() => Play(_open, 0.32f);
 
@@ -91,67 +120,6 @@ namespace GranVia.Gameplay.Upgrades.Tree
             var clip = AudioClip.Create(name, samples.Length, 1, Rate, false);
             clip.SetData(samples, 0);
             return clip;
-        }
-
-        private static float[] Purchase(float fundamental)
-        {
-            float[] samples = new float[(int)(Rate * 1.6f)];
-            AddBell(samples, 0, fundamental, 0.9f, 1f, 1f);
-            AddBell(samples, 0, fundamental * 2f, 0.25f, 0.5f, 0.6f);
-            AddThump(samples, 0, 70f, 42f, 0.28f, 0.7f);
-            AddNoise(samples, 0, 0.012f, 0.25f, 7);
-            return samples;
-        }
-
-        private static float[] KeystoneSound()
-        {
-            float[] samples = new float[(int)(Rate * 4.2f)];
-            AddBell(samples, 0, 103.83f, 2.4f, 1f, 0.8f); // Sol sostenido 2.
-            AddBell(samples, (int)(Rate * 0.02f), 155.56f, 1.9f, 0.7f, 0.9f);
-            AddBell(samples, (int)(Rate * 0.04f), 622.25f, 0.9f, 0.25f, 1f);
-            AddThump(samples, 0, 55f, 30f, 0.9f, 1.1f);
-            AddNoise(samples, 0, 0.03f, 0.35f, 11);
-            return samples;
-        }
-
-        private static float[] Tick()
-        {
-            float[] samples = new float[(int)(Rate * 0.05f)];
-            for (int i = 0; i < samples.Length; i++)
-            {
-                float t = (float)i / Rate;
-                samples[i] = 0.6f * Mathf.Exp(-t * 170f) * Mathf.Sin(2f * Mathf.PI * 2350f * t);
-            }
-
-            AddNoise(samples, 0, 0.004f, 0.3f, 3);
-            return samples;
-        }
-
-        private static float[] Thud()
-        {
-            float[] samples = new float[(int)(Rate * 0.32f)];
-            AddTone(samples, 0, 146.83f, 0.09f, 0.8f);
-            AddTone(samples, (int)(Rate * 0.08f), 110f, 0.2f, 0.9f);
-            AddThump(samples, 0, 90f, 60f, 0.12f, 0.6f);
-            return samples;
-        }
-
-        private static float[] Shimmer()
-        {
-            float[] samples = new float[(int)(Rate * 0.9f)];
-            float[] notes = { 1318.5f, 1567.98f, 2093f, 2637f };
-            for (int n = 0; n < notes.Length; n++)
-            {
-                int start = (int)(Rate * 0.055f * n);
-                for (int i = start; i < samples.Length; i++)
-                {
-                    float t = (float)(i - start) / Rate;
-                    float envelope = (1f - Mathf.Exp(-t * 300f)) * Mathf.Exp(-t / 0.22f);
-                    samples[i] += 0.5f * envelope * (Mathf.Sin(2f * Mathf.PI * notes[n] * t) + 0.25f * Mathf.Sin(4f * Mathf.PI * notes[n] * t));
-                }
-            }
-
-            return samples;
         }
 
         /// <summary>Soplo: ruido con un filtro que se abre (o se cierra) y una envolvente en campana.</summary>
@@ -224,18 +192,6 @@ namespace GranVia.Gameplay.Upgrades.Tree
                 phase += 2f * Mathf.PI * frequency / Rate;
                 float envelope = (1f - Mathf.Exp(-t * 500f)) * Mathf.Exp(-t * 4f / seconds);
                 samples[start + i] += gain * envelope * Mathf.Sin(phase);
-            }
-        }
-
-        private static void AddTone(float[] samples, int start, float frequency, float seconds, float gain)
-        {
-            int count = Mathf.Min(samples.Length - start, (int)(Rate * seconds * 1.6f));
-            for (int i = 0; i < count; i++)
-            {
-                float t = (float)i / Rate;
-                float envelope = (1f - Mathf.Exp(-t * 400f)) * Mathf.Exp(-t / seconds * 2.5f);
-                float wave = Mathf.Sin(2f * Mathf.PI * frequency * t) + 0.35f * Mathf.Sin(4f * Mathf.PI * frequency * t);
-                samples[start + i] += gain * envelope * wave;
             }
         }
 

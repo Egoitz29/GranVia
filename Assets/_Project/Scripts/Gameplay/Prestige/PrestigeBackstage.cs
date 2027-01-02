@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Text;
 using GranVia.Gameplay.Upgrades.Tree;
 using UnityEngine;
 
@@ -160,7 +161,36 @@ namespace GranVia.Gameplay
             }
             else
             {
+                if (_showing == 0 && PrestigeMenu.TabUnlocked)
+                {
+                    WriteAll();
+                }
+
                 _shown = !_stage.Ready || _stage.RehearseShow(_showing++);
+            }
+        }
+
+        /// <summary>
+        /// Con la pestaña ya abierta, todas las letras en la carga, las de cada fuente juntas: a las del ruso, el chino, el japonés y el coreano, añadirles
+        /// una cuesta casi lo mismo que añadirles cien.
+        /// </summary>
+        private static void WriteAll()
+        {
+            var letters = new Dictionary<Font, StringBuilder>();
+            foreach ((string text, FontStyle style) in PrestigeMenu.Texts())
+            {
+                Font font = GameFonts.For(style, text);
+                if (!letters.TryGetValue(font, out StringBuilder all))
+                {
+                    letters.Add(font, all = new StringBuilder());
+                }
+
+                all.Append(text);
+            }
+
+            foreach (KeyValuePair<Font, StringBuilder> one in letters)
+            {
+                HudText.Measure(one.Value.ToString(), 10, one.Key, out _); // El tamaño da igual: se trazan una vez para todos.
             }
         }
 

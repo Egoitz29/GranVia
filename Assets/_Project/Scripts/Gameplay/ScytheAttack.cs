@@ -325,7 +325,7 @@ namespace GranVia.Gameplay
                 bladePoint, bladeNormal, maxVictims: most);
             if (Prestige.Has(PrestigeSkill.FullMoon))
             {
-                // Sale de donde va la hoja y con su misma diagonal. Con más alcance, más ancha; siempre igual de larga.
+                // Sale de donde va la hoja, hacia donde apunta la mira y con su misma diagonal. Con más alcance, más ancha; siempre igual de larga.
                 ScytheRig scythe = Arsenal.Instance.View.Scythe;
                 MoonWave.Launch(feet, forward, eye, scythe.SwingRoll, scythe.CutTimeLeft, radius + ExtraReach);
                 Arsenal.Instance.Sounds.ScytheThrow();

@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ac91cf1e4cb48569b9cee37e1c4953f, type: 3}
+  m_Name: Lab_Splinter
+  m_EditorClassIdentifier: GranVia.Gameplay::GranVia.Gameplay.Upgrades.UpgradeDefinition
+  id: splinter
+  displayName: "De tal palo"
+  description: "A cada uno que corta la motosierra le saltan astillas de hueso hacia delante. Cada una mata a quien toca, y a ese le saltan más, hasta tres veces seguidas."
+  icon: {fileID: 0}
+  branch: 6
+  nodePosition: {x: 0, y: 0}
+  glyph: 36
+  keystone: 1
+  flavor: "Tal astilla."
+  displayNameEn: "Chip Off the Block"
+  descriptionEn: "Everyone the chainsaw cuts bursts into bone splinters that fly forward. Each one kills whoever it hits, and more fly out of them, up to three times in a row."
+  flavorEn: "It runs in the family."
+  baseCost: 600
+  costGrowth: 1
+  maxLevel: 1
+  stat: 51
+  mode: 0
+  firstLevelValue: 1
+  perLevelValue: 0
+  requirements: []

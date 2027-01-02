@@ -28,6 +28,8 @@ namespace GranVia.Gameplay.Upgrades.Tree
         Doom = 15,
         /// <summary>Antes la cadena del contagio (fuera del árbol): su celda la ocupan las siete sombras del cuchillo.</summary>
         SevenShadows = 16,
+        /// <summary>El báculo de plaga. Antes el signo de peligro biológico, que no se parecía al arma.</summary>
+        /// <summary>El báculo de plaga. Antes el signo de peligro biológico, que no se parecía al arma.</summary>
         Plague = 17,
         Soul = 18,
         Chalice = 19,
@@ -126,13 +128,17 @@ namespace GranVia.Gameplay.Upgrades.Tree
 
         private static void Smg(GlyphCanvas c)
         {
-            c.Paint(G.Box(0.08f, 0.26f, 0.42f, 0.16f, 0.04f));
-            c.Paint(G.Line(-0.34f, 0.28f, -0.92f, 0.28f, 0.13f));
-            c.Paint(G.Poly(0.46f, 0.38f, 0.94f, 0.22f, 0.94f, -0.18f, 0.46f, 0.14f));
-            c.Paint(G.Poly(0.22f, 0.12f, 0.44f, 0.12f, 0.5f, -0.42f, 0.28f, -0.42f));
-            c.Paint(G.Circle(-0.12f, -0.14f, 0.3f));
-            c.Erase(G.Ring(-0.12f, -0.14f, 0.18f, 0.05f));
-            c.Paint(G.Line(-0.58f, 0.2f, -0.58f, -0.22f, 0.13f));
+            // Como el modelo, boca a la izquierda: cañón corto, guardamanos, miras, cargador largo, empuñadura y culata hueca.
+            c.Paint(G.Box(-0.84f, 0.3f, 0.12f, 0.04f, 0.01f));           // Cañón.
+            c.Paint(G.Box(-0.59f, 0.3f, 0.22f, 0.1f, 0.02f));            // Guardamanos.
+            c.Paint(G.Box(-0.08f, 0.26f, 0.35f, 0.15f, 0.03f));          // Cajón.
+            c.Paint(G.Box(-0.76f, 0.45f, 0.03f, 0.08f, 0.01f));          // Miras.
+            c.Paint(G.Box(0.2f, 0.45f, 0.03f, 0.08f, 0.01f));
+            c.Paint(G.Poly(-0.37f, 0.14f, -0.15f, 0.14f, -0.24f, -0.62f, -0.46f, -0.62f)); // Cargador.
+            c.Erase(G.Line(-0.48f, 0.0f, -0.08f, 0.0f, 0.045f));         // Donde encaja en el cajón.
+            c.Paint(G.Poly(0.03f, 0.14f, 0.23f, 0.14f, 0.35f, -0.28f, 0.15f, -0.34f)); // Empuñadura.
+            c.Paint(G.Poly(0.25f, 0.4f, 0.93f, 0.33f, 0.93f, -0.22f, 0.79f, -0.22f, 0.79f, 0.05f, 0.55f, 0.1f, 0.25f, 0.1f)); // Culata.
+            c.Erase(G.Poly(0.34f, 0.31f, 0.78f, 0.255f, 0.78f, 0.17f, 0.56f, 0.22f, 0.34f, 0.22f));
         }
 
         private static void Chainsaw(GlyphCanvas c)
@@ -172,18 +178,19 @@ namespace GranVia.Gameplay.Upgrades.Tree
 
         private static void Launcher(GlyphCanvas c)
         {
-            // De lado, boca a la izquierda: cañón gordo con su boca, tambor con estrías, cajón, empuñadura y puño delantero.
-            c.Paint(G.Box(-0.5f, 0.28f, 0.42f, 0.12f, 0.03f));           // Cañón.
-            c.Paint(G.Box(-0.9f, 0.28f, 0.05f, 0.15f, 0.02f));           // Boca.
-            c.Paint(G.Circle(0.06f, 0.12f, 0.27f));                      // Tambor.
-            for (int i = 0; i < 2; i++)
-            {
-                c.Erase(G.Line(-0.08f, 0.04f + 0.16f * i, 0.2f, 0.04f + 0.16f * i, 0.04f));
-            }
-
-            c.Paint(G.Box(0.52f, 0.2f, 0.24f, 0.18f, 0.04f));            // Cajón.
-            c.Paint(G.Poly(0.5f, 0.04f, 0.68f, 0.04f, 0.74f, -0.48f, 0.56f, -0.48f)); // Empuñadura.
-            c.Paint(G.Box(-0.48f, 0.0f, 0.05f, 0.18f, 0.03f));           // Puño delantero.
+            // Como el modelo, boca a la izquierda: cañón gordo, puño delantero, tambor a la vista en su marco, cajón y empuñadura.
+            c.Paint(G.Box(-0.5f, 0.23f, 0.4f, 0.13f, 0.02f));             // Cañón.
+            c.Paint(G.Box(-0.87f, 0.23f, 0.06f, 0.18f, 0.02f));          // Boca.
+            c.Paint(G.Poly(-0.91f, 0.38f, -0.81f, 0.38f, -0.84f, 0.55f, -0.89f, 0.55f)); // Mira.
+            c.Paint(G.Poly(-0.58f, 0.16f, -0.42f, 0.16f, -0.38f, -0.26f, -0.53f, -0.26f)); // Puño delantero.
+            c.Paint(G.Box(0.12f, 0.35f, 0.26f, 0.035f, 0.01f));          // Marco del tambor.
+            c.Paint(G.Box(-0.1f, 0.13f, 0.045f, 0.255f, 0.02f));
+            c.Paint(G.Box(0.14f, 0.09f, 0.155f, 0.2f, 0.04f));           // Tambor, con dos estrías.
+            c.Erase(G.Line(0.05f, 0.155f, 0.23f, 0.155f, 0.045f));
+            c.Erase(G.Line(0.05f, 0.025f, 0.23f, 0.025f, 0.045f));
+            c.Paint(G.Poly(0.34f, 0.32f, 0.4f, 0.38f, 0.84f, 0.38f, 0.92f, 0.3f, 0.92f, -0.08f, 0.34f, -0.08f)); // Cajón.
+            c.Paint(G.Poly(0.56f, -0.06f, 0.75f, -0.06f, 0.8f, -0.52f, 0.61f, -0.52f)); // Empuñadura.
+            c.Paint(G.Arc(0.46f, -0.08f, 0.13f, 180f, 360f, 0.055f));      // Guardamonte.
         }
 
         private static void Knife(GlyphCanvas c)
@@ -527,28 +534,24 @@ namespace GranVia.Gameplay.Upgrades.Tree
 
         private static void Plague(GlyphCanvas c)
         {
-            for (int i = 0; i < 3; i++)
+            // El báculo del modelo, en diagonal: dos dedos de hueso que se cierran sobre el cristal, calavera, mango con aros y punta.
+            c.Push(-0.02f, -0.02f, 1.04f, -38f);
+            for (int side = -1; side <= 1; side += 2)
             {
-                float angle = (90f + 120f * i) * Pi / 180f;
-                float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
-                c.Paint(G.Circle(0.38f * cos, 0.38f * sin, 0.36f));
+                c.Paint(G.Curve(side * 0.08f, 0.2f, side * 0.56f, 0.34f, side * 0.5f, 0.84f, side * 0.1f, 1.02f, 0.15f, 0.03f));
+                c.Paint(G.Circle(side * 0.39f, 0.56f, 0.085f));          // Nudillo.
             }
 
-            for (int i = 0; i < 3; i++)
-            {
-                float angle = (90f + 120f * i) * Pi / 180f;
-                float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
-                c.Erase(G.Circle(0.52f * cos, 0.52f * sin, 0.27f));
-            }
-
-            c.Erase(G.Circle(0f, 0f, 0.15f));
-            c.Paint(G.Ring(0f, 0f, 0.42f, 0.075f));
-            for (int i = 0; i < 3; i++)
-            {
-                float angle = (30f + 120f * i) * Pi / 180f;
-                c.Erase(G.Line(0.2f * (float)Math.Cos(angle), 0.2f * (float)Math.Sin(angle),
-                    0.9f * (float)Math.Cos(angle), 0.9f * (float)Math.Sin(angle), 0.06f));
-            }
+            c.Paint(G.Poly(0f, 0.9f, 0.16f, 0.66f, 0f, 0.42f, -0.16f, 0.66f)); // Cristal.
+            c.Paint(G.Circle(0f, 0.16f, 0.19f));                         // Calavera.
+            c.Paint(G.Box(0f, -0.02f, 0.11f, 0.08f, 0.02f));
+            c.Erase(G.Circle(-0.08f, 0.13f, 0.055f));
+            c.Erase(G.Circle(0.08f, 0.13f, 0.055f));
+            c.Paint(G.Box(0f, -0.45f, 0.075f, 0.42f, 0f));               // Mango.
+            c.Paint(G.Box(0f, -0.2f, 0.14f, 0.045f, 0.02f));             // Aros.
+            c.Paint(G.Box(0f, -0.76f, 0.14f, 0.045f, 0.02f));
+            c.Paint(G.Poly(-0.09f, -0.8f, 0.09f, -0.8f, 0f, -1.06f));    // Punta.
+            c.Pop();
         }
 
         /// <summary>Alma: una llama con la punta torcida. Hueca con un núcleo, o maciza.</summary>

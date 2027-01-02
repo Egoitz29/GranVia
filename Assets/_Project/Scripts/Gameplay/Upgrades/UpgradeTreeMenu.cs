@@ -22,7 +22,7 @@ namespace GranVia.Gameplay.Upgrades
     /// líneas y descubre los nodos nuevos. Si no llega, el nodo tiembla y suena sordo. Se mueve
     /// arrastrando (cualquier botón) y se acerca con la rueda; C centra.
     ///
-    /// Con el mapa anterior pasado (o este acabado) el menú tiene una segunda pestaña, la de prestigio (<see cref="PrestigeMenu"/>),
+    /// En la partida, desde el principio, el menú tiene una segunda pestaña, la de prestigio (<see cref="PrestigeMenu"/>),
     /// que se dibuja encima y se maneja sola.
     ///
     /// Todo se dibuja por código: iconos y piezas en un atlas (<see cref="TreeAtlasPainter"/>), en una
@@ -32,7 +32,7 @@ namespace GranVia.Gameplay.Upgrades
     /// Se crea solo al cargar la escena.
     /// </summary>
     [DefaultExecutionOrder(10)] // Después de la pausa: el Esc que cierra el árbol no la abre.
-    public sealed class UpgradeTreeMenu : MonoBehaviour
+    public sealed partial class UpgradeTreeMenu : MonoBehaviour
     {
         // Medidas en píxeles a 1080 de alto y zoom 1 (todo se escala con la altura de la pantalla).
         private const float UnitPixels = 116f;
@@ -313,6 +313,7 @@ namespace GranVia.Gameplay.Upgrades
             _audio = new TreeAudio(gameObject);
             StartCoroutine(_audio.Build());
             PrestigeBackstage.Begin();
+            _firstFrame = Time.frameCount;
         }
 
         private void OnDisable()
@@ -708,7 +709,7 @@ namespace GranVia.Gameplay.Upgrades
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             float now = Time.unscaledTime;
             _openAmount = Mathf.MoveTowards(_openAmount, _open ? 1f : 0f, dt / (_open ? OpenSeconds : CloseSeconds));
-            _backdrop?.SetAmount(Smooth(_openAmount));
+            _backdrop?.SetAmount(Time.frameCount == _firstFrame ? RehearsedBlur : Smooth(_openAmount));
             SampleRate(now);
 
             if (_openAmount <= 0f || !EnsureBuilt())
@@ -1069,6 +1070,7 @@ namespace GranVia.Gameplay.Upgrades
 
         private void Animate(float now, float dt)
         {
+            int found = 0, hinted = 0;
             foreach (Node node in _nodes)
             {
                 node.Hover = Mathf.MoveTowards(node.Hover, node == _hover ? 1f : 0f, dt * 9f);
@@ -1081,7 +1083,22 @@ namespace GranVia.Gameplay.Upgrades
                 {
                     node.RevealFxDone = true;
                     Revealed(node, now);
+                    if (node.Vis == Visibility.Hinted)
+                    {
+                        hinted++;
+                    }
+                    else
+                    {
+                        found++;
+                    }
                 }
+            }
+
+            // Un solo sonido para todo lo que aparece a la vez.
+            if (found + hinted > 0 && now - _lastRevealSound > 0.12f)
+            {
+                _lastRevealSound = now;
+                _audio?.Discover(found);
             }
 
             bool showTooltip = _hover != null && !_dragging;
@@ -1274,9 +1291,16 @@ namespace GranVia.Gameplay.Upgrades
                 AddWave(node.Position, 0.5f * radius, 3.6f * radius, 0.9f, Violet, 1f, TreeSprite.Ring);
             }
 
+            bool uncovers = false;
             foreach (Edge edge in node.Out)
             {
                 edge.FlowStart = now;
+                uncovers |= !edge.To.RevealFxDone && edge.To.RevealAt > now;
+            }
+
+            if (uncovers)
+            {
+                _audio?.Flow();
             }
 
             if (keystone)
@@ -1289,7 +1313,22 @@ namespace GranVia.Gameplay.Upgrades
             else
             {
                 _purchaseStreak = now - _lastPurchase < 1.4f ? _purchaseStreak + 1 : 0;
-                _audio?.Buy(Mathf.Min(_purchaseStreak, _audio.BuySteps - 1));
+                if (node.Level <= 1)
+                {
+                    _audio?.BuyNew(_purchaseStreak);
+                }
+                else if (node.Availability == UpgradeAvailability.Maxed)
+                {
+                    _audio?.Complete();
+                }
+                else if (repeat)
+                {
+                    _audio?.Raise(_purchaseStreak);
+                }
+                else
+                {
+                    _audio?.Buy(_purchaseStreak);
+                }
             }
 
             // Las almas pagadas vuelan del contador al nodo.
@@ -1309,7 +1348,7 @@ namespace GranVia.Gameplay.Upgrades
             _lastPurchase = now;
         }
 
-        /// <summary>Un nodo nuevo acaba de aparecer: onda, chispas y un destello de sonido.</summary>
+        /// <summary>Un nodo nuevo acaba de aparecer: onda y chispas.</summary>
         private void Revealed(Node node, float now)
         {
             float radius = (node.Vis == Visibility.Hinted ? HintSize : node.Size) / UnitPixels;
@@ -1317,12 +1356,6 @@ namespace GranVia.Gameplay.Upgrades
             if (node.Vis >= Visibility.Revealed)
             {
                 Burst(node.Position, radius, 0, 8, node.Accent);
-            }
-
-            if (now - _lastRevealSound > 0.12f)
-            {
-                _lastRevealSound = now;
-                _audio?.Reveal();
             }
         }
 
@@ -1569,14 +1602,26 @@ namespace GranVia.Gameplay.Upgrades
         private void OnGUI()
         {
             GUI.depth = -10; // Por encima del HUD y del punto de mira.
-            if (_openAmount <= 0f || Event.current.type != EventType.Repaint || _batch == null || !_batch.Ready || !EnsureBuilt())
+            if (Event.current.type != EventType.Repaint || _batch == null || !_batch.Ready)
             {
                 return;
             }
 
+            if (_openAmount <= 0f)
+            {
+                Rehearse();
+            }
+            else if (EnsureBuilt())
+            {
+                Paint(Smooth(_openAmount));
+            }
+        }
+
+        /// <summary>El menú entero, con esa opacidad.</summary>
+        private void Paint(float shown)
+        {
             EnsureStyles();
             float now = Time.unscaledTime;
-            float shown = Smooth(_openAmount);
             float alpha = shown * (1f - PrestigeMenu.TabAmount); // En la pestaña de prestigio solo queda el fondo: el dial sale de esta misma calavera.
             _badges.Clear();
             _hints.Clear();

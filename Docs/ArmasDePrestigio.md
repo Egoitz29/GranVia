@@ -1,7 +1,7 @@
 # Armas de prestigio: una habilidad rota para el arma que elijas
 
-30 de diciembre de 2026. **Las ocho habilidades ya se pueden probar en el Laboratorio.** **En la partida están Siete sombras**
-(cuchillo) **y Chaparrón** (pistola): se elige en el menú de prestigio al pasarse un mapa. Las demás salen en ese menú como «Por llegar». Sustituyen a las tres habilidades de
+30 de diciembre de 2026. **Las ocho habilidades ya se pueden probar en el Laboratorio.** **En la partida hay una por arma**,
+las ocho elegidas: se compra una en el menú de prestigio al pasarse un mapa. Sustituyen a las tres habilidades de
 [HabilidadesDePrestigio.md](HabilidadesDePrestigio.md), que quedan descartadas.
 
 ## Cómo probarlas
@@ -60,11 +60,11 @@ Vamos arma por arma: se mejora la que había y se inventa otra distinta, solo en
 | Cuchillo | La visita: saltas de uno a otro | **Siete sombras**: abanico que va y vuelve | El mismo patrón: caen los que visten igual | Elegida: Siete sombras |
 | Pistola | Sentencia: paras, marcas y una bala los recorre | Alma en pena: una bala que llevas con la mirada y estalla | Chaparrón: donde disparas, llueve plomo | Para probar |
 | Metralleta | El coro: otras metralletas disparan contigo | De boca en boca: cada bala salta de uno a otro | Reguero de pólvora: barres, sueltas y explota | Para probar |
-| Motosierra | Sin frenos: la sierra tira de ti | Abrir en canal: una sierra enorme parte la calle | De tal palo: los cortados sueltan astillas que matan | Para probar |
+| Motosierra | Sin frenos: la sierra tira de ti | Abrir en canal: una sierra enorme parte la calle | **De tal palo**: los cortados sueltan astillas que matan | Elegida: De tal palo |
 | Lanzagranadas | La séptima trompeta: un agujero negro se traga a la gente | Traca: la granada va a botes y explota en cada uno | Tú la llevas: se pasan una bomba y explotan todos | Para probar |
 | Báculo | Los que vuelven: los muertos se levantan y matan por ti | Tierra, trágame: un pozo con manos se lleva a la gente | Mover los hilos: cuelgas a un grupo y lo usas de maza | Para probar |
-| Minigun | Amén: un láser recto que atraviesa a todos | El rosario: los casquillos giran a tu alrededor y salen a por la gente | Santos de plomo: estatuas que caen como un dominó | Para probar |
-| Guadaña | La de abajo | Por hacer | | |
+| Minigun | **Amén**: un láser recto que atraviesa a todos | El rosario: los casquillos giran a tu alrededor y salen a por la gente | Santos de plomo: estatuas que caen como un dominó | Elegida: Amén |
+| Guadaña | **Luna llena**: cada tajo lanza una onda | | | Elegida: Luna llena |
 
 Prueba automática de 12 segundos, muertos por minuto (cambia bastante de una pasada a otra):
 
@@ -254,10 +254,10 @@ Cómo está hecho, todo en `Scripts/Gameplay/Prestige/`:
 
 ## Cómo está en la partida
 
-- Ya se pueden comprar: Siete sombras (cuchillo), Chaparrón (pistola), El coro (metralleta), La séptima trompeta (lanzagranadas) y Los que vuelven (báculo).
+- Ya se pueden comprar: Siete sombras (cuchillo), Chaparrón (pistola), El coro (metralleta), De tal palo (motosierra), Luna llena (guadaña), La séptima trompeta (lanzagranadas), Los que vuelven (báculo) y Amén (minigun). Ya no queda ninguna «Por llegar».
 - Las habilidades no salen en el árbol. Se compran en el menú de prestigio (`PrestigeMenu.cs`), que es la segunda pestaña del menú del árbol (P o clic; con mando, LB o RB).
 - Al pasarse un mapa, «Siguiente mapa» lo abre solo. Pasarse un mapa da una ficha, que se gasta ahí en una habilidad para el siguiente, o se sigue sin comprar.
-- La pestaña aparece cuando se ha pasado el mapa anterior o el actual ya está acabado. Quien no compró al final puede hacerlo en el mapa nuevo.
+- La pestaña está desde el principio de la partida (en la demo y el laboratorio, no). Sin haberse pasado el mapa anterior ni el actual se puede mirar todo, pero hay 0 fichas y no se compra. Quien no compró al final puede hacerlo en el mapa nuevo.
 - Una por mapa y solo para ese mapa. Cada habilidad cuesta una ficha, no almas (el precio de su mejora en el catálogo no se usa). Se notan en cuanto se tiene el arma.
 - La ficha no se guarda aparte: está mientras no se haya comprado la habilidad de ese mapa, así que no se acumulan.
 - Se guarda con la partida: la de cada mapa en la suya, y la comprada al final, en la del mapa acabado, de donde la toma el siguiente. Si se vuelve
@@ -316,6 +316,8 @@ Los números son para empezar a probar.
 - **Riesgo.** Siete armas disparando a la vez, en rendimiento. Las que flotan irían detrás y arriba, para no tapar.
 
 ### Motosierra: Sin frenos
+> Descartada el 1 de enero de 2027: la de la partida es De tal palo. Esta sigue solo en el laboratorio.
+
 > «El enterrador llega tarde. Hoy no.»
 
 - **Qué hace.** Mantienes el clic y la sierra tira de ti al triple de velocidad, cortando a todo el que tienes delante. Cada muerto la acelera un poco más. Mientras mate, no se calienta.
@@ -324,7 +326,7 @@ Los números son para empezar a probar.
 - **Riesgo.** Engancharse con bancos y farolas. Tendría que resbalar por ellos y no pararse.
 
 ### Guadaña: Luna llena
-- **Qué hace.** Cada tajo normal suelta hacia delante una media luna morada que recorre 45 m, siempre los mismos, y corta a todos los que pilla. La pinta la hoja al pasar, en su mismo plano y con su misma diagonal (sale de `ScytheMotion`: si cambia el tajo, cambia la onda). Se despega despacio, coge velocidad y se abre poco a poco: de 2 m a 7 m de ancho a los 24 m. Desde ahí mengua y se deshace. Muy ancha se tiende un poco, para no pasar por encima de la gente. Solo la para la fachada (`MoonWave.cs` y `MoonWave.shader`). La hoja ya no crece.
+- **Qué hace.** Cada tajo normal suelta una media luna morada hacia donde apunta la mira, también arriba o abajo. Recorre 45 m y corta a todos los que pilla, por la altura a la que les pasa; si va por encima de sus cabezas, se libran. La pinta la hoja al pasar, en su mismo plano y con su misma diagonal (sale de `ScytheMotion`: si cambia el tajo, cambia la onda). Se despega despacio, coge velocidad y se abre poco a poco: de 2 m a 7 m de ancho a los 24 m. Desde ahí mengua y se deshace. Nace con la diagonal del tajo y se pone horizontal en 0,35 s, sin brusquedad (`LevelTime`). La paran la fachada y el suelo, y ahí se deshace (`MoonWave.cs` y `MoonWave.shader`). La hoja ya no crece.
 - **Cómo se juega.** Miras a lo largo de la calle, donde haya más gente en fila, y siegas.
 - **Con el árbol.** El radio de la guadaña y Brazo largo la ensanchan, y con menos recarga salen más seguidas. La Guadaña errante (Q) no lanza onda.
 - **Riesgo.** Mata muchísimo y deja muchos cuerpos: corta a 12 por fotograma como mucho cada onda. Falta medirla.
@@ -418,3 +420,15 @@ Empezaría por **Luna llena, Amén y Sin frenos** en el Laboratorio: son tres fo
 1. ¿El arma elegida sale más barata, o cuesta lo mismo y se avisa de que llega tarde?
 2. ¿La mano entra como novena arma? Empiezas con ella y no la he contado.
 3. ¿En Times Square se elige una segunda arma y se conserva la primera?
+
+## Las garras de la mano (árbol de mejoras)
+
+Según se desbloquean habilidades del árbol, las puntas de los dedos de la Muerte se vuelven como los del báculo de prestigio: brasa violeta en
+el nudillo, casquillo de acero con filos de latón y uña de acero. Lo lleva `FingerClaws.cs`, que hace la malla por código.
+
+- **Cuándo.** Diez garras, una por dedo. La primera sale con la primera habilidad y la décima con 24 de las 26 (`FingerClaws.Earned`). Cuentan las
+  habilidades, no sus niveles, y las de prestigio no cuentan.
+- **En qué orden.** Índice y corazón derechos, índice izquierdo, pulgar derecho, corazón izquierdo, anular derecho, pulgar izquierdo, meñique
+  derecho, anular y meñique izquierdos (`FingerClaws.Order`).
+- **Cómo.** Las ganadas brotan al cerrar el árbol, una detrás de otra. En una partida cargada ya están puestas.
+- **Dónde.** En la mano suelta y en las manos de todas las armas. La uña alarga el índice 1 cm, y el toque ya lo tiene en cuenta.

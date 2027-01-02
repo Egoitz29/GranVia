@@ -9,26 +9,29 @@ using Random = UnityEngine.Random;
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// Luna llena (<see cref="PrestigeSkill.FullMoon"/>): cada tajo de la guadaña suelta una media luna morada que avanza por la calle,
-    /// siempre igual de lejos, y corta a todos los que pilla. La hoja la pinta de derecha a izquierda en su mismo plano y con su misma diagonal; se
-    /// despega de ella, coge velocidad y se abre poco a poco. La suelta <see cref="ScytheAttack"/> cuando pasa la hoja; la pinta MoonWave.shader.
+    /// Luna llena (<see cref="PrestigeSkill.FullMoon"/>): cada tajo de la guadaña suelta una media luna morada que sale hacia donde se
+    /// apunta, también arriba o abajo, siempre igual de lejos si no da antes en el suelo o en la fachada, y corta a todos los que pilla. La hoja la pinta de derecha a izquierda en su mismo plano y con su misma diagonal; se
+    /// despega de ella, coge velocidad, se pone horizontal enseguida y se abre poco a poco. La suelta <see cref="ScytheAttack"/> cuando pasa la hoja; la pinta MoonWave.shader.
     /// </summary>
     internal sealed class MoonWave : MonoBehaviour
     {
         private const int Across = 48;
         private const int Deep = 8;
-        private const float Height = 1.3f; // Del suelo a la hoja, en el centro, ya por la calle.
-        private const float SettleDistance = 8f; // Metros en los que pasa de la altura del tajo a esa.
+        private const float Slack = 0.6f; // Lo que puede pasar por encima de una cabeza, o por debajo de unos pies, y aún cortar: niños, sentados.
+        private const float BodyRadius = 0.3f;
+        private const float GroundStep = 0.5f; // Cada cuántos metros se mira si ya ha llegado al suelo.
         private const float Curve = 0.6f; // Lo que se quedan atrás las puntas, en partes de la media anchura.
         private const float MaxLift = 1.15f; // Lo que sube una punta y baja la otra, como mucho: más ancha, se va tendiendo para no pasar por encima de la gente.
+        private const float LevelTime = 0.35f; // Lo que tarda en pasar de la diagonal del tajo a la horizontal (s): arranca y acaba suave.
         private const float Backlog = 3f; // Metros por detrás del filo en los que aún corta a los que no cupieron en su fotograma.
         private const int MaxPerFrame = 12;
         private const float BirthHalf = 1.05f; // Media anchura del arco que hace la hoja: así nace.
         private const float BirthAhead = 1.3f; // A esa distancia de los ojos cruza la hoja...
-        private const float BirthDrop = 0.33f; // ...y eso por debajo de ellos.
+        private const float BirthDrop = 0.33f; // ...y eso por debajo de ellos. Va en paralelo a la mirada: apuntando recto, a la altura del pecho.
         private const float AlreadyDrawn = 0.45f; // Lo que ya ha barrido la hoja cuando sale.
         private const float EndShare = 0.55f; // Lo que queda de ella al final del recorrido.
-        private const float FadeDistance = 11f; // En los últimos metros se deshace.
+        private const float FadeDistance = 11f; // En los últimos metros se deshace...
+        private const float FadeShare = 0.4f; // ...sin pasar de esa parte del recorrido, si da pronto en el suelo o en una pared.
         private const float SlowStart = 0.25f; // Parte de su velocidad mientras la hoja la pinta...
         private const float SpeedUpTime = 0.14f; // ...y lo que tarda en cogerla entera.
         private const float FleshGap = 0.09f;
@@ -50,11 +53,13 @@ namespace GranVia.Gameplay
         private MaterialPropertyBlock _block;
         private MeshRenderer _renderer;
         private Vector3 _feet;
-        private Vector3 _forward;
+        private Vector3 _origin; // De donde sale la línea que recorre.
+        private Vector3 _aim; // Hacia donde apunta la mira.
+        private Vector3 _up; // El arriba de la mirada.
+        private Vector3 _forward; // Lo mismo, en planta.
         private Vector3 _right;
         private float _widest; // Media anchura cuando más grande es.
         private float _roll; // La diagonal del tajo (grados).
-        private float _birthHeight; // Sobre los pies.
         private float _range;
         private float _front;
         private float _age;
@@ -81,6 +86,8 @@ namespace GranVia.Gameplay
             Flying.Clear();
         }
 
+        /// <param name="forward">Hacia donde se mira, en planta.</param>
+        /// <param name="eye">La cámara: la onda sale hacia donde apunta.</param>
         /// <param name="roll">La diagonal del tajo, vista de frente (grados; positivo: más alto por la derecha).</param>
         /// <param name="drawTime">Lo que le queda a la hoja para acabar de cruzar (s): lo que tarda en acabar de pintarla.</param>
         /// <param name="extraWidth">Metros de más de ancho, por las mejoras del árbol. El recorrido no cambia.</param>
@@ -92,9 +99,12 @@ namespace GranVia.Gameplay
             wave._right = Vector3.Cross(Vector3.up, forward);
             wave._widest = Mathf.Max(BirthHalf, 0.5f * (Prestige.Values.MoonWidth + extraWidth));
             wave._roll = roll;
-            Vector3 blade = eye.position + eye.forward * BirthAhead - eye.up * BirthDrop;
-            wave._birthHeight = Mathf.Clamp(blade.y - feet.y, 0.5f, 2.2f);
-            wave._range = Mathf.Min(Prestige.Values.MoonRange, DistanceToWall(feet, forward));
+            wave._aim = eye.forward;
+            wave._up = Vector3.Cross(wave._aim, wave._right).normalized; // Sin el ladeo de la cámara.
+            wave._origin = eye.position - wave._up * BirthDrop;
+            float flat = Mathf.Max(0.05f, Vector3.Dot(wave._aim, forward));
+            float range = Mathf.Min(Prestige.Values.MoonRange, DistanceToWall(feet, forward) / flat);
+            wave._range = Mathf.Max(0.5f, DistanceToGround(wave._origin, wave._aim, range));
             wave._front = Mathf.Min(BirthAhead, wave._range);
             wave._drawTime = Mathf.Clamp(drawTime, 0.03f, 0.12f);
             wave._seed = Random.value * 20f;
@@ -116,6 +126,21 @@ namespace GranVia.Gameplay
             float x = Mathf.Abs(direction.x) < 1e-4f ? float.MaxValue : ((direction.x > 0f ? street.xMax : street.xMin) - from.x) / direction.x;
             float z = Mathf.Abs(direction.z) < 1e-4f ? float.MaxValue : ((direction.z > 0f ? street.yMax : street.yMin) - from.z) / direction.z;
             return Mathf.Min(x, z);
+        }
+
+        /// <summary>Lo que recorre hasta dar en el suelo (m), con el relieve de la calle, o <paramref name="range"/> si no llega.</summary>
+        private static float DistanceToGround(Vector3 from, Vector3 direction, float range)
+        {
+            for (float distance = GroundStep; distance < range; distance += GroundStep)
+            {
+                Vector3 point = from + direction * distance;
+                if (CrowdCommands.TryGetStreetHeight(point, out float street) && point.y <= street)
+                {
+                    return distance;
+                }
+            }
+
+            return range;
         }
 
         private void Update()
@@ -169,30 +194,27 @@ namespace GranVia.Gameplay
             return _widest * Mathf.Lerp(1f, EndShare, gone * gone);
         }
 
-        /// <summary>La diagonal con esa media anchura: la del tajo, hasta que las puntas subirían o bajarían demasiado.</summary>
+        /// <summary>La diagonal ahora, con esa media anchura: nace con la del tajo y se tiende enseguida hasta quedar horizontal.</summary>
         private float RollAt(float half)
         {
             float most = Mathf.Asin(Mathf.Clamp01(MaxLift / half)) * Mathf.Rad2Deg;
-            return Mathf.Clamp(_roll, -most, most);
+            return Mathf.Clamp(_roll * (1f - Mathf.SmoothStep(0f, 1f, _age / LevelTime)), -most, most);
         }
-
-        private float HeightAt(float distance) =>
-            Mathf.Lerp(_birthHeight, Height, Mathf.SmoothStep(0f, 1f, (distance - BirthAhead) / SettleDistance));
 
         // ------------------------------------------------------------ Cortes
 
         private void Cut(float before)
         {
-            // Un solo disco que cubre toda la franja; dentro se mira a quién ha cruzado de verdad el filo.
+            // Un disco que recorre toda la franja, subiendo o bajando con ella; dentro se mira a quién ha cruzado de verdad el filo.
             float full = HalfAt(_front); // Corta lo que se ve, ni más ni menos.
             float roll = RollAt(full) * Mathf.Deg2Rad;
             float half = full * Mathf.Cos(roll);
-            float slope = Mathf.Tan(roll);
-            float height = HeightAt(_front);
-            float back = before - half * Curve - Backlog;
-            float deep = 0.5f * (_front - back);
-            Vector3 center = _feet + _forward * (back + deep) + Vector3.up * height;
-            CrowdCommands.CollectAgentsInSweep(center, center, Mathf.Sqrt(half * half + deep * deep), 0.9f, _near);
+            float slope = Mathf.Tan(roll) * _up.y;
+            float flat = Mathf.Max(0.05f, Vector3.Dot(_aim, _forward)); // Metros en planta por cada metro recorrido.
+            float back = Mathf.Max(0f, before - half * Curve - Backlog);
+            // Muy empinada, baja o sube mucho mientras cruza un cuerpo.
+            float slack = Slack + Mathf.Min(1f, BodyRadius * Mathf.Abs(_aim.y) / flat);
+            CrowdCommands.CollectAgentsInSweep(_origin + _aim * back, _origin + _aim * _front, half, slack + Mathf.Abs(slope) * half, _near);
 
             int cuts = 0;
             foreach ((Entity agent, float3 found, float _) in _near)
@@ -200,17 +222,28 @@ namespace GranVia.Gameplay
                 Vector3 point = found;
                 Vector3 offset = point - _feet;
                 float side = Vector3.Dot(offset, _right);
-                float ahead = Vector3.Dot(offset, _forward);
-                float edge = _front - Behind(side, half);
-                if (Mathf.Abs(side) > half || ahead < 0f || ahead > edge || ahead < edge - (_front - before) - Backlog)
+                if (Vector3.Dot(offset, _forward) < 0f)
                 {
                     continue;
                 }
 
-                // Por donde le pasa la hoja, inclinada: a unos la cabeza, a otros por la mitad y a otros las piernas.
-                // A quien no llega a esa altura (niños, sentados), por lo más alto que se le ha encontrado.
-                float blade = _feet.y + height + slope * side;
-                point.y = found.y < _feet.y + height - 0.01f ? Mathf.Min(blade, found.y) : blade;
+                float ahead = Mathf.Max(0f, Vector3.Dot(point - _origin, _forward)) / flat; // Metros de recorrido hasta él.
+                float edge = _front - Behind(side, half);
+                if (Mathf.Abs(side) > half || ahead > edge || ahead < edge - (_front - before) - Backlog)
+                {
+                    continue;
+                }
+
+                // Por donde le pasa la hoja: según se apunte, la cabeza, la mitad o las piernas.
+                // Si le pasa rozando por encima (niños, sentados) o por debajo, por lo más cercano de su cuerpo; si no le roza, se libra.
+                float line = _origin.y + _aim.y * Mathf.Clamp(ahead, back, _front);
+                float blade = line + slope * side;
+                point.y = found.y < line - 0.01f ? Mathf.Min(blade, found.y) : found.y > line + 0.01f ? Mathf.Max(blade, found.y) : blade;
+                if (Mathf.Abs(blade - point.y) > slack)
+                {
+                    continue;
+                }
+
                 Vector3 fling = _forward * 1.6f + _right * Random.Range(-0.4f, 0.4f) + Vector3.up * 0.6f;
                 if (!CrowdCommands.KillWithSever(agent, point, fling))
                 {
@@ -295,19 +328,19 @@ namespace GranVia.Gameplay
             _block.SetFloat(SeedId, _seed);
         }
 
-        /// <summary>La lleva a donde va el filo, tendida en el plano del tajo; al final se deshace.</summary>
+        /// <summary>La lleva a donde va el filo, con la diagonal que le toca; al final se deshace.</summary>
         private void Place()
         {
             float half = HalfAt(_front);
             float roll = RollAt(half);
-            Vector3 center = _feet + _forward * _front + Vector3.up * HeightAt(_front);
-            Quaternion facing = Quaternion.LookRotation(_forward) * Quaternion.Euler(0f, 0f, roll);
+            Vector3 center = _origin + _aim * _front;
+            Quaternion facing = Quaternion.LookRotation(_aim, _up) * Quaternion.Euler(0f, 0f, roll);
             transform.SetPositionAndRotation(center, facing);
 
             // La cola se estira con la carrera: recién salida es un trazo fino; ya lanzada, la tinta se le queda atrás.
             float run = _front - BirthAhead;
             float stretch = Mathf.SmoothStep(0f, 1f, run / 8f);
-            float gone = 1f - Mathf.Clamp01((_range - _front) / FadeDistance);
+            float gone = 1f - Mathf.Clamp01((_range - _front) / Mathf.Min(FadeDistance, _range * FadeShare));
             _block.SetFloat(HalfId, half);
             _block.SetFloat(TailId, Mathf.Lerp(0.6f, 2.6f, stretch) * Mathf.Lerp(1f, 0.7f, gone));
             _block.SetFloat(RiseId, Mathf.Lerp(0.42f, 1.2f, stretch) * Mathf.Lerp(1f, 0.7f, gone));
@@ -322,7 +355,7 @@ namespace GranVia.Gameplay
                 _nextWisp = _front + 1.8f;
                 float u = Random.Range(0.45f, 0.95f) * (Random.value < 0.5f ? -1f : 1f);
                 Vector3 at = center + facing * new Vector3(u * half, 0f, -Curve * half * u * u - 0.3f);
-                PrestigeFx.Wisps(at, 2, 0.2f, _forward * 3f + Vector3.up * 0.3f, 0.28f, 0.6f, 0.4f);
+                PrestigeFx.Wisps(at, 2, 0.2f, _aim * 3f + Vector3.up * 0.3f, 0.28f, 0.6f, 0.4f);
             }
         }
     }

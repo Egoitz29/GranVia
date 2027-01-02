@@ -207,7 +207,8 @@ namespace GranVia.Gameplay
         /// </summary>
         public static readonly PrestigeSkill[] Offered =
         {
-            PrestigeSkill.Daggers, PrestigeSkill.Downpour, PrestigeSkill.Choir, PrestigeSkill.Trumpet, PrestigeSkill.Risen,
+            PrestigeSkill.Daggers, PrestigeSkill.Downpour, PrestigeSkill.Choir, PrestigeSkill.Splinter, PrestigeSkill.FullMoon, PrestigeSkill.Trumpet, PrestigeSkill.Risen,
+            PrestigeSkill.Amen,
         };
 
         /// <summary>La comprada para el mapa en el que se está. La guarda y la carga <see cref="SaveGame"/>.</summary>
@@ -216,7 +217,7 @@ namespace GranVia.Gameplay
         /// <summary>La comprada aquí, con el mapa ya acabado, para el siguiente: la recoge su partida al entrar.</summary>
         public static PrestigeSkill ForNext { get; private set; }
 
-        /// <summary>Ya se ha pasado el mapa anterior a este: en el menú del árbol sale la pestaña.</summary>
+        /// <summary>Ya se ha pasado el mapa anterior a este: hay ficha para comprar una en la pestaña del árbol.</summary>
         public static bool Unlocked { get; private set; }
 
         private static string _carriedMap; // Solo para las capturas, que no leen ni escriben partidas.
@@ -266,6 +267,9 @@ namespace GranVia.Gameplay
             UpgradeStat.Choir => PrestigeSkill.Choir,
             UpgradeStat.Risen => PrestigeSkill.Risen,
             UpgradeStat.Trumpet => PrestigeSkill.Trumpet,
+            UpgradeStat.Splinter => PrestigeSkill.Splinter,
+            UpgradeStat.FullMoon => PrestigeSkill.FullMoon,
+            UpgradeStat.Amen => PrestigeSkill.Amen,
             _ => PrestigeSkill.None,
         };
 
@@ -297,6 +301,9 @@ namespace GranVia.Gameplay
             PrestigeSkill.Choir => UpgradeStat.Choir,
             PrestigeSkill.Risen => UpgradeStat.Risen,
             PrestigeSkill.Trumpet => UpgradeStat.Trumpet,
+            PrestigeSkill.Splinter => UpgradeStat.Splinter,
+            PrestigeSkill.FullMoon => UpgradeStat.FullMoon,
+            PrestigeSkill.Amen => UpgradeStat.Amen,
             _ => throw new System.ArgumentOutOfRangeException(nameof(skill), skill, "Aún no tiene ficha en el catálogo."),
         };
 

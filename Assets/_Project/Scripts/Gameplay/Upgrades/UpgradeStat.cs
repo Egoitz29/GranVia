@@ -159,6 +159,15 @@ namespace GranVia.Gameplay.Upgrades
 
         /// <summary>La ficha de La séptima trompeta, los agujeros negros del lanzagranadas (<see cref="GranVia.Gameplay.PrestigeSkill.Trumpet"/>).</summary>
         Trumpet = 50,
+
+        /// <summary>La ficha de De tal palo, las astillas de la motosierra (<see cref="GranVia.Gameplay.PrestigeSkill.Splinter"/>).</summary>
+        Splinter = 51,
+
+        /// <summary>La ficha de Luna llena, la onda de la guadaña (<see cref="GranVia.Gameplay.PrestigeSkill.FullMoon"/>).</summary>
+        FullMoon = 52,
+
+        /// <summary>La ficha de Amén, el láser de la minigun (<see cref="GranVia.Gameplay.PrestigeSkill.Amen"/>).</summary>
+        Amen = 53,
     }
 
     /// <summary>Cómo cambia una mejora el valor al que afecta.</summary>

@@ -349,6 +349,31 @@ Milisegundos por fotograma de todos los `OnGUI` en el hilo principal. Juego comp
   le falta alguna letra o lleva saltos de línea, lo pinta IMGUI como antes.
 - Siguen con GL las formas del árbol de mejoras, y en IMGUI el panel del laboratorio.
 
+### Abrir el árbol por primera vez (1 de enero de 2027)
+
+La primera vez que se abría el árbol en cada partida el juego se paraba un momento, y otra vez al señalar la primera mejora. Ahora el árbol y
+las fichas de todas las mejoras se pintan una vez al entrar en el mapa, con la pantalla de carga o la foto del menú delante y tan
+transparentes que no se ven (`UpgradeTreeMenu.Rehearsal.cs`). Ese árbol se tira: el que se abre luego es otro, con su animación de siempre.
+
+El fotograma que se atascaba y lo que tarda la carga, en el juego compilado a 1920×1080 y en Campos Elíseos:
+
+| | Antes | Ahora |
+|---|---|---|
+| Abrir el árbol | 46-75 ms | 9-13 ms |
+| Señalar la primera mejora | 71-126 ms | 9 ms |
+| Las dos cosas en chino | 87 y 132 ms | 9 y menos de 7 ms |
+| Las dos cosas en ruso | 178 y 31 ms | 10 y 7 ms |
+| Entrar en el mapa, en español | 5,2 s | 5,5 s |
+| Entrar en el mapa, en chino | 5,5 s | 6,1 s |
+
+- El tiempo se iba en trazar cada letra la primera vez que sale, en traducir el código que aún no se había usado y en encender el desenfoque
+  de la calle.
+- **La flecha «→» de las fichas cuesta ella sola 45-60 ms.** Las letras del juego no la tienen y hay que buscarla entre las fuentes de Windows.
+- A las fuentes del ruso, el chino, el japonés y el coreano hay que pedirles todas las letras de una vez (`Trace`, y `WriteAll` en
+  `PrestigeBackstage`): añadirles una cuesta casi lo mismo que añadirles cien. En chino, ir ficha a ficha eran 1,1 s; así, 0,35.
+- Las fichas del ensayo son las de verdad: al añadir una mejora o cambiar un texto no hay que tocar nada.
+- No cubre cambiar de idioma con el mapa ya puesto: las letras nuevas se trazan al abrir el árbol, como antes.
+
 ## 8. Probado y descartado
 
 - Echar a andar a la multitud al principio del fotograma, dejar que se acumulen 1 o 3 fotogramas en cola, o quitar los objetos del trazado
