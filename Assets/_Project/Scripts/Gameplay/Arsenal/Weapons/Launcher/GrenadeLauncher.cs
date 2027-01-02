@@ -54,8 +54,9 @@ namespace GranVia.Gameplay
             _asked = !inHand ? 0f : press ? Time.time + Arsenal.ClickMemory : _asked;
             bool asked = Time.time < _asked;
             rig.Trigger = inHand && trigger;
-            rig.DrumClick ??= _arsenal.Sounds.CylinderClick;
-            rig.Closed ??= _arsenal.Sounds.MagazineIn;
+            rig.DrumClick ??= _arsenal.Sounds.LauncherDrum;
+            rig.Opened ??= _arsenal.Sounds.LauncherOpen;
+            rig.Closed ??= _arsenal.Sounds.LauncherClose;
             rig.Emptied ??= DropCasing;
             bool ready = inHand && view.CanAct;
             if (!ready)
@@ -110,7 +111,7 @@ namespace GranVia.Gameplay
             {
                 loaded++;
                 Ammo = Mathf.Min(before + Mathf.CeilToInt((float)missing * loaded / shells), Magazine);
-                _arsenal.Sounds.CylinderClick();
+                _arsenal.Sounds.LauncherShellIn();
             });
         }
 

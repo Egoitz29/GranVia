@@ -1,45 +1,94 @@
-using System;
 using UnityEngine;
-using Random = System.Random;
 
 namespace GranVia.Gameplay
 {
     /// <summary>
-    /// El motor de la motosierra, hecho por código: dos bucles (las explosiones del motor y el silbido de la cadena)
-    /// que suben de tono al acelerar, y los tirones de la cuerda.
+    /// Lo que suena la motosierra. El motor son tres bucles (ralentí, medio gas y a fondo) que se funden según las vueltas, para
+    /// que ninguno tenga que estirarse mucho de tono; encima, la cadena y el mordisco. Los tirones de la cuerda, la calada y los
+    /// cortes suenan sueltos. Los sonidos los escribe Tools/Sonido/motosierra.js.
     /// </summary>
     internal sealed class ChainsawSound
     {
-        private const int Rate = WeaponSounds.Rate;
+        private const string Folder = "Arsenal/Chainsaw/Chainsaw";
 
-        private static readonly float[] StallBeats = { 0f, 0.06f, 0.14f, 0.25f, 0.41f, 0.64f };
+        /// <summary>Explosiones por segundo con las que está hecho cada bucle (HZ en motosierra.js).</summary>
+        private const float IdleHz = 42f;
+        private const float MidHz = 80f;
+        private const float FullHz = 142f;
 
-        private readonly AudioSource _engine;
+        /// <summary>Explosiones por segundo del motor al ralentí y a todo gas.</summary>
+        private const float LowestHz = 41f;
+        private const float HighestHz = 150f;
+
+        private const float IdleVolume = 0.45f;
+        private const float FullVolume = 0.62f;
+        private const float ChainVolume = 0.36f;
+        private const float BiteVolume = 0.3f;
+        private const float CutVolume = 0.38f;
+
+        /// <summary>Segundos entre dos cortes: con «Sin frenos» caen muchos seguidos y no hace falta oírlos todos.</summary>
+        private const float CutGap = 0.07f;
+
+        private readonly AudioSource _idle;
+        private readonly AudioSource _mid;
+        private readonly AudioSource _full;
         private readonly AudioSource _chain;
+        private readonly AudioSource _biting;
         private readonly AudioSource _shots;
-        private readonly AudioClip _pull;
+        private readonly AudioSource _cutSource; // Aparte: su tono no tuerce el de los tirones.
+        private readonly AudioClip[] _pulls;
+        private readonly AudioClip[] _cuts;
         private readonly AudioClip _stall;
         private float _volume;
+        private float _load;
+        private float _cutTime = -1f;
+        private int _lastPull;
+        private int _lastCut;
 
         public ChainsawSound(GameObject host)
         {
-            _engine = Source(host, EngineClip());
-            _chain = Source(host, ChainClip());
+            _idle = Source(host, "Idle");
+            _mid = Source(host, "Mid");
+            _full = Source(host, "Full");
+            _chain = Source(host, "Chain");
+            _biting = Source(host, "Bite");
             _shots = Source(host, null);
-            _pull = PullClip();
-            _stall = StallClip();
+            _cutSource = Source(host, null);
+            _pulls = new[] { WeaponSounds.Recorded(Folder + "Pull1"), WeaponSounds.Recorded(Folder + "Pull2") };
+            _cuts = new AudioClip[4];
+            for (int i = 0; i < _cuts.Length; i++)
+            {
+                _cuts[i] = WeaponSounds.Recorded(Folder + "Cut" + (i + 1));
+            }
+
+            _stall = WeaponSounds.Recorded(Folder + "Stall");
         }
 
         public void Pull(bool catches)
         {
-            _shots.pitch = catches ? 1.1f : 0.95f;
-            _shots.PlayOneShot(_pull, 0.45f);
+            _shots.pitch = catches ? 1.06f : 0.95f;
+            _shots.PlayOneShot(WeaponSounds.Another(_pulls, ref _lastPull), 0.36f);
         }
 
         public void Stall()
         {
             _shots.pitch = 1f;
-            _shots.PlayOneShot(_stall, 0.5f);
+            _shots.PlayOneShot(_stall, 0.75f);
+        }
+
+        /// <summary>La cadena entra en alguien: desgarro, hueso y salpicadura. Muy seguidos, más bajos.</summary>
+        public void Cut()
+        {
+            float since = Time.time - _cutTime;
+            if (_cutTime >= 0f && since < CutGap)
+            {
+                return;
+            }
+
+            float volume = _cutTime < 0f || since > 0.2f ? CutVolume : CutVolume * 0.65f;
+            _cutTime = Time.time;
+            _cutSource.pitch = Random.Range(0.93f, 1.07f);
+            _cutSource.PlayOneShot(WeaponSounds.Another(_cuts, ref _lastCut), volume * Random.Range(0.88f, 1.08f));
         }
 
         /// <param name="running">En la mano y en marcha.</param>
@@ -49,25 +98,43 @@ namespace GranVia.Gameplay
         public void Tick(bool running, float throttle, float bite, float heat, float deltaTime)
         {
             _volume = Mathf.MoveTowards(_volume, running ? 1f : 0f, deltaTime * 6f);
-            Switch(_engine, _volume > 0f);
-            Switch(_chain, _volume > 0f);
-            if (_volume <= 0f)
+            _load = Mathf.MoveTowards(_load, bite, deltaTime * 25f); // Un motor no cambia de vueltas de golpe.
+            bool on = _volume > 0f;
+            Switch(_idle, on);
+            Switch(_mid, on);
+            Switch(_full, on);
+            Switch(_chain, on);
+            Switch(_biting, on);
+            if (!on)
             {
                 return;
             }
 
             float time = Time.unscaledTime;
-            float wobble = (Mathf.PerlinNoise(time * 5f, 0.5f) - 0.5f) * Mathf.Lerp(0.22f, 0.07f, throttle);
+            float wobble = (Mathf.PerlinNoise(time * 5f, 0.5f) - 0.5f) * Mathf.Lerp(0.16f, 0.05f, throttle);
             float choke = Mathf.InverseLerp(0.75f, 1f, heat) * throttle * (Mathf.PerlinNoise(time * 14f, 3.1f) > 0.55f ? 0.3f : 0f);
-            _engine.pitch = Mathf.Lerp(0.8f, 2.9f, throttle) * (1f - 0.22f * bite - choke) + wobble;
-            _engine.volume = _volume * Mathf.Lerp(0.16f, 0.34f, throttle);
-            _chain.pitch = Mathf.Lerp(0.5f, 1.25f, throttle) * (1f - 0.18f * bite);
-            _chain.volume = _volume * throttle * throttle * Mathf.Lerp(0.12f, 0.2f, bite);
+            float hz = Mathf.Lerp(LowestHz, HighestHz, Mathf.Pow(throttle, 0.85f)) * (1f - 0.24f * _load - choke) * (1f + wobble);
+
+            // Los tres giran siempre a las mismas vueltas; solo cambia cuánto se oye cada uno.
+            float toMid = Mathf.Clamp01(Mathf.Log(hz / IdleHz) / Mathf.Log(MidHz / IdleHz)) * Mathf.PI * 0.5f;
+            float toFull = Mathf.Clamp01(Mathf.Log(hz / MidHz) / Mathf.Log(FullHz / MidHz)) * Mathf.PI * 0.5f;
+            float engine = _volume * Mathf.Lerp(IdleVolume, FullVolume, throttle);
+            Set(_idle, hz / IdleHz, engine * Mathf.Cos(toMid));
+            Set(_mid, hz / MidHz, engine * 0.82f * Mathf.Sin(toMid) * Mathf.Cos(toFull)); // Igualados: cuanto más gas, más apretado está el bucle.
+            Set(_full, hz / FullHz, engine * 0.55f * Mathf.Sin(toFull));
+            Set(_chain, Mathf.Lerp(0.45f, 1.1f, throttle) * (1f - 0.2f * _load), _volume * throttle * throttle * ChainVolume);
+            Set(_biting, Mathf.Lerp(0.8f, 1.1f, throttle), _volume * _load * BiteVolume);
+        }
+
+        private static void Set(AudioSource source, float pitch, float volume)
+        {
+            source.pitch = pitch;
+            source.volume = volume;
         }
 
         private static void Switch(AudioSource source, bool on)
         {
-            if (on && !source.isPlaying)
+            if (on && !source.isPlaying && source.clip != null)
             {
                 source.Play();
             }
@@ -77,120 +144,15 @@ namespace GranVia.Gameplay
             }
         }
 
-        private static AudioSource Source(GameObject host, AudioClip loop)
+        private static AudioSource Source(GameObject host, string loop)
         {
             var source = host.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 0f;
             source.priority = 16;
-            source.clip = loop;
+            source.clip = loop != null ? WeaponSounds.Recorded(Folder + loop) : null;
             source.loop = loop != null;
             return source;
-        }
-
-        /// <summary>Un bucle de un segundo sin costura: lo que sobra al final se funde con el principio.</summary>
-        private static AudioClip Loop(string name, Func<float, float> sample)
-        {
-            const int fade = Rate / 20;
-            var raw = new float[Rate + fade];
-            for (int i = 0; i < raw.Length; i++)
-            {
-                raw[i] = sample((float)i / Rate);
-            }
-
-            var samples = new float[Rate];
-            float peak = 1e-4f;
-            for (int i = 0; i < Rate; i++)
-            {
-                float mix = Mathf.Clamp01((float)i / fade);
-                samples[i] = raw[i] * mix + (i < fade ? raw[Rate + i] * (1f - mix) : 0f);
-                peak = Mathf.Max(peak, Mathf.Abs(samples[i]));
-            }
-
-            for (int i = 0; i < Rate; i++)
-            {
-                samples[i] *= 0.9f / peak;
-            }
-
-            AudioClip clip = AudioClip.Create(name, Rate, 1, Rate, false);
-            clip.SetData(samples, 0);
-            return clip;
-        }
-
-        /// <summary>Dos tiempos: 36 explosiones por segundo, cada una algo distinta, con el escape retumbando.</summary>
-        private static AudioClip EngineClip()
-        {
-            const int beats = 36;
-            var random = new Random(21);
-            var force = new float[beats];
-            for (int i = 0; i < beats; i++)
-            {
-                force[i] = 0.75f + 0.25f * (float)random.NextDouble();
-            }
-
-            float a = 0f, b = 0f;
-            return Loop("Motosierra: motor", t =>
-            {
-                float beat = t * beats;
-                float p = Mathf.Repeat(beat, 1f) / beats;
-                float noise = WeaponSounds.Noise(random);
-                float pop = force[(int)beat % beats] * (Mathf.Sin(2f * Mathf.PI * 150f * p) * Mathf.Exp(-p * 95f)
-                                                        + 0.55f * Mathf.Sin(2f * Mathf.PI * 410f * p) * Mathf.Exp(-p * 150f));
-                float crackle = WeaponSounds.Low(ref a, noise, 2600f) * Mathf.Exp(-p * 130f) * 0.8f;
-                float rattle = WeaponSounds.Low(ref b, noise, 700f) * 0.25f;
-                return (float)Math.Tanh(1.8f * (pop + crackle + rattle));
-            });
-        }
-
-        /// <summary>La cadena: un silbido áspero con los dientes marcando.</summary>
-        private static AudioClip ChainClip()
-        {
-            var random = new Random(22);
-            float a = 0f, b = 0f;
-            return Loop("Motosierra: cadena", t =>
-            {
-                float band = WeaponSounds.Low(ref a, WeaponSounds.Noise(random), 4200f);
-                band -= WeaponSounds.Low(ref b, band, 1300f);
-                float teeth = 0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 92f * t);
-                float whine = 0.16f * Mathf.Sin(2f * Mathf.PI * 1180f * t) + 0.1f * Mathf.Sin(2f * Mathf.PI * 1770f * t);
-                return (band * 1.6f + whine) * teeth;
-            });
-        }
-
-        /// <summary>El trinquete y el motor intentando girar.</summary>
-        private static AudioClip PullClip()
-        {
-            var random = new Random(23);
-            float a = 0f;
-            return WeaponSounds.Make("Motosierra: cuerda", 0.42f, t =>
-            {
-                float shape = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.4f));
-                float ratchet = Mathf.Exp(-Mathf.Repeat(t * 46f, 1f) * 7f);
-                float zip = WeaponSounds.Low(ref a, WeaponSounds.Noise(random), 1200f + 2200f * shape);
-                float chug = Mathf.Sin(2f * Mathf.PI * 78f * t) * Mathf.Exp(-Mathf.Repeat(t * 15f, 1f) * 4f);
-                return shape * (zip * (0.4f + ratchet) + 0.6f * chug);
-            });
-        }
-
-        /// <summary>Se cala: unas toses cada vez más separadas.</summary>
-        private static AudioClip StallClip()
-        {
-            var random = new Random(24);
-            float a = 0f;
-            return WeaponSounds.Make("Motosierra: se cala", 0.9f, t =>
-            {
-                float sum = WeaponSounds.Low(ref a, WeaponSounds.Noise(random), 900f) * Mathf.Exp(-t * 5f) * 0.5f;
-                foreach (float at in StallBeats)
-                {
-                    float p = t - at;
-                    if (p >= 0f)
-                    {
-                        sum += Mathf.Sin(2f * Mathf.PI * (120f - 60f * at) * p) * Mathf.Exp(-p * 34f) * (1f - at);
-                    }
-                }
-
-                return sum;
-            });
         }
     }
 }

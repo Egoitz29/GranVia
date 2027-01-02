@@ -222,6 +222,9 @@ namespace GranVia.Gameplay
         /// <summary>Una habilidad suya acaba de cortar a alguien lejos de la mano: también cuenta para no calentarse.</summary>
         internal void Fed() => _lastRideKill = Time.time;
 
+        /// <summary>Lo que suena al cortar a alguien.</summary>
+        internal void CutSound() => _sound.Cut();
+
         /// <summary>Coge fuerza mientras se aprieta; al soltar, o al tope, da el tajo que abre la calle. Devuelve si está cargando.</summary>
         private bool ChargeCanal(WeaponView view, ChainsawRig rig, bool ready, bool trigger, bool inHand, float deltaTime)
         {
@@ -591,7 +594,7 @@ namespace GranVia.Gameplay
             LastCutForward = forward;
             BloodStains.Instance?.Spray(point, (Vector3.up * 1.2f - forward * 0.5f).normalized, 1.6f);
             BloodStains.Instance?.Spray(point, (-sweep + Vector3.up * 0.8f).normalized, 1.2f);
-            _arsenal.Sounds.CutBody();
+            _sound.Cut();
             _bite = 1f;
         }
 

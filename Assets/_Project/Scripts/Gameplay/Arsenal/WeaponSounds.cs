@@ -54,7 +54,6 @@ namespace GranVia.Gameplay
         private readonly AudioSource _source;
         private readonly AudioClip _pistol;
         private readonly AudioClip _smg;
-        private readonly AudioClip _explosion;
         private readonly AudioClip[] _slashes;
         private readonly AudioClip[] _misses;
         private readonly AudioClip[] _spins;
@@ -90,7 +89,23 @@ namespace GranVia.Gameplay
         private readonly AudioClip[] _knifeMisses;
         private int _lastStab;
         private int _lastKnifeMiss;
-        private readonly AudioClip _launcher;
+        /// <summary>A partir de estos metros, una explosión grande ya solo llega como un trueno.</summary>
+        private const float FarBlast = 32f;
+
+        private readonly AudioSource _launcherSource; // Aparte: su tono no tuerce la cola de otros disparos, ni la de las explosiones.
+        private readonly AudioSource _explosionSource;
+        private readonly AudioClip[] _launcherShots;
+        private readonly AudioClip[] _launcherShells;
+        private readonly AudioClip[] _launcherDrum;
+        private readonly AudioClip _launcherOpen;
+        private readonly AudioClip _launcherClose;
+        private readonly AudioClip[] _explosions;
+        private readonly AudioClip[] _farExplosions;
+        private int _lastLauncherShot;
+        private int _lastLauncherShell;
+        private int _lastLauncherDrum;
+        private int _lastExplosion;
+        private int _lastFarExplosion;
         private readonly AudioClip _cylinder;
         private readonly AudioClip[] _plagueShots;
         private readonly AudioClip[] _plagueHops;
@@ -147,7 +162,6 @@ namespace GranVia.Gameplay
             _choirSource.spatialBlend = 0f;
             _choirSource.priority = 32;
 
-            _explosion = Explosion();
             _smallBlasts = RecordedSet("Arsenal/Blast/SmallBlast", 4, Explosion);
             _blastSource = host.AddComponent<AudioSource>();
             _blastSource.playOnAwake = false;
@@ -176,8 +190,24 @@ namespace GranVia.Gameplay
             _knifeStabs = RecordedSet("Arsenal/Knife/KnifeStab", 4, Cut);
             _knifeMisses = RecordedSet("Arsenal/Knife/KnifeMiss", 4, KnifeTossClip);
             _knifeClink = Clicks("Cuchillo en piedra", 0.3f, (0f, 3900f, 0.8f), (0.004f, 2650f, 0.6f), (0.012f, 5200f, 0.3f));
-            _launcher = Shot("Lanzagranadas", 0.75f, 16f, 70f, 1.3f, 3); // Un golpe grave y hueco, más que un estampido.
             _cylinder = Recorded("Arsenal/Reload/Click") ?? Clicks("Tambor", 0.18f, (0f, 1900f, 0.8f), (0.012f, 1150f, 0.6f));
+
+            // Los del lanzagranadas y las explosiones grandes los escribe Tools/Sonido/lanzagranadas.js.
+            _launcherShots = RecordedSet("Arsenal/Launcher/LauncherShot", 4, () => Shot("Lanzagranadas", 0.75f, 16f, 70f, 1.3f, 3));
+            _launcherShells = RecordedSet("Arsenal/Launcher/LauncherShellIn", 3, () => _cylinder);
+            _launcherDrum = RecordedSet("Arsenal/Launcher/LauncherDrum", 3, () => _cylinder);
+            _launcherOpen = Recorded("Arsenal/Launcher/LauncherOpen") ?? _magOut;
+            _launcherClose = Recorded("Arsenal/Launcher/LauncherClose") ?? _magIn;
+            _explosions = RecordedSet("Arsenal/Launcher/LauncherBlast", 4, Explosion);
+            _farExplosions = RecordedSet("Arsenal/Launcher/LauncherFar", 3, Explosion);
+            _launcherSource = host.AddComponent<AudioSource>();
+            _launcherSource.playOnAwake = false;
+            _launcherSource.spatialBlend = 0f;
+            _launcherSource.priority = 16;
+            _explosionSource = host.AddComponent<AudioSource>();
+            _explosionSource.playOnAwake = false;
+            _explosionSource.spatialBlend = 0f;
+            _explosionSource.priority = 16;
             _handTouches = RecordedSet("Arsenal/Touch/HandTouch", 10, Cut); // Tools/Sonido/mano.js.
             // Los de la magia los escribe Tools/Sonido/toque.js.
             _plagueShots = RecordedSet("Arsenal/Plague/PlagueCast", 3, () => PlagueZap("Rayo de la plaga", 0.6f, 7f, 74f, 41));
@@ -240,9 +270,27 @@ namespace GranVia.Gameplay
             PlayHit(clip, (whine ? 0.16f : 0.26f) * near * UnityEngine.Random.Range(0.8f, 1.1f), 0.14f, distance / 340f); // El sonido tarda en llegar.
         }
 
-        public void Launch() => Play(_launcher, 0.62f, 0.05f);
+        /// <summary>El «tonk» del lanzagranadas; lleva dentro el tambor que encaja al acabar de girar.</summary>
+        public void Launch() => PlayLauncher(Another(_launcherShots, ref _lastLauncherShot), 0.85f, 0.03f);
 
-        /// <summary>El tambor del lanzagranadas encaja en una recámara (al recargar).</summary>
+        /// <summary>El tambor del lanzagranadas se abre.</summary>
+        public void LauncherOpen() => PlayLauncher(_launcherOpen, 0.35f, 0.03f);
+
+        /// <summary>Una granada entra hasta el fondo de su recámara.</summary>
+        public void LauncherShellIn() => PlayLauncher(Another(_launcherShells, ref _lastLauncherShell), 0.4f, 0.04f);
+
+        /// <summary>Una recámara que pasa al girar el tambor de un manotazo.</summary>
+        public void LauncherDrum() => PlayLauncher(Another(_launcherDrum, ref _lastLauncherDrum), 0.3f, 0.04f);
+
+        public void LauncherClose() => PlayLauncher(_launcherClose, 0.32f, 0.03f);
+
+        private void PlayLauncher(AudioClip clip, float volume, float pitchJitter)
+        {
+            _launcherSource.pitch = 1f + UnityEngine.Random.Range(-pitchJitter, pitchJitter);
+            _launcherSource.PlayOneShot(clip, volume);
+        }
+
+        /// <summary>Un chasquido de mecanismo.</summary>
         public void CylinderClick() => Play(_cylinder, 0.4f, 0.06f);
 
         /// <summary>Una bala explosiva estalla: un petardazo grave y corto. En ráfaga, más bajo, para que se sigan oyendo los tiros.</summary>
@@ -261,7 +309,14 @@ namespace GranVia.Gameplay
                 volume * Mathf.Clamp(1.1f - distance / 60f, 0.2f, 1f) * UnityEngine.Random.Range(0.88f, 1.08f));
         }
 
-        public void Explode(float distance, float loudness = 1f) => Play(_explosion, Mathf.Clamp(1.15f - distance / 70f, 0.15f, 1f) * loudness, 0.08f);
+        /// <summary>Una explosión grande (granada de mano o del lanzagranadas). De cerca, el estallido y los cascotes; de lejos, solo el trueno.</summary>
+        public void Explode(float distance, float loudness = 1f)
+        {
+            bool far = distance > FarBlast;
+            AudioClip clip = far ? Another(_farExplosions, ref _lastFarExplosion) : Another(_explosions, ref _lastExplosion);
+            _explosionSource.pitch = 1f + UnityEngine.Random.Range(-0.06f, 0.06f);
+            _explosionSource.PlayOneShot(clip, Mathf.Clamp(1.15f - distance / 70f, 0.15f, 1f) * loudness * (far ? 1.25f : 1f));
+        }
 
         /// <summary>El tajo de la guadaña: el silbido llega a su cima cuando pasa la hoja, dentro de <paramref name="passesIn"/> segundos.</summary>
         public void ScytheSlash(float passesIn) => PlayHit(Another(_slashes, ref _lastSlash), 0.5f * UnityEngine.Random.Range(0.85f, 1.1f), 0.1f, Mathf.Max(0f, passesIn - SlashPeak));

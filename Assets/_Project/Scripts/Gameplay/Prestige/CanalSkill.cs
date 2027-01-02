@@ -215,7 +215,7 @@ namespace GranVia.Gameplay
 
             if (cut > 0)
             {
-                arsenal.Sounds.CutBody();
+                arsenal.Chainsaw.CutSound();
                 arsenal.Chainsaw.Fed();
             }
         }

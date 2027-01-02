@@ -63,8 +63,10 @@ namespace GranVia.Gameplay
         /// <summary>Gatillo apretado.</summary>
         public bool Trigger { get; set; }
 
-        /// <summary>Para que suenen: cada recámara que pasa al girar el tambor de un manotazo, y el tambor al cerrarse.</summary>
+        /// <summary>Para que suenen: cada recámara que pasa al girar el tambor de un manotazo, y el tambor al abrirse y al cerrarse.</summary>
         public Action DrumClick { get; set; }
+
+        public Action Opened { get; set; }
 
         public Action Closed { get; set; }
 
@@ -144,7 +146,7 @@ namespace GranVia.Gameplay
 
             if (_takes.At("abre"))
             {
-                View.NotifyMagazineOut();
+                Opened?.Invoke();
             }
 
             if (_takes.At("vacia"))
