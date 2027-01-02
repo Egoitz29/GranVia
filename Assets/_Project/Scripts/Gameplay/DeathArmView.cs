@@ -39,11 +39,6 @@ namespace GranVia.Gameplay
         [Tooltip("Margen (m) entre la punta del dedo y el objetivo para contar como tocado.")]
         [SerializeField, Min(0f)] private float touchTolerance = 0.25f;
 
-        [Header("Balanceo al andar")]
-        [SerializeField, Min(0f)] private float bobAmount = 0.012f;
-        [Tooltip("Pasos por metro recorrido.")]
-        [SerializeField, Min(0f)] private float bobFrequency = 0.9f;
-
         [Header("Materiales")]
         [SerializeField] private Color boneColor = new Color(0.86f, 0.83f, 0.75f);
         [SerializeField] private Color clothColor = new Color(0.165f, 0.16f, 0.185f);
@@ -55,7 +50,6 @@ namespace GranVia.Gameplay
         [SerializeField, Min(0.1f)] private float glowFade = 4f;
 
         private FirstPersonPlayer _player;
-        private CharacterController _playerBody;
         private Camera _mainCamera;
         private Camera _armsCamera;
         private Transform _lens;
@@ -72,13 +66,13 @@ namespace GranVia.Gameplay
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private Transform _hand;
         private float _glow;
+        private FingerClaws _claws;
         private float _appliedGlow = -1f;
-        private float _bobPhase;
-        private float _bobWeight;
-        private Vector3 _bob;
+        private readonly StepSway _steps = new StepSway();
         private float _lowered; // 0..1: la mano baja mientras está abierto el árbol de mejoras.
         private float _away = 1f; // 0..1: lo apartada que está por haber un arma en su lugar.
         private Vector3 _fingertipAtContact;
+        private Vector3 _fingerAtContact; // Hacia dónde apunta el índice en ese instante.
         private bool _hasTarget;
         private Vector3 _targetWorld;
         private bool _targetReachable;
@@ -115,14 +109,20 @@ namespace GranVia.Gameplay
         /// <summary>Campo de visión (vertical) con el que se colocaron los brazos y las armas.</summary>
         private const float DesignFieldOfView = 55f;
 
-        /// <summary>Balanceo al andar (espacio de la cámara).</summary>
-        public Vector3 Bob => _bob;
+        /// <summary>El paso al andar y al correr (espacio de la cámara); también lo llevan las armas.</summary>
+        internal StepSway Steps => _steps;
+
+        /// <summary>El arma que se lleva está haciendo algo (golpe, recarga, sacarla): sin postura de carrera.</summary>
+        internal bool WeaponBusy { get; set; }
 
         /// <summary>0..1: lo bajada que está la mano por tener el árbol de mejoras abierto.</summary>
         public float Lowered => _lowered;
 
         /// <summary>Un material de hueso más que brilla al recoger almas (las manos que empuñan armas).</summary>
         public void AddGlowMaterial(Material material) => _boneMaterials.Add(material);
+
+        /// <summary>Las garras que van saliendo en los dedos con las habilidades del árbol; null hasta que está la mano.</summary>
+        internal FingerClaws Claws => _claws;
 
         public bool IsReady => _model != null && _touch != null;
         public bool IsTouching => _touchTime >= 0f;
@@ -152,7 +152,7 @@ namespace GranVia.Gameplay
             }
 
             direction = (_indexTip.position - _indexMid.position).normalized;
-            fingertip = _indexTip.position + direction * (0.028f * scale);
+            fingertip = _indexTip.position + direction * ((0.028f + _claws.TouchReach) * scale);
             return true;
         }
 
@@ -175,6 +175,7 @@ namespace GranVia.Gameplay
         private void OnDestroy()
         {
             RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+            _claws?.Dispose();
             if (Instance == this)
             {
                 Instance = null;
@@ -238,14 +239,15 @@ namespace GranVia.Gameplay
             float wider = Mathf.Tan(0.5f * _mainCamera.fieldOfView * Mathf.Deg2Rad) / Mathf.Tan(0.5f * DesignFieldOfView * Mathf.Deg2Rad);
             _lens.localScale = new Vector3(wider, wider, 1f);
 
-            UpdateBob();
+            _claws.Step(Time.deltaTime, !GameInput.MenuOpen && _lowered < 0.3f);
+            _steps.Step(_player, IsTouching || WeaponBusy || Controls.AttackHeld || Controls.AttackPressed, Time.deltaTime);
             Animate(Time.deltaTime);
             float lower = _lowered * _lowered * (3f - 2f * _lowered);
             float away = _away * _away; // Se va acelerando y llega frenando.
             var shoulder = new Vector3(0.22f, -0.25f, 0f);
-            Quaternion turn = Quaternion.Euler(44f * away, 6f * away, -14f * away);
+            Quaternion turn = Quaternion.Euler(44f * away, 6f * away, -14f * away) * Quaternion.Euler(0.6f * _steps.Angles); // Gira desde el hombro: a la muñeca le llega de sobra.
             _pivot.localRotation = turn;
-            _pivot.localPosition = _bob + ReachOffset() + new Vector3(0.05f, -0.45f, -0.05f) * lower + shoulder - turn * shoulder + new Vector3(0.02f, -0.10f, -0.04f) * away;
+            _pivot.localPosition = _steps.Position + ReachOffset() + new Vector3(0.05f, -0.45f, -0.05f) * lower + shoulder - turn * shoulder + new Vector3(0.02f, -0.10f, -0.04f) * away;
             UpdateGlow();
         }
 
@@ -277,7 +279,7 @@ namespace GranVia.Gameplay
                 return Vector3.zero;
             }
 
-            Vector3 needed = _lens.InverseTransformPoint(_targetWorld) - _fingertipAtContact;
+            Vector3 needed = _lens.InverseTransformPoint(_targetWorld) - _fingertipAtContact - _fingerAtContact * (_claws.TouchReach * scale);
             _targetReachable = needed.magnitude <= maxStretch + touchTolerance;
             Vector3 offset = Vector3.ClampMagnitude(needed, maxStretch);
 
@@ -328,17 +330,6 @@ namespace GranVia.Gameplay
             }
         }
 
-        private void UpdateBob()
-        {
-            Vector3 velocity = _playerBody != null ? _playerBody.velocity : Vector3.zero;
-            float speed = new Vector2(velocity.x, velocity.z).magnitude;
-            _bobPhase += speed * bobFrequency * Time.deltaTime * 2f * Mathf.PI;
-            _bobWeight = Mathf.MoveTowards(_bobWeight, Mathf.Clamp01(speed / 2f), Time.deltaTime * 3f);
-
-            // Un ocho suave: baja en cada paso y se mece de lado cada dos.
-            _bob = new Vector3(Mathf.Sin(_bobPhase * 0.5f) * 0.6f, -Mathf.Abs(Mathf.Sin(_bobPhase)), 0f) * (bobAmount * _bobWeight);
-        }
-
         // ------------------------------------------------------------ Preparación
 
         private bool TrySetup()
@@ -371,7 +362,6 @@ namespace GranVia.Gameplay
                 }
             }
 
-            _playerBody = _player.GetComponent<CharacterController>();
             CreateArmsCamera(layer);
 
             // Pivote (balanceo) → encuadre → modelo.
@@ -399,6 +389,8 @@ namespace GranVia.Gameplay
             _indexMid = FindDeep(_model.transform, "Index2");
             AlignToCamera(framing);
             MeasureFingertip();
+            _claws = new FingerClaws();
+            _claws.Hang(_model.transform, true);
             return true;
         }
 
@@ -515,6 +507,7 @@ namespace GranVia.Gameplay
             Vector3 direction = (tip.position - before.position).normalized;
             Vector3 fingertip = tip.position + direction * (lastPhalanxLength * scale);
             _fingertipAtContact = _lens.InverseTransformPoint(fingertip);
+            _fingerAtContact = _lens.InverseTransformDirection(direction);
 
             if (_idle != null)
             {

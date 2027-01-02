@@ -74,8 +74,10 @@ namespace GranVia.Gameplay
         private float _shake;
 
         // Sensaciones de la cámara: solo mueven los ojos y abren el plano; nunca giran la vista, así que no tocan la puntería.
-        private const float BobHeight = 0.022f; // Lo que baja en cada paso (m) andando; corriendo, la mitad más.
+        private const float BobHeight = 0.022f; // Lo que baja en cada paso (m), andando o corriendo.
         private const float BobSide = 0.011f; // Lo que se mece a cada lado (m), una vez cada dos pasos.
+        private const float WalkCadence = 1.8f; // Pasos por segundo. Fijos: con «Zancada» la zancada se alarga, no se acelera.
+        private const float RunCadence = 2.4f;
         private const float LandingFreeSpeed = 2.5f; // Caer más despacio que esto no se nota (cuestas y baches).
         private const float LandingPush = 0.85f;
         private const float LandingMaxPush = 3f; // Hunde unos 8 cm como mucho; un bordillo, algo más de 1.
@@ -98,6 +100,15 @@ namespace GranVia.Gameplay
         private float _nextNewcomerCheck;
         private bool _noKills;
         private bool _firstUpgradeReady; // Sin ninguna mejora y con almas para comprar una.
+
+        /// <summary>Por dónde va el paso (radianes): 2π por pisada, 4π por zancada (izquierda y derecha). Lo siguen los brazos (<see cref="StepSway"/>).</summary>
+        internal float StepPhase => _stepPhase;
+
+        /// <summary>0..1: cuánto anda (0 quieto o en el aire).</summary>
+        internal float StepWeight => _bobWeight;
+
+        /// <summary>0..1: cuánto corre, suavizado; no crece con las mejoras de velocidad.</summary>
+        internal float RunWeight => _runView;
 
         /// <summary>El arma levanta la vista: <paramref name="up"/> y <paramref name="side"/> en grados.</summary>
         public void AddRecoil(float up, float side)
@@ -332,11 +343,9 @@ namespace GranVia.Gameplay
             float walk = walkSpeed * _speedMultiplier;
             float running = Mathf.Clamp01((speed - walk) / Mathf.Max(0.1f, (runSpeed - walkSpeed) * _speedMultiplier));
 
-            // Unos dos pasos por segundo andando y tres corriendo: con «Zancada» se alargan, no se aceleran sin fin.
-            _stepPhase = Mathf.Repeat(_stepPhase + Mathf.Min(1.3f + 0.3f * speed, 3f) * 2f * Mathf.PI * deltaTime, 4f * Mathf.PI);
+            _stepPhase = Mathf.Repeat(_stepPhase + Mathf.Lerp(WalkCadence, RunCadence, _runView) * 2f * Mathf.PI * deltaTime, 4f * Mathf.PI);
             float weight = _controller.isGrounded ? Mathf.Clamp01(speed / Mathf.Max(0.1f, walk)) : 0f;
             _bobWeight = Mathf.MoveTowards(_bobWeight, weight, deltaTime * 4f);
-            float bob = _bobWeight * (1f + 0.5f * running);
 
             // Muelle con el amortiguamiento justo (solución exacta: igual a cualquier FPS): baja, vuelve y no rebota.
             float push = _dipSpeed + LandingStiffness * _dip;
@@ -362,8 +371,8 @@ namespace GranVia.Gameplay
             }
 
             Vector3 side = Quaternion.Euler(0f, _yaw, 0f) * Vector3.right;
-            return side * (Mathf.Sin(0.5f * _stepPhase) * BobSide * bob)
-                   + Vector3.down * ((0.5f - 0.5f * Mathf.Cos(_stepPhase)) * BobHeight * bob + _dip);
+            return side * (Mathf.Sin(0.5f * _stepPhase) * BobSide * _bobWeight)
+                   + Vector3.down * ((0.5f - 0.5f * Mathf.Cos(_stepPhase)) * BobHeight * _bobWeight + _dip);
         }
 
         /// <summary>Sin primera persona (cámara libre, final) la cámara queda con el campo de visión de los ajustes.</summary>

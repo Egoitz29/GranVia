@@ -52,6 +52,9 @@ namespace GranVia.Gameplay
         private Spring _swayY;
         private Vector3 _lastEye;
         private bool _eyeKnown;
+        /// <summary>A partir de aquí (m/s, poco más que andando) ir más deprisa ya no inclina más el arma.</summary>
+        private const float MaxLagSpeed = 3f;
+
         private Spring _moveX; // Velocidad del jugador vista desde la cámara (m/s), suavizada.
         private Spring _moveY;
         private Spring _moveZ;
@@ -181,6 +184,7 @@ namespace GranVia.Gameplay
             }
 
             _dress = new PrestigeDress(this, _backwards == true);
+            arm.Claws.Hang(_root, false);
             return true;
         }
 
@@ -529,7 +533,8 @@ namespace GranVia.Gameplay
             float moveX = _moveX.Value;
             float moveY = _moveY.Value;
             float moveZ = _moveZ.Value;
-            Vector3 bob = _arm.Bob * 1.8f;
+            Vector3 step = _arm.Steps.Position;
+            Vector3 stepTurn = _arm.Steps.Angles;
             Vector3 lag = new Vector3(-moveX * 0.006f, -moveY * 0.004f, -moveZ * 0.005f);
 
             // Al sacarla entra girando desde abajo a la derecha.
@@ -537,12 +542,12 @@ namespace GranVia.Gameplay
 
             // El retroceso empuja hacia atrás y algo hacia abajo (la muñeca hace de bisagra) y levanta la boca.
             float back = _kickBack.Value;
-            position += bob + breath + lag
+            position += step + breath + lag
                         + new Vector3(-swayX * 0.005f + _kickYaw.Value * 0.0015f, swayY * 0.005f - back * 0.18f + _kickUp.Value * 0.0006f, -back)
                         + new Vector3(0.02f, -0.42f, -0.06f) * Mathf.Max(hidden, menu) + new Vector3(0.08f, 0f, 0f) * swing;
-            rotation = Quaternion.Euler(-_kickUp.Value + 38f * hidden + swayY * 1.1f + breathPitch + moveZ * 0.8f + bob.y * 60f,
-                           -swayX * 1.5f + _kickYaw.Value - 18f * swing,
-                           swayX * 1f + _kickRoll.Value + breathRoll - moveX * 2.2f + bob.x * 90f - 35f * swing) * rotation;
+            rotation = Quaternion.Euler(-_kickUp.Value + 38f * hidden + swayY * 1.1f + breathPitch + moveZ * 0.8f + stepTurn.x,
+                           -swayX * 1.5f + _kickYaw.Value + stepTurn.y - 18f * swing,
+                           swayX * 1f + _kickRoll.Value + breathRoll - moveX * 2.2f + stepTurn.z - 35f * swing) * rotation;
             holder.SetLocalPositionAndRotation(position, rotation);
         }
 
@@ -567,6 +572,7 @@ namespace GranVia.Gameplay
             _inHand.TryGetValue(_shown, out WeaponRig shown);
             bool handHidden = _shown != WeaponId.None || _wanted != WeaponId.None || IsThrowing;
             _arm.HandHidden = handHidden;
+            _arm.WeaponBusy = Lowering || _raise < 1f || IsSwinging || AnyBusy() || Mathf.Abs(_kickUp.Value) > 0.4f;
             _arm.HandOverride = handHidden ? shown?.Hand : null;
 
             shown?.Animate(deltaTime);
@@ -641,7 +647,10 @@ namespace GranVia.Gameplay
 
             _lastEye = eye.position;
             _eyeKnown = true;
-            local = Vector3.ClampMagnitude(local, 7f);
+            float fall = Mathf.Clamp(local.y, -7f, 7f);
+            local.y = 0f;
+            local = Vector3.ClampMagnitude(local, MaxLagSpeed);
+            local.y = fall;
             _moveX.Step(local.x, 45f, 0.5f, deltaTime);
             _moveY.Step(local.y, 45f, 0.5f, deltaTime);
             _moveZ.Step(local.z, 45f, 0.5f, deltaTime);
