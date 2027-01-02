@@ -815,7 +815,8 @@ def build_knife():
 
 # Como la pistola y el subfusil del juego (Flat Guns West): un arma de verdad, acero negro con detalles en gris, sin
 # adornos. Seis cañones que giran juntos (Minigun_Barrels, con su origen en el eje: el rig los hace girar sobre Y),
-# motor detrás, caja de munición en el costado derecho (Minigun_Mag, para la recarga) con su canal hasta el cajón,
+# motor detrás, alimentador en el costado derecho (un cajón inclinado, atornillado al arma, con la cinta a la vista) y, encajada en
+# él por debajo, la caja de munición (Minigun_Mag) con su asa: la cierra la palanca del alimentador (Minigun_Latch),
 # empuñadura con gatillo, asa arriba (ahí la lleva la derecha, a la cadera) y puño delantero para la izquierda. Debajo del motor y a la izquierda de la
 # caja no hay nada: por ahí van los antebrazos hacia los hombros.
 GUN_Z = 0.105        # Altura del eje de los cañones.
@@ -824,10 +825,151 @@ GUN_RING = 0.030     # Distancia de cada cañón al eje.
 GUN_LENGTH = 0.470   # Largo de los cañones.
 
 
+FEED_X = 0.112       # El costado de fuera del alimentador.
+MAG_X = 0.084        # El centro de la caja, y su costado de fuera.
+MAG_OUT = 0.114
+MAG_WAIST = 0.100    # Detrás es más estrecha: ahí va el asa, y caben los dedos.
+MAG_GRIP = (0.1580, 0.0720)  # La barra del asa de la caja (X, Y); va de pie.
+LATCH = (0.1175, 0.1600, 0.0820)  # El gozne de la palanca: se levanta, girando sobre X.
+LATCH_BAR = (0.1230, 0.1860, 0.0390)  # Su tirador: de qué X a qué X sale del costado, y su Y.
+
+
+def slab(part, points, start, end, material, bevel=0.0):
+    """Silueta vista de frente (X, Z), a lo largo de Y."""
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new((x, start, z)) for x, z in points])
+    moved = bmesh.ops.extrude_face_region(bm, geom=[face])
+    bmesh.ops.translate(bm, vec=(0, end - start, 0), verts=[v for v in moved["geom"] if isinstance(v, bmesh.types.BMVert)])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    part._bevel(bm, bevel, 1, 0.3)
+    return part._merge(bm, material)
+
+
+def loft(part, rows, material):
+    """Cuerpo macizo entre secciones, todas con los mismos puntos."""
+    bm = bmesh.new()
+    rows = [[bm.verts.new(p) for p in row] for row in rows]
+    for a, b in zip(rows, rows[1:]):
+        for s in range(len(a)):
+            bm.faces.new((a[s], a[(s + 1) % len(a)], b[(s + 1) % len(a)], b[s]))
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return part._merge(bm, material)
+
+
+def round_(part, x, y, z, length, radius=0.0050):
+    """Un cartucho tumbado hacia delante: culote, vaina, cuello y bala."""
+    part.lathe((x, y, z), (0, 1, 0), [(0, radius), (length * 0.05, radius), (length * 0.06, radius * 0.82), (length * 0.09, radius * 0.82), (length * 0.10, radius), (length * 0.62, radius), (length * 0.70, radius * 0.66)], "Brass", 7)
+    part.lathe((x, y + length * 0.68, z), (0, 1, 0), [(0, radius * 0.60), (length * 0.14, radius * 0.56), (length * 0.32, radius * 0.08)], "SteelWorn", 7)
+
+
+def build_feeder(part):
+    """El alimentador: nace del costado del cajón y tapa la boca de la caja, así que la caja no cuelga de nada."""
+    top, edge = (0.0420, 0.1380), (0.0880, 0.1240)
+    slab(part, [(0.0400, 0.0560), (FEED_X, 0.0560), (FEED_X, 0.0980), edge, top, (0.0400, 0.1380)], 0.0640, 0.1760, "Steel", 0.0022)
+    for y in (0.0640, 0.1700):  # Los dos zunchos que lo abrazan.
+        slab(part, [(0.0400, 0.0550), (FEED_X + 0.0016, 0.0550), (FEED_X + 0.0016, 0.0988), (edge[0] + 0.0008, edge[1] + 0.0018), (top[0], top[1] + 0.0018)], y - 0.0015, y + 0.0075, "SteelWorn", 0.0006)
+        for x, z in ((FEED_X + 0.0016, 0.0620), (FEED_X + 0.0016, 0.0930)):
+            part.lathe((x, y + 0.0030, z), (1, 0, 0), [(0, 0.0032), (0.0014, 0.0032), (0.0020, 0.0022)], "Steel", 6)
+    part.box(((0.0400 + FEED_X) / 2, 0.1200, 0.0552), (0.0620, 0.0960, 0.0016), "Hole", 0.0)  # La boca, debajo.
+    part.lathe((0.0455, 0.0780, 0.1395), (0, 1, 0), [(0, 0.0036), (0.0840, 0.0036)], "SteelWorn", 7)  # El gozne de la tapa.
+    # La tapa lleva una ranura por la que se ve pasar la cinta.
+    angle = math.degrees(math.atan2(edge[1] - top[1], edge[0] - top[0]))
+    along = Vector((edge[0] - top[0], 0, edge[1] - top[1])).normalized()
+    up = Vector((-along.z, 0, along.x))
+    def on(t, y, lift):
+        return tuple(Vector((top[0], y, top[1])) + along * t + up * lift)
+    part.box(on(0.0265, 0.1200, 0.0002), (0.0360, 0.0680, 0.0012), "Hole", 0.0, (0, -angle, 0))
+    for k in range(4):  # Sueltos: MinigunRig los hace entrar según se dispara. El cuarto espera debajo del borde.
+        x, _, z = on(0.0147 + 0.0118 * k, 0, -0.0010 if k < 3 else -0.0120)
+        belt = ToonPart(f"Minigun_Round{k + 1}", (x, 0.1200, z))
+        round_(belt, x, 0.0870, z, 0.0660, 0.0053)
+        belt.finish()
+    for t, y, size in ((0.0070, 0.1200, (0.0030, 0.0740, 0.0052)), (0.0460, 0.1200, (0.0030, 0.0740, 0.0052)), (0.0265, 0.0845, (0.0420, 0.0030, 0.0052)), (0.0265, 0.1555, (0.0420, 0.0030, 0.0052))):
+        part.box(on(t, y, 0.0014), size, "SteelWorn", 0.0006, (0, -angle, 0))
+    slope = math.degrees(math.atan2(0.0980 - edge[1], FEED_X - edge[0]))
+    for y in (0.0950, 0.1200, 0.1450):
+        part.box((0.1004, y, 0.1114), (0.0240, 0.0060, 0.0030), "Steel", 0.0008, (0, -slope, 0))
+    # La corredera por la que sube la caja, pegada al costado del arma.
+    part.box((0.0490, 0.1200, 0.0140), (0.0070, 0.1040, 0.0900), "Steel", 0.0016)
+    for y in (0.0760, 0.1640):
+        part.box((0.0530, y, 0.0120), (0.0040, 0.0080, 0.0860), "SteelWorn", 0.0008)
+    # El soporte del gozne de la palanca.
+    part.box((0.1130, LATCH[1], LATCH[2]), (0.0060, 0.0150, 0.0240), "SteelWorn", 0.0012)
+
+
+def build_latch():
+    latch = ToonPart("Minigun_Latch", LATCH)
+    x, y, z = LATCH
+    latch.lathe((x + 0.0015, y, z - 0.0100), (0, 0, 1), [(0, 0.0046), (0.0200, 0.0046)], "SteelWorn", 8)
+    latch.profile([(y - 0.0010, z - 0.0070), (y - 0.0010, z + 0.0070), (y - 0.0500, z + 0.0085), (y - 0.1120, z + 0.0055), (y - 0.1120, z - 0.0055), (y - 0.0500, z - 0.0085)], 0.0052, "Steel", 0.0014, x + 0.0015)
+    latch.box((x + 0.0044, y - 0.0320, z), (0.0016, 0.0300, 0.0060), "SteelWorn", 0.0004)
+    # El tirador: una barra que sale del costado, a la medida del puño, con su tope en la punta.
+    x0, x1, bar = LATCH_BAR
+    latch.lathe((x - 0.0010, bar, z), (1, 0, 0), [(0, 0.0100), (0.0050, 0.0100), (0.0065, 0.0080)], "Steel", 8)
+    latch.lathe((x0, bar, z), (1, 0, 0), [(0, 0.0066), (0.0030, 0.0076), (x1 - x0 - 0.0060, 0.0076), (x1 - x0 - 0.0050, 0.0066)], "Rubber", 8)
+    for k in range(3):
+        latch.lathe((x0 + 0.0130 + 0.0150 * k, bar, z), (1, 0, 0), [(0, 0.0082), (0.0026, 0.0082)], "Steel", 8)
+    latch.lathe((x1 - 0.0060, bar, z), (1, 0, 0), [(0, 0.0090), (0.0015, 0.0102), (0.0055, 0.0102), (0.0070, 0.0086)], "SteelWorn", 8)
+    latch.finish()
+
+
+def build_magazine():
+    mag = ToonPart("Minigun_Mag", (MAG_X, 0.120, 0.044))
+    width = 2 * (MAG_OUT - MAG_X)
+    # El cuerpo, con las esquinas comidas y el cuello que entra en el alimentador.
+    thin, waist = MAG_WAIST - 2 * MAG_X + MAG_OUT, (MAG_WAIST + 2 * MAG_X - MAG_OUT) / 2
+    mag.profile([(0.0520, 0.0530), (0.1800, 0.0530), (0.1800, -0.0780), (0.1700, -0.0850), (0.0760, -0.0850), (0.0460, -0.0560), (0.0460, 0.0440)], thin, "Steel", 0.0036, waist)
+    mag.profile([(0.1015, 0.0400), (0.1960, 0.0400), (0.1960, -0.0480), (0.1740, -0.0850), (0.1100, -0.0850), (0.1015, -0.0760)], width, "Steel", 0.0036, MAG_X)
+    mag.box((MAG_X - 0.0020, 0.1200, 0.0600), (0.0460, 0.0920, 0.0200), "SteelWorn", 0.0020)
+    # Cerco del borde, zócalo y dos nervios que lo rodean.
+    mag.profile([(0.0500, 0.0490), (0.1900, 0.0490), (0.1972, 0.0400), (0.1972, 0.0350), (0.0448, 0.0350), (0.0448, 0.0420)], width + 0.0030, "SteelWorn", 0.0008, MAG_X)
+    mag.profile([(0.0800, -0.0800), (0.1700, -0.0800), (0.1680, -0.0910), (0.0830, -0.0910)], thin - 0.0040, "SteelWorn", 0.0020, waist)
+    for y in (0.0600, 0.1850):
+        low = -0.0650 if y < 0.1 else -0.0630
+        mag.box((waist if y < 0.1 else MAG_X, y, (0.0350 + low) / 2), ((thin if y < 0.1 else width) + 0.0024, 0.0060, 0.0350 - low), "Steel", 0.0008)
+    # La ventana del costado, con los cartuchos apilados detrás.
+    z0, z1, y0, y1 = -0.0560, 0.0220, 0.1060, 0.1700
+    mag.box((MAG_OUT, (y0 + y1) / 2, (z0 + z1) / 2), (0.0010, y1 - y0, z1 - z0), "Hole", 0.0)
+    stack = []
+    for k in range(7):  # Sueltos, de abajo arriba: MinigunRig los quita según se gasta la caja.
+        level = ToonPart(f"Minigun_Stack{k + 1}", (MAG_OUT, (y0 + y1) / 2, z0 + 0.0060 + 0.0110 * k))
+        round_(level, MAG_OUT - 0.0012, y0 + 0.0020, z0 + 0.0060 + 0.0110 * k, 0.0600, 0.0050)
+        if k == 6:
+            for i in range(3):  # Los primeros de la cinta, asomando por el cuello: los últimos en irse.
+                round_(level, MAG_X - 0.0140 + 0.0110 * i, 0.0880, 0.0715, 0.0640, 0.0048)
+        stack.append(level.finish())
+    for y, z, size in (((y0 + y1) / 2, z1 + 0.0015, (0.0060, y1 - y0 + 0.0080, 0.0042)), ((y0 + y1) / 2, z0 - 0.0015, (0.0060, y1 - y0 + 0.0080, 0.0042)),
+                       (y0 - 0.0015, (z0 + z1) / 2, (0.0060, 0.0042, z1 - z0 + 0.0040)), (y1 + 0.0015, (z0 + z1) / 2, (0.0060, 0.0042, z1 - z0 + 0.0040))):
+        mag.box((MAG_OUT + 0.0008, y, z), size, "SteelWorn", 0.0008)
+    mag.box((MAG_OUT + 0.0036, (y0 + y1) / 2, (z0 + z1) / 2), (0.0030, 0.0040, z1 - z0), "Steel", 0.0)  # El travesaño que los sujeta.
+    for y, z in ((y0 - 0.0015, z0 - 0.0015), (y0 - 0.0015, z1 + 0.0015), (y1 + 0.0015, z0 - 0.0015), (y1 + 0.0015, z1 + 0.0015)):
+        mag.lathe((MAG_OUT + 0.0036, y, z), (1, 0, 0), [(0, 0.0026), (0.0010, 0.0026), (0.0016, 0.0016)], "Steel", 6)
+    # El asa: una barra de pie, separada lo justo para los dedos, con sus dos brazos atornillados a la caja.
+    x, y = MAG_GRIP
+    for z, way in ((-0.0600, -1), (0.0200, 1)):
+        mag.sweep([((MAG_WAIST - 0.0020, y + 0.0040, z), 0.0066), ((MAG_WAIST + 0.0400, y + 0.0030, z), 0.0060), ((x - 0.0040, y + 0.0010, z), 0.0060), ((x, y, z - way * 0.0050), 0.0060)], "Steel", 6)
+        mag.box((MAG_WAIST + 0.0010, y + 0.0040, z), (0.0040, 0.0200, 0.0190), "SteelWorn", 0.0012)
+    mag.lathe((x, y, -0.0560), (0, 0, 1), [(0, 0.0068), (0.0030, 0.0078), (0.0690, 0.0078), (0.0720, 0.0068)], "Rubber", 8)
+    for k in range(4):
+        mag.lathe((x, y, -0.0440 + 0.0150 * k), (0, 0, 1), [(0, 0.0084), (0.0030, 0.0084)], "Steel", 8)
+    can = mag.finish()
+    bpy.context.view_layer.update()
+    for level in stack:
+        level.parent = can
+        level.matrix_parent_inverse = can.matrix_world.inverted()
+
+
 def build_minigun():
     part = ToonPart("Minigun")
     # Cajón con los cantos achaflanados y paneles un poco salidos en los costados, con sus tornillos.
-    part.profile([(-0.060, 0.040), (0.236, 0.040), (0.250, 0.054), (0.250, 0.146), (0.240, 0.152), (-0.050, 0.152), (-0.060, 0.142)], 0.0860, "Steel", 0.0040)
+    part.profile([(-0.060, 0.040), (0.231, 0.040), (0.231, 0.152), (-0.050, 0.152), (-0.060, 0.142)], 0.0860, "Steel", 0.0040)
+    # El cuello: pasa de la sección del cajón a la del collar, que así no se cruzan.
+    square = [(0.043, 0.1149), (0.043, 0.148), (0.039, 0.152), (0.0099, 0.152), (-0.0099, 0.152), (-0.039, 0.152), (-0.043, 0.148), (-0.043, 0.1149),
+              (-0.043, 0.0951), (-0.043, 0.044), (-0.039, 0.040), (-0.0099, 0.040), (0.0099, 0.040), (0.039, 0.040), (0.043, 0.044), (0.043, 0.0951)]
+    circle = [(0.0505 * math.cos(math.radians(11.25 + 22.5 * k)), GUN_Z + 0.0505 * math.sin(math.radians(11.25 + 22.5 * k))) for k in range(16)]
+    loft(part, [[(x + (u - x) * t, y, z + (w - z) * t) for (x, z), (u, w) in zip(square, circle)] for y, t in ((0.2270, 0.0), (0.2490, 1.0))], "Steel")
     for way in (-1, 1):
         part.profile([(-0.040, 0.058), (0.110, 0.058), (0.122, 0.070), (0.122, 0.134), (-0.040, 0.134)], 0.0040, "Steel", 0.0010, way * 0.0440)
         part.profile([(0.140, 0.062), (0.226, 0.062), (0.226, 0.132), (0.140, 0.132)], 0.0040, "Steel", 0.0010, way * 0.0440)
@@ -841,8 +983,9 @@ def build_minigun():
     part.sweep([((0, 0.040, 0.160), 0.0085), ((0, 0.052, 0.200), 0.0085), ((0, 0.074, 0.214), 0.0085), ((0, 0.150, 0.214), 0.0085), ((0, 0.172, 0.200), 0.0085),
                 ((0, 0.184, 0.160), 0.0085)], "Steel", 6, 1.6)
     part.box((0, 0.112, 0.2160), (0.0170, 0.0700, 0.0080), "SteelWorn", 0.0010)  # Goma del asa.
-    # Collar delante, donde gira la cabeza de los cañones.
-    part.lathe((0, 0.236, GUN_Z), (0, 1, 0), [(0, 0.0520), (0.024, 0.0520), (0.026, 0.0480)], "Steel", 16)
+    # Collar delante, donde gira la cabeza de los cañones, con un aro gris donde acaba el cuello.
+    part.lathe((0, 0.248, GUN_Z), (0, 1, 0), [(0, 0.0500), (0.001, 0.0520), (0.012, 0.0520), (0.014, 0.0480)], "Steel", 16)
+    part.lathe((0, 0.2476, GUN_Z), (0, 1, 0), [(0, 0.0505), (0.0006, 0.0536), (0.0036, 0.0536), (0.0042, 0.0505)], "SteelWorn", 16)
     # Motor detrás: tambor con aletas y tapa gris, y un cable hasta el cajón por arriba.
     part.lathe((0, -0.058, GUN_Z), (0, -1, 0), [(0, 0.0420), (0.004, 0.0460), (0.100, 0.0460), (0.110, 0.0390), (0.118, 0.0240)], "Steel", 16)
     for y in (-0.074, -0.088, -0.102, -0.116, -0.130):
@@ -858,19 +1001,12 @@ def build_minigun():
             z = -0.010 - i * 0.012
             part.box((way * 0.0165, -0.020 + z * 0.12, z), (0.0020, 0.0280, 0.0040), "SteelWorn", 0.0)
     part.sweep([(p, 0.0050) for p in ((0, 0.018, 0.042), (0, 0.027, 0.020), (0, 0.042, 0.0105), (0, 0.068, 0.0130), (0, 0.083, 0.026), (0, 0.086, 0.044))], "Steel", 5, 1.3)
-    # Puño delantero bajo el morro.
-    part.profile([(0.222, 0.044), (0.276, 0.044), (0.270, 0.030), (0.228, 0.030)], 0.0300, "Steel", 0.0030)
+    # Puño delantero bajo el morro: su zócalo sube hasta el cuello y el collar.
+    part.profile([(0.222, 0.044), (0.236, 0.057), (0.259, 0.057), (0.276, 0.044), (0.270, 0.030), (0.228, 0.030)], 0.0300, "Steel", 0.0030)
     part.lathe((0, 0.252, 0.034), (0, -0.10, -1), [(0, 0.0150), (0.018, 0.0170), (0.090, 0.0160), (0.100, 0.0130)], "Steel", 10)
     for t in (0.030, 0.048, 0.066):
         part.lathe((0, 0.252 - 0.10 * t, 0.034 - t), (0, -0.10, -1), [(0, 0.0172), (0.004, 0.0172)], "SteelWorn", 10)
-    # Canal de la munición: de la caja al costado derecho del cajón, en tramos.
-    part.box((0.0470, 0.120, 0.098), (0.0080, 0.0560, 0.0360), "Steel", 0.0015)
-    chute = [(0.086, 0.044), (0.089, 0.060), (0.083, 0.076), (0.071, 0.089), (0.055, 0.097)]
-    for (x0, z0), (x1, z1) in zip(chute, chute[1:]):
-        angle = math.degrees(math.atan2(z1 - z0, x1 - x0))
-        length = math.hypot(x1 - x0, z1 - z0)
-        part.box(((x0 + x1) / 2, 0.120, (z0 + z1) / 2), (length + 0.003, 0.0500, 0.0130), "Steel", 0.0010, (0, -angle, 0))
-        part.box((x0, 0.120, z0), (0.0080, 0.0540, 0.0080), "SteelWorn", 0.0, (0, -angle, 0))
+    build_feeder(part)
     part.finish()
 
     trigger = ToonPart("Minigun_Trigger", (0, 0.046, 0.044))
@@ -892,18 +1028,8 @@ def build_minigun():
         barrels.box((0, y + width / 2, GUN_Z + 0.044), (0.0100, width * 0.7, 0.0060), "Steel", 0.0)  # Tornillo de la abrazadera.
     barrels.finish()
 
-    # Caja de munición en el costado derecho, con nervios y cierre.
-    mag = ToonPart("Minigun_Mag", (0.086, 0.120, 0.044))
-    mag.box((0.086, 0.120, -0.024), (0.0640, 0.1500, 0.1300), "Steel", 0.0050)
-    mag.box((0.086, 0.120, 0.039), (0.0680, 0.1540, 0.0080), "SteelWorn", 0.0015)  # Tapa.
-    for y in (0.068, 0.172):
-        mag.box((0.086, y, -0.024), (0.0680, 0.0080, 0.1240), "Steel", 0.0010)
-    for z in (-0.060, 0.010):
-        mag.box((0.1195, 0.120, z), (0.0030, 0.0900, 0.0070), "Steel", 0.0)
-    mag.box((0.1200, 0.120, -0.024), (0.0040, 0.0300, 0.0200), "SteelWorn", 0.0010)  # Cierre.
-    mag.box((0.1180, 0.104, -0.024), (0.0020, 0.0060, 0.0100), "Edge", 0.0)
-    mag.box((0.1180, 0.136, -0.024), (0.0020, 0.0060, 0.0100), "Edge", 0.0)
-    mag.finish()
+    build_latch()
+    build_magazine()
 
     # Se lleva a la cadera: la derecha agarra el asa de arriba desde la derecha (la palma contra la goma, los dedos por encima y
     # cerrados por la izquierda, el pulgar por detrás) y el antebrazo cae recto hacia la esquina de abajo a la derecha; la

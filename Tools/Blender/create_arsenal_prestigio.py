@@ -12,8 +12,10 @@ se mueve con la corredera, el cargador, el tambor o los cañones sin tocar ningu
 del arma (el agarre en el origen, +Y hacia delante, +Z arriba), con las medidas de create_arsenal_toon.py.
 La pistola y la metralleta son las de «Flat Guns West»: sus medidas salen de los FBX.
 
-Lo común a las ocho: hueso y latón, que en las de siempre solo tienen la guadaña y el báculo, y una brasa violeta
-(VioletGlow) en detalles pequeños. Lo demás cuenta lo que hace su habilidad.
+Lo común a las ocho: una figura de hueso metida en el acero, latón solo en los bordes y una brasa violeta (VioletGlow) que corre por
+surcos, de la figura a la boca o al filo. Lo demás cuenta lo que hace su habilidad. Para que parezcan del arma y no pegados encima, los
+adornos nacen de un asiento del mismo acero que la alarga, lo encajado lleva su rendija oscura (junta, vena) y nada cuelga. Y ninguno
+estorba: ni a las manos en sus tomas ni a lo que se mueve al lado.
 """
 
 import math
@@ -23,6 +25,7 @@ import sys
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import create_arsenal as arsenal  # noqa: E402
@@ -33,16 +36,11 @@ GLOW = "VioletGlow"    # Brasa violeta: late despacio (PrestigeDress).
 CORE = "VioletCore"    # El centro de lo que más brilla, casi blanco.
 DARK = "VioletSteel"   # Acero ahumado, entre negro y morado.
 
-# De lo que cuelga: el arriba de la pantalla y hacia dónde queda el ojo, en el espacio de cada arma en reposo.
-COLGAR = {
-    "Knife": ((-0.118, 0.530, 0.840), (-0.601, -0.597, 0.532)), "Pistol": ((0.035, 0.017, 0.999), (-0.339, -0.914, 0.221)),
-    "Smg": ((0.000, 0.026, 1.000), (-0.389, -0.892, 0.229)), "Chainsaw": ((0.134, 0.259, 0.957), (-0.585, -0.576, 0.571)),
-    "Scythe": ((-0.526, -0.831, 0.181), (0.321, -0.459, -0.828)), "Launcher": ((0.035, 0.035, 0.999), (-0.346, -0.892, 0.289)),
-    "Minigun": ((0.104, 0.052, 0.993), (-0.410, -0.792, 0.453)), "Plague": ((0.087, 0.000, 0.996), (-0.440, -0.889, 0.127)),
-}
-
 # Una gota, con la punta hacia arriba: la seña de Chaparrón.
 GOTA = [(0.0, 0.0125), (0.0036, 0.0050), (0.0060, -0.0010), (0.0052, -0.0060), (0.0, -0.0086), (-0.0052, -0.0060), (-0.0060, -0.0010), (-0.0036, 0.0050)]
+
+PROYECTO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+MODELOS = {"Pistol": "PistolToonAnim"}  # Los demás, <Arma>Toon.
 
 NUEVOS = {GLOW: (0.30, 0.14, 0.95), CORE: (0.85, 0.75, 1.0), DARK: (0.035, 0.022, 0.075)}
 
@@ -79,20 +77,6 @@ class Pieza(toon.ToonPart):
         for mesh in self.meshes[desde:]:
             mesh.transform(matriz)
         return self.derechas(desde, matriz)
-
-    def espejo(self, desde):
-        """Repite al otro lado (X) lo añadido desde «desde»."""
-        for mesh in list(self.meshes[desde:]):
-            bm = bmesh.new()
-            bm.from_mesh(mesh)
-            for v in bm.verts:
-                v.co.x = -v.co.x
-            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-            copia = bpy.data.meshes.new("pieza")
-            bm.to_mesh(copia)
-            bm.free()
-            self.meshes.append(copia)
-        return self
 
     def aro(self, centro, eje, radio, grueso, material, lados=12, alto=None):
         """Anillo de sección cuadrada: radio de fuera, grueso hacia dentro y alto a lo largo del eje."""
@@ -171,19 +155,36 @@ class Pieza(toon.ToonPart):
         bmesh.ops.triangulate(bm, faces=bm.faces)
         return self._merge(bm, material, matriz)
 
+    def junta(self, puntos, matriz, ancho=0.0009, alto=0.0005):
+        """La rendija oscura alrededor de lo que va encajado en el arma: sin ella parece pegado encima."""
+        return self.lamina(encoge(puntos, -ancho), alto, "Hole", matriz)
+
+    def vena(self, puntos, anchos, matriz, material=GLOW, labio=0.0008, alto=0.0010):
+        """Surco encendido: el canal, oscuro y algo más ancho, y la brasa dentro. Casi a ras: las manos pueden pasar por encima."""
+        self.tira(puntos, [ancho + 2 * labio for ancho in anchos], alto * 0.5, "Hole", matriz)
+        return self.tira(puntos, anchos, alto, material, matriz)
+
+    def funda(self, seccion, desde, hasta, material="Steel", crece=0.0, canto=0.0):
+        """Tramo macizo que sigue la sección del arma (x, z) de «desde» a «hasta» en Y, «crece» más gordo: lo que nace de ahí parece del arma."""
+        plano = Matrix(((1, 0, 0, 0), (0, 0, 1, desde), (0, 1, 0, 0), (0, 0, 0, 1)))
+        return self.lamina(encoge(seccion, -crece) if crece else seccion, hasta - desde, material, plano, canto)
+
+    def forja(self, filas, material="Steel"):
+        """Cuerpo macizo entre secciones, todas con los mismos puntos: sirve para alargar el arma con su propio acero."""
+        bm = bmesh.new()
+        filas = [[bm.verts.new(p) for p in fila] for fila in filas]
+        n = len(filas[0])
+        for a, b in zip(filas, filas[1:]):
+            for s in range(n):
+                bm.faces.new((a[s], a[(s + 1) % n], b[(s + 1) % n], b[s]))
+        bm.faces.new(filas[0])
+        bm.faces.new(filas[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        return self._merge(bm, material)
+
     def pincho(self, base, punta, radio, material="Brass", lados=5):
         base, punta = Vector(base), Vector(punta)
         return self.lathe(base, punta - base, [(0, radio), ((punta - base).length, 0.0002)], material, lados)
-
-    def cadena(self, puntos, grueso, material="Brass", ancho=0.60):
-        """Eslabones por una línea de puntos, uno por tramo, cada uno girado un cuarto de vuelta respecto al anterior."""
-        for i, (a, b) in enumerate(zip(puntos, puntos[1:])):
-            a, b = Vector(a), Vector(b)
-            base = (b - a).to_track_quat('Z', 'Y').to_matrix() @ Matrix.Rotation(math.radians(90 * (i % 2) + 25), 3, 'Z')
-            medio, largo = (a + b) / 2, (b - a).length / 2 + grueso * 0.9
-            aro = [(medio + base @ Vector((largo * ancho * math.sin(t), 0, largo * math.cos(t))), grueso) for t in ronda(6)]
-            self.sweep(aro, material, 4, closed=True)
-        return self
 
     def vertebra(self, sitio, eje, fuera, tamano, espina=1.0, alas=True, material="Bone"):
         """Vértebra: el cuerpo a lo largo de «eje», la espina hacia «fuera» y un ala a cada lado."""
@@ -197,73 +198,6 @@ class Pieza(toon.ToonPart):
             self.sweep([(c + lado * way * s * 0.30, s * 0.20), (c + lado * way * s * 0.86 + fuera * s * 0.18, s * 0.14), (c + lado * way * s * 1.22 + fuera * s * 0.02 - eje * s * 0.22, s * 0.02)], material, 4)
         return self
 
-    def mano(self, pie, sube, fuera, lado, tamano=1.0, garra=1.0, abre=1.0):
-        """
-        Mano de hueso que sale de «pie» hacia «sube»: antebrazo, palma, cuatro dedos que se cierran contra «fuera» y el pulgar hacia
-        «lado». Con garra y abre a 0, los dedos van rectos y juntos.
-        """
-        pie, sube, fuera, lado, t = Vector(pie), Vector(sube).normalized(), Vector(fuera).normalized(), Vector(lado).normalized(), tamano
-        muneca = pie + (fuera * 0.012 + sube * 0.036) * t
-        palma = muneca + (fuera * 0.003 + sube * 0.011) * t
-        self.sweep([(pie, 0.0046 * t), (pie.lerp(muneca, 0.5), 0.0032 * t), (muneca, 0.0044 * t)], "Bone", 5)
-        self.sweep([(muneca, 0.0040 * t), (palma - sube * 0.003 * t, 0.0066 * t), (palma + sube * 0.004 * t, 0.0062 * t)], "Bone", 5, 0.6)
-        for ancho, largo in ((-0.0066, 0.012), (-0.0024, 0.016), (0.0024, 0.016), (0.0066, 0.013)):
-            raiz = palma + (lado * ancho * 0.8 + sube * 0.003) * t
-            medio = raiz + (lado * ancho * 0.7 * abre + fuera * 0.004 * (0.4 + 0.6 * abre) + sube * largo * 0.62) * t
-            self.sweep([(raiz, 0.0022 * t), (medio, 0.0021 * t), (medio + (sube * largo * 0.46 - fuera * 0.0050 * garra) * t, 0.0005 * t)], "Bone", 4)
-        pulgar = palma + (lado * 0.0070 - sube * 0.002) * t
-        self.sweep([(pulgar, 0.0022 * t), (pulgar + (lado * (0.0025 + 0.0045 * abre) + sube * 0.0050) * t, 0.0018 * t), (pulgar + (lado * (0.0020 + 0.0055 * abre) + sube * 0.0115) * t, 0.0005 * t)], "Bone", 4)
-        return self
-
-    def voluta(self, centro, radio, desde, vueltas, ancho, grueso, material="Brass", matriz=None):
-        """Rizo de filigrana en el plano XY de «matriz»: nace a «radio» de «centro», en el ángulo «desde», y se enrosca hacia él."""
-        pasos = max(7, round(abs(vueltas) * 11))
-        camino, anchos = [], []
-        for k in range(pasos + 1):
-            t = k / pasos
-            a, r = math.radians(desde) + vueltas * 2 * math.pi * t, radio * (0.16 + 0.84 * (1 - t) ** 0.85)
-            camino.append((centro[0] + r * math.cos(a), centro[1] + r * math.sin(a)))
-            anchos.append(ancho * (1 - 0.50 * t))
-        return self.tira(camino, anchos, grueso, material, matriz)
-
-    def capucha(self, matriz, tamano, tela="VioletWrap", ribete="Brass"):
-        """Capucha de monje para una calavera que mira a +Y de «matriz»: abierta por delante, caída sobre los hombros y con el ribete de latón."""
-        # Alto, radio, hacia dónde se corre y cuánto se abre por delante (grados a cada lado).
-        filas = ((1.34, 0.05, -0.34, 4), (1.12, 0.46, -0.16, 30), (0.76, 0.80, -0.03, 47), (0.26, 0.96, 0.02, 52), (-0.30, 0.94, 0.02, 50), (-0.84, 0.98, 0.0, 40), (-1.22, 1.22, 0.0, 26))
-        columnas = 9
-        bm = bmesh.new()
-        capas = []
-        for grueso in (0.0, 0.10):
-            capa = []
-            for z, r, corre, abre in filas:
-                fila = []
-                for j in range(columnas):
-                    u = -1 + 2 * j / (columnas - 1)
-                    a = math.radians((180 - abre) * u)
-                    radio = max(r * (1 + 0.10 * abs(u) ** 3) - grueso, 0.01)
-                    fila.append(bm.verts.new((radio * 0.90 * math.sin(a), -radio * math.cos(a) + corre, z - grueso * 0.6)))
-                capa.append(fila)
-            capas.append(capa)
-        fuera, dentro = capas
-        n = len(filas)
-        for capa in capas:
-            for i in range(n - 1):
-                for j in range(columnas - 1):
-                    bm.faces.new((capa[i][j], capa[i][j + 1], capa[i + 1][j + 1], capa[i + 1][j]))
-        for i in range(n - 1):
-            for j in (0, columnas - 1):
-                bm.faces.new((fuera[i][j], fuera[i + 1][j], dentro[i + 1][j], dentro[i][j]))
-        for i in (0, n - 1):
-            for j in range(columnas - 1):
-                bm.faces.new((fuera[i][j], fuera[i][j + 1], dentro[i][j + 1], dentro[i][j]))
-        borde = [Vector(fuera[i][0].co) for i in range(n - 1, 0, -1)] + [Vector(fuera[i][columnas - 1].co) for i in range(1, n)]
-        bmesh.ops.triangulate(bm, faces=bm.faces)
-        final = matriz @ Matrix.Scale(tamano, 4)
-        self._merge(bm, tela, final)
-        desde = len(self.meshes)
-        self.sweep([(p, 0.075) for p in borde], ribete, 4)
-        return self.mover(desde, final)
-
     def pluma(self, raiz, punta, ancho, cara, material="Brass", grueso=0.0022, brasa=GLOW):
         """Pluma de metal de «raiz» a «punta», plana y mirando a «cara», con el raquis encendido."""
         raiz, punta, cara = Vector(raiz), Vector(punta), Vector(cara)
@@ -276,21 +210,6 @@ class Pieza(toon.ToonPart):
         if brasa:
             self.tira([(0, largo * 0.10), (0, largo * 0.50), (0, largo * 0.86)], [medio * 0.34, medio * 0.26, medio * 0.06], grueso + 0.0014, brasa, plano @ Matrix.Translation((0, 0, -0.0007)))
         return self
-
-    def vela(self, pie, alto, radio, gotas=2):
-        """Cirio: platillo de latón, cera chorreada y el pabilo. La llama va aparte, para que tiemble. Devuelve dónde nace."""
-        pie = Vector(pie)
-        self.lathe(pie, (0, 0, 1), [(0, radio * 1.1), (radio * 0.35, radio * 1.75), (radio * 0.75, radio * 1.75), (radio * 0.80, radio * 1.1)], "Brass", 7)
-        self.lathe(pie + Vector((0, 0, radio * 0.4)), (0, 0, 1), [(0, radio), (alto * 0.86, radio * 0.90), (alto, radio * 0.98), (alto - radio * 0.3, radio * 0.62)], "Bone", 7)
-        for k in range(gotas):
-            a = math.radians(200 + 95 * k)
-            borde = pie + Vector((radio * 0.88 * math.cos(a), radio * 0.88 * math.sin(a), alto + radio * 0.3))
-            self.sweep([(borde, radio * 0.30), (borde - Vector((0, 0, alto * (0.30 + 0.16 * k))), radio * 0.24), (borde - Vector((0, 0, alto * (0.40 + 0.18 * k))), radio * 0.34), (borde - Vector((0, 0, alto * (0.46 + 0.18 * k))), radio * 0.05)], "Bone", 4)
-        return pie + Vector((0, 0, alto + radio * 0.3))
-
-    def llama(self, pie, alto, material=GLOW, dobla=(0, 0, 0)):
-        pie, dobla = Vector(pie), Vector(dobla)
-        return self.sweep([(pie, alto * 0.10), (pie + Vector((0, 0, alto * 0.24)), alto * 0.20), (pie + Vector((0, 0, alto * 0.55)) + dobla * alto * 0.3, alto * 0.13), (pie + Vector((0, 0, alto)) + dobla * alto, alto * 0.006)], material, 5)
 
     def calavera(self, matriz, tamano, abre=0.0, ojos=GLOW, garganta=None, brillo=1.0, detalle=2, hueso="Bone"):
         """
@@ -371,17 +290,6 @@ def ojiva(ancho, alto):
     return [(-ancho / 2, 0), (ancho / 2, 0)] + arco + [(-a, b) for a, b in reversed(arco[:-1])]
 
 
-def percha(arma, pivote):
-    """
-    Marco de un colgante de «arma» en su sitio: el arriba de la pantalla es su +Y y mira al jugador por su +Z. Se modela colgando hacia
-    -Y y PrestigeDress.cs lo balancea desde ahí (las piezas «Cuelga...»).
-    """
-    arriba, ojo = (Vector(v) for v in COLGAR[arma])
-    arriba.normalize()
-    ojo = (ojo - arriba * ojo.dot(arriba)).normalized()
-    return Matrix.Translation(pivote) @ Matrix((arriba.cross(ojo), arriba, ojo)).transposed().to_4x4()
-
-
 def hoja_sombra(ancho, largo, curva, pua=True):
     """Silueta de una hoja de sombra: a lo largo de +b, con la punta echada hacia +a y una púa en ese lado."""
     def medio(t, w):
@@ -394,388 +302,533 @@ def hoja_sombra(ancho, largo, curva, pua=True):
     return izquierda + [(curva * largo, largo)] + derecha[::-1]
 
 
+def escala(puntos, a, b, sube=0.0):
+    return [(p * a, q * b + sube) for p, q in puntos]
+
+
+def costado_x(punto, lado):
+    """Como «costado», para lo que se ve desde los lados de la guadaña: su X es +X, su Y es arriba y su +Z sale hacia «lado» en Y."""
+    return Matrix(((1, 0, 0, punto[0]), (0, 0, lado, punto[1]), (0, 1, 0, punto[2]), (0, 0, 0, 1)))
+
+
 # --------------------------------------------------------------------------- lanzagranadas: la séptima trompeta
 
 def lanzagranadas():
     """
-    La séptima trompeta: la campana, ahora con siete nervios de hueso acabados en púa y sus siete piedras, el tubo en su vuelta y los
-    tres pistones, que se hunden al disparar. Encima del cajón, la calavera alada de las lápidas; en el costado, el agujero
-    negro que abre cada granada, con su disco, que sobresale, y los siete sellos alrededor, que se van encendiendo.
+    La séptima trompeta: la calavera alada, sentada en la tapa del cajón, sopla; su aliento corre por un surco hasta los tres pistones, que
+    van sobre el cañón y se hunden al disparar, y sale por la campana, de acero con el labio de latón y sus siete piedras. En el costado, el
+    agujero negro que abre cada granada: un ojo de buey recto, entre los cuatro tornillos de la chapa, del que salen la bola y su anillo. En
+    el marco, los siete sellos, que se van encendiendo.
     """
     eje = toon.BORE_Z
     campana = Pieza("Launcher", "Campana")
     # Larga y abierta poco a poco: el jugador la ve por detrás, y corta parecía un plato.
     perfil = [(0.000, 0.0318), (0.006, 0.0372), (0.014, 0.0372), (0.019, 0.0338), (0.040, 0.0352), (0.058, 0.0388), (0.074, 0.0448), (0.087, 0.0528), (0.097, 0.0622), (0.103, 0.0700),
-              (0.1065, 0.0745), (0.1105, 0.0745), (0.1120, 0.0712), (0.101, 0.0600), (0.085, 0.0460), (0.068, 0.0365), (0.052, 0.0335)]
-    campana.lathe((0, 0.484, eje), (0, 1, 0), perfil, "Brass", 14)
-    campana.aro((0, 0.484 + 0.0745, eje), (0, 1, 0), 0.0480, 0.0050, DARK, 14, 0.0040)
-    campana.aro((0, 0.484 + 0.0290, eje), (0, 1, 0), 0.0368, 0.0040, GLOW, 14, 0.0040)
+              (0.1065, 0.0735), (0.1085, 0.0730), (0.101, 0.0600), (0.085, 0.0460), (0.068, 0.0365), (0.052, 0.0335)]
+    campana.lathe((0, 0.484, eje), (0, 1, 0), perfil, "Steel", 14)
+    campana.lathe((0, 0.484, eje), (0, 1, 0), [(0.1015, 0.0690), (0.1030, 0.0716), (0.1065, 0.0752), (0.1100, 0.0752), (0.1112, 0.0728), (0.1085, 0.0700)], "Brass", 14)
+    campana.lathe((0, 0.484, eje), (0, 1, 0), [(0.0055, 0.0374), (0.0070, 0.0384), (0.0130, 0.0384), (0.0145, 0.0374)], "Brass", 14)
+    campana.aro((0, 0.484 + 0.0260, eje), (0, 1, 0), 0.0352, 0.0030, GLOW, 14, 0.0040)
     campana.lathe((0, 0.5355, eje), (0, 1, 0), [(0, 0.0325), (0.0015, 0.0325)], GLOW, 14)
     campana.lathe((0, 0.5370, eje), (0, 1, 0), [(0, 0.0262), (0.0012, 0.0262)], "Hole", 12)
     for k, a in enumerate(ronda(7, 90)):
         mayor = k == 0
         radial = Vector((math.cos(a), 0, math.sin(a)))
-        punto = Vector((0, 0.484 + 0.0915, eje)) + radial * 0.0570
+        punto = Vector((0, 0.484 + 0.0915, eje)) + radial * 0.0556
         fuera = Vector((math.cos(a), -0.94, math.sin(a))).normalized()
-        gema = 0.0125 if mayor else 0.0084
-        campana.lathe(punto - fuera * 0.002, fuera, [(0, gema * 1.30), (0.0046, gema * 1.14)], "Brass", 6)
+        gema = 0.0112 if mayor else 0.0082
+        campana.lathe(punto - fuera * 0.0020, fuera, [(0, gema * 1.42), (0.0034, gema * 1.42), (0.0044, gema * 1.28)], "SteelWorn", 7)
+        campana.lathe(punto - fuera * 0.0020, fuera, [(0, gema * 1.22), (0.0050, gema * 1.22), (0.0054, gema * 1.10)], "Brass", 7)
         desde = len(campana.meshes)
-        campana.gem((0, 0, 0.003), (gema, gema, 0.0090 if mayor else 0.0070), CORE if mayor else GLOW)
+        campana.gem((0, 0, 0.0022), (gema, gema, 0.0058), CORE if mayor else GLOW)
         campana.mover(desde, Matrix.Translation(punto) @ hacia(fuera, math.degrees(a)))
-        # Entre piedra y piedra, un nervio de hueso que se aferra a la campana y asoma por el borde.
+        # Entre piedra y piedra, un nervio del mismo acero, con su hilo de luz al pie.
         b = a + math.pi / 7
         radial = Vector((math.cos(b), 0, math.sin(b)))
         def nervio(y, r):
             return Vector((0, 0.484 + y, eje)) + radial * r
-        campana.cuerno([(nervio(0.0220, 0.0350), 0.0042), (nervio(0.0560, 0.0412), 0.0048), (nervio(0.0860, 0.0560), 0.0050), (nervio(0.1010, 0.0740), 0.0044), (nervio(0.0900, 0.0850), 0.0005)])
+        campana.sweep([(nervio(0.0180, 0.0335), 0.0036), (nervio(0.0560, 0.0392), 0.0040), (nervio(0.0850, 0.0530), 0.0042), (nervio(0.1000, 0.0682), 0.0030)], "SteelWorn", 5)
+    # El punto de mira sube dentro de una aleta que nace de la campana.
+    campana.forja([[Vector((x, y, z)) for y, z in ((0.4900, 0.1600), (0.5340, 0.1620), (0.5250, 0.1780), (0.5190, 0.1800), (0.5060, 0.1790))] for x in (-0.0040, 0.0040)])
 
-    # El tubo da la vuelta por el costado izquierdo, por encima de la mano, y los pistones lo cruzan.
+    # Los pistones: un bloque de acero a caballo del cañón, con tres troneras encendidas a cada lado, y los tubos que le traen y le llevan el aire.
     tubo = Pieza("Launcher", "Tubo")
-    x, bajo, alto_, atras, delante = -0.0440, 0.1030, 0.1430, 0.2900, 0.4560
-    radio = (alto_ - bajo) / 2
-    vuelta = []
-    for k in range(5):
-        a = -math.pi / 2 + math.pi * k / 4
-        vuelta.append(((x, delante + radio * math.cos(a), bajo + radio + radio * math.sin(a)), 0.0064))
-    for k in range(5):
-        a = math.pi / 2 + math.pi * k / 4
-        vuelta.append(((x, atras + radio * math.cos(a), bajo + radio + radio * math.sin(a)), 0.0064))
-    tubo.sweep(vuelta, "Brass", 6, closed=True)
-    tubo.sweep([((x, delante - 0.004, alto_), 0.0064), ((-0.034, delante + 0.026, alto_ - 0.004), 0.0068), ((-0.024, delante + 0.046, eje), 0.0074)], "Brass", 6)
-    for y in (0.306, 0.436):  # Abrazaderas al cañón.
-        tubo.sweep([((-0.022, y, eje - 0.006), 0.0036), ((x, y, bajo + radio), 0.0036)], "Brass", 5)
-        for z in (bajo, alto_):
-            tubo.lathe((x, y - 0.0040, z), (0, 1, 0), [(0, 0.0070), (0.0010, 0.0084), (0.0070, 0.0084), (0.0080, 0.0070)], GLOW, 7)
-    for y in (0.338, 0.371, 0.404):
-        tubo.lathe((x - 0.0010, y, 0.0860), (0, 0, 1), [(0, 0.0040), (0.002, 0.0078), (0.006, 0.0116), (0.068, 0.0116), (0.069, 0.0134), (0.076, 0.0134), (0.078, 0.0094)], "Brass", 8)
-        for z in (0.0980, 0.1360):
-            tubo.lathe((x - 0.0010, y, z), (0, 0, 1), [(0, 0.0127), (0.005, 0.0127)], DARK, 8)
-        for z in (0.1100, 0.1205):  # Troneras: se ve la tinta.
-            tubo.lamina(ojiva(0.0084, 0.0094), 0.0030, GLOW, costado(x - 0.0106, y, z, -1))
+    def bloque(y, medio, techo):
+        return [Vector((x, y, z)) for x, z in ((-medio, 0.1420), (-medio, techo - 0.0050), (-medio + 0.0040, techo), (medio - 0.0040, techo), (medio, techo - 0.0050), (medio, 0.1420))]
+    tubo.forja([bloque(0.3160, 0.0130, 0.1680), bloque(0.3220, 0.0160, 0.1735), bloque(0.4280, 0.0160, 0.1735), bloque(0.4340, 0.0130, 0.1680)])
+    tubo.forja([bloque(y, 0.0163 + s, 0.1738 + s) for y, s in ((0.3235, 0), (0.3240, 0.0006), (0.3262, 0.0006), (0.3267, 0))], "Brass")
+    tubo.forja([bloque(y, 0.0163 + s, 0.1738 + s) for y, s in ((0.4233, 0), (0.4238, 0.0006), (0.4260, 0.0006), (0.4265, 0))], "Brass")
+    valvulas = (0.3420, 0.3750, 0.4080)
+    for y in valvulas:
+        tubo.lathe((0, y, 0.1715), (0, 0, 1), [(0, 0.0128), (0.0026, 0.0128), (0.0036, 0.0112), (0.0100, 0.0112), (0.0112, 0.0100), (0.0112, 0.0056), (0.0060, 0.0056)], "SteelWorn", 10)
+        tubo.lathe((0, y, 0.1785), (0, 0, 1), [(0, 0.0113), (0.0006, 0.0119), (0.0024, 0.0119), (0.0030, 0.0113)], "Brass", 10)
+        for lado in (-1, 1):
+            cara = costado(lado * 0.0160, y, 0.1528, lado)
+            hueco = ojiva(0.0150, 0.0142)
+            tubo.junta(hueco, cara, 0.0010, 0.0005)
+            tubo.lamina(hueco, 0.0010, GLOW, cara)
+            tubo.lamina([(-0.0007, 0), (0.0007, 0), (0.0007, 0.0120), (-0.0007, 0.0120)], 0.0015, "Steel", cara)
+    for lado in (-1, 1):
+        for a, b in ((0.2440, 0.3190), (0.4310, 0.4900)):
+            tubo.sweep([((lado * 0.0066, a, 0.1630 if a < 0.3 else 0.1672), 0.0042), ((lado * 0.0066, a + 0.0100, 0.1672), 0.0042), ((lado * 0.0066, b, 0.1672), 0.0042)], "Brass", 7)
+            for y in (a + 0.0200, b - 0.0140):
+                tubo.lathe((lado * 0.0066, y, 0.1672), (0, 1, 0), [(0, 0.0044), (0.0008, 0.0053), (0.0044, 0.0053), (0.0052, 0.0044)], "Steel", 7)
+    for i, y in enumerate(valvulas):
+        piston = Pieza("Launcher", f"Piston{i + 1}", (0, y, 0.1800))
+        piston.lathe((0, y, 0.1740), (0, 0, 1), [(0, 0.0042), (0.0190, 0.0042)], "SteelWorn", 7)
+        piston.lathe((0, y, 0.1922), (0, 0, 1), [(0, 0.0070), (0.0014, 0.0096), (0.0042, 0.0096), (0.0050, 0.0088)], "Brass", 10)
+        piston.lathe((0, y, 0.1966), (0, 0, 1), [(0, 0.0080), (0.0014, 0.0076)], GLOW, 10)
 
-    for i, y in enumerate((0.338, 0.371, 0.404)):
-        piston = Pieza("Launcher", f"Piston{i + 1}", (x - 0.0010, y, 0.1640))
-        piston.lathe((x - 0.0010, y, 0.1560), (0, 0, 1), [(0, 0.0042), (0.024, 0.0042)], "SteelWorn", 6)
-        piston.lathe((x - 0.0010, y, 0.1785), (0, 0, 1), [(0, 0.0088), (0.0025, 0.0120), (0.0055, 0.0120)], "Brass", 8)
-        piston.lathe((x - 0.0010, y, 0.1835), (0, 0, 1), [(0, 0.0096), (0.0040, 0.0074)], GLOW, 8)
-
-    # El agujero negro del cajón: un ojo de buey de latón con la bola negra, su remolino y el disco, que sobresale hacia el jugador.
-    y, z, cara = 0.0130, 0.1010, -0.0290
-    marco = Pieza("Launcher", "Marco")
-    marco.lathe((-0.0250, y, z), (-1, 0, 0), [(0, 0.0445), (0.0070, 0.0445), (0.0095, 0.0425), (0.0095, 0.0335), (0.0060, 0.0325), (0.0055, 0.0)], "Brass", 18)
-    marco.lathe((-0.0300, y, z), (-1, 0, 0), [(0, 0.0326), (0.0014, 0.0326)], "Hole", 14)
-    sellos = ronda(7, 90)
-    for k, a in enumerate(sellos):
-        sitio = Vector((-0.0335, y + 0.0386 * math.cos(a), z + 0.0386 * math.sin(a)))
-        marco.lathe(sitio, (-1, 0, 0), [(0, 0.0052), (0.0024, 0.0052), (0.0025, 0.0036), (0.0012, 0.0036)], DARK, 8)
-        sello = Pieza("Launcher", f"Sello{k + 1}", tuple(sitio - Vector((0.0016, 0, 0))))
-        sello.gem(tuple(sitio - Vector((0.0016, 0, 0))), (0.0040, 0.0042, 0.0042), CORE if k == 0 else GLOW)
-        b = a + math.pi / 7
-        punta = Vector((-0.0290, y + 0.0530 * math.cos(b), z + 0.0530 * math.sin(b)))
-        marco.pincho(Vector((-0.0295, y + 0.0430 * math.cos(b), z + 0.0430 * math.sin(b))), punta, 0.0046, "Brass", 4)
-    remolino = Pieza("Launcher", "Remolino", (-0.0320, y, z))
-    plano = costado(-0.0316, y, z)
-    for a in ronda(3):
-        camino, anchos = [], []
-        for k in range(11):
-            t = k / 10
-            r = 0.0145 + 0.0165 * t
-            b = a + t * math.radians(230)
+    # El agujero negro: un ojo de buey recto, encajado en la tapa del costado entre sus cuatro tornillos. De dentro sale la bola, con su
+    # anillo alrededor como el de Saturno: media vuelta por fuera y la otra media por dentro del cajón.
+    oy, oz, chapa = -0.0125, 0.1010, -0.0280
+    boca, sale = Vector((chapa, oy, oz)), Vector((-1, 0, 0))
+    ojo = costado(chapa, oy, oz)
+    marco = Pieza("Launcher", "Marco", tuple(boca))
+    marco.lathe(boca, sale, [(-0.0010, 0.0368), (0.0024, 0.0368), (0.0043, 0.0350), (0.0048, 0.0322), (0.0048, 0.0296), (-0.0010, 0.0294)], "Steel", 24)
+    marco.lathe(boca, sale, [(-0.0010, 0.0304), (0.0052, 0.0304), (0.0058, 0.0298), (0.0058, 0.0289), (-0.0010, 0.0284)], "Brass", 24)
+    marco.aro(boca + sale * 0.0014, sale, 0.0290, 0.0008, "Hole", 24, 0.0030)
+    for k, a in enumerate(ronda(7, 180 - 360 / 14)):  # Por detrás, entre el primero y el segundo, entra el anillo.
+        sitio = boca + sale * 0.0047 + Vector((0, 0.0334 * math.cos(a), 0.0334 * math.sin(a)))
+        marco.lathe(sitio - sale * 0.0010, sale, [(0, 0.0030), (0.0014, 0.0030)], "Hole", 8)
+        sello = Pieza("Launcher", f"Sello{k + 1}", tuple(sitio))
+        desde = len(sello.meshes)
+        sello.gem((0, 0, 0), (0.0022, 0.0022, 0.0018), CORE if k == 0 else GLOW)
+        sello.mover(desde, Matrix.Translation(sitio) @ hacia(sale))
+    remolino = Pieza("Launcher", "Remolino", tuple(boca))
+    plano = ojo @ Matrix.Translation((0, 0, 0.0008))
+    for a in ronda(4):
+        camino = []
+        for k in range(15):
+            s = k / 14
+            r, b = 0.0150 + 0.0128 * s ** 1.15, a + s * math.radians(165)
             camino.append((r * math.cos(b), r * math.sin(b)))
-            anchos.append(0.0070 * (1 - t) ** 0.8 + 0.0010)
-        remolino.tira(camino, anchos, 0.0016, GLOW, plano)
-    remolino.aro((-0.0328, y, z), (1, 0, 0), 0.0162, 0.0030, CORE, 12, 0.0026)
-    bola = Pieza("Launcher", "Bola", (-0.0340, y, z))
-    bola.lathe((-0.0310, y, z), (-1, 0, 0), [(0, 0.0138), (0.0050, 0.0132), (0.0100, 0.0100), (0.0135, 0.0052), (0.0146, 0.0)], "Hole", 10)
-    inclina = Vector((0.30, -0.16, 1)).normalized()
-    centro = Vector((-0.0350, y, z))
-    disco = Pieza("Launcher", "Disco", tuple(centro))
-    base = Matrix.Translation(centro) @ hacia(inclina)
-    for desde_, hasta, r, ancho, material in ((0, 74, 0.0250, 0.0056, GLOW), (92, 150, 0.0240, 0.0040, GLOW), (166, 262, 0.0255, 0.0062, GLOW), (280, 344, 0.0244, 0.0044, GLOW), (20, 58, 0.0212, 0.0018, CORE), (186, 244, 0.0214, 0.0018, CORE), (110, 142, 0.0300, 0.0014, CORE), (300, 340, 0.0304, 0.0014, CORE)):
-        pasos = max(3, (hasta - desde_) // 14)
-        arco = [math.radians(desde_ + (hasta - desde_) * i / pasos) for i in range(pasos + 1)]
-        disco.tira([(r * math.cos(b), r * math.sin(b)) for b in arco], [ancho * math.sin(math.pi * (0.12 + 0.76 * i / pasos)) for i in range(pasos + 1)], 0.0018, material, base @ Matrix.Translation((0, 0, -0.0009)))
+        remolino.tira(camino, [0.0042 * (1 - k / 14) ** 0.9 + 0.0005 for k in range(15)], 0.0007, GLOW, plano)
+    remolino.aro(boca + sale * 0.0013, sale, 0.0160, 0.0022, CORE, 20, 0.0014)
+    bola = Pieza("Launcher", "Bola", tuple(boca + sale * 0.0008))
+    bola.lathe(boca + sale * 0.0004, sale, [(0, 0.0126), (0.0034, 0.0122), (0.0066, 0.0109), (0.0094, 0.0086), (0.0114, 0.0058), (0.0124, 0.0030), (0.0127, 0.0)], "Hole", 16)
+    eje_ = Vector((-0.06, -0.16, 1)).normalized()  # Caído hacia fuera y hacia el jugador, que lo ve por arriba.
+    disco = Pieza("Launcher", "Disco", tuple(boca + sale * 0.0008))
+    base = Matrix.Translation(boca + sale * 0.0008) @ hacia(eje_)
+    def arco(desde_, hasta, r, ancho, grueso, material, punta=0.0):
+        pasos = max(4, round((hasta - desde_) / 9))
+        angulos = [math.radians(desde_ + (hasta - desde_) * i / pasos) for i in range(pasos + 1)]
+        anchos = [ancho * (punta + (1 - punta) * math.sin(math.pi * i / pasos) ** 0.6) + 0.0002 for i in range(pasos + 1)]
+        disco.tira([(r * math.cos(b), r * math.sin(b)) for b in angulos], anchos, grueso, material, base @ Matrix.Translation((0, 0, -grueso / 2)))
+    disco.aro((0, 0, 0), (0, 0, 1), 0.0232, 0.0046, GLOW, 40, 0.0011)
+    disco.mover(len(disco.meshes) - 1, base)
+    disco.aro((0, 0, 0), (0, 0, 1), 0.0180, 0.0010, CORE, 40, 0.0013)
+    disco.mover(len(disco.meshes) - 1, base)
+    for a in (0, 120, 240):
+        arco(a + 8, a + 104, 0.0252, 0.0026, 0.0009, GLOW)
+        arco(a + 40, a + 88, 0.0212, 0.0012, 0.0016, CORE)
 
-    # Encima del cajón, la calavera alada mirando al jugador, con las plumas de latón.
+    # La calavera alada asoma de una capucha de acero que nace del puente de arriba; las alas, de chapa, salen de una bisagra en el canto.
     angel = Pieza("Launcher", "Angel")
-    cabeza = Vector((0, -0.0380, 0.1830))
-    angel.lathe((0, -0.0360, 0.1590), (0, 0, 1), [(0, 0.0180), (0.0040, 0.0190), (0.0070, 0.0150), (0.0110, 0.0100)], "Brass", 8)
-    sitio = en(cabeza, ('Z', 172), ('X', 12))
-    angel.calavera(sitio, 0.0205, 0.30, GLOW, GLOW, 1.4)
+    def silla(z_, medio, atras, delante):
+        c = medio * 0.34
+        return [Vector((x, y_, z_)) for x, y_ in ((-medio, atras + c), (-medio, delante - c), (-medio + c, delante), (medio - c, delante), (medio, delante - c), (medio, atras + c), (medio - c, atras), (-medio + c, atras))]
+    angel.forja([silla(0.1540, 0.0212, -0.0790, 0.0040), silla(0.1630, 0.0208, -0.0770, 0.0020), silla(0.1664, 0.0180, -0.0700, -0.0040)])
+    angel.forja([silla(0.1606, 0.0214, -0.0782, 0.0032), silla(0.1612, 0.0219, -0.0787, 0.0037), silla(0.1624, 0.0219, -0.0786, 0.0036), silla(0.1630, 0.0213, -0.0779, 0.0029)], "Brass")
+    def arco_(y_, medio, techo, suelo=0.1600, crece=0.0):
+        puntos = [(-medio - crece, suelo), (-medio - crece, suelo + (techo - suelo) * 0.48)]
+        for k in range(1, 6):
+            a = math.pi - math.pi * k / 6
+            puntos.append(((medio + crece) * math.cos(a), suelo + (techo - suelo) * 0.48 + ((techo - suelo) * 0.52 + crece) * math.sin(a) ** 0.8))
+        return [Vector((x, y_, z_)) for x, z_ in puntos + [(medio + crece, suelo + (techo - suelo) * 0.48), (medio + crece, suelo)]]
+    capucha_ = ((0.0560, 0.0070, 0.1632), (0.0300, 0.0110, 0.1700), (0.0060, 0.0150, 0.1840), (-0.0140, 0.0186, 0.1975), (-0.0290, 0.0204, 0.2050))
+    angel.forja([arco_(*fila) for fila in capucha_])
+    angel.forja([arco_(y_, 0.0205, 0.2051, crece=c) for y_, c in ((-0.0262, 0.0), (-0.0268, 0.0011), (-0.0292, 0.0011), (-0.0298, 0.0))], "Brass")
+    angel.forja([arco_(-0.0290, 0.0192, 0.2036), arco_(-0.0302, 0.0188, 0.2032)], "Hole")
+    for (y0, w0, z0), (y1, w1, z1) in zip(capucha_, capucha_[1:]):  # El aliento baja por el lomo de la capucha.
+        for lado in (-1, 1):  # Y dos costillas a cada lado.
+            if y0 < 0.05:
+                m = 0.45
+                a_, b_ = arco_(y0 + (y1 - y0) * m, w0 + (w1 - w0) * m, z0 + (z1 - z0) * m), None
+                puntos = a_[1:4] if lado < 0 else a_[-2:-5:-1]
+                angel.sweep([(p + Vector((lado * 0.0004, 0, 0.0002)), r) for p, r in zip(puntos, (0.0006, 0.0016, 0.0009))], "SteelWorn", 5)
+    def cinta(medio, sube):
+        return [[Vector((x, y_, z_ + h)) for x, h in ((-medio, sube), (medio, sube), (medio, -0.0020), (-medio, -0.0020))] for y_, z_ in [(0.0640, 0.1620)] + [(y_, z_) for y_, _, z_ in capucha_]]
+    angel.forja(cinta(0.0032, 0.0006), "Hole")
+    angel.forja(cinta(0.0022, 0.0011), GLOW)
+    sitio = en((0, -0.0420, 0.1845), ('Z', 174), ('X', 10))
+    angel.calavera(sitio, 0.0230, 0.30, GLOW, GLOW, 1.4)
     desde = len(angel.meshes)
-    angel.aro((0, -0.0060, 0.0290), (0, 0.35, 1), 0.0180, 0.0026, "Brass", 12, 0.0026)  # El nimbo.
-    angel.gem((0, 0.0130, 0.0105), (0.0024, 0.0020, 0.0036), CORE)
+    angel.gem((0, 0.0147, 0.0118), (0.0026, 0.0021, 0.0038), CORE)
     angel.mover(desde, sitio)
+    borde = arco_(-0.0270, 0.0205, 0.2051)
+    for k, largo in ((2, 0.0125), (3, 0.0165), (4, 0.0200), (5, 0.0165), (6, 0.0125)):  # La corona sale del borde de la capucha.
+        fuera = Vector((borde[k].x, 0, borde[k].z - 0.1830)).normalized()
+        angel.esquirla(borde[k] - fuera * 0.0012, borde[k] + (fuera + Vector((0, 0.42, 0))).normalized() * largo, 0.0034, GLOW, 5, 0.36)
     for lado in (-1, 1):
-        ala = Pieza("Launcher", "AlaIzquierda" if lado < 0 else "AlaDerecha", (lado * 0.0100, -0.0340, 0.1770))
-        def q(x, y, z):
-            return Vector((lado * x, y, z))
+        def q(x, y_, z_):
+            return Vector((lado * x, y_, z_))
+        atras, delante = q(0.0236, -0.0620, 0.1602), q(0.0236, -0.0120, 0.1602)
+        angel.lathe(atras, delante - atras, [(0, 0.0024), (0.0010, 0.0036), (0.0490, 0.0036), (0.0500, 0.0024)], "Steel", 7)
+        for t in (0.12, 0.50, 0.88):
+            angel.lathe(atras.lerp(delante, t - 0.045), delante - atras, [(0, 0.0040), (0.0045, 0.0040)], "Brass", 7)
+        ala = Pieza("Launcher", "AlaIzquierda" if lado < 0 else "AlaDerecha", tuple(atras.lerp(delante, 0.5)))
+        brazo = [q(0.0240, -0.0370, 0.1606), q(0.0300, -0.0385, 0.1745), q(0.0395, -0.0392, 0.1850), q(0.0520, -0.0392, 0.1925)]
+        def en_brazo(t):
+            k = min(int(t * 3), 2)
+            return brazo[k].lerp(brazo[k + 1], t * 3 - k)
         cara_ = (0, -1, 0.10)
-        for n, (grados, largo, ancho, x) in enumerate(((8, 0.0640, 0.0120, 0.0250), (-6, 0.0600, 0.0120, 0.0230), (-21, 0.0520, 0.0115, 0.0205), (-37, 0.0420, 0.0110, 0.0175), (-54, 0.0320, 0.0100, 0.0145))):
+        for n, (t, grados, largo, ancho) in enumerate(((1.00, 33, 0.0420, 0.0120), (0.84, 21, 0.0490, 0.0128), (0.67, 9, 0.0500, 0.0128), (0.50, -4, 0.0455, 0.0124), (0.33, -17, 0.0370, 0.0116), (0.17, -31, 0.0250, 0.0100))):
             a = math.radians(grados)
-            nace = q(x, -0.0335 - 0.0022 * n, 0.1800 - 0.0022 * n)
-            ala.pluma(nace, nace + q(math.cos(a), 0.10, math.sin(a)) * largo, ancho, cara_, "Brass", 0.0020)
-        for n, (grados, largo) in enumerate(((14, 0.0300), (-4, 0.0290), (-24, 0.0260), (-44, 0.0210))):  # Las cobertoras, de hueso.
+            nace = en_brazo(t) + Vector((0, 0.0060 - 0.0024 * n, 0))
+            ala.pluma(nace, nace + q(math.cos(a), 0.06, math.sin(a)) * largo, ancho, cara_, "SteelWorn", 0.0018)
+        for n, (t, grados, largo) in enumerate(((0.94, 27, 0.0215), (0.74, 14, 0.0220), (0.54, 0, 0.0210), (0.34, -17, 0.0180))):  # Las cobertoras, más oscuras.
             a = math.radians(grados)
-            nace = q(0.0150 + 0.0020 * (3 - n), -0.0385 - 0.0018 * n, 0.1815 - 0.0026 * n)
-            ala.pluma(nace, nace + q(math.cos(a), 0.06, math.sin(a)) * largo, 0.0110, cara_, "Bone", 0.0022, None)
-        ala.sweep([(q(0.0090, -0.0360, 0.1780), 0.0044), (q(0.0200, -0.0390, 0.1870), 0.0040), (q(0.0330, -0.0390, 0.1880), 0.0032), (q(0.0460, -0.0360, 0.1900), 0.0005)], "Bone", 5)
+            nace = en_brazo(t) + Vector((0, -0.0066 - 0.0022 * n, 0))
+            ala.pluma(nace, nace + q(math.cos(a), 0.04, math.sin(a)) * largo, 0.0104, cara_, "Steel", 0.0020, None)
+        ala.sweep([(brazo[0] + Vector((0, -0.0040, 0)), 0.0042), (brazo[1] + Vector((0, -0.0060, 0)), 0.0038), (brazo[2] + Vector((0, -0.0060, 0)), 0.0034), (brazo[3] + Vector((0, -0.0040, 0)), 0.0026), (brazo[3] + q(0.0090, -0.0010, 0.0036), 0.0004)], "Brass", 6)
 
-    # Cantoneras del cajón, con sus remaches, y la filigrana de las esquinas.
+    # Filetes de latón embutidos en los costados y en la tapa de atrás.
     herraje = Pieza("Launcher", "Herrajes")
+    herraje.marco([(-0.0505, 0.0655), (-0.0460, 0.0610), (0.0720, 0.0610), (0.0765, 0.0655), (0.0765, 0.1365), (0.0720, 0.1410), (-0.0460, 0.1410), (-0.0505, 0.1365)], 0.0011, 0.0007, "Brass", costado(0.0280, 0, 0, 1))
+    # En el izquierdo rodean el ojo de buey por detrás y por delante se cierran, dejando fuera los tornillos.
+    izquierda = costado(chapa, 0, 0)
+    vuelta = [(oy + 0.0400 * math.cos(math.radians(g)), oz + 0.0400 * math.sin(math.radians(g))) for g in range(90, 271, 15)]
+    herraje.marco(vuelta + [(0.0475, oz - 0.0400), (0.0740, oz - 0.0160), (0.0740, oz + 0.0160), (0.0475, oz + 0.0400)], 0.0011, 0.0007, "Brass", izquierda)
+    herraje.lathe(boca - sale * 0.0004, sale, [(0, 0.0292), (0.0012, 0.0292)], "Hole", 24)  # El fondo: no hay fondo.
+    # El cuello del ojo de buey: nace a ras junto al tambor, sube hasta tapar el cerrojo de siempre y se mete bajo el marco. Trae la luz.
+    lomo = ((0.0722, 0.0036, 0.0002), (0.0620, 0.0064, 0.0024), (0.0520, 0.0110, 0.0039), (0.0440, 0.0176, 0.0043), (0.0240, 0.0176, 0.0043))
+    def corte(u, medio, alto):
+        borde_ = min(0.0016, medio * 0.4)
+        cima = [(v, alto) for v in (borde_ - medio, -0.5 * medio, 0, 0.5 * medio, medio - borde_)]
+        return [Vector((chapa - h, (oy + math.sqrt(0.0309 ** 2 - v * v)) if u is None else u, oz + v)) for v, h in [(-medio, -0.0006)] + cima + [(medio, -0.0006)]]
+    herraje.forja([corte(*fila) for fila in lomo] + [corte(None, 0.0176, 0.0043)])
+    for medio, material, sube in ((0.0026, "Hole", 0.0005), (0.0018, GLOW, 0.0010)):
+        herraje.forja([[Vector((chapa - alto - h, u, oz + v * (0.30 + 0.70 * k / 4))) for v, h in ((-medio, sube), (medio, sube), (medio, -0.0012), (-medio, -0.0012))]
+                       for k, (u, _, alto) in enumerate(((0.0712, 0, 0.0005),) + lomo[1:])], material)
     for lado in (-1, 1):
-        herraje.sweep([((lado * 0.0262, -0.0540, 0.1505), 0.0024), ((lado * 0.0262, 0.0830, 0.1505), 0.0024)], "Brass", 4)
-        herraje.sweep([((lado * 0.0262, -0.0540, 0.0510), 0.0024), ((lado * 0.0262, 0.0830, 0.0510), 0.0024)], "Brass", 4)
-        for y_ in (-0.0545, 0.0815):
-            for z_ in (0.0515, 0.1500):
-                herraje.lathe((lado * 0.0255, y_, z_), (lado, 0, 0.35 if z_ > 0.1 else -0.35), [(0, 0.0068), (0.0030, 0.0068), (0.0055, 0.0040)], "Brass", 6)
-                herraje.gem((lado * 0.0312, y_, z_ + (0.0020 if z_ > 0.1 else -0.0020)), (0.0026, 0.0030, 0.0030), GLOW)
-        plano = costado(lado * 0.0277, 0, 0, lado)
-        for u, v, r, desde_, vueltas in ((-0.0420, 0.1370, 0.0098, 20, 1.15), (-0.0420, 0.0650, 0.0098, -20, -1.15), (0.0690, 0.1370, 0.0098, 160, -1.15), (0.0690, 0.0650, 0.0098, 200, 1.15)):
-            herraje.voluta((u, v), r, desde_, vueltas, 0.0026, 0.0014, "Brass", plano)
-            herraje.lamina([(u + a, v + b) for a, b in redonda(0.0022, 6)], 0.0020, GLOW, plano)
-    # En la tapa de atrás, que el jugador tiene delante, un portal: arcos y más arcos hacia dentro, y al fondo una rendija de luz.
-    plano = Matrix.Translation((0, -0.0800, 0.0935)) @ Matrix(((1, 0, 0, 0), (0, 0.020, -1, 0), (0, 1, 0.020, 0), (0, 0, 0, 1)))
-    portal = ojiva(0.0330, 0.0530)
-    herraje.marco(portal, 0.0030, 0.0056, "Brass", plano)
-    herraje.lamina(encoge(portal, 0.0015), 0.0010, "Hole", plano)
+        herraje.lamina([(0.0425, oz + lado * 0.0080), (0.0405, oz + lado * 0.0108), (0.0200, oz + lado * 0.0108), (0.0200, oz + lado * 0.0080)], 0.0009, "SteelWorn", costado(chapa - 0.0043, 0, 0))
+    derecha = costado(0.0280, 0, 0, 1)
+    herraje.vena([(-0.0400, 0.1010), (0.0130, 0.1010), (0.0660, 0.1010)], [0.0004, 0.0050, 0.0004], derecha)
+    for u in (-0.0100, 0.0360):
+        herraje.vena([(u, 0.0860), (u, 0.1010), (u, 0.1160)], [0.0004, 0.0034, 0.0004], derecha)
+    arriba = Matrix.Translation((0, 0, 0.1620)) @ Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))
+    herraje.vena([(0.0620, 0), (0.2420, 0)], [0.0044, 0.0044], arriba, GLOW, 0.0010, 0.0011)
+    for lado in (-1, 1):
+        herraje.tira([(0.0060, lado * 0.0094), (0.0880, lado * 0.0094)], [0.0010, 0.0010], 0.0007, "Brass", arriba)
+    # El portal, hundido en la tapa de atrás: arcos y más arcos hacia dentro, y al fondo una rendija de luz.
+    plano = Matrix.Translation((0, -0.0808, 0.0935)) @ Matrix(((1, 0, 0, 0), (0, -0.022, -1, 0), (0, 1, -0.022, 0), (0, 0, 0, 1)))
+    portal = ojiva(0.0310, 0.0500)
+    herraje.marco([(-0.0172, -0.0290), (-0.0140, -0.0320), (0.0140, -0.0320), (0.0172, -0.0290), (0.0172, 0.0480), (0.0120, 0.0552), (-0.0120, 0.0552), (-0.0172, 0.0480)], 0.0010, 0.0009, "Brass", plano)
+    herraje.junta(portal, plano, 0.0010, 0.0008)
+    herraje.marco(portal, 0.0026, 0.0034, "Steel", plano)
+    herraje.marco(encoge(portal, 0.0022), 0.0010, 0.0031, "Brass", plano)
     for k in range(4):
-        herraje.marco(encoge(portal, 0.0037 + 0.0027 * k), 0.0014, 0.0046 - 0.0008 * k, ("Brass", GLOW)[k % 2 == 0], plano)
-    herraje.lamina([(-0.0013, 0.0150), (0.0013, 0.0150), (0, 0.0345)], 0.0018, CORE, plano)
-    herraje.gem(tuple(plano @ Vector((0, 0.0562, 0.0030))), (0.0036, 0.0030, 0.0046), GLOW)
-    for lado in (-1, 1):  # Pináculos a los lados y un peldaño.
-        herraje.pincho(plano @ Vector((lado * 0.0190, 0.0300, 0.0020)), plano @ Vector((lado * 0.0190, 0.0470, 0.0020)), 0.0026, "Brass", 4)
-        herraje.lamina([(lado * 0.0190 - 0.0018, -0.0010), (lado * 0.0190 + 0.0018, -0.0010), (lado * 0.0190 + 0.0018, 0.0300), (lado * 0.0190 - 0.0018, 0.0300)], 0.0040, "Brass", plano)
-    herraje.lamina([(-0.0222, -0.0050), (0.0222, -0.0050), (0.0222, -0.0010), (-0.0222, -0.0010)], 0.0062, "Brass", plano)
+        herraje.marco(encoge(portal, 0.0043 + 0.0026 * k), 0.0014, 0.0027 - 0.0004 * k, (GLOW, "Steel")[k % 2], plano)
+    herraje.lamina([(-0.0013, 0.0140), (0.0013, 0.0140), (0, 0.0330)], 0.0014, CORE, plano)
+    for lado in (-1, 1):  # Ranuras a los dos lados de la anilla de la correa.
+        for k in range(3):
+            herraje.vena([(lado * 0.0126, -0.0080 - 0.0062 * k), (lado * (0.0050 + 0.0012 * k), -0.0080 - 0.0062 * k)], [0.0018, 0.0010], plano, GLOW, 0.0007, 0.0011)
 
     # En el escudo del tambor, estelas: la luz de las estrellas se dobla alrededor del agujero.
     plano = Matrix.Translation((0, 0.0862, toon.CYL_Z)) @ Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-    herraje.marco(redonda(0.0580, 24), 0.0030, 0.0030, "Brass", plano)
+    herraje.marco(redonda(0.0580, 24), 0.0012, 0.0010, "Brass", plano)
     for desde_, hasta, r, ancho, material in ((128, 166, 0.0520, 0.0024, GLOW), (174, 198, 0.0522, 0.0016, GLOW), (206, 233, 0.0518, 0.0024, GLOW), (139, 157, 0.0474, 0.0015, CORE), (165, 207, 0.0474, 0.0024, GLOW), (215, 227, 0.0474, 0.0015, GLOW),
                                              (144, 180, 0.0428, 0.0021, GLOW), (190, 202, 0.0428, 0.0014, CORE), (209, 221, 0.0428, 0.0018, GLOW), (152, 171, 0.0384, 0.0014, GLOW), (180, 209, 0.0384, 0.0019, GLOW)):
         for espejo in (0, 180):
             pasos = max(3, (hasta - desde_) // 9)
             arco = [math.radians(desde_ + espejo + (hasta - desde_) * i / pasos) for i in range(pasos + 1)]
-            herraje.tira([(r * math.cos(b_), r * math.sin(b_)) for b_ in arco], [ancho * math.sin(math.pi * (0.10 + 0.80 * i / pasos)) for i in range(pasos + 1)], 0.0014, material, plano)
+            herraje.tira([(r * math.cos(b_), r * math.sin(b_)) for b_ in arco], [ancho * math.sin(math.pi * (0.10 + 0.80 * i / pasos)) for i in range(pasos + 1)], 0.0010, material, plano)
 
-    # Tambor: brasa en el fondo de las estrías, aros de latón, un rosetón en cada recámara y garras que lo ciñen por detrás.
+    # Tambor: brasa en el fondo de las estrías y, en cada recámara, una almendra hundida. Nada sobresale: gira pegado al puente de arriba.
     tambor = Pieza("Launcher_Cylinder", "Brasas")
     medio_y = toon.CYL_Y + toon.CYL_LENGTH / 2
     for a in ronda(6, 60):
-        radio = toon.CYL_RADIUS + 0.0032
+        radio = toon.CYL_RADIUS + 0.0004
         centro = (radio * math.cos(a), medio_y, toon.CYL_Z + radio * math.sin(a))
         tambor.box(centro, (0.0046, toon.CYL_LENGTH - 0.056, 0.0016), GLOW, 0.0, (0, -math.degrees(a) + 90, 0))
     for a in ronda(6, 30):
-        fuera, lado_ = Vector((math.cos(a), 0, math.sin(a))), Vector((-math.sin(a), 0, math.cos(a)))
-        plano = Matrix.Translation(Vector((0, medio_y, toon.CYL_Z)) + fuera * 0.0574) @ Matrix((Vector((0, 1, 0)).cross(fuera), Vector((0, 1, 0)), fuera)).transposed().to_4x4()
-        tambor.marco([(p, q_ * 1.7) for p, q_ in redonda(0.0128, 10, 18)], 0.0026, 0.0046, "Brass", plano)
-        tambor.lamina([(p, q_ * 1.7) for p, q_ in redonda(0.0108, 10, 18)], 0.0026, "Hole", plano)
-        tambor.gem(tuple(plano @ Vector((0, 0, 0.0026))), (0.0050, 0.0110, 0.0050), GLOW, (0, -math.degrees(a), 0))
-    for avance in (0.004, toon.CYL_LENGTH - 0.013):
-        tambor.lathe((0, toon.CYL_Y + avance, toon.CYL_Z), (0, 1, 0), [(0, 0.0605), (0.0015, 0.0622), (0.0075, 0.0622), (0.0090, 0.0605)], "Brass", 12)
-
-    # Un sello de lacre con sus cintas, colgado de la cantonera de atrás.
-    pivote = (-0.0310, -0.0545, 0.1500)
-    cuelga = Pieza("Launcher", "Cuelga1", pivote)
-    base = percha("Launcher", pivote)
-    for x_, largo, tela in ((-0.0030, 0.0420, "VioletWrap"), (0.0036, 0.0520, "Cloth")):
-        cuelga.lamina([(x_ - 0.0034, 0.0020), (x_ + 0.0034, 0.0020), (x_ + 0.0042, -largo), (x_, -largo + 0.0060), (x_ - 0.0042, -largo - 0.0030)], 0.0010, tela, base @ Matrix.Translation((0, 0, 0.0010 if tela == "Cloth" else 0.0022)) @ Matrix.Rotation(math.radians(5 if x_ > 0 else -6), 4, 'Z'))
-    lacre = base @ Matrix.Translation((0, -0.0190, 0.0026))
-    cuelga.lamina([(r_ * math.cos(a), r_ * math.sin(a)) for a, r_ in zip(ronda(11), (0.0098, 0.0106, 0.0094, 0.0104, 0.0100, 0.0092, 0.0106, 0.0098, 0.0103, 0.0093, 0.0104))], 0.0034, "VioletWrap", lacre, 0.0010)
-    cuelga.marco(redonda(0.0070, 10), 0.0012, 0.0042, GLOW, lacre)
-    cuelga.lamina([(-0.0010, -0.0044), (0.0010, -0.0044), (0.0010, 0.0016), (0.0038, 0.0044), (-0.0038, 0.0044), (-0.0010, 0.0016)], 0.0044, CORE, lacre)
+        fuera = Vector((math.cos(a), 0, math.sin(a)))
+        plano = Matrix.Translation(Vector((0, medio_y, toon.CYL_Z)) + fuera * 0.0580) @ Matrix((Vector((0, 1, 0)).cross(fuera), Vector((0, 1, 0)), fuera)).transposed().to_4x4()
+        almendra = [(0, 0.0250), (0.0064, 0.0120), (0.0084, 0), (0.0064, -0.0120), (0, -0.0250), (-0.0064, -0.0120), (-0.0084, 0), (-0.0064, 0.0120)]
+        tambor.junta(almendra, plano, 0.0016, 0.0006)
+        tambor.marco(almendra, 0.0010, 0.0013, "Brass", plano)
+        tambor.lamina(encoge(almendra, 0.0026), 0.0012, GLOW, plano)
+    for avance in (0.0040, toon.CYL_LENGTH - 0.0090):
+        tambor.lathe((0, toon.CYL_Y + avance, toon.CYL_Z), (0, 1, 0), [(0, 0.0602), (0.0008, 0.0609), (0.0042, 0.0609), (0.0050, 0.0602)], "Brass", 12)
 
 
 # --------------------------------------------------------------------------- minigun: amén
 
-def ventana(pieza, x, y, z, ancho, alto, lado, cristal=GLOW):
-    """Ventana gótica en el costado: el cerco de latón sobresale y, hundidos, van el fondo, dos lancetas, el rosetón y los emplomados."""
-    plano = costado(x, y, z, lado)
+def vidriera(pieza, plano, ancho, alto, filas=3):
+    """Vidriera a ras de la chapa: el cerco de acero, su filete de latón y los vidrios, con los plomos oscuros entre uno y otro."""
     silueta, recto = ojiva(ancho, alto), alto - ancho * 0.86
-    pieza.marco(silueta, ancho * 0.115, 0.0042, "Brass", plano)
-    pieza.lamina(encoge(silueta, ancho * 0.05), 0.0010, "Hole", plano)
-    for u in (-0.180, 0.180):
-        w, sube = ancho * 0.135, recto + ancho * 0.13
-        pieza.lamina([(ancho * u - w, ancho * 0.16), (ancho * u + w, ancho * 0.16), (ancho * u + w, sube - w * 1.1), (ancho * u, sube), (ancho * u - w, sube - w * 1.1)], 0.0022, cristal, plano)
-    pieza.lamina([(a, recto + ancho * 0.36 + b) for a, b in redonda(ancho * 0.145, 8, 22.5)], 0.0024, CORE, plano)
-    for t in (0.34, 0.62):
-        pieza.lamina([(-ancho * 0.39, recto * t), (ancho * 0.39, recto * t), (ancho * 0.39, recto * t + 0.0016), (-ancho * 0.39, recto * t + 0.0016)], 0.0031, "Brass", plano)
-    pieza.lamina([(-0.0009, ancho * 0.10), (0.0009, ancho * 0.10), (0.0009, recto + ancho * 0.15), (-0.0009, recto + ancho * 0.15)], 0.0031, "Brass", plano)
-    pieza.lamina([(-ancho * 0.60, -0.0044), (ancho * 0.60, -0.0044), (ancho * 0.56, 0.0008), (-ancho * 0.56, 0.0008)], 0.0056, "Brass", plano)
+    pieza.junta(silueta, plano, 0.0010, 0.0006)
+    pieza.marco(silueta, 0.0020, 0.0016, "SteelWorn", plano)
+    pieza.marco(encoge(silueta, 0.0018), 0.0009, 0.0020, "Brass", plano)
+    pieza.lamina(encoge(silueta, 0.0026), 0.0008, "Hole", plano)
+    medio, pie, arranca = ancho / 2 - 0.0033, 0.0033, recto + ancho * 0.05
+    sube = (arranca - pie) / filas
+    for lado in (-1, 1):
+        for k in range(filas):
+            a, b = pie + sube * k + 0.0005, pie + sube * (k + 1) - 0.0005
+            pieza.lamina([(lado * 0.0005, a), (lado * medio, a), (lado * medio, b), (lado * 0.0005, b)], 0.0013, GLOW if (k + (lado > 0)) % 2 else "VioletWrap", plano)
+        pieza.lamina([(lado * 0.0005, arranca + 0.0005), (lado * medio, arranca + 0.0005), (lado * medio * 0.82, recto + ancho * 0.38), (lado * 0.0005, alto - 0.0052)], 0.0013, GLOW, plano)
+    ojo = [(a, recto + ancho * 0.33 + b) for a, b in redonda(ancho * 0.145, 8, 22.5)]
+    pieza.junta(ojo, plano, 0.0007, 0.0016)
+    pieza.lamina(ojo, 0.0020, CORE, plano)
 
 
 def minigun():
     """
-    Un altar con cañones. Sobre el cajón rezan dos manos de hueso, con la aureola de latón detrás y otra menor que gira al revés; por el
-    borde arden cinco cirios que chorrean cera; en los costados, vidrieras; de un pináculo cuelga el rosario, y en la boca, un
-    cristal entre garras de hueso del que sale el láser. Entre los cañones corren bobinas violetas.
+    Un altar con cañones. El collar crece en un tambor con ventanas y de él sale un costillar de hueso, con su espinazo sobre un raíl de acero,
+    que guarda los cañones y la luz que corre entre ellos. Una aureola de latón gira encajada en el tambor, y otra, al revés, en el aro que
+    cierra el costillar. En los costados, vidrieras a ras; en la boca, un cristal entre tres garras, del que sale el láser. La caja es un
+    relicario: una mano de hueso sostiene la vidriera donde va la luz que gasta el láser, y otra, en la tapa del alimentador, marca la que queda.
     """
     eje = Vector((0, 0, toon.GUN_Z))
     boca = toon.GUN_HUB + 0.030 + toon.GUN_LENGTH
+    def polar(a, r, y):
+        return eje + Vector((r * math.cos(a), y, r * math.sin(a)))
 
     foco = Pieza("Minigun_Barrels", "Foco")
     foco.esquirla(eje + Vector((0, boca - 0.075, 0)), eje + Vector((0, boca + 0.062, 0)), 0.0175, CORE, 6, 0.50)
-    foco.aro(eje + Vector((0, boca - 0.030, 0)), (0, 1, 0), 0.0225, 0.0060, "Brass", 12, 0.0060)
-    for k, a in enumerate(ronda(6, 90)):  # Garras: salen de la abrazadera de delante y se cierran sobre el cristal; entre ellas, espolones de latón.
+    foco.lathe(eje + Vector((0, boca - 0.0600, 0)), (0, 1, 0), [(0, 0.0420), (0, 0.0462), (0.0030, 0.0484), (0.0190, 0.0484), (0.0220, 0.0466), (0.0220, 0.0405)], "Steel", 12)
+    foco.lathe(eje + Vector((0, boca - 0.0532, 0)), (0, 1, 0), [(0, 0.0480), (0.0006, 0.0492), (0.0080, 0.0492), (0.0086, 0.0480)], GLOW, 12)
+    for avance in (-0.0572, -0.0420):
+        foco.lathe(eje + Vector((0, boca + avance, 0)), (0, 1, 0), [(0, 0.0482), (0.0005, 0.0492), (0.0021, 0.0492), (0.0026, 0.0482)], "Brass", 12)
+    for k, a in enumerate(ronda(6, 90)):  # Las garras: un brazo de acero que alarga el aro y, de él, la uña de hueso que se cierra sobre el cristal.
         fuera = Vector((math.cos(a), 0, math.sin(a)))
-        def p(r, y):
-            return eje + fuera * r + Vector((0, y, 0))
         if k % 2 == 0:
-            foco.cuerno([(p(0.045, boca - 0.062), 0.0122), (p(0.068, boca - 0.030), 0.0122), (p(0.070, boca + 0.014), 0.0102), (p(0.050, boca + 0.054), 0.0070), (p(0.018, boca + 0.086), 0.0008)])
-            foco.lathe(p(0.044, boca - 0.070), fuera + Vector((0, 0.5, 0)), [(0, 0.0134), (0.010, 0.0134), (0.013, 0.0108)], "Brass", 6)
-            foco.gem(tuple(p(0.0745, boca - 0.006)), (0.0060, 0.0100, 0.0060), GLOW, (0, -math.degrees(a), 0))
+            foco.sweep([(polar(a, 0.0430, boca - 0.0600), 0.0070), (polar(a, 0.0500, boca - 0.0380), 0.0092), (polar(a, 0.0580, boca - 0.0100), 0.0088), (polar(a, 0.0605, boca + 0.0060), 0.0078)], "Steel", 6)
+            foco.lathe(polar(a, 0.0600, boca + 0.0020), fuera * 0.10 + Vector((0, 1, 0)), [(0, 0.0078), (0.0010, 0.0090), (0.0050, 0.0090), (0.0060, 0.0078)], "Brass", 6)
+            foco.cuerno([(polar(a, 0.0602, boca + 0.0040), 0.0074), (polar(a, 0.0585, boca + 0.0260), 0.0070), (polar(a, 0.0450, boca + 0.0540), 0.0054), (polar(a, 0.0190, boca + 0.0800), 0.0006)])
+            foco.sweep([(polar(a, 0.0572, boca - 0.0400), 0.0016), (polar(a, 0.0650, boca - 0.0160), 0.0026), (polar(a, 0.0676, boca - 0.0010), 0.0012)], GLOW, 5)
         else:
-            foco.pincho(p(0.044, boca - 0.058), p(0.070, boca - 0.012), 0.0084, "Brass", 5)
+            foco.esquirla(polar(a, 0.0455, boca - 0.0440), polar(a, 0.0560, boca - 0.0040), 0.0058, "SteelWorn", 5, 0.35)
 
+    # Entre los cañones, la barra de luz; alrededor, bandas de acero con su surco encendido.
     bobinas = Pieza("Minigun_Barrels", "Bobinas")
     bobinas.lathe(eje + Vector((0, toon.GUN_HUB + 0.034, 0)), (0, 1, 0), [(0, 0.0120), (toon.GUN_LENGTH - 0.040, 0.0120)], GLOW, 8)
-    for n, y in enumerate((toon.GUN_HUB + 0.115, toon.GUN_HUB + 0.255, toon.GUN_HUB + 0.345)):
+    for y in (0.3980, 0.5440, 0.6180):
         centro = eje + Vector((0, y, 0))
-        bobinas.aro(centro, (0, 1, 0), 0.0425, 0.0048, "Brass", 12, 0.0130)
-        bobinas.aro(centro, (0, 1, 0), 0.0434, 0.0030, GLOW, 12, 0.0050)
-        for a in ronda(6, 30 * n):
-            fuera = Vector((math.cos(a), 0, math.sin(a)))
-            bobinas.pincho(centro + fuera * 0.0415, centro + fuera * 0.0560 - Vector((0, 0.0060, 0)), 0.0046, "Bone", 4)
+        bobinas.aro(centro, (0, 1, 0), 0.0426, 0.0040, "Steel", 12, 0.0190)
+        bobinas.aro(centro, (0, 1, 0), 0.0432, 0.0040, GLOW, 12, 0.0060)
+        for lado in (-1, 1):
+            bobinas.aro(centro + Vector((0, lado * 0.0072, 0)), (0, 1, 0), 0.0432, 0.0040, "Brass", 12, 0.0018)
 
-    y = 0.3060  # Por delante de la mano izquierda: gira sin tocarla.
-    aureola = Pieza("Minigun", "Aureola", tuple(eje + Vector((0, y, 0))))
-    aureola.aro(eje + Vector((0, y, 0)), (0, 1, 0), 0.0905, 0.0080, "Brass", 24, 0.0064)
-    aureola.aro(eje + Vector((0, y - 0.0005, 0)), (0, 1, 0), 0.0795, 0.0038, GLOW, 24, 0.0054)
-    for k, a in enumerate(ronda(24, 90)):
-        fuera, lado = Vector((math.cos(a), 0, math.sin(a))), Vector((-math.sin(a), 0, math.cos(a)))
-        largo, medio = ((0.0430, 0.0082), (0.0150, 0.0050), (0.0250, 0.0062), (0.0150, 0.0050))[k % 4]
-        matriz = Matrix.Translation(eje + Vector((0, y - 0.0022, 0)) + fuera * 0.0885) @ Matrix((lado, fuera, Vector((0, 1, 0)))).transposed().to_4x4()
-        aureola.lamina([(-medio, 0), (medio, 0), (0, largo)], 0.0044, "Brass", matriz)
-        if k % 4 == 0:
-            aureola.lamina([(-medio * 0.42, 0.0040), (medio * 0.42, 0.0040), (0, largo * 0.72)], 0.0060, GLOW, matriz @ Matrix.Translation((0, 0, -0.0008)))
-            aureola.gem(tuple(eje + Vector((0, y, 0)) + fuera * 0.0865), (0.0056, 0.0066, 0.0056), CORE, (0, -math.degrees(a), 0))
-    for a in ronda(4, 45):  # Los brazos que la sujetan al collar.
-        fuera = Vector((math.cos(a), 0, math.sin(a)))
-        aureola.sweep([(eje + fuera * 0.049 + Vector((0, 0.246, 0)), 0.0042), (eje + fuera * 0.083 + Vector((0, y, 0)), 0.0036)], "Brass", 5)
-    y = 0.4560  # La segunda flota sola más adelante y gira al revés.
-    menor = Pieza("Minigun", "Aureola2", tuple(eje + Vector((0, y, 0))))
-    menor.aro(eje + Vector((0, y, 0)), (0, 1, 0), 0.0660, 0.0062, "Brass", 18, 0.0056)
-    menor.aro(eje + Vector((0, y - 0.0005, 0)), (0, 1, 0), 0.0590, 0.0028, GLOW, 18, 0.0046)
-    for k, a in enumerate(ronda(12, 90)):
-        fuera, lado = Vector((math.cos(a), 0, math.sin(a))), Vector((-math.sin(a), 0, math.cos(a)))
-        matriz = Matrix.Translation(eje + Vector((0, y - 0.0018, 0)) + fuera * 0.0645) @ Matrix((lado, fuera, Vector((0, 1, 0)))).transposed().to_4x4()
-        menor.lamina([(-0.0056, 0), (0.0056, 0), (0, 0.0260 if k % 2 == 0 else 0.0130)], 0.0036, "Brass", matriz)
-
+    # El tambor: crece del collar, donde acaba el cuello del cajón, y envuelve el arranque de los cañones. Doce ventanas lo rodean.
     altar = Pieza("Minigun", "Altar")
+    altar.lathe(eje + Vector((0, 0.2300, 0)), (0, 1, 0), [(0.0174, 0.0470), (0.0174, 0.0545), (0.0204, 0.0580), (0.0250, 0.0580), (0.0290, 0.0562), (0.0690, 0.0562), (0.0730, 0.0590), (0.0790, 0.0590), (0.0805, 0.0545),
+                                                          (0.0925, 0.0545), (0.0940, 0.0590), (0.1000, 0.0590), (0.1040, 0.0560), (0.1040, 0.0480), (0.0400, 0.0480)], "Steel", 16)
+    for avance in (0.0262, 0.0705):
+        altar.lathe(eje + Vector((0, 0.2300 + avance, 0)), (0, 1, 0), [(0, 0.0560), (0.0006, 0.0590), (0.0024, 0.0590), (0.0030, 0.0560)], "Brass", 16)
+    for a in ronda(12, 105):
+        fuera, lado = Vector((math.cos(a), 0, math.sin(a))), Vector((math.sin(a), 0, -math.cos(a)))
+        plano = Matrix.Translation(polar(a, 0.0556, 0.2625)) @ Matrix((lado, Vector((0, 1, 0)), fuera)).transposed().to_4x4()
+        hueco = ojiva(0.0150, 0.0340)
+        altar.junta(hueco, plano, 0.0011, 0.0009)
+        altar.lamina(hueco, 0.0014, GLOW, plano)
+        altar.lamina([(-0.0006, 0), (0.0006, 0), (0.0006, 0.0300), (-0.0006, 0.0300)], 0.0019, "Steel", plano)
+        altar.lamina([(-0.0072, 0.0165), (0.0072, 0.0165), (0.0072, 0.0177), (-0.0072, 0.0177)], 0.0019, "Steel", plano)
+
+    def rayos(pieza, y, radio, cuantos, largos, medios):
+        """Los rayos de una aureola: hojas de sección en rombo que nacen dentro del aro; las largas, de latón con su hilo encendido."""
+        for k, a in enumerate(ronda(cuantos, 90)):
+            n = k % len(largos)
+            fuera, lado = Vector((math.cos(a), 0, math.sin(a))), Vector((-math.sin(a), 0, math.cos(a)))
+            raiz, largo, medio = polar(a, radio - 0.0030, y), largos[n], medios[n]
+            alto = Vector((0, 0.0032 if n == 0 else 0.0024, 0))
+            pieza.forja([[raiz + lado * medio, raiz + alto, raiz - lado * medio, raiz - alto], [raiz + fuera * largo * 0.35 + lado * medio * 0.86, raiz + fuera * largo * 0.35 + alto, raiz + fuera * largo * 0.35 - lado * medio * 0.86, raiz + fuera * largo * 0.35 - alto],
+                         [raiz + fuera * largo + lado * 0.0002, raiz + fuera * largo + alto * 0.06, raiz + fuera * largo - lado * 0.0002, raiz + fuera * largo - alto * 0.06]], "Brass" if n == 0 else "SteelWorn")
+            if n == 0:
+                for cara in (-1, 1):
+                    pieza.sweep([(raiz + fuera * 0.0050 + alto * cara * 1.05, 0.0009), (raiz + fuera * largo * 0.38 + alto * cara * 1.02, 0.0012), (raiz + fuera * largo * 0.86 + alto * cara * 0.30, 0.0003)], GLOW, 4)
+
+    y = 0.3165  # La ranura del tambor, por delante de la mano izquierda.
+    aureola = Pieza("Minigun", "Aureola", tuple(eje + Vector((0, y, 0))))
+    aureola.lathe(eje + Vector((0, y - 0.0046, 0)), (0, 1, 0), [(0.0010, 0.0560), (0, 0.0580), (0, 0.0690), (0.0014, 0.0712), (0.0078, 0.0712), (0.0092, 0.0690), (0.0092, 0.0580), (0.0082, 0.0560)], "SteelWorn", 24)
     for lado in (-1, 1):
-        for y, ancho, alto in ((0.1600, 0.0240, 0.0560), (0.1900, 0.0320, 0.0700), (0.2200, 0.0240, 0.0560), (0.0180, 0.0260, 0.0560), (0.0520, 0.0340, 0.0700), (0.0860, 0.0260, 0.0560)):
-            ventana(altar, lado * 0.0455, y, 0.0620, ancho, alto, lado)
-        # Pináculos en las esquinas de delante, con su cruz de brotes.
-        pie = Vector((lado * 0.0440, 0.2480, 0.1290))
-        altar.box(tuple(pie + Vector((0, 0, 0.0080))), (0.0170, 0.0170, 0.0300), "Brass", 0.0022)
-        altar.lathe(pie + Vector((0, 0, 0.0230)), (0, 0, 1), [(0, 0.0128), (0.0040, 0.0128), (0.0070, 0.0088), (0.0420, 0.0004)], "Brass", 4)
-        for z in (0.0330, 0.0430, 0.0530):
-            r = 0.0088 * (0.0650 - z) / 0.0350 + 0.0016
-            for a in ronda(4, 45):
-                altar.gem((pie.x + r * math.cos(a), pie.y + r * math.sin(a), pie.z + z), (0.0026, 0.0026, 0.0026), "Brass")
-        altar.gem(tuple(pie + Vector((0, 0, 0.0690))), (0.0040, 0.0040, 0.0060), GLOW)
-        for lejos, mira in (((lado * 0.0086, 0, 0.0080), (lado, 0, 0)), ((0, -0.0086, 0.0080), (0, -1, 0))):
-            altar.gem(tuple(pie + Vector(lejos)), (0.0030, 0.0030, 0.0060), GLOW)
+        aureola.aro(eje + Vector((0, y + lado * 0.0042, 0)), (0, 1, 0), 0.0650, 0.0030, GLOW, 24, 0.0018)
+        aureola.aro(eje + Vector((0, y + lado * 0.0034, 0)), (0, 1, 0), 0.0702, 0.0022, "Brass", 24, 0.0030)
+    rayos(aureola, y, 0.0712, 24, (0.0440, 0.0150, 0.0260, 0.0150), (0.0078, 0.0044, 0.0056, 0.0044))
 
-    # Las manos que rezan, palma con palma, con los puños de tela y el rosario de cuentas enrollado en las muñecas.
+    # El costillar: el espinazo va sobre un raíl de acero, del tambor al aro de delante, y cada costilla muere en un larguero.
+    altar.forja([[Vector((x, yy, z)) for x, z in ((-m, 0.1480), (-m, alto - 0.0022), (-m + 0.0026, alto), (m - 0.0026, alto), (m, alto - 0.0022), (m, 0.1480))] for yy, m, alto in ((0.2050, 0.0130, 0.1640), (0.2110, 0.0130, 0.1672), (0.2340, 0.0080, 0.1690), (0.2480, 0.0060, 0.1690), (0.3090, 0.0056, 0.1690))])
+    altar.forja([[Vector((x, yy, z)) for x, z in ((-m, 0.1560), (-m, alto - 0.0020), (-m + 0.0022, alto), (m - 0.0022, alto), (m, alto - 0.0020), (m, 0.1560))] for yy, m, alto in ((0.3240, 0.0066, 0.1690), (0.3360, 0.0070, 0.1672), (0.4740, 0.0070, 0.1650))])
+    arriba = Matrix.Translation((0, 0, 0.1690)) @ Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))
+    altar.vena([(0.2360, 0), (0.3080, 0)], [0.0040, 0.0040], arriba)
+    altar.forja([[Vector((x, yy, z)) for x, z in ((-0.0030, alto - 0.002), (-0.0030, alto + 0.0005), (0.0030, alto + 0.0005), (0.0030, alto - 0.002))] for yy, alto in ((0.3260, 0.1687), (0.3360, 0.1672), (0.4680, 0.1651))], "Hole")
+    altar.forja([[Vector((x, yy, z)) for x, z in ((-0.0020, alto - 0.002), (-0.0020, alto + 0.0010), (0.0020, alto + 0.0010), (0.0020, alto - 0.002))] for yy, alto in ((0.3265, 0.1687), (0.3360, 0.1672), (0.4675, 0.1651))], GLOW)
+    largueros = [math.radians(g) for g in (-36, 216)]
+    for a in largueros:
+        altar.sweep([(polar(a, 0.0540, 0.3260), 0.0038), (polar(a, 0.0555, 0.3400), 0.0036), (polar(a, 0.0555, 0.4740), 0.0036)], "Steel", 6)
+    for k, yy in enumerate((0.3500, 0.3800, 0.4100, 0.4400)):
+        t = k / 3
+        altar.vertebra((0, yy, 0.1665 - 0.0015 * t), (0, 1, 0), (0, 0, 1), 0.0150 - 0.0022 * t, 1.0 - 0.15 * t)
+        for lado in (-1, 1):
+            codo = 0.0665 - 0.0030 * t
+            puntos = []
+            for grados, r, sube, gordo in ((86, 0.0600, 0.0, 0.0040), (64, codo - 0.0010, 0.0016, 0.0050), (38, codo + 0.0008, 0.0060, 0.0052), (10, codo, 0.0110, 0.0046), (-16, codo - 0.0046, 0.0150, 0.0038), (-36, 0.0552, 0.0165, 0.0030)):
+                a = math.radians(grados if lado > 0 else 180 - grados)
+                puntos.append((polar(a, r, yy + sube), gordo))
+            altar.cuerno(puntos, "Bone", 6)
+            altar.lathe(polar(largueros[0] if lado > 0 else largueros[1], 0.0555, yy + 0.0165 - 0.0042), (0, 1, 0), [(0, 0.0040), (0.0010, 0.0054), (0.0074, 0.0054), (0.0084, 0.0040)], "Brass", 6)
+
+    # El aro que cierra el costillar, con la segunda aureola encajada, que gira al revés.
+    altar.lathe(eje + Vector((0, 0.4680, 0)), (0, 1, 0), [(0, 0.0505), (0, 0.0565), (0.0030, 0.0595), (0.0090, 0.0595), (0.0100, 0.0560), (0.0190, 0.0560), (0.0200, 0.0595), (0.0250, 0.0595), (0.0280, 0.0565), (0.0280, 0.0505)], "Steel", 16)
+    y = 0.4825
+    menor = Pieza("Minigun", "Aureola2", tuple(eje + Vector((0, y, 0))))
+    menor.lathe(eje + Vector((0, y - 0.0034, 0)), (0, 1, 0), [(0.0006, 0.0572), (0, 0.0590), (0, 0.0664), (0.0012, 0.0680), (0.0056, 0.0680), (0.0068, 0.0664), (0.0068, 0.0590), (0.0062, 0.0572)], "SteelWorn", 20)
     for lado in (-1, 1):
-        altar.mano((lado * 0.0330, 0.2290, 0.1500), (0, 0.09, 1), (-lado, 0, 0), (0, -1, 0), 1.80, 0.0, 0.25)
-        altar.sweep([((lado * 0.0400, 0.2270, 0.1400), 0.0165), ((lado * 0.0325, 0.2290, 0.1600), 0.0140), ((lado * 0.0262, 0.2310, 0.1790), 0.0172)], "VioletWrap", 7)
-        altar.lathe((lado * 0.0268, 0.2308, 0.1770), (-lado * 0.36, 0.10, 1), [(0, 0.0165), (0.0012, 0.0184), (0.0044, 0.0184), (0.0056, 0.0165)], "Brass", 7)
-    for k, a in enumerate(ronda(14)):
-        altar.gem((0.0190 * math.cos(a), 0.2350 + 0.0135 * math.sin(a), 0.2130 + 0.0060 * math.sin(a)), (0.0040, 0.0040, 0.0040), GLOW if k % 7 == 3 else "Brass")
+        menor.aro(eje + Vector((0, y + lado * 0.0031, 0)), (0, 1, 0), 0.0636, 0.0022, GLOW, 20, 0.0016)
+        menor.aro(eje + Vector((0, y + lado * 0.0026, 0)), (0, 1, 0), 0.0672, 0.0018, "Brass", 20, 0.0022)
+    rayos(menor, y, 0.0680, 16, (0.0250, 0.0110), (0.0056, 0.0036))
 
-    # Los cirios del borde.
-    for k, (y, alto) in enumerate(((0.2130, 0.0310), (0.1740, 0.0430), (0.1340, 0.0350), (0.0940, 0.0480), (0.0540, 0.0380))):
-        mecha = altar.vela((-0.0395, y, 0.1480), alto, 0.0072)
-        altar.lathe(mecha - Vector((0, 0, 0.0030)), (0, 0, 1), [(0, 0.0010), (0.0070, 0.0008)], "Hole", 4)
-        llama = Pieza("Minigun", f"Llama{k + 1}", tuple(mecha + Vector((0, 0, 0.0010))))
-        llama.llama(mecha + Vector((0, 0, 0.0010)), 0.0270, GLOW, (0.02, -0.10, 0))
-        llama.llama(mecha + Vector((-0.0006, -0.0020, 0.0016)), 0.0150, "Rune", (0.02, -0.06, 0))
-        for corre, baja, gordo in ((-0.0052, (0.0100, 0.0160, 0.0070)[k % 3], 0.0030), (0.0040, (0.0170, 0.0080, 0.0140)[k % 3], 0.0025)):  # La cera, que rebosa del platillo.
-            pie = Vector((-0.0484, y + corre, 0.1520))
-            altar.sweep([(pie, gordo * 0.9), (pie - Vector((0, 0, baja * 0.55)), gordo * 0.72), (pie - Vector((0, 0, baja * 0.86)), gordo), (pie - Vector((0, 0, baja + 0.0040)), gordo * 0.15)], "Bone", 5)
+    # Las vidrieras, encajadas entre los tornillos de las dos chapas de cada costado, y las branquias por las que respira el cajón.
+    techo = Matrix.Translation((0, 0, 0.1520)) @ Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))  # X hacia delante, Y hacia la izquierda.
+    for lado in (-1, 1):
+        cara = costado(lado * 0.0458, 0, 0.0610, lado)
+        for y, ancho, alto, filas in ((0.0350, 0.0290, 0.0690, 4), (0.0082, 0.0215, 0.0560, 4), (0.0618, 0.0215, 0.0560, 4), (-0.0130, 0.0180, 0.0420, 3), (0.0830, 0.0180, 0.0420, 3), (0.1830, 0.0260, 0.0690, 5), (0.1612, 0.0145, 0.0500, 4), (0.2048, 0.0145, 0.0500, 4)):
+            if lado < 0 or not 0.0640 - ancho / 2 < y < 0.1776 + ancho / 2:  # Detrás del alimentador, ninguna.
+                vidriera(altar, cara @ Matrix.Translation((y, 0, 0)), ancho, alto, filas)
+        for k in range(9):
+            y = 0.2140 - 0.0270 * k
+            a, b = (y, -lado * 0.0370), (y - 0.0110, -lado * 0.0165)
+            altar.vena([a, b], [0.0034, 0.0024], techo, GLOW, 0.0010, 0.0010)
+            altar.forja([[Vector((-v, u + s, 0.1510)), Vector((-v, u + s + 0.0044, 0.1510)), Vector((-v, u + s + 0.0030, 0.1520 + h)), Vector((-v, u + s + 0.0004, 0.1520 + h))] for (u, v), s, h in ((a, 0.0024, 0.0012), (b, 0.0019, 0.0026))])
 
-    # El rosario, colgado del pináculo.
-    pivote = (-0.0530, 0.2420, 0.1400)
-    rosario = Pieza("Minigun", "Cuelga1", pivote)
-    marco = percha("Minigun", pivote)
-    rosario.lathe(marco @ Vector((0, 0.0030, 0)), marco.to_3x3() @ Vector((0, -1, 0)), [(0, 0.0016), (0.0010, 0.0040), (0.0040, 0.0040), (0.0050, 0.0016)], "Brass", 6)
-    for k in range(9):
-        rosario.gem(tuple(marco @ Vector((0, -0.0070 - 0.0078 * k, 0))), (0.0042, 0.0042, 0.0042), GLOW if k % 4 == 3 else "Bone")
-    rosario.sweep([(marco @ Vector((0, 0, 0)), 0.0010), (marco @ Vector((0, -0.0760, 0)), 0.0010)], "Brass", 4)
-    rosario.calavera(marco @ Matrix.Translation((0, -0.0880, 0)) @ Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1))), 0.0115, 0.0, GLOW, None, 1.5, 1)
+    relicario()
+
+
+def relicario():
+    """La caja de la luz y la tapa del alimentador. Alma1..5 y Luz1..5 se apagan de una en una según se gasta (PrestigeDress)."""
+    fuera, medio = toon.MAG_OUT, 0.1380
+    caja = Pieza("Minigun_Mag", "Relicario")
+    caja.box((fuera + 0.0024, medio, -0.0170), (0.0060, 0.0700, 0.0860), "Steel", 0.0016)  # Tapa los cartuchos: este no dispara plomo.
+    plano = costado(fuera + 0.0054, medio, -0.0560, 1)
+    ancho, alto = 0.0540, 0.0800
+    silueta, recto = ojiva(ancho, alto), alto - ancho * 0.86
+    caja.junta(silueta, plano, 0.0012, 0.0006)
+    caja.marco(silueta, 0.0030, 0.0030, "SteelWorn", plano)
+    caja.marco(encoge(silueta, 0.0026), 0.0013, 0.0036, "Brass", plano)
+    caja.lamina(encoge(silueta, 0.0036), 0.0008, "VioletWrap", plano)
+    dentro = encoge(ojiva(ancho, alto), 0.0046)
+    cortes = [0.0046, 0.0165, 0.0284, 0.0403, 0.0540, alto]
+    def ancho_en(h):
+        """Lo ancho que es el hueco a esa altura."""
+        xs = []
+        for (a0, b0), (a1, b1) in zip(dentro, dentro[1:] + dentro[:1]):
+            if (b0 - h) * (b1 - h) <= 0 and abs(b1 - b0) > 1e-7:
+                xs.append(abs(a0 + (a1 - a0) * (h - b0) / (b1 - b0)))
+        return max(xs, default=0.0003)
+    cima = max(b for _, b in dentro)
+    for k in range(5):
+        bajo, arriba = cortes[k] + 0.0007, min(cortes[k + 1] - 0.0007, cima - 0.0004)
+        alturas = [bajo + (arriba - bajo) * i / 4 for i in range(5)]
+        derecha = [(max(ancho_en(h) - 0.0006, 0.0004), h) for h in alturas]
+        alma = Pieza("Minigun_Mag", f"Alma{k + 1}", tuple(plano @ Vector((0, (bajo + arriba) / 2, 0.0008))))
+        alma.lamina(derecha + [(-a, b) for a, b in reversed(derecha)], 0.0020, GLOW, plano)
+        rombo, c = 0.0042 if k < 4 else 0.0030, (bajo + arriba) / 2
+        alma.lamina([(0, c - rombo), (rombo, c), (0, c + rombo), (-rombo, c)], 0.0027, CORE, plano)
+    for h in cortes[1:5]:  # Los plomos entre vidrio y vidrio.
+        m = ancho_en(h) + 0.0006
+        caja.lamina([(-m, h - 0.0006), (m, h - 0.0006), (m, h + 0.0006), (-m, h + 0.0006)], 0.0032, "SteelWorn", plano)
+    for a, b in ((-0.0305, 0.0780), (0.0305, 0.0780), (-0.0305, 0.0020), (0.0305, 0.0020)):
+        caja.lathe(plano @ Vector((a, b, -0.0006)), (1, 0, 0), [(0, 0.0030), (0.0012, 0.0030), (0.0020, 0.0018)], "Brass", 6)
+    # La mano de hueso que la sostiene: cuatro dedos que salen de debajo del zócalo y doblan el canto.
+    for y, sube in ((0.1120, -0.0560), (0.1295, -0.0520), (0.1470, -0.0520), (0.1645, -0.0560)):
+        caja.cuerno([((0.0930, y, -0.0880), 0.0052), ((0.1120, y, -0.0890), 0.0056), ((0.1200, y, -0.0790), 0.0054), ((0.1225, y, -0.0680), 0.0046), ((0.1215, y, sube - 0.0010), 0.0008)], "Bone", 6)
+        caja.lathe((0.1188, y, -0.0815), (0.55, 0, 0.83), [(0, 0.0052), (0.0010, 0.0064), (0.0030, 0.0064), (0.0040, 0.0052)], "Brass", 6)
+    # Filetes de latón en el cerco de arriba y en el zócalo.
+    for z in (0.0352, 0.0482):
+        caja.profile([(0.0470, z - 0.0007), (0.1950, z - 0.0007), (0.1950, z + 0.0007), (0.0470, z + 0.0007)], 2 * (toon.MAG_OUT - toon.MAG_X) + 0.0040, "Brass", 0.0, toon.MAG_X)
+
+    # La tapa del alimentador: cinco luces, las mismas que quedan en la caja. Es lo que se ve disparando.
+    arriba, canto_ = Vector((0.0420, 0.1200, 0.1380)), Vector((0.0880, 0.1200, 0.1240))
+    sigue = (canto_ - arriba).normalized()
+    sale = Vector((-sigue.z, 0, sigue.x))
+    tapa = Matrix((Vector((0, 1, 0)), -sigue, sale)).transposed().to_4x4()
+    tapa.translation = arriba + sigue * 0.0265 + sale * 0.0036
+    sagrario = Pieza("Minigun", "Sagrario")
+    borde = [(-0.0350, -0.0180), (0.0350, -0.0180), (0.0350, 0.0180), (-0.0350, 0.0180)]
+    sagrario.lamina(borde, 0.0012, "VioletWrap", tapa)
+    sagrario.marco(borde, 0.0022, 0.0032, "Brass", tapa)
+    for k in range(5):
+        c = -0.0260 + 0.0130 * k
+        luz = Pieza("Minigun", f"Luz{k + 1}", tuple(tapa @ Vector((c, 0, 0.0012))))
+        luz.lamina([(c - 0.0052, -0.0110), (c, -0.0146), (c + 0.0052, -0.0110), (c + 0.0052, 0.0110), (c, 0.0146), (c - 0.0052, 0.0110)], 0.0014, GLOW, tapa)
+        luz.lamina([(c - 0.0016, -0.0080), (c + 0.0016, -0.0080), (c + 0.0016, 0.0080), (c - 0.0016, 0.0080)], 0.0020, CORE, tapa)
+        if k < 4:
+            sagrario.lamina([(c + 0.0059, -0.0160), (c + 0.0071, -0.0160), (c + 0.0071, 0.0160), (c + 0.0059, 0.0160)], 0.0026, "SteelWorn", tapa)
+    filete = Pieza("Minigun_Latch", "Filete")
+    x, y, z = toon.LATCH
+    llano = costado(x + 0.0040, 0, z, 1)
+    filete.vena([(y - 0.0100, 0), (y - 0.0500, 0), (y - 0.1040, 0)], [0.0024, 0.0044, 0.0016], llano)
 
 
 # --------------------------------------------------------------------------- báculo: los que vuelven
 
 def baculo():
     """
-    El rey de los que vuelven: corona con piedras y fuego dentro, los ojos ardiendo y un manto hecho jirones por el que asoman las manos de
-    los que se levantan. Dos dedos más, con uñas de latón, cierran la garra sobre el cristal; le dan vueltas cinco ánimas con
-    cara, y por fuera, al revés, una nube de esquirlas. De los nudillos cuelgan dos cabezas reducidas.
+    El rey de los que vuelven: una corona de acero clavada en la calavera, que por detrás nace de la copa, con el fuego dentro, y los ojos
+    ardiendo. La garra va entera, con cuatro dedos que salen de la copa por un casquillo y acaban en uña de acero; entre falange y falange asoma
+    la brasa que los mueve, y dentro dan vueltas al cristal cinco ánimas con cara.
     """
     inclina = Matrix.Rotation(math.radians(-toon.PLAGUE_TILT), 4, 'X')
     cabeza = toon.PLAGUE_HEAD
+    atras = -0.0303  # El centro de la calavera: mira a -Y.
 
     corona = Pieza("Plague", "Corona")
-    puntas = 7
-    cx, cy, cz = 0.0, -0.0345, cabeza + 0.0490
-    rx, ry = 0.0330, 0.0360
-    echada = en((cx, cy, cz), ('X', -9))
-    bm = bmesh.new()
-    lados = puntas * 4
-    filas = [[], [], [], []]
-    for s in range(lados):
-        a = 2 * math.pi * s / lados - math.pi / 2
-        pico = (0.0330, 0.0140, 0.0100, 0.0140)[s % 4] + (0.0080 if s == 0 else 0.0)
-        abre = 1.0 + (0.20 if s % 4 == 0 else 0.07)
-        c, n = math.cos(a), math.sin(a)
-        for fila, (mas, z, k) in zip(filas, ((0.0, -0.0050, 1.0), (0.0, pico, abre), (-0.0034, pico * 0.94, abre), (-0.0034, -0.0050, 1.0))):
-            fila.append(bm.verts.new(((rx * k + mas) * c, (ry * k + mas) * n, z)))
-    for a, b in zip(filas, filas[1:] + filas[:1]):
-        for s in range(lados):
-            bm.faces.new((a[s], a[(s + 1) % lados], b[(s + 1) % lados], b[s]))
-    bmesh.ops.triangulate(bm, faces=bm.faces)
-    corona._merge(bm, "Brass", echada)
-    desde = len(corona.meshes)
-    aro = [(Vector((rx * 1.03 * math.cos(a), ry * 1.03 * math.sin(a), -0.0040)), 0.0030) for a in ronda(16)]
-    corona.sweep(aro, "Brass", 4, closed=True)
-    for s in range(puntas):
-        a = 2 * math.pi * s / puntas - math.pi / 2
-        punta = Vector((rx * 1.20 * math.cos(a), ry * 1.20 * math.sin(a), 0.0330 + (0.0080 if s == 0 else 0.0)))
-        corona.gem(tuple(punta), (0.0036, 0.0036, 0.0046), "Rune")
-        b = a + math.pi / puntas  # El fuego de dentro, una lengua entre pico y pico.
-        alto = 0.0400 + 0.0070 * math.sin(s * 2.3)
-        nace = Vector((rx * 0.70 * math.cos(b), ry * 0.70 * math.sin(b), -0.0020))
-        echa = Vector((0.10 * math.cos(b), 0.10 * math.sin(b) + 0.16, 1))
-        corona.sweep([(nace, 0.0056), (nace + echa * alto * 0.28, 0.0080), (nace + echa * alto * 0.62 + Vector((0.0020, 0, 0)), 0.0050), (nace + echa * alto, 0.0004)], GLOW, 5)
-        if math.sin(b) < 0.3:
-            corona.sweep([(nace + Vector((0, -0.0050, 0)), 0.0036), (nace + echa * alto * 0.26 + Vector((0, -0.0056, 0)), 0.0046), (nace + echa * alto * 0.60 + Vector((0.0010, -0.0024, 0)), 0.0003)], "Rune", 4)
-    corona.mover(desde, echada)
-    for s in range(puntas):
-        a = 2 * math.pi * s / puntas - math.pi / 2
-        fuera = Vector((ry * math.cos(a), rx * math.sin(a), 0)).normalized()
-        punto = Vector((rx * math.cos(a), ry * math.sin(a), 0.0050 if s else 0.0076)) + fuera * 0.0012
+    def mira(fi):
+        """Hacia fuera y de lado, a «fi» grados de la frente."""
+        a = math.radians(fi)
+        return Vector((math.sin(a), -math.cos(a), 0)), Vector((math.cos(a), math.sin(a), 0))
+    def cerco(fi, h, sale=0.0):
+        """Punto de la corona: a «fi» grados de la frente, «h» por encima de su plano y «sale» hacia fuera. Va echada hacia atrás."""
+        a = math.radians(fi)
+        return Vector(((0.0322 + sale + 0.10 * h) * math.sin(a), atras - (0.0357 + sale + 0.10 * h) * math.cos(a), cabeza + 0.0465 + 0.0055 * math.cos(a) + h))
+    giros = [-118 + 11.8 * k for k in range(21)]
+    corona.forja([[cerco(fi, h, s) for h, s in ((-0.0054, -0.0030), (-0.0054, 0.0006), (-0.0036, 0.0020), (0.0040, 0.0020), (0.0054, 0.0008), (0.0054, -0.0014))] for fi in giros])
+    corona.sweep([(cerco(fi, -0.0046, 0.0012), 0.0013) for fi in giros], "Brass", 5)
+    corona.sweep([(cerco(fi, 0.0054, 0.0000), 0.0010) for fi in giros], "Brass", 5)
+    def pico(raiz, fuera, lado, largo, medio, gordo, echa=0.16):
+        """Una punta de la corona: hoja de sección en rombo, algo curva, con su hilo de luz por el lomo."""
+        filas, lomo = [], []
+        for t, m, g in ((0.0, 0.86, 0.90), (0.22, 1.0, 1.0), (0.58, 0.64, 0.72), (1.0, 0.02, 0.04)):
+            centro = raiz + Vector((0, 0, largo * t)) + fuera * (largo * echa * t ** 1.5)
+            filas.append([centro + lado * medio * m, centro + fuera * gordo * g, centro - lado * medio * m, centro - fuera * gordo * g])
+            lomo.append(centro + fuera * (gordo * g + 0.0002))
+        corona.forja(filas)
+        corona.sweep([(lomo[0].lerp(lomo[1], 0.75), 0.0005), (lomo[1].lerp(lomo[2], 0.35), 0.0014), (lomo[2].lerp(lomo[3], 0.55), 0.0004)], GLOW, 4)
+    for fi, largo, medio in ((0, 0.0400, 0.0088), (41, 0.0330, 0.0078), (-41, 0.0330, 0.0078), (82, 0.0285, 0.0072), (-82, 0.0285, 0.0072)):
+        fuera, lado = mira(fi)
+        pico(cerco(fi, 0.0024, -0.0002), fuera, lado, largo, medio, 0.0026)
+        # La piedra, en su engaste, al pie de la punta.
+        gema = 1.0 if fi == 0 else 0.66
+        sitio, plano = cerco(fi, -0.0004, 0.0012), Matrix((lado, Vector((0, 0, 1)), fuera)).transposed().to_4x4()
         desde = len(corona.meshes)
-        medida = (0.0080, 0.0104, 0.0058) if s == 0 else (0.0046, 0.0060, 0.0040)
-        corona.gem((0, 0, 0), medida, CORE if s == 0 else GLOW)
-        # De pie sobre la frente: el alto de la piedra, hacia arriba.
-        base = Matrix((Vector((0, 0, 1)).cross(fuera), Vector((0, 0, 1)), fuera)).transposed().to_4x4()
-        corona.mover(desde, echada @ Matrix.Translation(punto) @ base)
+        corona.lamina([(0.0072 * gema * math.cos(b), 0.0076 * gema * math.sin(b)) for b in ronda(8, 22.5)], 0.0022, "Brass", Matrix.Translation(sitio) @ plano)
+        corona.gem((0, 0, 0), (0.0052 * gema, 0.0058 * gema, 0.0040 * gema), CORE if fi == 0 else GLOW)
+        corona.mover(len(corona.meshes) - 1, Matrix.Translation(sitio + fuera * 0.0020) @ plano)
+    for fi in (20.5, -20.5, 61.5, -61.5, 100, -100):  # Entre punta y punta, un pico corto y una muesca encendida.
+        fuera, lado = mira(fi)
+        corona.pincho(cerco(fi, 0.0040, 0.0002), cerco(fi, 0.0150, 0.0010), 0.0042, "SteelWorn", 4)
+        plano = Matrix.Translation(cerco(fi, 0.0002, 0.0018)) @ Matrix((lado, Vector((0, 0, 1)), fuera)).transposed().to_4x4()
+        corona.lamina([(0, -0.0026), (0.0038, 0), (0, 0.0026), (-0.0038, 0)], 0.0008, GLOW, plano)
+    for lado_ in (-1, 1):  # Las dos de atrás salen de la copa.
+        fuera = Vector((lado_ * 0.80, 0.60, 0))
+        pico(Vector((lado_ * 0.0215, 0.0060, cabeza + 0.0520)), fuera, Vector((-fuera.y, fuera.x, 0)), 0.0380, 0.0076, 0.0028, 0.22)
+    for x, y, largo, gordo in ((0.0000, -0.0440, 0.0250, 0.0044), (0.0150, -0.0360, 0.0220, 0.0040), (-0.0150, -0.0360, 0.0220, 0.0040), (0.0085, -0.0220, 0.0300, 0.0048), (-0.0085, -0.0220, 0.0300, 0.0048)):  # El fuego de dentro.
+        nace = Vector((x, y, cabeza + 0.0560))
+        corona.esquirla(nace, nace + Vector((x * 0.50, (y - atras) * 0.40 + 0.0030, largo)), gordo, GLOW, 5, 0.34)
     corona.mover(0, inclina)
 
-    # Los ojos arden: dos llamas que se van hacia atrás.
+    # Los ojos arden: dos llamas que lamen la ceja y se van hacia las sienes, por delante de la corona.
     for lado in (-1, 1):
-        ojo = Vector((lado * 0.0140, -0.0665, cabeza + 0.0310))
+        ojo = Vector((lado * 0.0143, -0.0665, cabeza + 0.0306))
         llamas = Pieza("Plague", "OjoIzquierdo" if lado < 0 else "OjoDerecho", tuple(inclina @ ojo))
-        llamas.sweep([(ojo, 0.0032), (ojo + Vector((lado * 0.0022, -0.0030, 0.0056)), 0.0052), (ojo + Vector((lado * 0.0075, -0.0020, 0.0140)), 0.0034),
-                      (ojo + Vector((lado * 0.0120, 0.0020, 0.0250)), 0.0003)], GLOW, 5)
-        llamas.sweep([(ojo + Vector((0, -0.0030, 0.0010)), 0.0022), (ojo + Vector((lado * 0.0020, -0.0060, 0.0056)), 0.0030), (ojo + Vector((lado * 0.0058, -0.0044, 0.0140)), 0.0003)], "Rune", 4)
-        llamas.gem(ojo + Vector((0, -0.0022, 0.0010)), (0.0036, 0.0030, 0.0040), CORE)
+        llamas.sweep([(ojo, 0.0032), (ojo + Vector((lado * 0.0030, -0.0030, 0.0042)), 0.0050), (ojo + Vector((lado * 0.0098, -0.0008, 0.0092)), 0.0033), (ojo + Vector((lado * 0.0182, 0.0070, 0.0160)), 0.0003)], GLOW, 5)
+        llamas.sweep([(ojo + Vector((0, -0.0030, 0.0010)), 0.0022), (ojo + Vector((lado * 0.0026, -0.0058, 0.0042)), 0.0029), (ojo + Vector((lado * 0.0078, -0.0040, 0.0088)), 0.0003)], "Rune", 4)
+        llamas.gem(ojo + Vector((0, -0.0022, 0.0006)), (0.0036, 0.0030, 0.0040), CORE)
         llamas.mover(0, inclina)
 
-    # Dos dedos más y, en los cuatro, uñas de latón y un aro en el nudillo.
+    # Dos dedos más y, en los cuatro: el casquillo por el que salen de la copa, la brasa entre falanges, un brazalete y la uña.
     dedos = Pieza("Plague", "Dedos")
     def falanges(nudos, gruesos, hueso=True):
         for (a, b), (gordo, fino) in zip(zip(nudos, nudos[1:]), zip(gruesos, gruesos[1:])):
@@ -784,65 +837,60 @@ def baculo():
                 dedos.sweep([(a, gordo * 0.80), (a.lerp(b, 0.12), gordo), (a.lerp(b, 0.34), gordo * 0.62), (a.lerp(b, 0.72), fino * 0.62 if not ultimo else gordo * 0.50),
                              (a.lerp(b, 0.90), fino * 0.98 if not ultimo else gordo * 0.24), (b, fino * 0.80)], "Bone", 6)
             if ultimo:
-                dedos.sweep([(a.lerp(b, 0.36), gordo * 0.74), (a.lerp(b, 0.44), gordo * 0.86), (a.lerp(b, 0.66), gordo * 0.70), (a.lerp(b, 0.96) + Vector((0, 0, 0.0020)), gordo * 0.36), (a.lerp(b, 1.24) - Vector((0, 0, 0.0010)), 0.0006)], "Brass", 6)
-                dedos.sweep([(a.lerp(b, 0.30), gordo * 0.70), (a.lerp(b, 0.34), gordo * 0.80), (a.lerp(b, 0.385), gordo * 0.72)], GLOW, 6)
-        for medio, gordo in ((nudos[1].lerp(nudos[2], 0.40), gruesos[1] * 0.80), (nudos[2].lerp(nudos[3], 0.40), gruesos[2] * 0.78)):
-            tramo = (nudos[2] - nudos[1]) if medio.z < nudos[2].z else (nudos[3] - nudos[2])
-            dedos.lathe(medio - tramo.normalized() * 0.0036, tramo, [(0, gordo * 0.86), (0.0012, gordo), (0.0060, gordo), (0.0072, gordo * 0.86)], "Brass", 7)
-    for azimut in (-38, 38):
-        fuera = Vector((math.sin(math.radians(azimut)), math.cos(math.radians(azimut)), 0))
-        falanges([Vector((0, 0.004, cabeza + z)) + fuera * r for r, z in ((0.024, 0.040), (0.076, 0.088), (0.094, 0.176), (0.068, 0.262), (0.022, 0.306))], (0.0170, 0.0165, 0.0155, 0.0132, 0.0015))
-    for lado in (-1, 1):  # Los de siempre.
+                sube = Vector((0, 0, 0.0020))
+                dedos.sweep([(a.lerp(b, 0.30), gordo * 0.72), (a.lerp(b, 0.34), gordo * 0.92), (a.lerp(b, 0.52), gordo * 0.86), (a.lerp(b, 0.56), gordo * 0.70)], "SteelWorn", 7)
+                for t, r in ((0.325, 0.93), (0.500, 0.90)):
+                    dedos.sweep([(a.lerp(b, t), gordo * (r - 0.06)), (a.lerp(b, t + 0.010), gordo * r), (a.lerp(b, t + 0.030), gordo * r), (a.lerp(b, t + 0.040), gordo * (r - 0.06))], "Brass", 7)
+                una = [(a.lerp(b, 0.46), gordo * 0.74), (a.lerp(b, 0.66), gordo * 0.68), (a.lerp(b, 0.96) + sube, gordo * 0.38), (a.lerp(b, 1.26) - sube * 0.5, 0.0005)]
+                dedos.sweep(una, "Steel", 6)
+                fuera = Vector((a.x, a.y, 0)).normalized()
+                lomo = (fuera + Vector((0, 0, 1.3))).normalized()
+                dedos.sweep([(a.lerp(b, 0.60) + lomo * gordo * 0.66, 0.0006), (a.lerp(b, 0.76) + lomo * gordo * 0.56, 0.0015), (a.lerp(b, 1.04) + sube + lomo * gordo * 0.27, 0.0004)], GLOW, 4)
+        for k in (1, 2, 3):  # La brasa, en la cintura que deja cada nudillo.
+            va = (nudos[k + 1] - nudos[k - 1]).normalized()
+            dedos.lathe(nudos[k] - va * 0.0024, va, [(0, gruesos[k] * 0.80), (0.0010, gruesos[k] * 0.91), (0.0038, gruesos[k] * 0.91), (0.0048, gruesos[k] * 0.80)], GLOW, 12)
+        a, b = nudos[1], nudos[2]
+        va, r = (b - a).normalized(), gruesos[1]
+        dedos.lathe(a.lerp(b, 0.50) - va * 0.0085, va, [(0, r * 0.62), (0.0016, r * 0.78), (0.0154, r * 0.78), (0.0170, r * 0.62)], "SteelWorn", 8)
+        for t in (-0.0072, 0.0044):
+            dedos.lathe(a.lerp(b, 0.50) + va * t, va, [(0, r * 0.76), (0.0006, r * 0.83), (0.0022, r * 0.83), (0.0028, r * 0.76)], "Brass", 8)
+        dedos.lathe(a.lerp(b, 0.50) - va * 0.0022, va, [(0, r * 0.76), (0.0005, r * 0.81), (0.0039, r * 0.81), (0.0044, r * 0.76)], GLOW, 8)
+        a, b = nudos[0], nudos[1]
+        va, r = (b - a).normalized(), gruesos[0]
+        dedos.lathe(a - va * 0.0060, va, [(0, r * 0.84), (0.0070, r * 1.14), (0.0300, r * 1.20), (0.0325, r * 1.10), (0.0325, r * 0.80)], "Steel", 9)
+        dedos.lathe(a + va * 0.0222, va, [(0, r * 1.16), (0.0010, r * 1.24), (0.0030, r * 1.24), (0.0038, r * 1.14), (0.0038, r * 0.80)], "Brass", 9)
+    for lado in (-1, 1):  # Los de siempre y, por delante, los nuevos.
         falanges([Vector((lado * x, 0.004, cabeza + z)) for x, z in ((0.026, 0.030), (0.074, 0.073), (0.092, 0.157), (0.064, 0.235), (0.020, 0.273))], (0.0175, 0.0170, 0.0160, 0.0135, 0.0015), False)
+        fuera = Vector((math.sin(math.radians(lado * 38)), math.cos(math.radians(38)), 0))
+        falanges([Vector((0, 0.004, cabeza + z)) + fuera * r for r, z in ((0.024, 0.040), (0.076, 0.088), (0.094, 0.176), (0.068, 0.262), (0.022, 0.306))], (0.0170, 0.0165, 0.0155, 0.0132, 0.0015))
     dedos.mover(0, inclina)
 
-    # Las manos de los que se levantan: salen del capitel y se estiran hacia el cristal.
-    alzados = Pieza("Plague", "Alzados")
-    for angulo, talla, vuelto in ((8, 1.25, 1), (172, 1.10, -1), (-30, 0.95, 1), (210, 1.05, -1), (42, 1.50, 1), (138, 1.42, -1), (-62, 0.80, 1), (240, 0.74, -1)):
-        a = math.radians(angulo)
-        fuera = Vector((math.cos(a), math.sin(a), 0))
-        alzados.mano(fuera * 0.0260 + Vector((0, 0, cabeza - 0.0300)), (0, 0, 1), fuera, Vector((-math.sin(a), math.cos(a), 0)) * vuelto, talla)
-    alzados.mover(0, inclina)
+    # El cuello: anillos de acero con la brasa entre uno y otro, nervios que suben del capitel a los dedos y runas a ras en el astil.
+    cuello = Pieza("Plague", "Cuello")
+    for k in range(3):
+        cuello.lathe((0, 0, 0.0812 + 0.0096 * k), (0, 0, 1), [(0, 0.0196), (0.0016, 0.0232), (0.0056, 0.0232), (0.0072, 0.0196)], "Steel", 10)
+        cuello.lathe((0, 0, 0.0876 + 0.0096 * k), (0, 0, 1), [(0, 0.0206), (0.0036, 0.0206)], GLOW, 10)
+    cuello.lathe((0, 0, 0.1088), (0, 0, 1), [(0, 0.0212), (0.0012, 0.0246), (0.0040, 0.0262), (0.0052, 0.0236)], "SteelWorn", 10)
+    for lado in (-1, 1):
+        for a, sube in ((90 - lado * 90, 0.0), (90 - lado * 38, 0.0060)):
+            fuera = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
+            puntos = [fuera * r + Vector((0, 0.003 * k / 2, z + sube * k / 2)) for k, (r, z) in enumerate(((0.0246, 0.1430), (0.0326, 0.1575), (0.0385, 0.1730)))]
+            cuello.sweep([(p, r) for p, r in zip(puntos, (0.0050, 0.0060, 0.0072))], "Steel", 6)
+            cuello.sweep([(p + fuera * s, r) for p, r, s in zip(puntos, (0.0008, 0.0016, 0.0010), (0.0046, 0.0054, 0.0064))], GLOW, 4)
+    for k in range(4):
+        for a in (-90, 180, 0):
+            fuera = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
+            plano = Matrix.Translation(fuera * 0.0156 + Vector((0, 0, -0.1000 - 0.0210 * k))) @ Matrix((Vector((0, 0, 1)).cross(fuera), Vector((0, 0, 1)), fuera)).transposed().to_4x4()
+            rombo = [(0, -0.0078), (0.0036, 0), (0, 0.0078), (-0.0036, 0)]
+            cuello.junta(rombo, plano, 0.0009, 0.0014)
+            cuello.lamina(rombo, 0.0018, GLOW, plano)
+    cuello.mover(0, inclina)
 
-    # El manto: dos capas de tela rota que caen del capitel hacia la mano, sin llegar a ella.
-    manto = Pieza("Plague", "Manto")
-    for tela, ancho, sube, cae, columnas, fase in (("Cloth", 0.92, 0.0000, 0.0060, 16, 0.0), ("VioletWrap", 1.0, 0.0020, 0.0, 14, 0.7)):
-        filas_ = ((0.1130, 0.0225), (0.1080, 0.0262), (0.0960, 0.0290), (0.0800, 0.0345), (0.0640, 0.0405))
-        bm = bmesh.new()
-        capas = []
-        for grueso in (0.0, 0.0018):
-            capa = []
-            for i, (z, r) in enumerate(filas_ + ((0.0500, 0.0440),)):
-                fila = []
-                for j in range(columnas):
-                    a = 2 * math.pi * j / columnas + fase
-                    pliegue = 1 + (0.02 + 0.020 * i) * (1 if j % 2 else -1)
-                    baja = (0.0 if i < 5 else (0.0150, 0.0000, 0.0070, -0.0060, 0.0110, 0.0030, 0.0140, -0.0040)[(j * 3 + int(fase * 5)) % 8] - 0.0030) - cae * i / 5
-                    fila.append(bm.verts.new(((r * ancho * pliegue - grueso) * math.cos(a), (r * ancho * pliegue - grueso) * math.sin(a), z + sube + baja)))
-                capa.append(fila)
-            capas.append(capa)
-        fuera_, dentro_ = capas
-        n = len(fuera_)
-        for capa in capas:
-            for i in range(n - 1):
-                for j in range(columnas):
-                    bm.faces.new((capa[i][j], capa[i][(j + 1) % columnas], capa[i + 1][(j + 1) % columnas], capa[i + 1][j]))
-        for i in (0, n - 1):
-            for j in range(columnas):
-                bm.faces.new((fuera_[i][j], fuera_[i][(j + 1) % columnas], dentro_[i][(j + 1) % columnas], dentro_[i][j]))
-        bmesh.ops.triangulate(bm, faces=bm.faces)
-        manto._merge(bm, tela)
-    manto.lathe((0, 0, 0.1080), (0, 0, 1), [(0, 0.0250), (0.0016, 0.0282), (0.0060, 0.0282), (0.0076, 0.0250)], "Brass", 10)
-    for a in ronda(5, -90):  # El broche y las tachuelas del cuello.
-        fuera = Vector((math.cos(a), math.sin(a), 0))
-        manto.gem(tuple(fuera * 0.0280 + Vector((0, 0, 0.1118))), (0.0044, 0.0044, 0.0052) if math.sin(a) < -0.9 else (0.0030, 0.0030, 0.0034), CORE if math.sin(a) < -0.9 else GLOW)
-    manto.mover(0, inclina)
-
-    # Ánimas: cinco cabezas que dan vueltas al cristal, cada una con su cola.
+    # Ánimas: cinco cabezas que dan vueltas al cristal por dentro de la garra, cada una con su cola.
     centro = Vector((0, 0.004, toon.PLAGUE_CRYSTAL))
     animas = Pieza("Plague", "Animas", inclina @ centro)
     for k, a in enumerate(ronda(5, 20)):
-        radio, alza, camino = 0.0570, (0.0180, -0.0160, 0.0040, 0.0260, -0.0280)[k], []
+        radio, alza, camino = 0.0570, (0.0120, -0.0180, 0.0020, 0.0180, -0.0300)[k], []
         for i in range(6):
             b = a - i * 0.19 - 0.10
             camino.append((centro + Vector((radio * math.cos(b), radio * math.sin(b), alza - 0.0024 * i + 0.0040 * math.sin(i * 1.9))), (0.0056, 0.0062, 0.0046, 0.0031, 0.0016, 0.0002)[i]))
@@ -852,36 +900,15 @@ def baculo():
         animas.calavera(Matrix.Translation(centro + sale * radio + Vector((0, 0, alza))) @ Matrix((cara.cross(Vector((0, 0, 1))), cara, Vector((0, 0, 1)))).transposed().to_4x4(), 0.0092, 0.9, CORE, None, 1.3, 1, "Rune")
     animas.mover(0, inclina)
 
-    # Por fuera de la garra, esquirlas que giran al revés.
-    esquirlas = Pieza("Plague", "Esquirlas", inclina @ centro)
-    for k, a in enumerate(ronda(11, 5)):
-        lejos, alto, largo = 0.1150 + 0.0070 * math.sin(k * 2.1), 0.0340 * math.sin(k * 1.7 + 0.6) - 0.0100, 0.0190 + 0.0080 * math.sin(k * 3.1)
-        medio = centro + Vector((lejos * math.cos(a), lejos * math.sin(a), alto))
-        eje = Vector((-0.45 * math.sin(a), 0.45 * math.cos(a), 1)).normalized()
-        esquirlas.esquirla(medio - eje * largo * 0.4, medio + eje * largo * 0.6, 0.0052 if k % 3 else 0.0070, GLOW if k % 3 else "Rune", 5, 0.46)
-    esquirlas.mover(0, inclina)
-
-    # Las cabezas reducidas, colgadas de los nudillos de los dedos de siempre.
-    for n, lado in enumerate((-1, 1)):
-        pivote = inclina @ Vector((lado * 0.0800, 0.004, cabeza + 0.0640))
-        cuelga = Pieza("Plague", f"Cuelga{n + 1}", tuple(pivote))
-        marco = percha("Plague", pivote)
-        eslabones = 4 if lado > 0 else 3
-        cuelga.cadena([marco @ Vector((0, 0.0060 - 0.0095 * k, 0)) for k in range(eslabones + 1)], 0.0014)
-        cae = 0.0095 * eslabones - 0.0060
-        cuelga.lathe(marco @ Vector((0, -cae + 0.0010, 0)), marco.to_3x3() @ Vector((0, -1, 0)), [(0, 0.0020), (0.0020, 0.0058), (0.0050, 0.0066)], "Brass", 6)
-        cuelga.calavera(marco @ Matrix.Translation((0, -cae - 0.0150, 0)) @ Matrix.Rotation(math.radians(lado * -14), 4, 'Y') @ Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1))), 0.0150, 0.7, GLOW, GLOW, 1.4, 1)
-        for x in (-0.0050, 0.0010, 0.0060):  # La barba, tres cintas.
-            cuelga.lamina([(x - 0.0020, 0), (x + 0.0020, 0), (x + 0.0012, -0.0150 - x * 0.6), (x, -0.0190 - x * 0.6), (x - 0.0014, -0.0140 - x * 0.6)], 0.0012, "VioletWrap", marco @ Matrix.Translation((0, -cae - 0.0270, 0.0010)))
-
 
 # --------------------------------------------------------------------------- guadaña: luna llena
 
 def guadana():
     """
-    La luna en un esqueleto: por el lomo de la hoja corre un espinazo con sus costillas agarradas al acero; el filo violeta sobresale
-    del de siempre y dibuja la onda que lanza. La luna llena con su cuerno de latón en el arranque de la hoja, otra media luna detrás de la
-    cabeza, las fases y una zarza por el mástil, y colgando de él un jirón de mortaja y un creciente.
+    La luna en un esqueleto: por el lomo de la hoja corre una cresta de acero con su médula encendida, las vértebras ensartadas en ella y, de
+    dos en dos, costillas que enmarcan cada runa; un surco une las runas con la luna llena, hundida en el arranque de la hoja; el filo violeta
+    sobresale del de siempre y dibuja la onda que lanza. Las cinco fases van en un raíl embutido en el mástil, que sigue entre las dos
+    manos, y detrás de la cabeza asoma otra media luna.
     """
     raiz = toon.blade_root()
     radio, abre = arsenal.BLADE_RADIUS, arsenal.BLADE_SWEEP
@@ -892,6 +919,11 @@ def guadana():
         a = math.radians(arsenal.BLADE_START + abre * t)
         return centro + Vector(((radio - hondo) * math.cos(a), y, (radio - hondo) * math.sin(a)))
 
+    def gordo(t, parte):
+        """Medio grueso de la hoja a esa parte de su ancho."""
+        lleno = 0.0115 * (1 - 0.75 * t)
+        return lleno * (0.55 + 0.45 * parte / 0.22 if parte < 0.22 else 1 - 0.38 * (parte - 0.22) / 0.38)
+
     def filo(material, desde_, hasta, grueso):
         """Banda a lo largo del filo: de «desde_» del ancho de la hoja a «hasta» veces lo que sobresale."""
         bm = bmesh.new()
@@ -900,11 +932,11 @@ def guadana():
         for i in range(tramos + 1):
             t = 0.045 + 0.945 * i / tramos
             w = toon.blade_width(t)
-            gordo = 0.0115 * (1 - 0.75 * t) * 0.62
+            medio_ = 0.0115 * (1 - 0.75 * t) * 0.62
             sale = 0.0230 * math.sin(math.pi * min(1.0, i / tramos * 0.94 + 0.03)) ** 0.8
             dentro = w * desde_ if desde_ < 1 else w + sale * (desde_ - 1)
             fuera = w + sale * hasta
-            medio = max(gordo * (1 - (dentro / w - 0.60) / 0.40), 0.0) + grueso if dentro < w else grueso
+            medio = max(medio_ * (1 - (dentro / w - 0.60) / 0.40), 0.0) + grueso if dentro < w else grueso
             filas.append([bm.verts.new(p) for p in (hoja(t, dentro, medio), hoja(t, fuera), hoja(t, dentro, -medio))])
         for a, b in zip(filas, filas[1:]):
             for s in range(3):
@@ -918,45 +950,63 @@ def guadana():
     filo(GLOW, 0.84, 1.00, 0.0009)
     filo(CORE, 1.80, 1.14, 0.0014)
 
-    # El espinazo, montado sobre el lomo y, de vértebra sí y vértebra no, un par de costillas que abrazan la hoja.
+    # La cresta prolonga el lomo; las vértebras van ensartadas en su médula, entre las púas de siempre.
     espinazo = Pieza("Scythe", "Espinazo")
-    cuantas, salto = 13, 0.0620
-    for k in range(cuantas):
-        t = 0.070 + salto * k
+    filas = []
+    for i in range(19):
+        t = 0.055 + 0.0450 * i
+        w, alza = toon.blade_width(t), 0.0100 * (1 - t) + 0.0016
+        filas.append([hoja(t, w * 0.13, gordo(t, 0.13) + 0.0012), hoja(t, 0.0010, gordo(t, 0) + 0.0016), hoja(t, -alza, 0.0024), hoja(t, -alza, -0.0024), hoja(t, 0.0010, -gordo(t, 0) - 0.0016), hoja(t, w * 0.13, -gordo(t, 0.13) - 0.0012)])
+    espinazo.forja(filas)
+    espinazo.sweep([(hoja(t, -0.0100 * (1 - t) - 0.0018), 0.0042 * (1 - 0.6 * t)) for t in (0.060 + 0.0440 * i for i in range(19))], GLOW, 6)
+    for t, abraza in ((0.078, False), (0.180, True), (0.274, True), (0.380, True), (0.432, False), (0.484, True), (0.537, False), (0.590, True), (0.643, False), (0.696, True), (0.745, False), (0.792, False), (0.834, False)):
         a = math.radians(arsenal.BLADE_START + abre * t)
         fuera, sigue = Vector((math.cos(a), 0, math.sin(a))), Vector((-math.sin(a), 0, math.cos(a)))
-        talla = 0.0460 * (1 - 0.60 * k / (cuantas - 1))
-        espinazo.vertebra(hoja(t, -talla * 0.36), -sigue, fuera, talla, 0.95 if k % 2 == 0 else 0.45)
-        if k < cuantas - 1:
-            espinazo.gem(tuple(hoja(t + salto / 2, -talla * 0.34)), (talla * 0.30, talla * 0.40, talla * 0.30), GLOW, (0, -math.degrees(a), 0))
-        if k % 2 == 0 and k < cuantas - 1:
-            w, gordo = toon.blade_width(t + 0.02), 0.0115 * (1 - 0.75 * t)
+        talla = 0.0440 * (1 - 0.68 * t)
+        espinazo.vertebra(hoja(t, -talla * 0.20), -sigue, fuera, talla, 0.85 if abraza else 0.50)
+        if abraza:
+            w = toon.blade_width(t + 0.02)
             for lado in (-1, 1):
-                costilla = [(0.000, -0.06, 1.90), (0.004, 0.12, 2.00), (0.012, 0.30, 1.50), (0.026, 0.46, 1.15), (0.046, 0.58, 0.85)]
-                espinazo.sweep([(hoja(t + dt, w * hondo, lado * gordo * sale), talla * r) for (dt, hondo, sale), r in zip(costilla, (0.165, 0.160, 0.140, 0.100, 0.010))], "Bone", 5)
+                costilla = [(0.000, 0.00, 1.20), (0.004, 0.13, 0.55), (0.012, 0.30, 0.50), (0.024, 0.46, 0.40), (0.038, 0.57, 0.15)]
+                radios = [talla * r for r in (0.150, 0.140, 0.120, 0.085, 0.010)]
+                espinazo.sweep([(hoja(t + dt, w * hondo, lado * (gordo(t + dt, hondo) + r * sale)), r) for (dt, hondo, sale), r in zip(costilla, radios)], "Bone", 5)
 
-    # La luna llena, por los dos lados, abrazada por un cuerno de latón y rodeada de estrellas.
+    # El surco que une las runas con la luna.
+    def surco(material, medio, sube):
+        for lado in (-1, 1):
+            filas = []
+            for i in range(17):
+                t = 0.096 + 0.0420 * i
+                w = toon.blade_width(t)
+                m = medio * (1 - 0.55 * i / 16) if i < 16 else 0.0002
+                cerca, lejos = 0.33 - m / w, 0.33 + m / w
+                filas.append([hoja(t, w * cerca, lado * (gordo(t, cerca) - 0.0008)), hoja(t, w * cerca, lado * (gordo(t, cerca) + sube)), hoja(t, w * lejos, lado * (gordo(t, lejos) + sube)), hoja(t, w * lejos, lado * (gordo(t, lejos) - 0.0008))])
+            luna.forja(filas, material)
     luna = Pieza("Scythe", "Luna")
-    sitio = hoja(0.085, toon.blade_width(0.085) * 0.46)
+    surco("Hole", 0.0044, 0.0005)
+    surco(GLOW, 0.0024, 0.0010)
+    # La luna llena, hundida en la hoja por los dos lados y apoyada en su cara, que cae hacia el filo.
+    t, e = 0.083, 0.90  # Entre la cabeza y la primera runa.
+    w = toon.blade_width(t)
     for lado in (-1, 1):
-        plano = Matrix(((1, 0, 0, sitio.x), (0, 0, lado, 0), (0, 1, 0, sitio.z), (0, 0, 0, 1)))
-        luna.lamina(redonda(0.0430, 14), 0.0175, CORE, plano, 0.0024)
-        for x, z, r in ((-0.0130, 0.0140, 0.0108), (0.0160, 0.0044, 0.0078), (-0.0044, -0.0184, 0.0092), (0.0130, -0.0205, 0.0052), (-0.0248, -0.0054, 0.0056)):
-            luna.lamina([(x + a, z + b) for a, b in redonda(r, 7, 10)], 0.0182, "VioletWrap", plano)
-        # Cuerno: entre un círculo y otro más pequeño corrido hacia un lado.
-        fuera = [(0.0590 * math.cos(a), 0.0590 * math.sin(a)) for a in (math.radians(g) for g in range(35, 326, 18))]
-        dentro = [(0.0092 + 0.0478 * math.cos(a), 0.0478 * math.sin(a)) for a in (math.radians(g) for g in range(318, 41, -18))]
-        luna.lamina(fuera + dentro, 0.0205, "Brass", plano, 0.0020)
-        for grados in range(80, 281, 40):  # Remaches de brasa por el lomo del cuerno.
-            a = math.radians(grados)
-            luna.gem(tuple(plano @ Vector((0.0528 * math.cos(a), 0.0528 * math.sin(a), 0.0205))), (0.0034, 0.0030, 0.0034), GLOW)
-        for grados, lejos, talla in ((158, 0.0800, 0.0120), (196, 0.0920, 0.0085), (232, 0.0790, 0.0100)):
-            a = math.radians(grados)
-            x, z = lejos * math.cos(a), lejos * math.sin(a)
-            estrella = [(x + (talla if n % 2 == 0 else talla * 0.26) * math.cos(b), z + (talla if n % 2 == 0 else talla * 0.26) * math.sin(b)) for n, b in enumerate(ronda(8, 90))]
-            luna.lamina(estrella, 0.0138, CORE, plano)
+        corazon = hoja(t, w * 0.40, lado * gordo(t, 0.40))
+        cae = (hoja(t, w * 0.58, lado * gordo(t, 0.58)) - hoja(t, w * 0.24, lado * gordo(t, 0.24))).normalized()
+        a = math.radians(arsenal.BLADE_START + abre * t)
+        sigue = Vector((-math.sin(a), 0, math.cos(a)))
+        alza = sigue.cross(cae).normalized()
+        alza = alza if alza.y * lado > 0 else -alza
+        plano = Matrix.Translation(corazon) @ Matrix((sigue, alza.cross(sigue), alza)).transposed().to_4x4()
+        luna.lathe(plano @ Vector((0, 0, -0.0060)), alza, [(0, 0.0372 * e), (0.0066, 0.0372 * e), (0.0082, 0.0356 * e), (0.0082, 0.0300 * e), (0, 0.0300 * e)], "Steel", 16)
+        luna.lathe(plano @ Vector((0, 0, -0.0060)), alza, [(0, 0.0322 * e), (0.0086, 0.0322 * e), (0.0092, 0.0314 * e), (0.0092, 0.0300 * e), (0, 0.0296 * e)], "Brass", 16)
+        luna.lamina(redonda(0.0304 * e, 16), 0.0018, CORE, plano)
+        for x, z, r in ((-0.0092, 0.0098, 0.0078), (0.0116, 0.0034, 0.0056), (-0.0030, -0.0132, 0.0066), (0.0094, -0.0150, 0.0038), (-0.0178, -0.0040, 0.0040), (0.0060, 0.0176, 0.0042)):
+            luna.lamina([((x + p) * e, (z + q) * e) for p, q in redonda(r, 7, 10)], 0.0023, "VioletWrap", plano)
+        # La sombra de la luna que viene: un creciente encendido por su borde.
+        fuera = [(0.0296 * math.cos(g), 0.0296 * math.sin(g)) for g in (math.radians(g) for g in range(100, 261, 16))]
+        dentro = [(0.0070 + 0.0296 * math.cos(g), 0.0262 * math.sin(g)) for g in (math.radians(g) for g in range(250, 109, -20))]
+        luna.lamina([(p * e, q * e) for p, q in fuera + dentro], 0.0026, GLOW, plano)
 
-    # La otra media luna, detrás de la cabeza: la guadaña se vuelve un hacha de dos filos, con púas de hueso.
+    # La otra media luna, detrás de la cabeza: la guadaña se vuelve un hacha de dos filos. Sale de la misma cabeza de acero.
     alto = toon.shaft(1.10)
     corazon = alto + Vector((0.020, 0, -0.046))
     contra = Pieza("Scythe", "Contrahoja")
@@ -979,127 +1029,120 @@ def guadana():
         contra._merge(bm, material)
     creciente(0.1240, -0.0400, 0.1130, 78, 0.0105, "Steel")
     creciente(0.1350, -0.0070, 0.1240, 74, 0.0052, GLOW)
-    contra.box(tuple(corazon + Vector((0.046, 0, -0.002))), (0.066, 0.0230, 0.0300), "Steel", 0.0060)
-    for x in (0.030, 0.062):
-        contra.box(tuple(corazon + Vector((x, 0, -0.002))), (0.0080, 0.0280, 0.0360), "Brass", 0.0030)
-    for grados in (-52, -26, 0, 26, 52):
-        a = math.radians(grados)
-        eje = Vector((math.cos(a), 0, math.sin(a)))
-        for lado in (-1, 1):
-            contra.cuerno([(corazon + eje * 0.0640 + Vector((0, lado * 0.0080, 0)), 0.0052), (corazon + eje * 0.0860 + Vector((0, lado * 0.0125, 0)), 0.0046), (corazon + eje * 0.1060 + Vector((0, lado * 0.0070, 0)), 0.0005)])
-    # Nimbo de la calavera: un creciente tumbado tras los cuernos.
-    for k, a in enumerate(math.radians(g) for g in range(20, 161, 20)):
-        fuera = Vector((math.cos(a), 0, math.sin(a)))
-        pie = alto + Vector((0.002, 0.004, 0.018))
-        contra.pincho(pie + fuera * 0.0580, pie + fuera * (0.1040 if k % 2 else 0.0860), 0.0052, "Brass", 4)
-    contra.sweep([(alto + Vector((0.002 + 0.0600 * math.cos(a), 0.004, 0.018 + 0.0600 * math.sin(a))), 0.0040) for a in (math.radians(g) for g in range(0, 181, 18))], "Brass", 5)
+    def cuello(x, medio, arriba, abajo_):
+        return [corazon + Vector((x, y, z)) for y, z in ((-medio, abajo_ + 0.006), (-medio, arriba - 0.006), (-medio + 0.004, arriba), (medio - 0.004, arriba), (medio, arriba - 0.006), (medio, abajo_ + 0.006), (medio - 0.004, abajo_), (-medio + 0.004, abajo_))]
+    contra.forja([cuello(0.0040, 0.0200, 0.0330, -0.0330), cuello(0.0240, 0.0180, 0.0270, -0.0290), cuello(0.0480, 0.0140, 0.0240, -0.0260), cuello(0.0800, 0.0105, 0.0330, -0.0350)])
+    contra.forja([cuello(x, 0.0192 - (x - 0.0100) * 0.07 + s, 0.0330 - (x - 0.0040) * 0.30 + s, -0.0330 + (x - 0.0040) * 0.20 - s) for x, s in ((0.0220, 0.0008), (0.0232, 0.0018), (0.0264, 0.0018), (0.0276, 0.0008))], "Brass")
+    for lado in (-1, 1):  # Una brasa por las dos caras del cuello, que se afila hacia la media luna.
+        for (x0, medio0), (x1, medio1), tramo, anchos in (((0.0240, 0.0180), (0.0480, 0.0140), (0.0085, 0.0240), (0.0012, 0.0040)),
+                                                          ((0.0480, 0.0140), (0.0800, 0.0105), (0.0, 0.0300), (0.0040, 0.0008))):
+            baja = (medio1 - medio0) / (x1 - x0)
+            cara = Matrix.Translation(corazon + Vector((x0, lado * medio0, 0))) @ Matrix.Rotation(lado * math.atan(baja), 4, "Z") @ costado_x((0, 0, 0), lado)
+            contra.vena([(x, -0.0010) for x in tramo], anchos, cara)
 
-    # Las fases: discos en el mástil, del lado que se ve, de la luna nueva a la llena, y la zarza que trepa entre ellas.
+    # Las fases: un raíl de acero embutido en el mástil, del lado que se ve, que se ensancha en cinco medallones, de la luna nueva a la llena.
     fases = Pieza("Scythe", "Fases")
-    mira = Vector((0.57, -0.82, 0))
-    for k in range(5):
-        z = 0.560 + k * 0.074
-        sale = Vector((0, 0, 1))
-        plano = Matrix.Translation(toon.shaft(z) + mira * 0.0140) @ Matrix((sale.cross(mira), sale, mira)).transposed().to_4x4()
-        r = 0.0148
-        fases.marco(redonda(r + 0.0040, 12, 15), 0.0040, 0.0098, "Brass", plano)
-        fases.lamina(redonda(r + 0.0005, 12, 15), 0.0070, "Hole", plano)
-        for a in ronda(4, 45):
-            fases.pincho(plano @ Vector(((r + 0.0020) * math.cos(a), (r + 0.0020) * math.sin(a), 0.0080)), plano @ Vector(((r + 0.0105) * math.cos(a), (r + 0.0105) * math.sin(a), 0.0068)), 0.0030, "Brass", 4)
-        if k:
-            lleno = k / 4  # Cuánto se ve: el borde de la sombra es media elipse.
-            borde = 1 - 2 * lleno
+    mira = Vector((0.57, -0.82, 0)).normalized()
+    def marco_(z):
+        sube = (toon.shaft(z + 0.004) - toon.shaft(z - 0.004)).normalized()
+        sale = (mira - sube * mira.dot(sube)).normalized()
+        return toon.shaft(z), sube.cross(sale), sube, sale
+    def carril(filas, techo, material="Steel", fondo=0.0120):
+        """Filas (z, medio ancho) a lo largo del mástil."""
+        cuerpo_ = []
+        for z, medio in filas:
+            c, ancho, _, sale = marco_(z)
+            canto = min(0.0020, medio * 0.5)
+            cuerpo_.append([c + ancho * b + sale * n for b, n in ((-medio, fondo), (-medio, techo - canto), (-medio + canto, techo), (medio - canto, techo), (medio, techo - canto), (medio, fondo))])
+        fases.forja(cuerpo_, material)
+    def chapa(z, techo):
+        c, ancho, sube, sale = marco_(z)
+        return Matrix.Translation(c + sale * techo) @ Matrix((ancho, sube, sale)).transposed().to_4x4()
+    techo, disco = 0.0240, 0.0186
+    lunas = [0.568 + 0.078 * k for k in range(5)]
+    filas = [(0.4700, 0.0006), (0.4900, 0.0050), (0.5200, 0.0080), (0.5440, 0.0088)]
+    for z in lunas:
+        filas += [(z + disco * s, max(0.0088, disco * math.sqrt(max(0.0, 1 - s * s)))) for s in (-0.97, -0.84, -0.60, -0.30, 0.0, 0.30, 0.60, 0.84, 0.97)]
+    filas += [(0.9150, 0.0090), (0.9480, 0.0100)]
+    carril(filas, techo)
+    for k, z in enumerate(lunas):
+        plano = chapa(z, techo)
+        r = 0.0136
+        fases.lathe(plano @ Vector((0, 0, -0.0010)), plano.to_3x3() @ Vector((0, 0, 1)), [(0, r + 0.0016), (0.0018, r + 0.0016), (0.0024, r + 0.0008), (0.0024, r), (0, r - 0.0002)], "Brass", 14)
+        fases.lamina(redonda(r + 0.0003, 14), 0.0005, "Hole", plano)
+        if k == 0:
+            fases.marco(redonda(r * 0.93, 14), 0.0009, 0.0011, GLOW, plano)
+        else:
+            borde = 1 - 2 * k / 4  # Cuánto se ve: el borde de la sombra es media elipse.
             luz = [(r * 0.92 * math.cos(a), r * 0.92 * math.sin(a)) for a in (math.radians(g) for g in range(-90, 91, 30))]
             sombra = [(r * 0.92 * borde * math.cos(a), r * 0.92 * math.sin(a)) for a in (math.radians(g) for g in range(60, -61, -30))]
-            fases.lamina(luz + sombra, 0.0084, GLOW if k < 4 else CORE, plano)
-    zarza = []
-    for i in range(41):
-        z = 0.478 + i * 0.0118
-        a = math.radians(-52 + 180 + i * 38)
-        zarza.append((toon.shaft(z) + Vector((0.0222 * math.cos(a), 0.0222 * math.sin(a), 0)), 0.0034 + 0.0006 * math.sin(i * 1.7)))
-        if i % 3 == 1:
-            fuera = Vector((math.cos(a), math.sin(a), 0.25)).normalized()
-            fases.pincho(zarza[-1][0], zarza[-1][0] + fuera * 0.0145, 0.0036, GLOW if i % 2 else "Bone", 4)
-    fases.sweep([(p, r if 0 < i < len(zarza) - 1 else 0.0004) for i, (p, r) in enumerate(zarza)], DARK, 5)
-    # Entre las dos manos, el mástil lleva un trozo de espinazo.
-    for k in range(6):
-        z = 0.112 + k * 0.0268
-        fases.vertebra(toon.shaft(z) + mira * 0.0170, (0, 0, 1), mira, 0.0200, 0.55)
-        if k < 5:
-            fases.gem(tuple(toon.shaft(z + 0.0134) + mira * 0.0185), (0.0060, 0.0060, 0.0046), GLOW)
-
-    # Lo que cuelga: un creciente de latón con su cristal y un jirón de mortaja.
-    pivote = toon.shaft(0.508) + Vector((0.0060, -0.0200, 0))
-    colgante = Pieza("Scythe", "Cuelga1", tuple(pivote))
-    marco = percha("Scythe", pivote)
-    colgante.cadena([marco @ Vector((0, 0.0060 - 0.0125 * k, 0)) for k in range(5)], 0.0019)
-    cuerno = marco @ Matrix.Translation((0, -0.0720, 0)) @ Matrix.Rotation(math.radians(90), 4, 'Z')
-    fuera = [(0.0290 * math.cos(a), 0.0290 * math.sin(a)) for a in (math.radians(g) for g in range(40, 321, 20))]
-    dentro = [(0.0070 + 0.0232 * math.cos(a), 0.0232 * math.sin(a)) for a in (math.radians(g) for g in range(310, 49, -20))]
-    colgante.lamina(fuera + dentro, 0.0060, "Brass", cuerno @ Matrix.Translation((0, 0, -0.0030)), 0.0012)
-    colgante.esquirla(marco @ Vector((0, -0.0590, 0)), marco @ Vector((0, -0.0980, 0)), 0.0074, GLOW, 5, 0.42)
-    colgante.lathe(marco @ Vector((0, -0.0400, 0)), marco.to_3x3() @ Vector((0, -1, 0)), [(0, 0.0030), (0.0030, 0.0056), (0.0070, 0.0040)], "Brass", 6)
-
-    pivote = toon.shaft(0.900) + Vector((0.0040, -0.0210, 0))
-    jiron = Pieza("Scythe", "Cuelga2", tuple(pivote))
-    marco = percha("Scythe", pivote)
-    fases.lathe(toon.shaft(0.888), (0, 0, 1), [(0, 0.0225), (0.0040, 0.0255), (0.0200, 0.0255), (0.0240, 0.0225)], "VioletWrap", 8)  # La vuelta de tela no se balancea.
-    for x, largo, ancho, fondo, tela, giro in ((-0.0120, 0.1650, 0.0330, 0.0000, "VioletWrap", 7), (0.0110, 0.2050, 0.0380, -0.0060, "Cloth", -4), (0.0020, 0.1300, 0.0260, 0.0060, "VioletWrap", -10)):
-        trapo = [(-ancho * 0.30, 0.0040), (ancho * 0.30, 0.0040), (ancho * 0.46, -largo * 0.30), (ancho * 0.40, -largo * 0.62), (ancho * 0.56, -largo * 0.80), (ancho * 0.24, -largo * 0.74), (ancho * 0.14, -largo), (-ancho * 0.08, -largo * 0.80),
-                 (-ancho * 0.30, -largo * 0.92), (-ancho * 0.38, -largo * 0.66), (-ancho * 0.54, -largo * 0.70), (-ancho * 0.44, -largo * 0.32)]
-        jiron.lamina(trapo, 0.0022, tela, marco @ Matrix.Translation((x, 0, fondo)) @ Matrix.Rotation(math.radians(giro), 4, 'Z'))
+            fases.lamina(luz + sombra, 0.0012, GLOW if k < 4 else CORE, plano)
+    for a, b in [(0.4800, lunas[0] - disco - 0.0010)] + [(z + disco + 0.0010, y - disco - 0.0010) for z, y in zip(lunas, lunas[1:])] + [(lunas[-1] + disco + 0.0010, 0.9420)]:
+        plano = chapa((a + b) / 2, techo)
+        medio = (b - a) / 2
+        fases.vena([(0, -medio), (0, -medio * 0.3), (0, medio)] if a < 0.5 else [(0, -medio), (0, medio)], [0.0004, 0.0030, 0.0034] if a < 0.5 else [0.0034, 0.0034], plano, GLOW, 0.0010, 0.0010)
+    # Entre las manos el mismo raíl sigue, más fino, de anilla a anilla.
+    carril([(0.0960, 0.0068), (0.1300, 0.0060), (0.1800, 0.0074), (0.2300, 0.0060), (0.2640, 0.0068)], 0.0222)
+    for a, b in ((0.1020, 0.1480), (0.1540, 0.2060), (0.2120, 0.2580)):
+        medio = (b - a) / 2
+        fases.vena([(0, -medio), (0, 0), (0, medio)], [0.0010, 0.0044, 0.0010], chapa((a + b) / 2, 0.0222), GLOW, 0.0010, 0.0010)
 
 
 # --------------------------------------------------------------------------- motosierra: sin frenos
 
 def motosierra():
     """
-    Un bólido sin frenos: seis escapes que echan fuego violeta, dos bombonas de nitro con su manguera, colmillos a los lados de la
-    espada, llamas pintadas y un diente de sombra en cada eslabón. En el salpicadero, el velocímetro con la aguja a tope;
-    de mascota, un toro con el aro en la nariz, y colgando del asa, los dados de hueso.
+    Un bólido sin frenos: seis escapes que salen de un colector pegado a la tapa y echan fuego violeta, dos bombonas de nitro en su cuna,
+    llamas pintadas y un diente de sombra en cada eslabón. El velocímetro va hundido en un salpicadero que crece de la tapa del filtro, con
+    las luces de revoluciones en el marco, y el toro es un trofeo clavado en el protector, con los cuernos tendidos por su borde.
     """
     escapes = Pieza("Chainsaw", "Escapes")
     bocas = []
     for lado in (-1, 1):
-        for y, largo in ((0.262, 0.0), (0.292, 0.012), (0.322, 0.024)):
-            camino = [((lado * 0.046, y, 0.046), 0.0100), ((lado * 0.074, y + 0.002, 0.058), 0.0100), ((lado * 0.090, y - 0.004, 0.080 + largo * 0.4), 0.0100),
-                      ((lado * 0.097, y - 0.018, 0.108 + largo), 0.0100), ((lado * 0.103, y - 0.034, 0.130 + largo), 0.0108)]
-            escapes.sweep(camino, "SteelWorn", 7)
+        # El colector sigue la caída de la tapa.
+        filas = []
+        for y, z in ((0.2440, 0.0850), (0.2640, 0.0790), (0.2860, 0.0680), (0.3080, 0.0530)):
+            filas.append([Vector((lado * x, y, z + b)) for x, b in ((0.0480, -0.0110), (0.0580, -0.0110), (0.0610, -0.0070), (0.0610, 0.0060), (0.0570, 0.0100), (0.0440, 0.0100))])
+        escapes.forja(filas)
+        for y, z, alto in ((0.2540, 0.0820, 0.1180), (0.2750, 0.0735, 0.1310), (0.2960, 0.0610, 0.1440)):
+            camino = [((lado * 0.0500, y, z), 0.0088), ((lado * 0.0690, y, z + 0.0030), 0.0088), ((lado * 0.0800, y, z + 0.0150), 0.0088), ((lado * 0.0840, y - 0.0030, z + 0.0300), 0.0088),
+                      ((lado * 0.0860, y - 0.0080, alto), 0.0094)]
+            escapes.sweep(camino, "SteelWorn", 8)
+            escapes.lathe((lado * 0.0590, y, z + 0.0006), (lado, 0, 0.10), [(0, 0.0128), (0.0040, 0.0128), (0.0054, 0.0108)], "Steel", 6)
             punta, antes = Vector(camino[-1][0]), Vector(camino[-2][0])
             eje = (punta - antes).normalized()
-            escapes.lathe(punta - eje * 0.006, eje, [(0, 0.0118), (0.002, 0.0144), (0.013, 0.0144), (0.013, 0.0104), (0.004, 0.0104)], "Brass", 8)
-            for a in ronda(4, 45):  # La boca, dentada.
-                de_lado = eje.orthogonal().normalized()
-                fuera = de_lado * math.cos(a) + eje.cross(de_lado) * math.sin(a)
-                escapes.pincho(punta + eje * 0.0050 + fuera * 0.0122, punta + eje * 0.0150 + fuera * 0.0170, 0.0036, "Bone", 4)
-            escapes.lathe(punta - eje * 0.001, eje, [(0, 0.0106), (0.001, 0.0106)], "Hole", 8)
-            for t, material, r in ((0.30, GLOW, 0.0114), (0.62, "Brass", 0.0126)):
-                en_medio = antes.lerp(punta, t)
-                escapes.lathe(en_medio - eje * 0.0022, eje, [(0, r * 0.92), (0.0012, r), (0.0034, r), (0.0046, r * 0.92)], material, 7)
-            escapes.lathe((lado * 0.050, y, 0.046), (lado, 0, 0.35), [(0, 0.0150), (0.008, 0.0150), (0.010, 0.0120)], "Steel", 6)
-            bocas.append((punta + eje * 0.004, eje, lado, largo))
+            escapes.lathe(punta - eje * 0.0140, eje, [(0, 0.0094), (0.0016, 0.0112), (0.0130, 0.0122), (0.0150, 0.0122), (0.0150, 0.0092), (0.0060, 0.0092)], "Steel", 8)
+            escapes.lathe(punta - eje * 0.0004, eje, [(0, 0.0124), (0.0016, 0.0126), (0.0026, 0.0118), (0.0026, 0.0094), (0, 0.0092)], "Brass", 8)
+            escapes.lathe(punta - eje * 0.0060, eje, [(0, 0.0094), (0.0010, 0.0094)], GLOW, 8)
+            for t in (0.18, 0.42):
+                escapes.lathe(antes.lerp(punta, t), eje, [(0, 0.0092), (0.0006, 0.0098), (0.0024, 0.0098), (0.0030, 0.0092)], GLOW, 8)
+            bocas.append((punta + eje * 0.0010, eje, lado, alto - 0.1180))
     for i, (boca, eje, lado, largo) in enumerate(bocas):  # Una pieza por llama: cada una crece desde su boca.
         fuego = Pieza("Chainsaw", f"Fuego{i + 1}", tuple(boca))
-        tuerce = Vector((0, -0.012, 0.005))
-        alto = 0.046 + largo * 0.5
-        fuego.sweep([(boca, 0.0074), (boca + eje * alto * 0.18, 0.0102), (boca + eje * alto * 0.50 + tuerce * 0.3, 0.0070), (boca + eje * alto + tuerce, 0.0004)], GLOW, 6)
-        fuego.sweep([(boca + eje * alto * 0.10 - Vector((0, 0.0052, 0)), 0.0046), (boca + eje * alto * 0.26 - Vector((0, 0.0066, 0)), 0.0056), (boca + eje * alto * 0.58 + tuerce * 0.3 - Vector((0, 0.0030, 0)), 0.0003)], CORE, 5)
+        tuerce = Vector((lado * 0.0040, -0.0090, 0.0040))
+        alto = 0.0440 + largo * 0.4
+        fuego.sweep([(boca, 0.0070), (boca + eje * alto * 0.18, 0.0092), (boca + eje * alto * 0.50 + tuerce * 0.3, 0.0064), (boca + eje * alto + tuerce, 0.0004)], GLOW, 6)
+        fuego.sweep([(boca + eje * alto * 0.10 - Vector((0, 0.0046, 0)), 0.0042), (boca + eje * alto * 0.26 - Vector((0, 0.0058, 0)), 0.0050), (boca + eje * alto * 0.58 + tuerce * 0.3 - Vector((0, 0.0026, 0)), 0.0003)], CORE, 5)
 
-    # Llamas de coche trucado en la espada (dos colores) y en la carcasa, y los colmillos que la flanquean.
+    # Llamas de coche trucado: en la espada, en dos colores, y en la tapa, de los escapes hacia atrás.
     pintura = Pieza("Chainsaw", "Llamas")
     grande = [(0.352, -0.016), (0.440, -0.018), (0.505, -0.011), (0.470, -0.006), (0.560, 0.001), (0.626, 0.010), (0.552, 0.011), (0.500, 0.014), (0.590, 0.024), (0.540, 0.027),
               (0.470, 0.026), (0.500, 0.036), (0.440, 0.037), (0.352, 0.038)]
     chica = [(0.352, -0.008), (0.425, -0.010), (0.452, -0.004), (0.430, 0.000), (0.520, 0.006), (0.460, 0.010), (0.440, 0.015), (0.510, 0.021), (0.440, 0.022), (0.420, 0.029), (0.352, 0.030)]
+    tapa = [(0.2520, 0.0900), (0.2520, 0.0700), (0.2280, 0.0790), (0.1780, 0.0790), (0.1440, 0.0700), (0.1250, 0.0480), (0.1230, 0.0620), (0.1060, 0.0520), (0.1130, 0.0690), (0.0900, 0.0690), (0.1150, 0.0800), (0.0960, 0.0890), (0.1400, 0.0900)]
+    dentro = [(0.2520, 0.0872), (0.2520, 0.0790), (0.2280, 0.0822), (0.1800, 0.0822), (0.1420, 0.0760), (0.1280, 0.0650), (0.1300, 0.0750), (0.1120, 0.0735), (0.1310, 0.0830), (0.1180, 0.0872), (0.1500, 0.0872)]
     for lado in (-1, 1):
         toon.stain(pintura, lado * 0.0056, grande, "VioletWrap")
         toon.stain(pintura, lado * 0.0064, chica, GLOW)
-        for y in (0.640, 0.676, 0.708):  # Púas en la punta de la espada.
-            pintura.pincho((lado * 0.0044, y, 0.012), (lado * 0.0190, y + 0.006, 0.012), 0.0066, "Brass", 5)
-        pintura.lathe((lado * 0.0420, 0.330, -0.004), (lado * 0.30, 1, 0.10), [(0, 0.0150), (0.004, 0.0172), (0.016, 0.0166), (0.020, 0.0136)], "Brass", 8)
-        pintura.cuerno([((lado * 0.0440, 0.340, -0.0030), 0.0138), ((lado * 0.0580, 0.392, 0.0040), 0.0126), ((lado * 0.0540, 0.452, 0.0200), 0.0096), ((lado * 0.0360, 0.506, 0.0440), 0.0056), ((lado * 0.0200, 0.536, 0.0700), 0.0005)], "Bone", 6)
-        pintura.lathe((lado * 0.0560, 0.400, 0.0056), (lado * -0.04, 1, 0.24), [(0, 0.0132), (0.003, 0.0146), (0.010, 0.0142), (0.013, 0.0124)], GLOW, 7)
-    carcasa = [(0.318, 0.014), (0.320, 0.050), (0.292, 0.076), (0.272, 0.090), (0.262, 0.078), (0.232, 0.086), (0.252, 0.066), (0.214, 0.062), (0.262, 0.050), (0.236, 0.036), (0.280, 0.034), (0.272, 0.018)]
-    toon.stain(pintura, -0.0568, carcasa, "VioletWrap")
+        cara = costado(lado * 0.0047, 0, 0, lado)
+        pintura.vena([(0.6300, 0.0120), (0.6700, 0.0120), (0.7250, 0.0120)], [0.0004, 0.0040, 0.0040], cara)
+    toon.stain(pintura, -0.0576, tapa, "VioletWrap")
+    toon.stain(pintura, -0.0581, dentro, GLOW)
+    # Dos colmillos cortos que salen del parachoques, uno a cada lado de la espada.
+    for lado, y in ((-1, 0.3330), (1, 0.3500)):
+        pintura.lathe((lado * 0.0360, y - 0.0040, -0.0120), (lado * 0.16, 1, 0.02), [(0, 0.0205), (0.0080, 0.0205), (0.0110, 0.0180), (0.0190, 0.0166), (0.0210, 0.0140)], "Steel", 8)
+        pintura.lathe((lado * 0.0360 + lado * 0.0026, y + 0.0118, -0.0117), (lado * 0.16, 1, 0.02), [(0, 0.0174), (0.0008, 0.0180), (0.0028, 0.0178), (0.0036, 0.0168)], "Brass", 8)
+        pintura.cuerno([((lado * 0.0385, y + 0.0100, -0.0116), 0.0138), ((lado * 0.0460, y + 0.0420, -0.0080), 0.0118), ((lado * 0.0440, y + 0.0760, 0.0040), 0.0084), ((lado * 0.0340, y + 0.1040, 0.0230), 0.0044), ((lado * 0.0260, y + 0.1180, 0.0400), 0.0004)], "Bone", 6)
 
     # Un diente de sombra en cada eslabón. Todos iguales: la cadena corre un paso y vuelve a empezar.
     paso, eje_z = toon.SAW_PITCH, toon.SAW_Z
@@ -1119,276 +1162,320 @@ def motosierra():
         a = math.pi * i / 4
         diente(punta_, (0, toon.SAW_NOSE + toon.SAW_RADIUS * math.sin(a), eje_z + toon.SAW_RADIUS * math.cos(a)), -a)
 
-    # Nitro: dos bombonas de cristal en el costado derecho, con sus abrazaderas, la llave y la manguera al motor.
+    # Nitro: dos bombonas medio hundidas en el hombro derecho de la tapa, en una cuna de acero, con su jaula y la manguera al filtro.
     nitro = Pieza("Chainsaw", "Nitro")
-    for x, z, corre in ((0.0660, 0.0800, 0.0), (0.0560, 0.1130, 0.0130)):
-        atras, eje = Vector((x, 0.0260 + corre, z)), Vector((0, 1, 0))
-        nitro.lathe(atras, eje, [(0, 0.0060), (0.0060, 0.0138), (0.0140, 0.0156), (0.0900, 0.0156), (0.0980, 0.0138), (0.1040, 0.0070)], GLOW, 9)
-        for y in (0.0010, 0.0920):
-            nitro.lathe(atras + eje * y, eje, [(0, 0.0090), (0.0040, 0.0158), (0.0090, 0.0168), (0.0120, 0.0160)], "Brass", 9)
-        for y in (0.0330, 0.0640):
-            nitro.lathe(atras + eje * y, eje, [(0, 0.0160), (0.0010, 0.0172), (0.0070, 0.0172), (0.0080, 0.0160)], "Steel", 9)
-        nitro.lathe(atras - eje * 0.0100, eje, [(0, 0.0044), (0.0020, 0.0060), (0.0100, 0.0060), (0.0120, 0.0044)], "Brass", 6)
-        nitro.box(tuple(atras - eje * 0.0060), (0.0240, 0.0040, 0.0060), "Brass", 0.0012, (0, 35, 0))
-        for a in ronda(3, 90):  # Una calavera de aviso en pequeño sería un borrón: rombos.
-            nitro.gem(tuple(atras + eje * 0.0520 + Vector((0.0156 * math.cos(a), 0, 0.0156 * math.sin(a)))), (0.0030, 0.0080, 0.0030), CORE)
-    nitro.sweep(arsenal.curve([((0.0560, 0.1430, 0.1130), 0.0046), ((0.0520, 0.1500, 0.1220), 0.0046), ((0.0380, 0.1440, 0.1330), 0.0046), ((0.0250, 0.1330, 0.1220), 0.0046)], 2), "Rubber", 6)
+    atras, eje = 0.0700, Vector((0, 1, 0))
+    ejes = ((0.0605, 0.0655), (0.0560, 0.0985))
+    for x, z in ejes:
+        pie = Vector((x, atras, z))
+        nitro.lathe(pie, eje, [(0, 0.0140), (0.0620, 0.0140)], GLOW, 10)
+        nitro.lathe(pie + eje * 0.0610, eje, [(0, 0.0150), (0.0050, 0.0150), (0.0090, 0.0128), (0.0120, 0.0070)], "Steel", 10)
+        nitro.lathe(pie + eje * 0.0010, -eje, [(0, 0.0150), (0.0050, 0.0150), (0.0100, 0.0126), (0.0130, 0.0078)], "Steel", 10)
+        nitro.lathe(pie - eje * 0.0016, -eje, [(0, 0.0152), (0.0005, 0.0157), (0.0017, 0.0157), (0.0022, 0.0152)], "Brass", 10)
+        nitro.lathe(pie - eje * 0.0110, -eje, [(0, 0.0062), (0.0060, 0.0062), (0.0072, 0.0050), (0.0110, 0.0050), (0.0120, 0.0036)], "Brass", 6)
+        for a in ronda(5, 18):  # La jaula.
+            fuera = Vector((math.cos(a), 0, math.sin(a)))
+            nitro.sweep([(pie + fuera * 0.0144, 0.0016), (pie + fuera * 0.0144 + eje * 0.0620, 0.0016)], "Steel", 4)
+    (x1, z1), (x2, z2) = ejes
+    entre = Vector((x2 - x1, 0, z2 - z1))
+    de_lado = Vector((entre.z, 0, -entre.x)).normalized()
+    for y in (0.0860, 0.1160):  # Dos abrazaderas, cada una de una sola pieza.
+        silueta = []
+        for k in range(7):
+            a = math.pi * k / 6
+            silueta.append(Vector((x1, y, z1)) + de_lado * 0.0176 * math.cos(a) - entre.normalized() * 0.0176 * math.sin(a))
+        for k in range(7):
+            a = math.pi * k / 6
+            silueta.append(Vector((x2, y, z2)) - de_lado * 0.0176 * math.cos(a) + entre.normalized() * 0.0176 * math.sin(a))
+        nitro.forja([[p - eje * 0.0030 for p in silueta], [p + eje * 0.0030 for p in silueta]])
+    nitro.sweep([((0.0560, 0.1420, 0.0985), 0.0040), ((0.0545, 0.1490, 0.1010), 0.0040), ((0.0480, 0.1520, 0.1060), 0.0040), ((0.0380, 0.1500, 0.1080), 0.0040)], "Rubber", 6)
+    nitro.lathe((0.0420, 0.1508, 0.1072), (-1, -0.16, 0.14), [(0, 0.0058), (0.0030, 0.0058)], "Brass", 6)
 
-    # Velocímetro en la tapa del filtro, girado hacia el jugador, con la aguja pasada de vueltas.
+    # El salpicadero: crece de la tapa del filtro y mira al jugador, con el velocímetro hundido, las luces en el marco y su visera.
     mira = Vector((-0.46, -0.52, 0.72)).normalized()
-    centro = Vector((-0.004, 0.126, 0.146))
+    centro = Vector((-0.0020, 0.1080, 0.1370))
     arriba = (Vector((0, 0.55, 0.83)) - mira * Vector((0, 0.55, 0.83)).dot(mira)).normalized()
     cara = Matrix.Translation(centro) @ Matrix((arriba.cross(mira), arriba, mira)).transposed().to_4x4()
     reloj = Pieza("Chainsaw", "Reloj")
+    vueltas = [2 * math.pi * k / 20 for k in range(20)]
+    def suelo(a):
+        p, q = math.cos(a), math.sin(a)
+        estira = 1 / max(abs(p), abs(q)) ** 0.55  # Entre círculo y cuadrado.
+        y = 0.1230 + 0.0330 * q * estira
+        return Vector((0.0330 * p * estira, y, 0.1060 - max(0.0, 0.1000 - y) * 0.95))
+    def corona(radio, alza):
+        return [cara @ Vector((radio * math.cos(a), radio * math.sin(a), alza)) for a in vueltas]
+    reloj.forja([[suelo(a) for a in vueltas], corona(0.0392, -0.0130), corona(0.0410, -0.0080), corona(0.0410, -0.0012), corona(0.0398, 0.0)])
     desde = len(reloj.meshes)
-    reloj.lathe((0, 0, -0.030), (0, 0, 1), [(-0.010, 0.0170), (0.012, 0.0220), (0.020, 0.0345), (0.026, 0.0372), (0.036, 0.0372), (0.039, 0.0340), (0.034, 0.0306), (0.0335, 0.0)], "Brass", 16)
-    reloj.lathe((0, 0, 0.0030), (0, 0, 1), [(0, 0.0308), (0.0014, 0.0308)], "Hole", 16)
-    for a in ronda(8, 22.5):  # Llamitas alrededor del bisel.
-        fuera = Vector((math.cos(a), math.sin(a), 0))
-        reloj.pincho(fuera * 0.0352 + Vector((0, 0, 0.0010)), fuera * 0.0465 + Vector((0.0030 * math.sin(a), -0.0030 * math.cos(a), 0.0020)), 0.0050, "Brass", 4)
+    reloj.lathe((0, 0, -0.0010), (0, 0, 1), [(0, 0.0292), (0.0036, 0.0292), (0.0044, 0.0284), (0.0044, 0.0276), (0.0030, 0.0268), (0, 0.0268)], "Brass", 20)
+    reloj.lathe((0, 0, -0.0004), (0, 0, 1), [(0, 0.0274), (0.0010, 0.0274)], "Hole", 20)
     for k in range(13):
         a = math.radians(215 - 250 * k / 12)
         gordo = k % 2 == 0
-        fila = Matrix.Translation((0, 0, 0.0044)) @ Matrix.Rotation(a - math.pi / 2, 4, 'Z')
-        hondo, ancho = (0.0082, 0.0034) if gordo else (0.0050, 0.0020)
-        reloj.lamina([(-ancho / 2, 0.0272 - hondo), (ancho / 2, 0.0272 - hondo), (ancho / 2, 0.0272), (-ancho / 2, 0.0272)], 0.0012, GLOW if k >= 7 else "Bone", fila)
-    roja = [(0.0296 * math.cos(math.radians(g)), 0.0296 * math.sin(math.radians(g))) for g in range(66, -36, -10)]  # La zona de pasarse.
-    reloj.tira(roja, [0.0020] * len(roja), 0.0020, CORE, Matrix.Translation((0, 0, 0.0040)))
-    reloj.mover(desde, cara)
-    aguja = Pieza("Chainsaw", "Aguja", tuple(cara @ Vector((0, 0, 0.0056))))
-    desde = len(aguja.meshes)
-    aguja.lamina([(-0.0030, -0.0080), (0.0030, -0.0080), (0.0011, 0.0235), (-0.0011, 0.0235)], 0.0016, CORE, Matrix.Translation((0, 0, 0.0056)) @ Matrix.Rotation(math.radians(-118), 4, 'Z'))
-    aguja.lathe((0, 0, 0.0050), (0, 0, 1), [(0, 0.0060), (0.0044, 0.0044)], "Brass", 8)
-    aguja.mover(desde, cara)
-
-    # Las luces de revoluciones, en el bisel de la tapa: se encienden una a una según se le pisa.
-    bisel = Matrix.Translation((-0.0025, 0.0945, 0.1104)) @ Matrix.Rotation(math.radians(40), 4, 'X')
-    desde = len(reloj.meshes)
-    reloj.box((0, 0, 0.0008), (0.0600, 0.0118, 0.0032), "Brass", 0.0012)
-    reloj.box((0, 0, 0.0016), (0.0560, 0.0084, 0.0024), "Hole", 0.0)
-    for x in (-0.0315, 0.0315):
-        reloj.lathe((x, 0, 0), (0, 0, 1), [(0, 0.0044), (0.0026, 0.0044), (0.0040, 0.0028)], "Steel", 6)
-    reloj.mover(desde, bisel)
+        fila = Matrix.Translation((0, 0, 0.0004)) @ Matrix.Rotation(a - math.pi / 2, 4, 'Z')
+        hondo, ancho = (0.0076, 0.0032) if gordo else (0.0048, 0.0019)
+        reloj.lamina([(-ancho / 2, 0.0244 - hondo), (ancho / 2, 0.0244 - hondo), (ancho / 2, 0.0244), (-ancho / 2, 0.0244)], 0.0012, GLOW if k >= 7 else "Bone", fila)
+    roja = [(0.0258 * math.cos(math.radians(g)), 0.0258 * math.sin(math.radians(g))) for g in range(66, -36, -10)]  # La zona de pasarse.
+    reloj.tira(roja, [0.0017] * len(roja), 0.0014, CORE, Matrix.Translation((0, 0, 0.0004)))
+    visera = []
+    for g in range(14, 167, 8):
+        a, t = math.radians(g), math.sin(math.radians((g - 14) * 180 / 152))
+        sale = 0.0020 + 0.0100 * min(1.0, 1.6 * t)
+        visera.append([Vector((r * math.cos(a), r * math.sin(a), z)) for r, z in ((0.0384, -0.0030), (0.0384, sale - 0.0008), (0.0402, sale), (0.0420, sale - 0.0016), (0.0420, -0.0030))])
+    reloj.forja(visera)
+    sitios = []
     for k in range(6):
-        sitio = bisel @ Vector((-0.0230 + 0.0092 * k, 0, 0.0034))
+        a = math.radians(160 - 28 * k)
+        sitios.append(Vector((0.0338 * math.cos(a), 0.0338 * math.sin(a), 0.0)))
+        reloj.lathe(sitios[-1] - Vector((0, 0, 0.0010)), (0, 0, 1), [(0, 0.0046), (0.0016, 0.0046)], "Hole", 8)
+    for g in (200, 270, 340):
+        a = math.radians(g)
+        reloj.lathe((0.0342 * math.cos(a), 0.0342 * math.sin(a), -0.0010), (0, 0, 1), [(0, 0.0030), (0.0018, 0.0030), (0.0026, 0.0020)], "SteelWorn", 6)
+    reloj.mover(desde, cara)
+    aguja = Pieza("Chainsaw", "Aguja", tuple(cara @ Vector((0, 0, 0.0030))))
+    desde = len(aguja.meshes)
+    aguja.lamina([(-0.0027, -0.0070), (0.0027, -0.0070), (0.0010, 0.0212), (-0.0010, 0.0212)], 0.0012, CORE, Matrix.Translation((0, 0, 0.0024)) @ Matrix.Rotation(math.radians(-118), 4, 'Z'))
+    aguja.lathe((0, 0, 0.0016), (0, 0, 1), [(0, 0.0056), (0.0030, 0.0050), (0.0040, 0.0034)], "Brass", 8)
+    aguja.mover(desde, cara)
+    for k, punto in enumerate(sitios):
+        sitio = cara @ (punto + Vector((0, 0, 0.0010)))
         luz = Pieza("Chainsaw", f"Luz{k + 1}", tuple(sitio))
         desde = len(luz.meshes)
-        luz.gem((0, 0, 0), (0.0036, 0.0032, 0.0028), CORE if k > 3 else GLOW)
-        luz.mover(desde, Matrix.Translation(sitio) @ bisel.to_3x3().to_4x4())
+        luz.gem((0, 0, 0), (0.0035, 0.0035, 0.0022), CORE if k > 3 else GLOW)
+        luz.mover(desde, Matrix.Translation(sitio) @ cara.to_3x3().to_4x4())
 
-    # La mascota, con la crin en llamas y el aro en la nariz.
-    toro = Pieza("Chainsaw", "Mascota")
-    sitio = en((-0.018, 0.2260, 0.1880), ('Z', 164), ('X', 8))
-    toro.calavera(sitio, 0.0310, 0.0, GLOW, None, 1.3)
+    # El trofeo: el protector es su tabla, forrada de violeta, y los cuernos van tendidos por el borde de arriba.
+    medio = Vector((-0.0180, 0.2300, 0.1440))
+    tabla = Matrix.Translation(medio) @ Matrix.Rotation(math.radians(-18), 4, 'X')
+    atras_ = tabla @ Matrix(((1, 0, 0, 0), (0, 0, -1, -0.0050), (0, 1, 0, 0), (0, 0, 0, 1)))  # La cara que mira al jugador.
+    placa = Pieza("Chainsaw", "Trofeo")
+    fondo = [(-0.0600, -0.0160), (-0.0560, -0.0200), (0.0560, -0.0200), (0.0600, -0.0160), (0.0600, 0.0210), (-0.0600, 0.0210)]
+    placa.marco(fondo, 0.0040, 0.0032, "Steel", atras_)
+    placa.lamina(encoge(fondo, 0.0036), 0.0010, "VioletWrap", atras_)
+    placa.marco(encoge(fondo, 0.0036), 0.0010, 0.0024, "Brass", atras_)
+    desde = len(placa.meshes)
+    placa.forja([[Vector((x, y, z)) for y, z in ((-0.0078, 0.0170), (0.0078, 0.0170), (0.0078, 0.0230), (0.0040, 0.0262), (-0.0040, 0.0262), (-0.0078, 0.0230))] for x in (-0.0630, 0.0630)])
+    for lado in (-1, 1):
+        placa.lathe((lado * 0.0620, 0, 0.0206), (lado, 0, 0), [(0, 0.0086), (0.0008, 0.0092), (0.0026, 0.0092), (0.0036, 0.0078)], "Brass", 8)
+    placa.mover(desde, tabla)
+    asiento = tabla @ Vector((0, -0.0060, 0.0250))
+    toro = Pieza("Chainsaw", "Mascota", tuple(asiento))
+    sitio = Matrix.Translation(asiento + Vector((0, -0.0010, 0.0090))) @ en((0, 0, 0), ('Z', 168), ('X', 6))
+    toro.calavera(sitio, 0.0290, 0.0, GLOW, None, 1.3)
     desde = len(toro.meshes)
-    for k, (x, z, alto) in enumerate(((-0.0130, 0.0195, 0.0190), (-0.0045, 0.0245, 0.0270), (0.0045, 0.0245, 0.0280), (0.0130, 0.0195, 0.0200))):
+    for x, z, alto in ((-0.0122, 0.0182, 0.0175), (-0.0042, 0.0229, 0.0250), (0.0042, 0.0229, 0.0260), (0.0122, 0.0182, 0.0185)):
         nace = Vector((x, -0.0040, z))
-        toro.sweep([(nace, 0.0046), (nace + Vector((x * 0.10, -0.0030, alto * 0.30)), 0.0062), (nace + Vector((x * 0.32 + 0.0014, -0.0070, alto * 0.66)), 0.0036), (nace + Vector((x * 0.30 - 0.0010, -0.0140, alto)), 0.0003)], GLOW, 5)
-    toro.aro((0, 0.0250, -0.0150), (0, 0.40, 1), 0.0088, 0.0024, "Brass", 10, 0.0024)
-    toro.gem((0, 0.0225, 0.0120), (0.0036, 0.0030, 0.0056), CORE)
+        toro.sweep([(nace, 0.0043), (nace + Vector((x * 0.10, -0.0030, alto * 0.30)), 0.0058), (nace + Vector((x * 0.32 + 0.0014, -0.0070, alto * 0.66)), 0.0034), (nace + Vector((x * 0.30 - 0.0010, -0.0140, alto)), 0.0003)], GLOW, 5)
+    toro.gem((0, 0.0212, 0.0112), (0.0032, 0.0026, 0.0050), CORE)
     toro.mover(desde, sitio)
     for lado in (-1, 1):
-        c = Vector((-0.018, 0.230, 0.198))
-        toro.cuerno([(c + Vector((lado * 0.012, 0, 0.000)), 0.0112), (c + Vector((lado * 0.040, 0.004, 0.003)), 0.0106), (c + Vector((lado * 0.067, 0.002, 0.018)), 0.0082),
-                     (c + Vector((lado * 0.079, -0.008, 0.045)), 0.0050), (c + Vector((lado * 0.071, -0.018, 0.070)), 0.0004)], "Bone", 6)
-        toro.lathe(c + Vector((lado * 0.022, 0.002, 0.001)), (lado, 0.1, 0.10), [(0, 0.0124), (0.007, 0.0124)], "Brass", 7)
-        toro.lathe(c + Vector((lado * 0.054, 0.0036, 0.0095)), (lado, 0, 0.62), [(0, 0.0104), (0.0045, 0.0100)], GLOW, 7)
-    toro.lathe((-0.018, 0.2270, 0.1560), (0, 0.05, 1), [(0, 0.0120), (0.003, 0.0155), (0.009, 0.0155), (0.012, 0.0120)], "Brass", 8)
-    for k in range(5):  # Púas por lo alto del asa, donde no llega la mano.
-        x = -0.0500 + k * 0.0145
-        toro.pincho((x, 0.1630, 0.1690), (x, 0.1560, 0.1900), 0.0062, "Bone" if k % 2 else "Brass", 5)
-
-    # Los dados, colgados del cuerno izquierdo.
-    for n, (x, baja_, gira) in enumerate(((-0.0730, 0.0360, 24), (-0.0830, 0.0520, -18))):
-        pivote = (x, 0.2310, 0.2060)
-        dado = Pieza("Chainsaw", f"Cuelga{n + 1}", pivote)
-        marco = percha("Chainsaw", pivote)
-        dado.sweep([(marco @ Vector((0, 0.004, 0)), 0.0013), (marco @ Vector((0, -baja_ + 0.0100, 0)), 0.0013)], "VioletWrap", 4)
-        medio = marco @ Matrix.Translation((0, -baja_ - 0.0020, 0)) @ Matrix.Rotation(math.radians(gira), 4, 'Y') @ Matrix.Rotation(math.radians(20), 4, 'X') @ Matrix.Rotation(math.radians(14 - gira), 4, 'Z')
-        desde = len(dado.meshes)
-        lado_ = 0.0170
-        dado.box((0, 0, 0), (lado_, lado_, lado_), "Bone", 0.0022)
-        for eje_, puntos in (((0, 0, 1), ((-1, -1), (1, 1), (0, 0), (-1, 1), (1, -1))), ((1, 0, 0), ((-1, 1), (0, 0), (1, -1))), ((-1, 0, 0), ((-1, -1), (1, 1))), ((0, 1, 0), ((-1, 1), (0, 0), (1, -1))), ((0, -1, 0), ((0, 0),)), ((0, 0, -1), ((-1, 0), (1, 0)))):
-            base = Matrix.Translation(Vector(eje_) * lado_ / 2) @ hacia(eje_)
-            for a, b in puntos:
-                dado.lathe(base @ Vector((a * lado_ * 0.25, b * lado_ * 0.25, -0.0006)), eje_, [(0, 0.0019), (0.0012, 0.0019)], GLOW, 6)
-        dado.mover(desde, medio)
+        def c(x, y, z):
+            return asiento + Vector((lado * x, y + 0.0060, z))
+        toro.cuerno([(c(0.0120, 0, 0.0090), 0.0104), (c(0.0360, 0.0020, 0.0080), 0.0098), (c(0.0580, 0.0010, 0.0160), 0.0078), (c(0.0690, -0.0050, 0.0390), 0.0048), (c(0.0630, -0.0130, 0.0620), 0.0004)], "Bone", 6)
+        toro.lathe(c(0.0180, 0.0005, 0.0088), (lado, 0.08, -0.04), [(0, 0.0108), (0.0012, 0.0118), (0.0070, 0.0116), (0.0082, 0.0104)], "Steel", 7)
+        toro.lathe(c(0.0465, 0.0016, 0.0114), (lado, 0, 0.34), [(0, 0.0096), (0.0010, 0.0100), (0.0040, 0.0097), (0.0050, 0.0092)], GLOW, 7)
 
 
 # --------------------------------------------------------------------------- cuchillo: siete sombras
 
 def cuchillo():
     """
-    Siete hojas: la de siempre y las seis sombras que lanza, abiertas en dos alas a los lados de la guarda. La de siempre se
-    raja y deja ver la luz de dentro, con el filo violeta y el lomo de sierra; la guarda son cuernos y una garra que
-    sujeta la hoja; y de pomo, una calavera con la cresta en llamas, que es lo que asoma siempre por encima del puño.
+    Siete hojas: la de siempre y las seis sombras que lanza, enfundadas una tras otra en un raíl del lomo, como las plumas de un ala. El
+    vaceo de la hoja va encendido y de él salen las grietas que llegan al filo; la cruz es de acero, con las puntas vueltas hacia la hoja, y
+    lleva un ojo hundido; y el pomo se abre en un engaste del que asoma la calavera con la cresta en llamas.
     """
-    abanico = Pieza("Knife", "Sombras", (0, 0.0080, -0.0625))
-    guarda = Pieza("Knife", "Guarda")
-    for signo, nace in ((1, Vector((0, 0.0420, -0.0640))), (-1, Vector((0, -0.0250, -0.0610)))):
-        for grados, largo, corre in ((17, 0.1500, 0.0), (37, 0.1260, 0.0060), (58, 0.0980, 0.0125)):
-            a = math.radians(grados)
-            abajo = Vector((0, signo * math.sin(a), -math.cos(a)))
-            sube = Vector((0, signo * math.cos(a), math.sin(a)))  # Hacia fuera y hacia el puño: las puntas se abren como las de un ala.
-            pie = nace + Vector((0, signo * corre, corre * 0.55))
-            plano = Matrix.Translation(pie) @ Matrix((sube, abajo, Vector((1, 0, 0)))).transposed().to_4x4()
-            ancho = 0.0128 + 0.0040 * largo / 0.15
-            abanico.lamina(hoja_sombra(ancho, largo, 0.20), 0.0030, GLOW, plano @ Matrix.Translation((0, 0, -0.0015)))
-            abanico.lamina(hoja_sombra(ancho - 0.0050, largo * 0.88, 0.20, False), 0.0056, DARK, plano @ Matrix.Translation((0, 0.0015, -0.0028)))
-            nervio = [(0.20 * largo * t * t, largo * t) for t in (0.10, 0.30, 0.50, 0.68)]
-            abanico.tira(nervio, [0.0014, 0.0022, 0.0016, 0.0003], 0.0066, CORE, plano @ Matrix.Translation((0, 0.0015, -0.0033)))
-        guarda.box(tuple(nace + Vector((0, signo * 0.006, 0.0035))), (0.0190, 0.0340, 0.0140), "Brass", 0.0040, (signo * 30, 0, 0))
-        guarda.box(tuple(nace + Vector((0, signo * 0.0135, 0.0085))), (0.0215, 0.0050, 0.0165), "Brass", 0.0014, (signo * 30, 0, 0))
-    # Gavilanes de cuerno, vueltos hacia el puño.
-    guarda.cuerno([((0, 0.0500, -0.0590), 0.0064), ((0, 0.0670, -0.0560), 0.0058), ((0, 0.0800, -0.0450), 0.0044), ((0, 0.0850, -0.0280), 0.0024), ((0, 0.0820, -0.0130), 0.0003)])
-    guarda.cuerno([((-0.0030, -0.0310, -0.0560), 0.0062), ((-0.0040, -0.0470, -0.0540), 0.0054), ((-0.0050, -0.0590, -0.0440), 0.0040), ((-0.0060, -0.0630, -0.0290), 0.0021), ((-0.0070, -0.0600, -0.0160), 0.0003)])
-    # El ojo de la guarda: un sol de latón con su piedra, por las dos caras.
-    corazon = Vector((0, 0.0080, -0.0650))
-    guarda.lathe(corazon - Vector((0.0105, 0, 0)), (1, 0, 0), [(0, 0.0104), (0.0030, 0.0122), (0.0180, 0.0122), (0.0210, 0.0104)], "Brass", 10)
-    for lado in (-1, 1):
-        for k, a in enumerate(ronda(8, 22.5)):
-            fuera = Vector((0, math.cos(a), math.sin(a)))
-            if fuera.z < 0.5:  # Hacia el puño no hay sitio para rayos.
-                guarda.pincho(corazon + Vector((lado * 0.0082, 0, 0)) + fuera * 0.0105, corazon + Vector((lado * 0.0086, 0, 0)) + fuera * 0.0200, 0.0028, "Brass", 4)
-        guarda.aro(corazon + Vector((lado * 0.0104, 0, 0)), (1, 0, 0), 0.0102, 0.0024, DARK, 10, 0.0022)
-        guarda.gem(tuple(corazon + Vector((lado * 0.0100, 0, 0))), (0.0050, 0.0074, 0.0074), CORE)
-        # La garra que sujeta la hoja.
-        for y, largo, gordo in ((-0.0110, 0.0300, 0.0030), (0.0190, 0.0460, 0.0036), (0.0290, 0.0400, 0.0034), (0.0370, 0.0270, 0.0028)):
-            guarda.cuerno([((lado * 0.0070, y * 0.94, -0.0670), gordo), ((lado * 0.0098, y * 0.98, -0.0670 - largo * 0.34), gordo), ((lado * 0.0078, y, -0.0670 - largo * 0.70), gordo * 0.72), ((lado * 0.0040, y, -0.0670 - largo), 0.0003)])
-    guarda.box((0, 0.0015, -0.0530), (0.0322, 0.0400, 0.0085), "Brass", 0.0024)
-
+    plano = costado(0, 0, 0, 1)
     hoja = Pieza("Knife", "Hoja")
+    # El raíl abraza el lomo; en cada muesca encaja una sombra y, cuando se va, queda su brasa.
+    def lomo(z, hondo, medio):
+        return [Vector((x, y, z)) for x, y in ((-medio, -0.0108), (-medio, -0.0150), (-medio * 0.55, -hondo), (medio * 0.55, -hondo), (medio, -0.0150), (medio, -0.0108))]
+    hoja.forja([lomo(-0.0720, 0.0225, 0.0062), lomo(-0.0800, 0.0210, 0.0056), lomo(-0.2250, 0.0198, 0.0046), lomo(-0.2420, 0.0160, 0.0032)])
+    muescas = [-0.0860 - k * 0.0262 for k in range(6)]
+    largos, anchos = (0.0700, 0.0715, 0.0690, 0.0630, 0.0545, 0.0440), (0.0108, 0.0110, 0.0108, 0.0102, 0.0094, 0.0084)
+    a = math.radians(25)
+    abajo, sube = Vector((0, -math.sin(a), -math.cos(a))), Vector((0, -math.cos(a), math.sin(a)))
+    for k, (z, largo, ancho) in enumerate(zip(muescas, largos, anchos)):
+        pie = Vector((0, -0.0176, z))
+        suyo = Matrix.Translation(pie) @ Matrix((sube, abajo, Vector((1, 0, 0)))).transposed().to_4x4()
+        medio = 0.0056 - 0.0010 * k / 5
+        hoja.lathe(pie - abajo * 0.0030, abajo, [(0, medio * 0.70), (0.0020, medio * 1.20), (0.0070, medio * 1.20), (0.0084, medio * 0.98)], "Steel", 6)
+        hoja.lathe(pie + abajo * 0.0044, abajo, [(0, medio * 1.26), (0.0012, medio * 1.26)], "Brass", 6)
+        hoja.gem(tuple(pie + abajo * 0.0050), (0.0022, 0.0030, 0.0030), GLOW)
+        sombra = Pieza("Knife", f"Sombra{k + 1}", tuple(pie + abajo * 0.0020))
+        def puesta(alza, hondo):
+            return suyo @ Matrix.Translation((0, 0.0030 + hondo, -alza / 2))
+        sombra.lamina(hoja_sombra(ancho, largo, 0.15, False), 0.0026, GLOW, puesta(0.0026, -0.0010))
+        sombra.lamina(hoja_sombra(ancho - 0.0040, largo * 0.90, 0.15, False), 0.0050, DARK, puesta(0.0050, -0.0016))
+        nervio = [(0.15 * largo * t * t, largo * t) for t in (0.06, 0.28, 0.50, 0.70)]
+        sombra.tira(nervio, [0.0010, 0.0018, 0.0013, 0.0003], 0.0058, CORE, puesta(0.0058, -0.0010))
     for lado in (-1, 1):
-        cara = costado(lado * 0.0030, 0, 0, lado)
-        for k in range(7):
-            z = -0.0960 - k * 0.0172
-            hoja.gem((lado * 0.0036, -0.0025, z), (0.0020, 0.0044, 0.0070), CORE if k == 3 else GLOW)
+        flanco = costado(lado * 0.0052, 0, 0, lado)
+        for k in range(5):
+            z = (muescas[k] + muescas[k + 1]) / 2 + 0.0030
+            hoja.vena([(-0.0134, z + 0.0052), (-0.0134, z - 0.0052)], [0.0016, 0.0016], costado(lado * (0.0055 - 0.0002 * k), 0, 0, lado), GLOW, 0.0006, 0.0007)
+        cara = costado(lado * 0.0029, 0, 0, lado)
+        hoja.vena([(-0.0025, -0.0900), (-0.0025, -0.1300), (-0.0025, -0.1900), (-0.0025, -0.2320)], [0.0036, 0.0042, 0.0034, 0.0003], cara, GLOW, 0.0011, 0.0012)
         # Grietas: del vaceo hacia el filo, ninguna igual, con sus ramas.
+        piel = costado(lado * 0.0027, 0, 0, lado)
         for y, z, rayos in (
-                (0.0030, -0.1020, (((0, 0), (0.0100, -0.0040), (0.0120, -0.0125), (0.0230, -0.0140), (0.0290, -0.0240), (0.0400, -0.0260)), ((0.0230, -0.0140), (0.0260, -0.0070), (0.0340, -0.0040)))),
-                (0.0030, -0.1370, (((0, 0), (0.0070, -0.0080), (0.0160, -0.0070), (0.0200, -0.0180), (0.0320, -0.0190), (0.0420, -0.0280)), ((0.0200, -0.0180), (0.0170, -0.0260), (0.0240, -0.0340)))),
-                (0.0030, -0.1800, (((0, 0), (0.0120, -0.0020), (0.0150, -0.0110), (0.0270, -0.0100), (0.0430, -0.0200)), ((0.0150, -0.0110), (0.0110, -0.0190), (0.0190, -0.0270), (0.0170, -0.0350)))),
-                (0.0010, -0.2160, (((0, 0), (0.0080, -0.0090), (0.0200, -0.0080), (0.0250, -0.0200), (0.0400, -0.0250)), ((0.0080, -0.0090), (0.0050, -0.0190), (0.0120, -0.0290)))),
-                (-0.0040, -0.2440, (((0, 0), (0.0100, -0.0060), (0.0140, -0.0170), (0.0260, -0.0190), (0.0340, -0.0300)), ((0.0140, -0.0170), (0.0100, -0.0270), (0.0150, -0.0370))))):
+                (-0.0005, -0.1060, (((0, 0), (0.0120, -0.0040), (0.0150, -0.0125), (0.0260, -0.0140), (0.0320, -0.0240), (0.0430, -0.0260)), ((0.0260, -0.0140), (0.0290, -0.0070), (0.0370, -0.0040)))),
+                (-0.0005, -0.1390, (((0, 0), (0.0100, -0.0080), (0.0190, -0.0070), (0.0230, -0.0180), (0.0350, -0.0190), (0.0450, -0.0280)), ((0.0230, -0.0180), (0.0200, -0.0260), (0.0270, -0.0340)))),
+                (-0.0005, -0.1800, (((0, 0), (0.0150, -0.0020), (0.0180, -0.0110), (0.0300, -0.0100), (0.0460, -0.0200)), ((0.0180, -0.0110), (0.0140, -0.0190), (0.0220, -0.0270), (0.0200, -0.0350)))),
+                (-0.0015, -0.2160, (((0, 0), (0.0100, -0.0090), (0.0220, -0.0080), (0.0270, -0.0200), (0.0420, -0.0250)), ((0.0100, -0.0090), (0.0070, -0.0190), (0.0140, -0.0290)))),
+                (-0.0025, -0.2300, (((0, 0), (0.0020, -0.0140), (0.0085, -0.0200), (0.0125, -0.0310), (0.0245, -0.0330), (0.0325, -0.0440)), ((0.0125, -0.0310), (0.0085, -0.0410), (0.0135, -0.0510))))):
             for n, rayo in enumerate(rayos):
                 gordo = 0.0034 if n == 0 else 0.0024
-                hoja.tira([(y + a, z + b) for a, b in rayo], [gordo * (1 - 0.92 * i / (len(rayo) - 1)) for i in range(len(rayo))], 0.0015 - 0.0001 * n, GLOW, cara)
-    plano = costado(0, 0, 0, 1)
+                hoja.tira([(y + p, z + q) for p, q in rayo], [gordo * (1 - 0.92 * i / (len(rayo) - 1)) for i in range(len(rayo))], 0.0012 - 0.0001 * n, GLOW, piel)
     hoja.canto(toon.KNIFE_EDGE, 0.0034, 0.0088, 0.0050, GLOW, plano)
     hoja.canto(toon.KNIFE_EDGE, -0.0066, 0.0108, 0.0012, CORE, plano)
-    # Lomo de sierra: dientes de sombra vueltos hacia el mango.
-    for k in range(6):
-        z, alto = -0.1000 - k * 0.0235, 0.0165 - k * 0.0014
-        diente = [(-0.0110, z), (-0.0150, z + 0.0015), (-0.0140 - alto, z + 0.0110), (-0.0165 - alto * 0.35, z - 0.0100), (-0.0110, z - 0.0190)]
-        hoja.lamina(diente, 0.0030, GLOW, plano @ Matrix.Translation((0, 0, -0.0015)))
-        hoja.lamina(encoge(diente, 0.0019), 0.0060, DARK, plano @ Matrix.Translation((0, 0, -0.0030)))
 
+    # La cruz: forra la de siempre y se alarga en dos gavilanes que se vuelven hacia la hoja, lejos de los dedos.
+    guarda = Pieza("Knife", "Guarda")
+    def corte(y, medio, arriba, abajo_):
+        alto, c = arriba - abajo_, min(medio, (arriba - abajo_) / 2) * 0.42
+        return [Vector((x, y, z)) for x, z in ((-medio, abajo_ + c), (-medio, arriba - c), (-medio + c, arriba), (medio - c, arriba), (medio, arriba - c), (medio, abajo_ + c), (medio - c, abajo_), (-medio + c, abajo_))]
+    guarda.forja([corte(y, medio, arriba, abajo_) for y, medio, arriba, abajo_ in ((-0.0400, 0.0070, -0.0500, -0.0735), (-0.0300, 0.0088, -0.0488, -0.0742), (-0.0080, 0.0112, -0.0486, -0.0766), (0.0080, 0.0118, -0.0486, -0.0780),
+                                                                                (0.0240, 0.0112, -0.0486, -0.0766), (0.0460, 0.0088, -0.0488, -0.0742), (0.0560, 0.0070, -0.0500, -0.0735))])
+    for nace, puntos in ((0.0540, ((0.0545, -0.0618), (0.0680, -0.0650), (0.0785, -0.0755), (0.0825, -0.0900), (0.0800, -0.1060))), (-0.0380, ((-0.0385, -0.0618), (-0.0500, -0.0645), (-0.0585, -0.0735), (-0.0615, -0.0860), (-0.0590, -0.1000)))):
+        radios = (0.0108, 0.0092, 0.0078, 0.0056, 0.0003)
+        guarda.sweep([((0, y, z), r) for (y, z), r in zip(puntos, radios)], "Steel", 4, 0.62)
+        (y1, z1), (y2, z2), (y3, z3) = puntos[2:]
+        guarda.sweep([((0, y1 + (y2 - y1) * 0.45, z1 + (z2 - z1) * 0.45), 0.0076), ((0, y2, z2), 0.0064), ((0, y3, z3 - 0.0016), 0.0003)], "Brass", 4, 0.66)
+        signo = 1 if nace > 0 else -1
+        guarda.lathe((0, nace - signo * 0.0010, -0.0618), (0, signo, -0.10), [(0, 0.0096), (0.0010, 0.0112), (0.0030, 0.0112), (0.0040, 0.0096)], "Brass", 8)
+    corazon = (0.0080, -0.0628)
+    for lado in (-1, 1):
+        ojo = costado(lado * 0.0112, corazon[0], corazon[1], lado)
+        almendra = [(0.0178, 0), (0.0110, 0.0062), (0.0030, 0.0092), (-0.0060, 0.0084), (-0.0150, 0.0040), (-0.0200, 0), (-0.0150, -0.0040), (-0.0060, -0.0084), (0.0030, -0.0092), (0.0110, -0.0062)]
+        guarda.marco(encoge(almendra, -0.0010), 0.0022, 0.0034, "Steel", ojo)
+        guarda.marco(encoge(almendra, 0.0012), 0.0010, 0.0028, "Brass", ojo)
+        guarda.lamina(encoge(almendra, 0.0016), 0.0014, "Hole", ojo)
+        guarda.lamina(encoge(almendra, 0.0034), 0.0021, GLOW, ojo, 0.0005)
+        guarda.lamina([(0.0010, 0.0052), (0.0024, 0), (0.0010, -0.0052), (-0.0004, 0)], 0.0027, "Hole", ojo)
+        guarda.lamina([(0.0046, 0.0012), (0.0062, 0.0020), (0.0054, 0.0038), (0.0040, 0.0028)], 0.0027, CORE, ojo)
+        # La lengüeta que baja por la cara de la hoja y mete la luz en el vaceo.
+        lengua = [(-0.0098, -0.0740), (0.0060, -0.0740), (0.0066, -0.0850), (0.0036, -0.0960), (-0.0025, -0.1090), (-0.0086, -0.0960), (-0.0104, -0.0850)]
+        cara = costado(lado * 0.0026, 0, 0, lado)
+        guarda.junta(lengua, cara, 0.0008, 0.0006)
+        guarda.lamina(lengua, 0.0026, "Steel", cara, 0.0008)
+        guarda.marco(encoge(lengua, 0.0012), 0.0007, 0.0030, "Brass", cara)
+        guarda.tira([(-0.0025, -0.0770), (-0.0025, -0.0900), (-0.0025, -0.1010)], [0.0036, 0.0030, 0.0008], 0.0031, GLOW, cara)
+
+    # El pomo: el acero del mango se abre en un engaste y la calavera sale de dentro.
     pomo = Pieza("Knife", "Pomo")
-    pomo.lathe((0, 0, 0.0660), (0, 0, 1), [(0, 0.0170), (0.002, 0.0205), (0.0055, 0.0205), (0.0070, 0.0180), (0.0085, 0.0195), (0.0125, 0.0195), (0.0150, 0.0140)], "Brass", 10)
-    for a in ronda(10, 18):
-        fuera = Vector((math.cos(a), math.sin(a), 0))
-        pomo.pincho(Vector((0, 0, 0.0698)) + fuera * 0.0185, Vector((0, 0, 0.0735)) + fuera * 0.0290, 0.0030, "Bone", 4)
-    pomo.aro((0, 0, 0.0735), (0, 0, 1), 0.0189, 0.0030, GLOW, 10, 0.0022)
-    pomo.vertebra((0, 0.0015, 0.0850), (0, 0, 1), (0, 1, 0), 0.0150, 0.6)
-    sitio = en((0, -0.0010, 0.1130), ('Z', 145), ('X', -4))
-    pomo.calavera(sitio, 0.0262, 0.45, GLOW, GLOW, 1.4)
+    def anillo(z, mx, my):
+        return [Vector((mx * x, my * y, z)) for x, y in ((1, 0.55), (0.62, 1), (-0.62, 1), (-1, 0.55), (-1, -0.55), (-0.62, -1), (0.62, -1), (1, -0.55))]
+    pomo.forja([anillo(0.0560, 0.0140, 0.0208), anillo(0.0590, 0.0148, 0.0216), anillo(0.0700, 0.0148, 0.0216), anillo(0.0780, 0.0172, 0.0218), anillo(0.0830, 0.0196, 0.0222), anillo(0.0860, 0.0186, 0.0212), anillo(0.0846, 0.0160, 0.0186)], "Steel")
+    pomo.forja([anillo(0.0808, 0.0191, 0.0224), anillo(0.0818, 0.0199, 0.0231), anillo(0.0838, 0.0202, 0.0230), anillo(0.0848, 0.0196, 0.0222)], "Brass")
+    pomo.forja([anillo(0.0840, 0.0172, 0.0198), anillo(0.0852, 0.0172, 0.0198)], DARK)
+    pomo.forja([anillo(0.0625, 0.0150, 0.0218), anillo(0.0645, 0.0150, 0.0218)], GLOW)
+    sitio = en((0, -0.0010, 0.1040), ('Z', 145), ('X', -4))
+    tamano = 0.0245
+    pomo.calavera(sitio, tamano, 0.40, GLOW, GLOW, 1.4)
+    for k, g in enumerate(ronda(8, 22.5)):  # Las uñas del engaste, que la sujetan.
+        fuera = Vector((math.cos(g) * 0.90, math.sin(g), 0))
+        pomo.sweep([(fuera * 0.0196 + Vector((0, 0, 0.0820)), 0.0034), (fuera * 0.0206 + Vector((0, 0, 0.0890)), 0.0028), (fuera * 0.0178 + Vector((0, 0, 0.0960)), 0.0004)], "Steel", 4)
     desde = len(pomo.meshes)
     for lado in (-1, 1):
         def c(x, y, z):
             return Vector((lado * x, y, z))
-        pomo.cuerno([(c(0.0115, -0.0010, 0.0110), 0.0062), (c(0.0245, 0.0020, 0.0170), 0.0055), (c(0.0325, 0.0010, 0.0300), 0.0040), (c(0.0310, -0.0040, 0.0460), 0.0021), (c(0.0240, -0.0090, 0.0580), 0.0003)])
-        pomo.lathe(c(0.0195, 0.0005, 0.0145), (lado, 0.2, 0.48), [(0, 0.0072), (0.0045, 0.0070)], "Brass", 7)
-        pomo.cuerno([(c(0.0165, -0.0060, -0.0010), 0.0040), (c(0.0250, -0.0090, -0.0030), 0.0032), (c(0.0310, -0.0130, 0.0030), 0.0003)])
-    for grados, alto in ((-56, 0.0170), (-29, 0.0235), (0, 0.0310), (29, 0.0235), (56, 0.0170)):  # La cresta en llamas, de cuerno a cuerno.
-        a = math.radians(grados)
-        nace = Vector((0.0150 * math.sin(a), -0.0040, 0.0040 + 0.0155 * math.cos(a)))
-        echa = Vector((math.sin(a) * 0.80, -0.28, math.cos(a))).normalized()
-        dobla = Vector((math.sin(a) * 0.0035 + 0.0020, -0.0040, 0))
-        pomo.sweep([(nace, 0.0044), (nace + echa * alto * 0.30, 0.0056), (nace + echa * alto * 0.66 + dobla * 0.5, 0.0034), (nace + echa * alto + dobla, 0.0002)], GLOW, 5)
-        pomo.sweep([(nace + Vector((0, 0.0032, 0)), 0.0030), (nace + echa * alto * 0.28 + Vector((0, 0.0034, 0)), 0.0034), (nace + echa * alto * 0.62 + dobla * 0.4 + Vector((0, 0.0016, 0)), 0.0003)], "Rune", 4)
+        pomo.cuerno([(c(0.0105, -0.0010, 0.0100), 0.0062), (c(0.0220, 0.0012, 0.0158), 0.0054), (c(0.0288, 0.0002, 0.0275), 0.0039), (c(0.0278, -0.0042, 0.0415), 0.0021), (c(0.0222, -0.0085, 0.0520), 0.0003)])
+        pomo.lathe(c(0.0140, -0.0004, 0.0118), (lado, 0.18, 0.50), [(0, 0.0070), (0.0012, 0.0076), (0.0040, 0.0070), (0.0050, 0.0062)], "Steel", 7)
+    for grados, alto in ((-56, 0.0155), (-29, 0.0215), (0, 0.0285), (29, 0.0215), (56, 0.0155)):  # La cresta en llamas, de cuerno a cuerno.
+        g = math.radians(grados)
+        nace = Vector((0.0140 * math.sin(g), -0.0040, 0.0040 + 0.0143 * math.cos(g)))
+        echa = Vector((math.sin(g) * 0.72, -0.28, math.cos(g))).normalized()
+        dobla = Vector((math.sin(g) * 0.0035 + 0.0020, -0.0040, 0))
+        pomo.sweep([(nace, 0.0042), (nace + echa * alto * 0.30, 0.0053), (nace + echa * alto * 0.66 + dobla * 0.5, 0.0032), (nace + echa * alto + dobla, 0.0002)], GLOW, 5)
+        pomo.sweep([(nace + Vector((0, 0.0030, 0)), 0.0028), (nace + echa * alto * 0.28 + Vector((0, 0.0032, 0)), 0.0032), (nace + echa * alto * 0.62 + dobla * 0.4 + Vector((0, 0.0015, 0)), 0.0003)], "Rune", 4)
     pomo.mover(desde, sitio)
-
-    # La séptima, en pequeño, colgada del pomo.
-    pivote = (0.0195, -0.0040, 0.0700)
-    cuelga = Pieza("Knife", "Cuelga1", pivote)
-    marco = percha("Knife", pivote)
-    cuelga.cadena([marco @ Vector((0, -0.0070 * k + 0.0030, 0)) for k in range(4)], 0.0011)
-    hojita = marco @ Matrix.Translation((0, -0.0205, 0)) @ Matrix.Rotation(math.pi, 4, 'Z')
-    cuelga.lathe(marco @ Vector((0, -0.0170, 0)), marco.to_3x3() @ Vector((0, -1, 0)), [(0, 0.0018), (0.0015, 0.0036), (0.0050, 0.0036), (0.0065, 0.0024)], "Brass", 6)
-    cuelga.lamina(hoja_sombra(0.0125, 0.0360, 0.10), 0.0022, GLOW, hojita @ Matrix.Translation((0, 0, -0.0011)))
-    cuelga.lamina(hoja_sombra(0.0075, 0.0300, 0.10, False), 0.0040, DARK, hojita @ Matrix.Translation((0, 0.0010, -0.0020)))
 
 
 # --------------------------------------------------------------------------- pistola: chaparrón
 
 def pistola():
     """
-    Una gárgola de las que escupen la lluvia, entera: la calavera muerde el cañón con sus cuatro cuernos echados hacia atrás, el
-    espinazo le corre por la corredera hasta el alza, la cola se enrosca por el costado y las alas, con las venas encendidas, dan
-    el respingo con cada tiro. Debajo, el tintero; detrás, donde la ve el jugador, una gota que es también un ojo.
+    La pistola es la gárgola: el acero de la corredera se ensancha en una gola de la que salen la calavera, que muerde el cañón, y el
+    espinazo; las alas nacen de una bisagra en su canto y dan el respingo con cada tiro. De la gola hacia atrás, donde la mano tira de la
+    corredera, todo va a ras: la recámara encendida, las estrías, que son la lluvia, y el ojo, hundido en la tapa de atrás. Solo la cola
+    asoma un poco: corre medio hundida por el costado izquierdo y acaba en una punta de flecha.
     """
     gargola = Pieza("Pistol_Slide", "Gargola")
-    tamano, abre = 0.0305, 1.0
-    cabeza = Vector((0, 0.1580, 0.0830 + tamano * (0.50 + 0.21 * abre)))
-    gargola.calavera(Matrix.Translation(cabeza), tamano, abre, GLOW, None, 1.3)
+    # La gola: la sección de la corredera, que crece hacia la boca.
+    def media(y, *puntos):
+        return [Vector((x, y, z)) for x, z in puntos] + [Vector((-x, y, z)) for x, z in reversed(puntos)]
+    gargola.forja([media(0.1030, (0.0126, 0.0720), (0.0126, 0.0830), (0.0084, 0.0966)), media(0.1200, (0.0130, 0.0705), (0.0134, 0.0846), (0.0096, 0.1004)),
+                   media(0.1400, (0.0166, 0.0700), (0.0170, 0.0880), (0.0112, 0.1072)), media(0.1500, (0.0170, 0.0700), (0.0174, 0.0890), (0.0114, 0.1088)),
+                   media(0.1560, (0.0150, 0.0712), (0.0152, 0.0872), (0.0098, 0.1060))], "SteelWorn")
+    gargola.forja([media(0.1425, (0.0174, 0.0696), (0.0178, 0.0886), (0.0118, 0.1088)), media(0.1450, (0.0178, 0.0694), (0.0182, 0.0890), (0.0121, 0.1096)),
+                   media(0.1475, (0.0176, 0.0694), (0.0180, 0.0892), (0.0120, 0.1096))], "Brass")
+    tamano = 0.0275
+    cabeza = Vector((0, 0.1610, 0.1020))
+    gargola.calavera(Matrix.Translation(cabeza) @ Matrix.Diagonal((1.12, 1.25, 0.90, 1)), tamano, 1.0, GLOW, None, 1.3)
     for lado in (-1, 1):
         def c(x, y, z):
             return cabeza + Vector((lado * x, y, z))
-        gargola.cuerno([(c(0.0115, -0.0010, 0.0155), 0.0072), (c(0.0240, -0.0070, 0.0225), 0.0066), (c(0.0300, -0.0230, 0.0285), 0.0050), (c(0.0275, -0.0420, 0.0380), 0.0029), (c(0.0215, -0.0540, 0.0510), 0.0003)])
-        gargola.lathe(c(0.0170, -0.0030, 0.0185), (lado, -0.35, 0.50), [(0, 0.0086), (0.0050, 0.0084)], "Brass", 7)
-        gargola.cuerno([(c(0.0180, -0.0080, 0.0030), 0.0050), (c(0.0290, -0.0180, 0.0040), 0.0040), (c(0.0340, -0.0320, 0.0100), 0.0004)])
-        for y, z, largo in ((0.1420, 0.0850, 0.0165), (0.1330, 0.0835, 0.0150), (0.1240, 0.0815, 0.0130)):  # Las garras, clavadas en la corredera.
-            gargola.cuerno([(Vector((lado * 0.0095, y + 0.0040, z + 0.0090)), 0.0030), (Vector((lado * 0.0148, y + 0.0010, z + 0.0020)), 0.0030), (Vector((lado * 0.0150, y - 0.0030, z + 0.0020 - largo * 0.6)), 0.0020), (Vector((lado * 0.0128, y - 0.0060, z - largo * 0.75)), 0.0003)])
-    for k, grados in enumerate((-8, 18, 44, 70, 96)):  # La cresta, de la frente a la nuca, hacia el jugador.
+        gargola.cuerno([(c(0.0105, -0.0030, 0.0110), 0.0074), (c(0.0185, -0.0120, 0.0215), 0.0064), (c(0.0205, -0.0270, 0.0310), 0.0046), (c(0.0175, -0.0400, 0.0420), 0.0024), (c(0.0130, -0.0470, 0.0530), 0.0003)])
+        gargola.lathe(c(0.0130, -0.0055, 0.0140), (lado * 0.62, -0.52, 0.62), [(0, 0.0084), (0.0010, 0.0090), (0.0038, 0.0084), (0.0048, 0.0076)], "Steel", 7)
+    for k, grados in enumerate((2, 26, 50, 72)):  # La cresta, de la frente a la nuca; sigue en el espinazo.
         a = math.radians(grados)
-        nace = cabeza + Vector((0, -0.0006 - 0.0230 * math.sin(a), 0.0037 + 0.0180 * math.cos(a)))
-        echa = Vector((0, -math.sin(a) - 0.45, math.cos(a) + 0.12)).normalized()
-        alto = (0.0125, 0.0170, 0.0180, 0.0150, 0.0110)[k]
-        gargola.esquirla(nace, nace + echa * alto, 0.0044, GLOW, 5, 0.42)
-        gargola.esquirla(nace, nace + echa * alto * 0.66, 0.0047, CORE if k in (1, 2) else GLOW, 4, 0.40)
-    for k, a in enumerate(ronda(9, 0)):  # Gola de púas.
-        if math.sin(a) > -0.1:
-            fuera = Vector((math.cos(a), -0.75, math.sin(a))).normalized()
-            gargola.pincho(Vector((0.0110 * math.cos(a), 0.1330, 0.0900 + 0.0095 * math.sin(a))), Vector((0.0110 * math.cos(a), 0.1330, 0.0900 + 0.0095 * math.sin(a))) + fuera * 0.0135, 0.0028, "Bone", 4)
-    gargola.lathe((0, 0.1700, 0.0830), (0, 1, 0), [(0, 0.0095), (0.0160, 0.0095), (0.0165, 0.0124), (0.0215, 0.0124), (0.0220, 0.0078), (0.0190, 0.0070)], "Brass", 8)
-    gargola.lathe((0, 0.1890, 0.0830), (0, 1, 0), [(0, 0.0072), (0.0008, 0.0072)], GLOW, 8)
+        nace = cabeza + Vector((0, -0.0272 * math.sin(a), 0.0030 + 0.0152 * math.cos(a)))
+        echa = Vector((0, -math.sin(a) - 0.55, math.cos(a) + 0.10)).normalized()
+        alto = (0.0135, 0.0160, 0.0150, 0.0125)[k]
+        gargola.esquirla(nace, nace + echa * alto, 0.0042, GLOW, 5, 0.42)
+        gargola.esquirla(nace, nace + echa * alto * 0.66, 0.0045, CORE if k in (1, 2) else GLOW, 4, 0.40)
+    for y, z, talla in ((0.1355, 0.1062, 0.0108), (0.1250, 0.1024, 0.0098), (0.1150, 0.0996, 0.0088), (0.1060, 0.0974, 0.0078)):
+        gargola.vertebra((0, y, z), (0, 1, -0.34 if y > 0.11 else -0.20), (0, -0.30, 1), talla, 0.62)
+    for y, z in ((0.1302, 0.1052), (0.1200, 0.1018), (0.1104, 0.0990)):
+        gargola.gem((0, y, z), (0.0040, 0.0030, 0.0036), CORE)
+    gargola.lathe((0, 0.1690, 0.0830), (0, 1, 0), [(0, 0.0092), (0.0120, 0.0092), (0.0125, 0.0112), (0.0165, 0.0112), (0.0170, 0.0078), (0.0140, 0.0070)], "Brass", 8)
+    gargola.lathe((0, 0.1830, 0.0830), (0, 1, 0), [(0, 0.0072), (0.0008, 0.0072)], GLOW, 8)
 
-    # El espinazo, por lo alto de la corredera, y entre vértebra y vértebra, la médula encendida.
-    lomo = Pieza("Pistol_Slide", "Espinazo")
-    for y, talla in ((0.1200, 0.0092), (0.1080, 0.0088), (0.0470, 0.0090), (0.0345, 0.0086), (0.0225, 0.0082), (0.0110, 0.0076)):
-        lomo.vertebra((0, y, 0.0975), (0, 1, 0), (0, -0.30, 1), talla, 0.85)
-    for y in (0.1140, 0.0408, 0.0285, 0.0168):
-        lomo.gem((0, y, 0.0985), (0.0052, 0.0024, 0.0040), CORE)
-    # La cola, por el costado que ve el jugador, con su punta de lanza.
-    nudos = [((-0.0085, 0.1300, 0.0940), 0.0052), ((-0.0150, 0.1180, 0.0850), 0.0049), ((-0.0165, 0.1040, 0.0775), 0.0046), ((-0.0166, 0.0890, 0.0752), 0.0043), ((-0.0166, 0.0740, 0.0760), 0.0040),
-             ((-0.0164, 0.0600, 0.0790), 0.0036), ((-0.0158, 0.0480, 0.0830), 0.0032), ((-0.0152, 0.0380, 0.0850), 0.0028), ((-0.0150, 0.0290, 0.0845), 0.0024)]
+    # La cola: sale de la gola, corre medio hundida por el costado que ve el jugador, bajo la recámara, y acaba en punta de flecha.
+    # El costado de la corredera es recto hasta 0,0831 y de ahí se mete hacia arriba: la flecha va justo sobre esa arista.
+    def piel(y, z, sale=0.0):
+        return Vector((-0.0127 + max(0.0, z - 0.0831) * 0.370 - sale, y, z))
+    nudos = [(0.1215, 0.0768, 0.0039, -0.0008), (0.1105, 0.0763, 0.0038, -0.0007), (0.0990, 0.0760, 0.0036, -0.0008), (0.0880, 0.0761, 0.0035, -0.0009), (0.0775, 0.0767, 0.0033, -0.0009),
+             (0.0675, 0.0780, 0.0030, -0.0009), (0.0580, 0.0799, 0.0028, -0.0008), (0.0500, 0.0818, 0.0025, -0.0007), (0.0424, 0.0830, 0.0023, -0.0007)]
     cola = []
-    for (a, r), (b, s) in zip(nudos, nudos[1:]):
-        cola += [(a, r), (Vector(a).lerp(Vector(b), 0.35), r * 0.62), (Vector(a).lerp(Vector(b), 0.70), s * 0.66)]
-    lomo.sweep(cola + [nudos[-1]], "Bone", 5)
-    lanza = Matrix.Translation((-0.0138, 0.0300, 0.0838)) @ costado(0, 0, 0, -1) @ Matrix.Rotation(math.radians(176), 4, 'Z')
-    lomo.lamina([(0, -0.0020), (0.0030, -0.0085), (0.0215, 0), (0.0030, 0.0085), (0, 0.0020)], 0.0030, "Bone", lanza)
-    lomo.lamina([(0.0042, -0.0050), (0.0175, 0), (0.0042, 0.0050)], 0.0040, GLOW, lanza)
+    for (y, z, r, sale), (v, w, s, mas) in zip(nudos, nudos[1:]):
+        cola += [(piel(y, z, sale), r), (piel(y, z, sale).lerp(piel(v, w, mas), 0.34), r * 0.68), (piel(y, z, sale).lerp(piel(v, w, mas), 0.72), s * 0.72)]
+    gargola.sweep(cola + [(piel(*nudos[-1][:2], nudos[-1][3]), nudos[-1][2])], "Bone", 6)
+    gargola.lathe(piel(0.1262, 0.0770, -0.0012), (0, -1, -0.082), [(0, 0.0040), (0.0012, 0.0049), (0.0058, 0.0049), (0.0070, 0.0042)], "Steel", 8)  # El casquillo por el que sale.
+    gargola.lathe(piel(0.1216, 0.0766, -0.0012), (0, -1, -0.082), [(0, 0.0047), (0.0004, 0.0053), (0.0018, 0.0053), (0.0022, 0.0047)], "Brass", 8)
+    def flecha(contorno, alto, material, lomo=0.0, hunde=0.0006):
+        """Punta de flecha sobre la arista: cada mitad va en su cara de la corredera, y entre las dos corre un lomo."""
+        for lado in (-1, 1):
+            borde = [(u, lado * v) for u, v in contorno]
+            abajo = [piel(0.0428 - u, 0.0831 + v, -hunde) for u, v in borde]
+            arriba = [piel(0.0428 - u, 0.0831 + v, alto + (lomo if abs(v) < 1e-6 else 0.0)) for u, v in borde]
+            gargola.forja([abajo, arriba], material)
+    flecha([(0.0008, 0), (-0.0012, 0.0028), (-0.0026, 0.0098), (0.0044, 0.0092), (0.0230, 0)], 0.0003, "Hole")
+    flecha([(0.0008, 0), (-0.0004, 0.0026), (-0.0015, 0.0089), (0.0041, 0.0083), (0.0213, 0)], 0.0020, "Bone", 0.0006)
+    flecha([(0.0030, 0), (0.0023, 0.0066), (0.0048, 0.0062), (0.0173, 0)], 0.0024, "Hole", 0.0006)
+    flecha([(0.0038, 0), (0.0033, 0.0056), (0.0051, 0.0053), (0.0157, 0)], 0.0028, GLOW, 0.0013)
 
-    # Las alas: brazo, cuatro dedos con sus nudillos, la piel festoneada entre ellos y las venas encendidas.
+    # Las alas: la raíz corre por el canto de la gola, en su bisagra, y las puntas no pasan de donde agarra la mano.
     for lado in (-1, 1):
-        alas = Pieza("Pistol_Slide", "AlaIzquierda" if lado < 0 else "AlaDerecha", (lado * 0.0110, 0.1330, 0.0930))
         def q(x, y, z):
             return Vector((lado * x, y, z))
-        hombro, codo, muneca = q(0.0100, 0.1330, 0.0920), q(0.0250, 0.1300, 0.1010), q(0.0345, 0.1160, 0.1270)
-        dedos = [q(0.0720, 0.0930, 0.1360), q(0.0730, 0.0830, 0.1130), q(0.0590, 0.0800, 0.0930), q(0.0390, 0.0830, 0.0810)]
-        axila = q(0.0120, 0.1060, 0.0840)
-        alas.sweep([(hombro, 0.0050), (hombro.lerp(codo, 0.6), 0.0034), (codo, 0.0046), (codo.lerp(muneca, 0.5), 0.0030), (muneca, 0.0042)], "Bone", 5)
-        alas.sweep([(muneca, 0.0038), (muneca + q(-0.0030, 0.0010, 0.0080), 0.0030), (muneca + q(0.0000, 0.0070, 0.0165), 0.0003)], "Bone", 5)
-        alas.lathe(hombro.lerp(codo, 0.75), codo - hombro, [(0, 0.0058), (0.0040, 0.0056)], "Brass", 6)
+        delante, atras = q(0.0172, 0.1400, 0.0894), q(0.0142, 0.1085, 0.0846)
+        gargola.lathe(atras, delante - atras, [(0, 0.0018), (0.0008, 0.0028), (0.0325, 0.0028), (0.0333, 0.0018)], "Steel", 6)
+        for t in (0.16, 0.50, 0.84):
+            gargola.lathe(atras.lerp(delante, t - 0.045), delante - atras, [(0, 0.0031), (0.0028, 0.0031)], "Brass", 6)
+        alas = Pieza("Pistol_Slide", "AlaIzquierda" if lado < 0 else "AlaDerecha", tuple(atras.lerp(delante, 0.5)))
+        codo, muneca = q(0.0290, 0.1440, 0.1040), q(0.0370, 0.1350, 0.1210)
+        dedos = [q(0.0610, 0.1160, 0.1320), q(0.0640, 0.1060, 0.1150), q(0.0530, 0.1010, 0.0995), q(0.0350, 0.1000, 0.0895)]
+        alas.sweep([(delante, 0.0040), (delante.lerp(codo, 0.55), 0.0030), (codo, 0.0040), (codo.lerp(muneca, 0.5), 0.0026), (muneca, 0.0036)], "Bone", 5)
+        alas.sweep([(muneca, 0.0032), (muneca + q(-0.0010, 0.0030, 0.0070), 0.0024), (muneca + q(0.0020, 0.0070, 0.0125), 0.0003)], "Bone", 5)
         for punta in dedos:
-            nudillo = muneca.lerp(punta, 0.46) + q(0.0026, -0.0010, 0.0034)
-            alas.sweep([(muneca, 0.0030), (muneca.lerp(nudillo, 0.6), 0.0020), (nudillo, 0.0028), (nudillo.lerp(punta, 0.5) + q(0.0006, 0, 0.0008), 0.0016), (punta + (punta - nudillo) * 0.10, 0.0002)], "Bone", 4)
-        senos = [a.lerp(b, 0.5).lerp(muneca, 0.27) for a, b in zip(dedos, dedos[1:] + [axila])]
+            nudillo = muneca.lerp(punta, 0.46) + q(0.0014, 0.0016, 0.0026)
+            alas.sweep([(muneca, 0.0026), (muneca.lerp(nudillo, 0.6), 0.0018), (nudillo, 0.0024), (nudillo.lerp(punta, 0.5) + q(0.0004, 0.0004, 0.0006), 0.0014), (punta, 0.0002)], "Bone", 4)
+        senos = [a.lerp(b, 0.5).lerp(muneca, 0.24) for a, b in zip(dedos, dedos[1:] + [atras])]
         bordes = [muneca, dedos[0]]
-        for seno, b in zip(senos, dedos[1:] + [axila]):
+        for seno, b in zip(senos, dedos[1:] + [atras]):
             bordes += [seno, b]
-        bordes += [hombro, codo]
+        bordes += [delante, codo]
         # Un abanico desde la muñeca, con su grosor.
         normal = (dedos[0] - muneca).cross(dedos[2] - muneca).normalized() * 0.0007
         bm = bmesh.new()
@@ -1400,192 +1487,180 @@ def pistola():
         for i in range(n):
             j = (i + 1) % n
             bm.faces.new((dos[0][i], dos[0][j], dos[1][j], dos[1][i]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         alas._merge(bm, "VioletWrap")
         for seno in senos:  # Las venas van por las aristas del abanico: ahí la piel es recta.
-            alas.sweep([(muneca.lerp(seno, 0.16), 0.0014), (muneca.lerp(seno, 0.55), 0.0012), (muneca.lerp(seno, 0.93), 0.0003)], GLOW, 4)
+            alas.sweep([(muneca.lerp(seno, 0.16), 0.0013), (muneca.lerp(seno, 0.55), 0.0011), (muneca.lerp(seno, 0.93), 0.0003)], GLOW, 4)
 
-    tintero = Pieza("Pistol", "Tintero")
-    z = 0.0385
-    tintero.lathe((0, 0.1120, z), (0, 1, 0), [(0, 0.0082), (0.0480, 0.0082)], GLOW, 8)
-    for y in (0.1080, 0.1560):
-        tintero.lathe((0, y, z), (0, 1, 0), [(0, 0.0080), (0.0020, 0.0104), (0.0070, 0.0104), (0.0090, 0.0080)], "Brass", 8)
-        tintero.box((0, y + 0.0045, z + 0.0100), (0.0120, 0.0070, 0.0110), "Steel", 0.0010)
-    tintero.pincho((0, 0.1640, z), (0, 0.1790, z), 0.0062, "Brass", 6)
-    for a in ronda(4, 45):
-        tintero.box((0.0086 * math.cos(a), 0.1360, z + 0.0086 * math.sin(a)), (0.0026, 0.0480, 0.0026), "Brass", 0.0, (0, -math.degrees(a), 0))
-    # Gotas por el canto de la culata, de mayor a menor.
-    sube = Vector((0, 0.238, 0.971)).normalized()
-    mira = Vector((-0.705, -0.688, 0.169))
-    mira = (mira - sube * mira.dot(sube)).normalized()
-    for k in range(3):
-        z, talla = -0.0135 - k * 0.0125, 0.36 - 0.05 * k
-        plano = Matrix.Translation(Vector((-0.0078, -0.0469 + (z + 0.040) * 0.245, z)) - mira * 0.0003) @ Matrix((sube.cross(mira), sube, mira)).transposed().to_4x4()
-        tintero.marco([(a * talla * 1.55, b * talla * 1.38) for a, b in GOTA], 0.0009, 0.0016, "Brass", plano)
-        tintero.lamina([(a * talla, b * talla) for a, b in GOTA], 0.0013, GLOW, plano)
+    # La recámara: por la ventana de la corredera se ve la carga, entre costillas de acero.
+    recamara = Pieza("Pistol", "Recamara")
+    techo = [(-0.0101, 0.0845), (-0.0101, 0.0860), (-0.0080, 0.0939), (-0.0062, 0.0954), (0.0062, 0.0954), (0.0080, 0.0939), (0.0101, 0.0860), (0.0101, 0.0845)]
+    recamara.funda(techo, 0.0545, 0.0942, GLOW)
+    for k in range(5):
+        y = 0.0560 + k * 0.0083
+        recamara.funda(techo, y, y + 0.0040, "Steel", 0.0009)
 
-    # Chaparrón en los costados: trazos largos y cortos, inclinados.
+    # Chaparrón en las estrías de la corredera: largas y partidas, todas con la misma inclinación.
     lluvia = Pieza("Pistol_Slide", "Lluvia")
-    trazos = ((-0.0265, 0.0725, 0.0890, 0.0021), (-0.0205, 0.0790, 0.0870, 0.0013), (-0.0165, 0.0712, 0.0775, 0.0013), (-0.0150, 0.0735, 0.0900, 0.0021), (-0.0085, 0.0790, 0.0880, 0.0013),
-              (-0.0045, 0.0715, 0.0770, 0.0013), (-0.0030, 0.0740, 0.0895, 0.0021), (0.0055, 0.0718, 0.0800, 0.0016), (0.0140, 0.0716, 0.0770, 0.0013))
+    def raya(lado, y, bajo, alto, medio, material, sale):
+        def cara(z):  # El costado es recto hasta 0,083 y luego se mete hacia arriba.
+            return 0.0127 - max(0.0, z - 0.0831) * 0.318
+        cortes = [bajo, 0.0831, alto] if bajo < 0.0825 < 0.0837 < alto else [bajo, alto]
+        filas = []
+        for z in cortes:
+            corre = (z - bajo) * 0.42
+            filas.append([Vector((lado * (cara(z) + s), y + corre + m, z)) for s, m in ((-0.0006, -medio), (-0.0006, medio), (sale, medio), (sale, -medio))])
+        lluvia.forja(filas, material)
     for lado in (-1, 1):
-        for y, bajo, alto, medio in trazos:
-            def cara(alto_):  # El costado es recto hasta 0,083 y luego se mete hacia arriba.
-                return 0.0127 - max(0.0, alto_ - 0.083) * 0.316
-            bm = bmesh.new()
-            vertices = []
-            corre = (alto - bajo) * 0.55
-            for yy, zz in ((y - medio, bajo), (y + medio, bajo), (y + medio * 0.7 + corre, alto), (y - medio * 0.7 + corre, alto)):
-                for sale in (-0.0004, 0.0011):
-                    vertices.append(bm.verts.new((lado * (cara(zz) + sale), yy, zz)))
-            for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)):
-                bm.faces.new((vertices[a * 2], vertices[b * 2], vertices[b * 2 + 1], vertices[a * 2 + 1]))
-            bm.faces.new([vertices[i * 2] for i in range(4)])
-            bm.faces.new([vertices[i * 2 + 1] for i in range(4)])
-            lluvia._merge(bm, GLOW)
+        for k in range(6):
+            y = -0.0285 + k * 0.0074
+            for bajo, alto in (((0.0725, 0.0910),), ((0.0725, 0.0780), (0.0805, 0.0910)))[k % 2]:
+                corre = (bajo - 0.0725) * 0.42
+                raya(lado, y + corre - 0.0003, bajo - 0.0007, alto + 0.0007, 0.0021, "Hole", 0.0003)
+                raya(lado, y + corre, bajo, alto, 0.0013, GLOW, 0.0007)
+    arriba = Matrix.Translation((0, 0, 0.0966)) @ Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))
+    lluvia.vena([(0.0500, 0), (0.0350, 0), (0.0200, 0), (0.0000, 0)], [0.0030, 0.0024, 0.0018, 0.0003], arriba)
+    for lado in (-1, 1):
+        lluvia.vena([(0.0500, lado * 0.0050), (0.0400, lado * 0.0050), (0.0280, lado * 0.0050)], [0.0016, 0.0013, 0.0003], arriba)
 
+    # El ojo: la tapa de atrás de la corredera es su párpado. Esa cara se mete hacia delante según sube.
     gota = Pieza("Pistol_Slide", "Gota")
-    # La cara de atrás de la corredera se mete hacia delante según sube.
-    plano = Matrix.Translation((0, -0.0306, 0.0845)) @ Matrix(((1, 0, 0, 0), (0, 0.236, -0.972, 0), (0, 0.972, 0.236, 0), (0, 0, 0, 1)))
-    gota.marco([(a * 1.55, b * 1.38) for a, b in GOTA], 0.0024, 0.0042, "Brass", plano)
-    gota.lamina([(a * 1.30, b * 1.22) for a, b in GOTA], 0.0012, "Hole", plano)
-    gota.lamina(GOTA, 0.0024, GLOW, plano, 0.0008)
-    pupila = Pieza("Pistol_Slide", "Pupila", tuple(plano.translation))  # Aparte: el ojo mira a un lado y a otro.
-    pupila.lamina([(0, 0.0072), (0.0016, 0.0010), (0.0012, -0.0044), (0, -0.0066), (-0.0012, -0.0044), (-0.0016, 0.0010)], 0.0032, "Hole", plano)
-    pupila.lamina([(0.0022, 0.0004), (0.0034, 0.0018), (0.0030, 0.0040), (0.0020, 0.0026)], 0.0034, CORE, plano)
+    plano = Matrix.Translation((0, -0.0310, 0.0845)) @ Matrix(((1, 0, 0, 0), (0, 0.242, -0.970, 0), (0, 0.970, 0.242, 0), (0, 0, 0, 1)))
+    gota.lamina([(-0.0122, -0.0148), (0.0122, -0.0148), (0.0122, -0.0016), (0.0082, 0.0121), (-0.0082, 0.0121), (-0.0122, -0.0016)], 0.0024, "Steel", plano, 0.0009)
+    baja = -0.0016
+    gota.marco(escala(GOTA, 1.58, 1.08, baja), 0.0020, 0.0046, "Steel", plano)
+    gota.marco(escala(GOTA, 1.28, 0.93, baja), 0.0009, 0.0041, "Brass", plano)
+    gota.lamina(escala(GOTA, 1.20, 0.88, baja), 0.0027, "Hole", plano)
+    gota.lamina(escala(GOTA, 0.98, 0.78, baja), 0.0036, GLOW, plano, 0.0007)
     for lado in (-1, 1):
-        gota.cuerno([(plano @ Vector((lado * 0.0072, 0.0040, 0.0020)), 0.0024), (plano @ Vector((lado * 0.0118, 0.0070, 0.0050)), 0.0021), (plano @ Vector((lado * 0.0132, 0.0125, 0.0060)), 0.0012), (plano @ Vector((lado * 0.0112, 0.0165, 0.0050)), 0.0002)], "Bone", 4)
-        gota.gem(tuple(plano @ Vector((lado * 0.0095, -0.0062, 0.0008))), (0.0020, 0.0016, 0.0020), GLOW)
-    gota.pincho(plano @ Vector((0, -0.0108, 0.0022)), plano @ Vector((0, -0.0170, 0.0034)), 0.0026, "Brass", 4)
+        gota.lathe(plano @ Vector((lado * 0.0096, -0.0122, 0.0016)), plano.to_3x3() @ Vector((0, 0, 1)), [(0, 0.0018), (0.0014, 0.0018), (0.0018, 0.0012)], "Brass", 6)
+    pupila = Pieza("Pistol_Slide", "Pupila", tuple(plano @ Vector((0, baja, 0))))  # Aparte: el ojo mira a un lado y a otro.
+    pupila.lamina([(0, 0.0058 + baja), (0.0014, 0.0008 + baja), (0.0011, -0.0034 + baja), (0, -0.0052 + baja), (-0.0011, -0.0034 + baja), (-0.0014, 0.0008 + baja)], 0.0042, "Hole", plano)
+    pupila.lamina([(0.0017, 0.0002 + baja), (0.0027, 0.0013 + baja), (0.0024, 0.0030 + baja), (0.0016, 0.0019 + baja)], 0.0044, CORE, plano)
 
-    base = Pieza("Pistol_Mag", "Base")
-    base.box((0, -0.0050, -0.0600), (0.0300, 0.0620, 0.0100), "Brass", 0.0030, (-7, 0, 0))
+    # Abajo, tinta en la ranura del raíl, y el talón del cargador.
     for lado in (-1, 1):
-        base.gem((lado * 0.0150, -0.0050, -0.0600), (0.0030, 0.0070, 0.0040), GLOW, (-7, 0, 0))
-        for y in (-0.0300, 0.0200):
-            base.pincho((lado * 0.0100, y, -0.0610 - y * 0.12), (lado * 0.0160, y * 1.25, -0.0760 - y * 0.12), 0.0042, "Bone", 5)
-        for k in range(3):  # Ventanas de tinta: solo se ven al recargar.
-            plano = costado(lado * 0.0111, -0.0140 + k * 0.0042, -0.0320 + k * 0.0170, lado)
-            base.marco([(a * 0.95, b * 0.72) for a, b in GOTA], 0.0012, 0.0014, "Brass", plano)
-            base.lamina([(a * 0.72, b * 0.56) for a, b in GOTA], 0.0009, GLOW, plano)
+        recamara.box((lado * 0.0097, 0.1310, 0.0554), (0.0012, 0.0560, 0.0026), GLOW, 0.0)
+    base = Pieza("Pistol_Mag", "Base")
+    base.box((0, -0.0050, -0.0592), (0.0296, 0.0600, 0.0090), "Steel", 0.0024, (-7, 0, 0))
+    base.box((0, -0.0050, -0.0592), (0.0308, 0.0612, 0.0022), "Brass", 0.0006, (-7, 0, 0))
+    for lado in (-1, 1):
+        base.box((lado * 0.0150, -0.0050, -0.0618), (0.0008, 0.0340, 0.0018), GLOW, 0.0, (-7, 0, 0))
 
 
 # --------------------------------------------------------------------------- metralleta: el coro
 
 def metralleta():
     """
-    Un coro en su iglesia: tres monjes que cantan mirando al jugador, de menor a mayor, con la capucha y la voz encendida en la
-    garganta; detrás de ellos se abre en abanico un órgano de tubos, y otro corre por los costados del cañón. En el cajón, el
-    tríptico de vidrieras y los rosetones; en la culata, el canto escrito; en la boca, una trompeta, y una campanilla que cuelga.
+    Un coro en su iglesia: sobre el raíl, tres capillas de acero que lo abrazan y, dentro de cada una, una calavera que canta mirando al
+    jugador. La voz baja al cajón, a una galería de ventanas encajadas en la chapa, y corre por tres surcos hasta los tubos del órgano, medio
+    hundidos en el guardamanos. En la culata, el canto escrito; en la boca, una trompeta.
     """
-    cielo = 0.1320  # Lo alto del raíl.
-    for i, (y, tamano, abre) in enumerate(((0.0260, 0.0172, 0.75), (0.0960, 0.0202, 0.55), (0.1720, 0.0236, 0.95))):
-        cantor = Pieza("Smg", f"Cantor{i + 1}", (0, y, cielo + 0.004))
-        alto = tamano * (0.80 + 0.42 * abre)
-        cantor.lathe((0, y, cielo - 0.003), (0, 0, 1), [(0, tamano * 0.92), (0.0035, tamano * 1.00), (0.0060, tamano * 0.86), (0.0085, tamano * 0.94), (0.0110, tamano * 0.72)], "Brass", 8)
-        sitio = en((0, y + 0.004, cielo + 0.0060 + alto), ('Z', 180 - (14, 9, 5)[i]), ('X', 10))
-        cantor.calavera(sitio, tamano, abre, GLOW, GLOW, 1.4)
-        cantor.capucha(sitio, tamano)
-        cantor.gem((0, y - tamano * 0.96, cielo + 0.0040), (0.0030, 0.0022, 0.0034), GLOW)
+    cielo, hombro = 0.1321, 0.1186  # Lo alto del raíl y el borde del cajón, donde se apoyan las capillas.
+    coro = Pieza("Smg", "Coro")
+    bancada = [(-0.0146, 0.1215), (0.0146, 0.1215), (0.0146, 0.1322), (0.0118, 0.1348), (-0.0118, 0.1348), (-0.0146, 0.1322)]
+    coro.funda(bancada, 0.0000, 0.1960, "Steel")
+    arriba = Matrix.Translation((0, 0, 0.1348)) @ Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))
+    coro.vena([(0.0020, 0), (0.0980, 0), (0.1940, 0)], [0.0034] * 3, arriba)
+    for i, (y, ancho, alto, tamano, abre) in enumerate(((0.0100, 0.0360, 0.0570, 0.0150, 0.75), (0.0780, 0.0384, 0.0635, 0.0164, 0.55), (0.1480, 0.0408, 0.0700, 0.0178, 0.95))):
+        fondo = 0.0330 + 0.0015 * i
+        plano = Matrix.Translation((0, y + fondo, hombro + 0.0004)) @ Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+        delante = plano @ Matrix.Translation((0, 0, fondo))
+        arco = ojiva(ancho, alto)
+        coro.marco(arco, 0.0026, fondo, "SteelWorn", plano)
+        coro.lamina(encoge(arco, 0.0010), 0.0022, "Steel", plano)
+        coro.lamina(encoge(arco, 0.0022), 0.0030, DARK, plano)
+        coro.marco(encoge(arco, -0.0008), 0.0018, 0.0020, "Brass", delante @ Matrix.Translation((0, 0, -0.0012)))
+        coro.marco(encoge(arco, 0.0034), 0.0007, 0.0012, "Hole", delante @ Matrix.Translation((0, 0, -0.0046)))
+        # El tejado: una cumbrera y su remate.
+        coro.box((0, y + fondo / 2 + 0.0010, hombro + alto + 0.0002), (0.0030, fondo + 0.0010, 0.0036), "Steel", 0.0008)
+        coro.lathe((0, y + 0.0010, hombro + alto - 0.0004), (0, 0, 1), [(0, 0.0026), (0.0016, 0.0030), (0.0030, 0.0018), (0.0044, 0.0024), (0.0100, 0.0003)], "Brass", 6)
+        # Dos lancetas a cada lado y el zócalo que la sienta en el cajón, por encima de por donde corre la palanca del cerrojo.
+        recto = alto - ancho * 0.86
+        for lado in (-1, 1):
+            pared = costado(lado * ancho / 2, y + fondo / 2, hombro, lado)
+            for u in (-0.0074, 0.0074):
+                hueco = [(u + a, b + 0.0140) for a, b in ojiva(0.0078, recto - 0.0120)]
+                coro.junta(hueco, pared, 0.0008, 0.0005)
+                coro.lamina(hueco, 0.0010, GLOW, pared)
+            coro.forja([[Vector((lado * (ancho / 2 + s), yy, z)) for yy, z in ((y + 0.0010, hombro + 0.0004), (y + fondo - 0.0010, hombro + 0.0004), (y + fondo - 0.0010, hombro + 0.0090), (y + 0.0010, hombro + 0.0090))] for s in (-0.0030, 0.0)]
+                       + [[Vector((lado * (ancho / 2 + 0.0016), yy, z)) for yy, z in ((y + 0.0024, hombro + 0.0020), (y + fondo - 0.0024, hombro + 0.0020), (y + fondo - 0.0024, hombro + 0.0074), (y + 0.0024, hombro + 0.0074))]], "Steel")
+        cantor = Pieza("Smg", f"Cantor{i + 1}", (0, y + 0.0150, cielo + 0.0020))
+        alza = tamano * (0.80 + 0.42 * abre) + 0.0075
+        cantor.lathe((0, y + 0.0165, cielo), (0, 0, 1), [(0, tamano * 0.86), (0.0040, tamano * 0.84), (0.0075, tamano * 0.66), (0.0100, tamano * 0.44)], "VioletWrap", 9)
+        cantor.lathe((0, y + 0.0165, cielo + 0.0068), (0, 0, 1), [(0, tamano * 0.70), (0.0010, tamano * 0.76), (0.0026, tamano * 0.70)], "Brass", 9)
+        cantor.calavera(en((0, y + 0.0160, cielo + alza), ('Z', 180), ('X', 8)), tamano, abre, GLOW, GLOW, 1.4)
+        # El nimbo es el arco encendido del fondo, que la recorta.
+        coro.marco(encoge(arco, 0.0046), 0.0015, 0.0040, GLOW, plano)
 
-    organo = Pieza("Smg", "Organo")
-    # El órgano grande: siete tubos en abanico, detrás del coro.
-    centro = Vector((0, 0.2560, 0.0900))
-    for k in range(-3, 4):
-        a = math.radians(14.5 * k)
-        eje = Vector((math.sin(a), 0, math.cos(a)))
-        pie, alto, r = centro + eje * 0.0300, (0.0660, 0.0610, 0.0540, 0.0460)[abs(k)], 0.0060 - 0.0003 * abs(k)
-        organo.lathe(pie, eje, [(0, r * 0.45), (0.0170, r), (alto, r), (alto, r * 0.72), (alto - 0.0025, r * 0.72)], "Brass", 8)
-        organo.lathe(pie + eje * (alto - 0.0040), eje, [(0, r * 0.74), (0.0012, r * 0.74)], GLOW, 8)
-        boca = Matrix.Translation(pie + eje * 0.0240 - Vector((0, r * 0.86, 0))) @ Matrix((Vector((math.cos(a), 0, -math.sin(a))), eje, Vector((0, -1, 0)))).transposed().to_4x4()
-        organo.lamina([(-r * 0.70, 0), (r * 0.70, 0), (r * 0.70, 0.0060), (0, 0.0100), (-r * 0.70, 0.0060)], 0.0016, "Hole", boca)
-        organo.lamina([(-r * 0.42, 0.0008), (r * 0.42, 0.0008), (r * 0.42, 0.0050), (0, 0.0078), (-r * 0.42, 0.0050)], 0.0026, GLOW, boca)
-    for radio, y, material, grueso in ((0.0470, -0.0072, DARK, 0.0036), (0.0600, -0.0064, "Brass", 0.0026)):  # Las cinchas del abanico.
-        arco = [centro + Vector((radio * math.sin(math.radians(g)), y, radio * math.cos(math.radians(g)))) for g in range(-52, 53, 13)]
-        organo.sweep([(p, grueso * (0.6 if i in (0, len(arco) - 1) else 1.0)) for i, p in enumerate(arco)], material, 4)
-    # Los tubos de los costados, en escalera: cada uno empieza por delante del de abajo y acaba en punta por detrás.
-    for lado in (-1, 1):
-        x = lado * 0.0335
-        for k in range(4):
-            z, pie, fin, r = 0.0765 + 0.0138 * k, 0.1960 + 0.0190 * k, 0.3080 + 0.0260 * k, 0.0072
-            organo.lathe((x, pie, z), (0, 1, 0), [(0, 0.0016), (0.0200, r), (0.0230, r * 1.14), (0.0265, r * 1.14), (0.0275, r), (fin - pie, r), (fin - pie, r * 0.70), (fin - pie - 0.0020, r * 0.70)], "Brass", 8)
-            organo.lathe((x, fin - 0.0030, z), (0, 1, 0), [(0, r * 0.73), (0.0010, r * 0.73)], GLOW, 8)
-            # La boca del tubo, vuelta hacia arriba: el labio y la voz.
-            a = math.radians(35)
-            for hondo, y, talla, material in ((r - 0.0014, 0.0385, (0.0036, 0.0150, 0.0080), "Hole"), (r - 0.0006, 0.0375, (0.0036, 0.0100, 0.0050), GLOW)):
-                organo.box((x + lado * hondo * math.cos(a), pie + y, z + hondo * math.sin(a)), talla, material, 0.0, (0, -lado * 35, 0))
-        for y in (0.2760, 0.3080):  # Las abrazaderas siguen la escalera.
-            organo.box((x - lado * 0.0010, y, 0.0970), (0.0176, 0.0070, 0.0820), "Steel", 0.0020, (-math.degrees(math.atan2(0.0190, 0.0138)), 0, 0))
-            for z in (0.0830, 0.1110):
-                organo.lathe((x + lado * 0.0074, y + (z - 0.0970) * 0.0190 / 0.0138, z), (lado, 0, 0), [(0, 0.0032), (0.0022, 0.0020)], "Brass", 6)
-
-    # La trompeta de la boca.
-    organo.lathe((0, 0.3600, 0.1020), (0, 1, 0), [(0, 0.0122), (0.0060, 0.0138), (0.0090, 0.0118), (0.0220, 0.0134), (0.0330, 0.0180), (0.0400, 0.0252), (0.0425, 0.0252), (0.0380, 0.0185), (0.0260, 0.0122)], "Brass", 12)
-    organo.aro((0, 0.3860, 0.1020), (0, 1, 0), 0.0150, 0.0030, GLOW, 12, 0.0030)
-
-    # En el cajón, tres vidrieras con sus tubos encendidos y dos rosetones. El cerco sobresale y lo de dentro va hundido: el jugador las ve muy de lado.
+    # La galería: nueve ventanas a ras de chapa, más altas en medio, con el alféizar y el gablete de latón.
     vidrieras = Pieza("Smg", "Vidrieras")
+    pie, paso, medio_y = 0.0896, 0.0120, 0.0380
+    altos = (0.0125, 0.0150, 0.0178, 0.0206, 0.0236, 0.0206, 0.0178, 0.0150, 0.0125)
     for lado in (-1, 1):
-        def plano(y, z):
-            return costado(lado * 0.01545, y, z, lado)
-        for y, ancho, alto, tubos in ((0.0190, 0.0230, 0.0255, 2), (0.0500, 0.0300, 0.0315, 3), (0.0810, 0.0230, 0.0255, 2)):
-            sitio = plano(y, 0.0850)
-            vidrieras.marco(ojiva(ancho, alto), 0.0022, 0.0021, "Brass", sitio)
-            vidrieras.lamina(encoge(ojiva(ancho, alto), 0.0010), 0.0005, "Hole", sitio)
-            paso = (ancho - 0.0056) / tubos
-            for k in range(tubos):
-                u = (k - (tubos - 1) / 2) * paso
-                sube = alto - 0.0075 - abs(u) * 0.62
-                vidrieras.lamina([(u - paso * 0.36, 0.0036), (u + paso * 0.36, 0.0036), (u + paso * 0.36, sube - paso * 0.45), (u, sube), (u - paso * 0.36, sube - paso * 0.45)], 0.0013, GLOW, sitio)
-        vidrieras.lamina([(-0.0480, 0), (0.0480, 0), (0.0460, 0.0032), (-0.0460, 0.0032)], 0.0030, "Brass", plano(0.0500, 0.0822))
-        for y in (0.0345, 0.0655):  # Pináculos entre ventana y ventana.
-            vidrieras.lamina([(-0.0014, 0), (0.0014, 0), (0.0014, 0.0230), (0, 0.0290), (-0.0014, 0.0230)], 0.0027, "Brass", plano(y, 0.0850))
-        for y, z, r in ((0.1275, 0.0880, 0.0136), (-0.0190, 0.1000, 0.0112)):
-            sitio = plano(y, z)
-            vidrieras.marco(redonda(r, 12, 15), 0.0022, 0.0021, "Brass", sitio)
-            vidrieras.lamina(redonda(r - 0.0010, 12, 15), 0.0005, "Hole", sitio)
-            for a in ronda(6, 90):
-                petalo = [(0.34, 0), (0.56, 0.17), (0.78, 0), (0.56, -0.17)]
-                vidrieras.lamina([(r * (p * math.cos(a) - q * math.sin(a)), r * (p * math.sin(a) + q * math.cos(a))) for p, q in petalo], 0.0013, GLOW, sitio)
-            vidrieras.lamina(redonda(r * 0.24, 6), 0.0019, CORE, sitio)
+        cara = costado(lado * 0.0156, 0, 0, lado)
+        fuera = []
+        for k, alto in enumerate(altos):
+            fuera.append((medio_y + (k - 4) * paso, pie + alto))
+        borde = [(medio_y - 4.5 * paso - 0.0008, pie - 0.0014), (medio_y + 4.5 * paso + 0.0008, pie - 0.0014), (medio_y + 4.5 * paso + 0.0008, pie + altos[0] + 0.0004)]
+        borde += [(medio_y + 0.5 * paso, pie + 0.0225), (medio_y, pie + 0.0262), (medio_y - 0.5 * paso, pie + 0.0225)] + [(medio_y - 4.5 * paso - 0.0008, pie + altos[0] + 0.0004)]
+        vidrieras.junta(borde, cara, 0.0007, 0.0004)
+        vidrieras.marco(borde, 0.0011, 0.0014, "Brass", cara)
+        for k, (y, sube) in enumerate(fuera):
+            hueco = [(y + a, pie + b) for a, b in ojiva(0.0088, altos[k])]
+            vidrieras.junta(hueco, cara, 0.0007, 0.0006)
+            vidrieras.lamina(hueco, 0.0011, CORE if k == 4 else GLOW, cara)
+            vidrieras.lamina([(y - 0.0004, pie), (y + 0.0004, pie), (y + 0.0004, pie + altos[k] - 0.0030), (y - 0.0004, pie + altos[k] - 0.0030)], 0.0015, "Steel", cara)
+        # Los tres surcos por los que la voz llega al órgano.
+        for k, z in enumerate((0.0910, 0.0958, 0.1006)):
+            vidrieras.vena([(0.0960 + 0.0040 * k, z), (0.1500, z), (0.2100, z)], [0.0005, 0.0016, 0.0016], cara)
 
-    # El canto escrito en la culata: el pentagrama sigue la caída del tubo y las notas brillan. Van clavadas: el tubo se mete por arriba.
-    def pauta(y, sube=0.0):
-        return (y, 0.1042 + (y + 0.110) * 0.150 + sube)
+    # El órgano: tres tubos a cada lado, medio hundidos en el guardamanos y en escalera.
+    organo = Pieza("Smg", "Organo")
     for lado in (-1, 1):
-        cara = costado(lado * 0.0095, 0, 0, lado)
-        for k in range(3):
-            vidrieras.tira([pauta(y, -0.0004 + 0.0021 * k) for y in (-0.0830, -0.1200, -0.1600, -0.1950)], [0.0007] * 4, 0.0030, "Brass", cara)
-        for k, (y, sube) in enumerate(((-0.0900, 0.0000), (-0.1000, 0.0021), (-0.1100, 0.0010), (-0.1230, 0.0030), (-0.1330, 0.0016), (-0.1460, 0.0000), (-0.1560, 0.0021), (-0.1690, 0.0010), (-0.1800, 0.0026))):
+        x, r = lado * 0.0262, 0.0046
+        cara = costado(lado * 0.0256, 0, 0, lado)
+        organo.junta([(0.2150, 0.0896), (0.3000, 0.0896), (0.3000, 0.0988), (0.3200, 0.0988), (0.3200, 0.1073), (0.3400, 0.1073), (0.3400, 0.1158), (0.2150, 0.1158)], cara, 0.0, 0.0005)
+        for k, z in enumerate((0.0946, 0.1031, 0.1116)):
+            fin = 0.2980 + 0.0200 * k
+            organo.lathe((x, 0.2140, z), (0, 1, 0), [(0, 0.0014), (0.0160, r), (0.0180, r * 1.16), (0.0210, r * 1.16), (0.0222, r), (fin - 0.2140, r), (fin - 0.2140, r * 0.66), (fin - 0.2160, r * 0.66)], "Brass", 8)
+            organo.lathe((x, fin - 0.0030, z), (0, 1, 0), [(0, r * 0.68), (0.0010, r * 0.68)], GLOW, 8)
+            # La boca del tubo: el labio y la voz.
+            organo.box((x + lado * (r - 0.0009), 0.2480, z), (0.0026, 0.0130, 0.0052), "Hole", 0.0)
+            organo.box((x + lado * (r - 0.0006), 0.2472, z), (0.0026, 0.0090, 0.0034), GLOW, 0.0)
+        for y in (0.2680, 0.2900):
+            organo.box((lado * 0.0266, y, 0.1031), (0.0110, 0.0056, 0.0268), "Steel", 0.0016)
+    organo.lathe((0, 0.3620, 0.1020), (0, 1, 0), [(0, 0.0118), (0.0050, 0.0130), (0.0080, 0.0118), (0.0220, 0.0130), (0.0320, 0.0168), (0.0390, 0.0226), (0.0412, 0.0226), (0.0370, 0.0165), (0.0260, 0.0118)], "Brass", 12)
+    organo.aro((0, 0.3870, 0.1020), (0, 1, 0), 0.0146, 0.0030, GLOW, 12, 0.0026)
+
+    # El canto escrito en la culata: una banda hundida que sigue la caída del tubo, con las notas encendidas.
+    def pauta(y, sube=0.0):
+        return (y, 0.1062 + (y + 0.110) * 0.150 + sube)
+    for lado in (-1, 1):
+        cara = costado(lado * 0.0120, 0, 0, lado)
+        vidrieras.tira([pauta(y) for y in (-0.0720, -0.0780, -0.1350, -0.1920, -0.1990)], [0.0006, 0.0056, 0.0056, 0.0050, 0.0006], 0.0006, "Hole", cara)
+        for sube in (-0.0021, 0.0021):
+            vidrieras.tira([pauta(y, sube) for y in (-0.0780, -0.1350, -0.1930)], [0.0006, 0.0006, 0.0004], 0.0011, "Brass", cara)
+        def nota(y, sube, palo, otra=None):
+            """Cabeza y palo; con «otra», las dos van unidas por la barra."""
             u, v = pauta(y, sube)
-            vidrieras.lamina([(u + a * 0.0024 + b * 0.0006, v + b * 0.0016) for a, b in redonda(1.0, 8)], 0.0036, GLOW, cara)
-            if lado > 0:  # Por el otro costado asomarían los palos por encima del tubo.
-                continue
-            vidrieras.tira([(u + 0.0019, v), (u + 0.0019, v + 0.0060)], [0.0008, 0.0008], 0.0035, GLOW, cara)
-            if k % 3 == 1:  # Las corcheas van unidas de dos en dos.
-                w, h = pauta(y - 0.0100, (0.0010, 0.0016, 0.0010)[k // 3])
-                vidrieras.tira([(u + 0.0019, v + 0.0054), (w + 0.0019, h + 0.0054)], [0.0016, 0.0016], 0.0035, GLOW, cara)
+            vidrieras.lamina([(u + a * 0.0015 + b * 0.0004, v + b * 0.0010) for a, b in redonda(1.0, 8)], 0.0013, GLOW, cara)
+            vidrieras.lamina([(u + lado * 0.0010, v), (u + lado * 0.0015, v), (u + lado * 0.0015, v + palo), (u + lado * 0.0010, v + palo)], 0.0013, GLOW, cara)
+            if otra is not None:
+                w = pauta(otra, sube)[1] + palo
+                a, b = sorted(((u + lado * 0.0010, v + palo), (otra + lado * 0.0015, w)))
+                vidrieras.lamina([a, b, (b[0], b[1] - 0.0009), (a[0], a[1] - 0.0009)], 0.0013, GLOW, cara)
+        for y, sube, otra in ((-0.0850, -0.0012, None), (-0.0930, -0.0014, -0.0990), (-0.0990, -0.0014, None), (-0.1080, -0.0008, None), (-0.1160, -0.0012, None), (-0.1240, -0.0014, -0.1300), (-0.1300, -0.0014, None), (-0.1400, -0.0006, None), (-0.1480, -0.0014, -0.1540),
+                              (-0.1540, -0.0014, None), (-0.1630, -0.0010, None), (-0.1720, -0.0014, -0.1780), (-0.1780, -0.0014, None), (-0.1870, -0.0008, None)):
+            nota(y, sube, 0.0034 if sube < -0.0009 else 0.0028, otra)
 
     cargador = Pieza("Smg_Mag", "Cargador")
-    for lado in (-1, 1):
-        for k, z in enumerate((-0.1060, -0.0700, -0.0340)):
-            sitio = costado(lado * 0.0143, 0.1570 + (z + 0.034) * -0.085, z, lado)
-            cargador.marco(ojiva(0.0220, 0.0300), 0.0020, 0.0014, "Brass", sitio)
-            cargador.lamina(encoge(ojiva(0.0220, 0.0300), 0.0034), 0.0009, GLOW, sitio)
-    cargador.box((0, 0.1600, -0.1530), (0.0350, 0.0640, 0.0100), "Brass", 0.0030, (-5, 0, 0))
-    for lado in (-1, 1):
-        for y in (0.1390, 0.1810):
-            cargador.pincho((lado * 0.0110, y, -0.1560), (lado * 0.0170, y + (y - 0.16) * 0.25, -0.1730), 0.0050, "Bone", 5)
-
-    # Una campanilla, colgada del tubo de la culata.
-    pivote = (-0.0150, -0.0760, 0.1000)
-    cuelga = Pieza("Smg", "Cuelga1", pivote)
-    cuelga.aro(pivote, (0, 1, 0), 0.0036, 0.0013, "Brass", 8, 0.0014)
-    marco = percha("Smg", pivote)
-    cuelga.cadena([marco @ Vector((0, -0.0020 - 0.0050 * k, 0)) for k in range(4)], 0.0008)
-    abajo = marco.to_3x3() @ Vector((0, -1, 0))
-    cuelga.lathe(marco @ Vector((0, -0.0170, 0)), abajo, [(0, 0.0014), (0.0012, 0.0030), (0.0040, 0.0040), (0.0085, 0.0046), (0.0115, 0.0066), (0.0125, 0.0066), (0.0110, 0.0048)], "Brass", 8)
-    cuelga.lathe(marco @ Vector((0, -0.0212, 0)), abajo, [(0, 0.0044), (0.0014, 0.0045)], GLOW, 8)
-    cuelga.gem(tuple(marco @ Vector((0, -0.0305, 0))), (0.0024, 0.0024, 0.0030), CORE)
+    for lado in (-1, 1):  # Por debajo de la mano.
+        cara = costado(lado * 0.0147, 0, 0, lado)
+        for y in (0.1520, 0.1640, 0.1760):
+            cargador.vena([(y, -0.1420), (y - 0.0018, -0.1210)], [0.0036, 0.0036], cara)
+    cargador.box((0, 0.1600, -0.1530), (0.0340, 0.0620, 0.0090), "Steel", 0.0026, (-5, 0, 0))
+    cargador.box((0, 0.1600, -0.1530), (0.0352, 0.0632, 0.0022), "Brass", 0.0006, (-5, 0, 0))
 
 
 TALLER = {"Pistol": pistola, "Smg": metralleta, "Knife": cuchillo, "Chainsaw": motosierra, "Scythe": guadana, "Launcher": lanzagranadas, "Minigun": minigun, "Plague": baculo}
@@ -1628,6 +1703,52 @@ def del_reves(objeto):
     return cuenta
 
 
+def cuerpo(raiz, arma):
+    """El arma de siempre, en reposo y sin manos: solo para que le haga sombra a lo que lleva encima."""
+    antes = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=os.path.join(raiz, "Assets", "_Project", "Resources", "Arsenal", arma, MODELOS.get(arma, arma + "Toon") + ".fbx"), use_anim=False)
+    bpy.context.view_layer.update()
+    fuera = ("_Hand", "Blood", "_Shell", "_Rope")
+    return [o for o in bpy.data.objects if o not in antes and o.type == 'MESH' and not any(f in o.name for f in fuera)]
+
+
+def hornear(objetos, arma, alcance=0.026, rayos=40):
+    """
+    El hueco libre alrededor de cada vértice (ver create_death_arm.bake_light), contando con el arma y con los demás adornos: al pie de cada
+    pieza queda su sombra y se ve de dónde nace. Las que se mueven hacen sombra donde están en reposo.
+    """
+    vertices, caras = [], []
+    for objeto in objetos + arma:
+        base = len(vertices)
+        vertices += [objeto.matrix_world @ v.co for v in objeto.data.vertices]
+        caras += [tuple(base + i for i in cara.vertices) for cara in objeto.data.polygons]
+    arbol = BVHTree.FromPolygons(vertices, caras)
+    vuelta = math.pi * (3 - math.sqrt(5))
+    cupula = []
+    for i in range(rayos):
+        radio = math.sqrt((i + 0.5) / rayos)
+        cupula.append(Vector((radio * math.cos(i * vuelta), radio * math.sin(i * vuelta), math.sqrt(1 - radio * radio))))
+    for objeto in objetos:
+        malla = objeto.data
+        colores = malla.color_attributes[arm.TINT].data
+        hecho = {}
+        for cara in malla.polygons:  # Por cara y no por vértice: los dos lados de un canto no ven lo mismo.
+            giro = cara.normal.to_track_quat('Z', 'Y')
+            centro = cara.center
+            for esquina in cara.loop_indices:
+                v = malla.vertices[malla.loops[esquina].vertex_index].co
+                clave = (malla.loops[esquina].vertex_index, tuple(round(n, 2) for n in cara.normal))
+                if clave not in hecho:
+                    origen = objeto.matrix_world @ (v.lerp(centro, 0.06) + cara.normal * 0.0004)
+                    tapado = 0.0
+                    for rayo in cupula:
+                        lejos = arbol.ray_cast(origen, giro @ rayo, alcance)[3]
+                        if lejos is not None:
+                            tapado += 1 - 0.6 * lejos / alcance
+                    hecho[clave] = 1 - tapado / rayos
+                colores[esquina].color = (colores[esquina].color[0], hecho[clave], 0.0, 1.0)
+
+
 def exportar(raiz, arma, objetos):
     for objeto in objetos:
         if del_reves(objeto):
@@ -1653,8 +1774,7 @@ def main():
         arsenal.build_materials()
         objetos = [pieza.finish() for pieza in construir(arma)]
         bpy.context.view_layer.update()
-        for objeto in objetos:
-            arm.bake_light([objeto])
+        hornear(objetos, cuerpo(PROYECTO, arma))
         exportar(raiz, arma, objetos)
 
 

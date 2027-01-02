@@ -9,6 +9,7 @@ Las tomas de la minigun: sacarla (MinigunDraw) y cambiarle la caja (MinigunReloa
 En el .blend se ven como en el juego desde la cámara "Camara" (Numpad 0). Qué es cada cosa y qué se puede tocar: tomas.py.
 """
 
+import math
 import os
 import sys
 
@@ -17,21 +18,41 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-from tomas import Camino, Curva, Golpe, Movimiento, Suave, Toma, main  # noqa: E402
+from tomas import cam, paso, Camino, Curva, Golpe, Movimiento, Suave, Toma, main  # noqa: E402
 
 ARMA = "Minigun"
 REPOSO = ((0.24, -0.40, 0.48), (-3, -14, 6))  # restPosition y restRotation de MinigunMotion.
-PIEZAS = ("Mag",)
+PIEZAS = ("Mag", "Latch")
+
+
+GOZNE = (0.1175, 0.1600, 0.0820)  # El de la palanca del alimentador (create_arsenal_toon.LATCH).
+BARRA = (0.1560, 0.0390, 0.0820)  # El medio de su tirador (create_arsenal_toon.LATCH_BAR).
+ABIERTA = 64  # Grados que se levanta.
 
 
 def agarres(coger):
-    """La derecha coge la caja de munición por fuera: la palma en el costado, los dedos doblando la esquina de delante y el pulgar en la tapa."""
-    import bpy
+    """Las tres cosas que toca la derecha: el tirador de la palanca, el asa de la caja (el puño cerrado en la barra) y la palmada que la cierra."""
     import empunar
-    caja = empunar.arbol([bpy.data.objects["Minigun_Mag"]])
-    coger("caja", "R", (0.46, -0.50, 0.05), center=(0.150, 0.140, -0.034), fingers=(-0.10, 0.96, -0.24), palm=(-0.99, -0.10, 0.02), held=caja,
-          thumb=(0.108, 0.088, 0.045))
-    coger("palmada", "R", (0.46, -0.50, 0.05), center=(0.150, 0.112, -0.020), fingers=(-0.02, 0.90, 0.42), palm=(-1, 0, 0), held=caja)
+    import create_arsenal_toon as toon
+    x, y = toon.MAG_GRIP
+    barra = empunar.tubo([((x, y, -0.062), 0.0084), ((x, y, 0.022), 0.0084)])
+    coger("asa", "R", (0.46, -0.50, 0.05), center=(x + 0.004, y - 0.002, -0.018), fingers=(0.35, 0.93, 0.10), palm=(-0.93, 0.35, 0), held=barra, thumb="Index2")
+    bx, by, bz = BARRA
+    tirador = empunar.tubo([((bx - 0.045, by, bz), 0.0082), ((bx + 0.045, by, bz), 0.0082)])
+    coger("palanca", "R", (0.46, -0.50, 0.05), center=(bx + 0.006, by - 0.002, bz + 0.004), fingers=(0.05, 0.90, 0.43), palm=(0, 0.43, -0.90), held=tirador, thumb="Index2")
+    coger("palmada", "R", (0.46, -0.50, 0.05), center=(bx + 0.006, by - 0.004, bz + 0.012), fingers=(-0.10, 0.93, 0.35), palm=(0, 0.35, -0.93), held=tirador)
+
+
+class Propio:
+    """Lo que se mueve una pieza del arma en los ejes del arma (x derecha, y delante, z arriba), girando alrededor de un punto suyo."""
+
+    def __init__(self, escena, centro, lugar, giro):
+        self.reposo, self.centro, self.lugar, self.giro = escena.reposo, Vector(centro), lugar, giro
+
+    def __call__(self, t):
+        x, y, z = (math.radians(float(a)) for a in self.giro(t))
+        gira = Matrix.Rotation(z, 4, 'Z') @ Matrix.Rotation(y, 4, 'Y') @ Matrix.Rotation(x, 4, 'X')
+        return self.reposo @ Matrix.Translation(self.centro + Vector([float(a) for a in self.lugar(t)])) @ gira @ Matrix.Translation(-self.centro) @ self.reposo.inverted()
 
 
 class Sacar(Toma):
@@ -68,52 +89,84 @@ class Sacar(Toma):
 
 class Recargar(Toma):
     """
-    La izquierda aguanta el arma ladeada; la derecha suelta el asa, arranca la caja vacía de un tirón y la tira, trae la nueva de
-    abajo, la encaja de un golpe, le da una palmada y vuelve al asa.
+    La izquierda ladea el arma y enseña el costado. La derecha suelta el asa, levanta la palanca del alimentador, coge la caja por la suya, la
+    despega de un tirón hacia abajo y la tira. Trae la nueva, tantea la boca, la sube por la corredera hasta el fondo y baja la palanca de un
+    manotazo, que es lo que la deja sujeta.
     """
 
     NOMBRE, JUEGO = "Recarga", "Reload"
-    SUELTA, COGE, FUERA, TIRA, TRAE, TOCA, DENTRO, PALMADA, ASA, LISTA, FIN = 0.10, 0.33, 0.42, 0.62, 0.95, 1.44, 1.77, 2.02, 2.50, 2.58, 2.88
-    MOMENTOS = {"fuera": FUERA, "toca": TOCA, "dentro": DENTRO, "palmada": PALMADA, "asa": ASA, "lista": LISTA}
+    SUELTA, TIRADOR, ABRE, COGE, FUERA, TIRA, TRAE, TOCA, DENTRO, BAJA, PALMADA, ASA, LISTA, FIN = 0.09, 0.33, 0.52, 0.73, 0.81, 0.98, 1.20, 1.52, 1.74, 1.98, 2.09, 2.50, 2.58, 2.90
+    MOMENTOS = {"palanca": ABRE, "fuera": FUERA, "tira": TIRA, "toca": TOCA, "dentro": DENTRO, "palmada": PALMADA, "asa": ASA, "lista": LISTA}
 
     def preparar(self):
         e, der = self.e, self.e.manos["R"]
-        lugar = Suave(Curva((0, (0, 0, 0)), (0.09, (0.004, -0.014, 0)), (0.36, (-0.130, 0.140, -0.02)), (0.52, (-0.155, 0.172, -0.02)), (0.85, (-0.135, 0.145, -0.02)), (1.22, (-0.130, 0.160, -0.02)),
-                            (1.67, (-0.140, 0.135, -0.02)), (1.90, (-0.145, 0.160, -0.02)), (2.18, (-0.110, 0.125, -0.015)), (2.52, (-0.022, 0.030, 0)), (2.68, (0.001, -0.006, 0)), (self.FIN, (0, 0, 0))), 0.018)
-        giro = Suave(Curva((0, (0, 0, 0)), (0.09, (2.5, 0, -4)), (0.36, (-8, 13, 38)), (0.52, (-13, 15, 47)), (0.85, (-7, 12, 39)), (1.22, (-10, 15, 45)),
-                           (1.67, (-5, 12, 38)), (1.90, (-9, 14, 43)), (2.18, (-6, 10, 31)), (2.52, (-2, 2, 4)), (2.68, (0.8, 0, -1.2)), (self.FIN, (0, 0, 0))), 0.018)
+        # Ladeada y con el morro hacia la derecha: así se ve el costado de la caja.
+        lugar = Suave(Curva((0, (0, 0, 0)), (0.08, (0.004, -0.014, 0)), (0.33, (-0.175, 0.150, 0.03)), (0.50, (-0.200, 0.180, 0.04)), (0.76, (-0.195, 0.172, 0.04)), (0.97, (-0.210, 0.195, 0.04)), (1.24, (-0.200, 0.170, 0.04)),
+                            (1.48, (-0.200, 0.178, 0.04)), (1.72, (-0.205, 0.160, 0.04)), (1.96, (-0.210, 0.185, 0.04)), (2.22, (-0.155, 0.135, 0.02)), (2.50, (-0.022, 0.028, 0)), (2.67, (0.001, -0.006, 0)), (self.FIN, (0, 0, 0))), 0.018)
+        giro = Suave(Curva((0, (0, 0, 0)), (0.08, (2.5, -2, -4)), (0.33, (-7, 40, 26)), (0.50, (-10, 51, 33)), (0.76, (-9, 49, 31)), (0.97, (-13, 54, 37)), (1.24, (-8, 48, 30)), (1.48, (-10, 51, 33)),
+                           (1.72, (-6, 48, 29)), (1.96, (-10, 50, 33)), (2.22, (-6, 29, 23)), (2.50, (-2, 4, 4)), (2.67, (0.8, -1, -1.2)), (self.FIN, (0, 0, 0))), 0.018)
         self.mueve = Movimiento(e.punto(0, 0.150, 0.100), lugar, giro, [
-            Golpe(self.COGE, (-0.10, 0, 0), (0, -20, 30), 4.0, 0.40),
-            Golpe(self.FUERA, (-0.16, 0.24, 0), (-40, -25, 60), 3.0, 0.38),
-            Golpe(self.TOCA, (-0.03, 0.10, 0), (-20, 0, -18), 4.2, 0.45),
-            Golpe(self.DENTRO, (-0.10, 0.52, 0.05), (-95, 15, -70), 3.4, 0.36),
-            Golpe(self.PALMADA, (-0.26, 0.05, 0), (10, -45, 55), 4.2, 0.42),
+            Golpe(self.TIRADOR, (-0.06, 0, 0), (0, -10, 16), 4.2, 0.42),
+            Golpe(self.ABRE, (0.02, -0.04, 0.16), (40, 6, -12), 4.0, 0.40),
+            Golpe(self.COGE, (-0.07, 0, 0), (0, -12, 18), 4.2, 0.42),
+            Golpe(self.FUERA, (-0.20, 0.30, 0), (-45, -25, 60), 3.0, 0.38),
+            Golpe(self.TOCA, (-0.03, 0.12, 0), (-24, 0, -18), 4.2, 0.45),
+            Golpe(self.DENTRO, (-0.12, 0.56, 0.05), (-95, 15, -60), 3.4, 0.36),
+            Golpe(self.PALMADA, (-0.06, 0.02, -0.32), (-70, -14, 34), 4.2, 0.42),
             Golpe(self.ASA, (0, -0.16, 0), (20, 0, -34), 4.0, 0.45)])
-        caja = e.punto(0.086, 0.120, -0.024)
-
-        # La caja en la mano: sale hacia fuera y abajo, se suelta con impulso y cae; la nueva sube desde abajo, tantea y encaja.
         aqui, fuera, tira, trae, toca, dentro = self.mueve, self.FUERA, self.TIRA, self.TRAE, self.TOCA, self.DENTRO
-        vieja = Movimiento(caja, Curva((fuera, (0, 0, 0)), (fuera + 0.09, (0.070, -0.045, -0.02)), (tira, (0.175, -0.300, -0.10), (0.6, -2.4, -0.5)), sigue=True),
-                           Curva((fuera, (0, 0, 0)), (fuera + 0.09, (6, 10, -10)), (tira, (22, 28, -40), (140, 60, -260)), sigue=True))
-        nueva = Movimiento(caja, Suave(Curva((trae, (-0.050, -0.500, -0.17)), (trae + 0.25, (0.050, -0.165, -0.035)), (toca, (0.010, -0.047, 0.004)), (dentro - 0.12, (0.016, -0.080, 0.002)), (dentro, (0, 0, 0), (0, 1.6, 0))), 0.008),
-                           Suave(Curva((trae, (34, 20, -10)), (trae + 0.25, (16, 9, -16)), (toca, (-5, 2, 3)), (dentro - 0.12, (5, 1, -3)), (dentro, (0, 0, 0))), 0.008))
-        self.vieja = lambda t: aqui(max(t, fuera)) @ vieja(t) if t < tira else aqui(tira) @ vieja(t)
+
+        # La palanca: cede de golpe, rebota un poco contra su tope y la cierra la palmada.
+        angulo = Curva((self.TIRADOR, 0), (self.TIRADOR + 0.06, 6), (self.ABRE, ABIERTA), (self.ABRE + 0.07, ABIERTA - 8), (self.ABRE + 0.14, ABIERTA - 5), (self.BAJA, ABIERTA - 5), (self.PALMADA, 0))
+        self.palanca = Propio(e, GOZNE, lambda t: (0, 0, 0), lambda t: (-angulo(t), 0, 0))
+
+        # La mano va con el tirador, que es redondo: gira en el puño, y la muñeca solo acompaña un poco.
+        brazo = Vector(BARRA) - Vector(GOZNE)
+        def sube(t):
+            return Matrix.Rotation(math.radians(-float(angulo(t))), 3, 'X') @ brazo - brazo
+        tirador = Propio(e, BARRA, sube, lambda t: (-0.30 * float(angulo(t)), 0, 0))
+        con_palanca = lambda t: aqui(t) @ tirador(t)
+
+        # La caja, en los ejes del arma: se resiste, baja recta hasta librar el cuello y entonces se aparta; al soltarla sigue con lo que llevaba.
+        centro = (0.084, 0.120, -0.020)
+        vieja = Propio(e, centro, Curva((self.COGE, (0, 0, 0)), (fuera - 0.02, (0, 0, -0.002)), (fuera + 0.045, (0.002, -0.004, -0.030)), (tira, (0.110, -0.070, -0.190), (1.1, -0.7, -2.0)), sigue=True),
+                       Curva((fuera, (0, 0, 0)), (fuera + 0.045, (0, 0, 0)), (tira, (-16, -14, -20), (-120, -150, -90)), sigue=True))
+        # La nueva sube desde abajo a la derecha, queda un poco torcida al tocar la boca, se endereza y entra recta.
+        nueva = Propio(e, centro, Curva((trae, (0.150, -0.160, -0.420)), (trae + 0.22, (0.048, -0.040, -0.125)), (toca, (0.003, -0.002, -0.021), (-0.05, 0, 0.12)), (toca + 0.09, (0, 0, -0.019)), (dentro - 0.055, (0, 0, -0.017)), (dentro, (0, 0, 0), (0, 0, 0.5))),
+                       Curva((trae, (-34, -20, -26)), (trae + 0.22, (-13, -12, -12)), (toca, (5, 3, -3)), (toca + 0.09, (0, 0, 0)), (dentro, (0, 0, 0))))
+        self.vieja = lambda t: aqui(t) @ vieja(t) if t < tira else aqui(tira) @ vieja(t)
         self.nueva = lambda t: aqui(t) @ nueva(t)
 
         self.derecha = (Camino()
-                        .pega(0, self.SUELTA, self.coge("R"), sale=(0.25, 0.35, -0.10))
-                        .pega(self.COGE, tira, self.coge("R", "caja", self.vieja), llega=(-0.8, -0.5, 0.2), sale=(-0.2, 0.9, 0.2))
-                        .por(0.77, der.en((0.34, -0.50, 0.32), (-0.25, 0.20, 0.95), (-0.80, 0.30, 0.10)))
-                        .pega(trae, dentro + 0.040, self.coge("R", "caja", self.nueva), sale=(0.9, -0.15, -0.2))
-                        .por(dentro + 0.120, self.fuera(dentro + 0.120, 0.075))
-                        .pega(self.PALMADA, self.PALMADA + 0.02, self.coge("R", "palmada"), llega=(-1.3, 0, 0.1), sale=(0.7, 0.5, -0.2))
+                        .pega(0, self.SUELTA, self.coge("R"), sale=(0.25, 0.30, -0.15))
+                        .por(0.235, self.antes(0.235, "palanca", aqui, (0.040, -0.045, 0.060)))
+                        .por(0.290, self.antes(0.290, "palanca", aqui, (0.012, -0.014, 0.026)))
+                        .pega(self.TIRADOR, self.ABRE, self.coge("R", "palanca", con_palanca), sale=(0.25, 0.25, -0.35))
+                        .por(self.COGE - 0.075, self.antes(self.COGE - 0.070, "asa", self.vieja, (0.050, -0.045, 0)))
+                        .pega(self.COGE, tira, self.coge("R", "asa", self.vieja), llega=(-0.7, -0.1, 0.4), sale=(-0.2, 0.9, 0.1))
+                        .por(1.09, der.en((0.36, -0.52, 0.30), (-0.25, 0.20, 0.95), (-0.80, 0.30, 0.10)))
+                        .pega(trae, dentro + 0.030, self.coge("R", "asa", self.nueva), sale=(0.9, 0.2, -0.7))
+                        .por(dentro + 0.090, self.antes(dentro + 0.090, "asa", self.nueva, (0.060, -0.030, 0.060)))
+                        .por(self.BAJA - 0.070, self.antes(self.BAJA - 0.070, "palmada", con_palanca, (0.010, 0.030, 0.060)))
+                        .pega(self.BAJA, self.PALMADA + 0.030, self.coge("R", "palmada", con_palanca), sale=(0.3, 0.7, -0.2))
                         .pega(self.ASA, self.FIN, self.coge("R"), llega=(0.10, -0.9, 0.10)))
-        self.dedos_r = self.posturas("R", (0, ""), (0.05, ""), (0.16, "abierta", -1), (0.27, "abierta"), (0.375, "caja", 1), (tira - 0.05, "caja"), (tira + 0.05, "abierta", -1), (0.77, "suelta"), (0.90, "caja"),
-                                     (dentro + 0.01, "caja"), (dentro + 0.12, "plana", 0), (self.PALMADA + 0.03, "plana", 0), (self.PALMADA + 0.17, "abierta", 0), (self.ASA - 0.055, "abierta"), (self.ASA + 0.030, "", 1), (self.FIN, ""))
+        self.dedos_r = self.posturas("R", (0, ""), (0.045, ""), (0.14, "abierta", -1), (0.205, "abierta"), (0.285, "abierta"), (self.TIRADOR + 0.025, "palanca", 1), (self.ABRE, "palanca"), (self.ABRE + 0.060, "abierta", 0),
+                                     (self.COGE - 0.060, "abierta", 1), (self.COGE - 0.005, "asa", 1), (tira - 0.040, "asa"), (tira + 0.02, "abierta", -1), (1.10, "suelta"), (1.19, "asa"),
+                                     (dentro + 0.02, "asa"), (dentro + 0.13, "palmada", 0), (self.PALMADA + 0.03, "palmada", 0), (self.PALMADA + 0.17, "abierta", 0), (self.ASA - 0.055, "abierta"), (self.ASA + 0.030, "", 1), (self.FIN, ""))
 
-    def fuera(self, t, separa):
-        """La mano apartada de la caja, para darle la palmada."""
-        return self.mueve(t) @ Matrix.Translation(self.e.reposo.to_3x3() @ Vector((separa, 0, 0))) @ self.e.reposo @ self.e.agarres["palmada"].palma
+    def codo(self, lado, t):
+        """Con la palanca, el antebrazo cae hacia abajo: de donde le sale al brazo, la manga cruzaba por delante y lo tapaba todo."""
+        codo = super().codo(lado, t)
+        baja = paso(0.20, 0.34, t) * (1 - paso(0.56, 0.68, t)) + paso(1.76, 1.90, t) * (1 - paso(2.12, 2.36, t))
+        if lado != "R" or baja <= 0:
+            return codo
+        palma = self.palma(lado, t)
+        cae = palma.translation + cam(0.34, -0.88, -0.30).normalized() * self.e.manos[lado].antebrazo
+        return self.e.con_muneca(lado, palma, codo.lerp(cae, baja))
+
+    def antes(self, t, agarre, lleva, aparta):
+        """La mano ya en la postura de ese agarre, pero aparte (en los ejes del arma): los dedos rodean la barra, no la atraviesan."""
+        return lleva(t) @ self.e.reposo @ Matrix.Translation(aparta) @ self.e.agarres[agarre].palma
 
     def palma(self, lado, t):
         return self.derecha(t) if lado == "R" else super().palma(lado, t)
@@ -122,7 +175,9 @@ class Recargar(Toma):
         return self.dedos_r(t) if lado == "R" else None
 
     def pieza(self, nombre, t):
-        if t < self.FUERA or t >= self.DENTRO:
+        if nombre == "Latch":
+            return self.mueve(t) @ self.palanca(t)
+        if t < self.COGE or t >= self.DENTRO:
             return self.mueve(t)
         return self.vieja(t) if t < self.TRAE - 0.05 else self.nueva(max(t, self.TRAE))
 
