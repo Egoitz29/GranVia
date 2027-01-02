@@ -23,6 +23,7 @@ namespace GranVia.Gameplay
 
         private StreetEnvironment _street;
         private Mesh _birdMesh;
+        private Mesh _crowModel;
         private Material _waterMaterial;
         private Material _steamMaterial;
         private Material _leafMaterial;

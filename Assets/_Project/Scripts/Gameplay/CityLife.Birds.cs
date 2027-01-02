@@ -10,7 +10,7 @@ namespace GranVia.Gameplay
 {
     /// <summary>
     /// Las aves de <see cref="CityLife"/>: bandadas que dan vueltas entre los tejados. Son solo números, sin un objeto por ave:
-    /// se calculan con Burst y se dibujan todas de una vez (Bird.shader lee de cada una su aleteo). A los cuervos que están
+    /// se calculan con Burst y se dibujan en dos veces, palomas y cuervos (Bird.shader lee de cada una su aleteo). A los cuervos que están
     /// cazando (CityLife.Hunt.cs) o en una oleada (CityLife.Charge.cs) les mandan su sitio esas dos partes.
     /// </summary>
     public sealed partial class CityLife
@@ -57,12 +57,16 @@ namespace GranVia.Gameplay
         /// <summary>De cada una, lo que va cambiando poco a poco: por dónde va su aleteo, la fuerza, lo recogidas que lleva las alas y lo tumbada que va.</summary>
         private NativeArray<float4> _birdStroke;
 
+        /// <summary>Lo que se dibuja: primero el sitio para las palomas y después, desde <see cref="BirdCount"/>, el de los cuervos.</summary>
         private NativeArray<Matrix4x4> _birdMatrix;
+
         private NativeArray<Vector4> _birdWings;
         private NativeReference<Bounds> _birdBounds;
-        private NativeReference<int> _birdsShown;
+        private NativeReference<int2> _birdsShown; // Palomas y cuervos.
         private readonly Vector4[] _wingsShown = new Vector4[BirdCount];
         private RenderParams _birdLook;
+        private MaterialPropertyBlock _pigeonWings;
+        private MaterialPropertyBlock _crowWings;
 
         /// <summary>Para las capturas de prueba (DevCapture): dónde está la paloma número index y hacia dónde mira.</summary>
         internal static bool TryGetBird(int index, out Vector3 position, out Quaternion rotation)
@@ -78,6 +82,9 @@ namespace GranVia.Gameplay
         private void CreateBirds(Material material)
         {
             _birdMesh = BirdMesh();
+            _crowModel = CrowMesh.Create();
+            _pigeonWings = new MaterialPropertyBlock();
+            _crowWings = new MaterialPropertyBlock();
             _birds = new NativeArray<Bird>(BirdCount, Allocator.Persistent);
             _flocks = new NativeArray<Flock>(Flocks, Allocator.Persistent);
             _birdNext = new NativeArray<float3>(BirdCount, Allocator.Persistent);
@@ -86,13 +93,12 @@ namespace GranVia.Gameplay
             _birdTurn = new NativeArray<quaternion>(BirdCount, Allocator.Persistent);
             _birdVelocity = new NativeArray<float3>(BirdCount, Allocator.Persistent);
             _birdStroke = new NativeArray<float4>(BirdCount, Allocator.Persistent);
-            _birdMatrix = new NativeArray<Matrix4x4>(BirdCount, Allocator.Persistent);
-            _birdWings = new NativeArray<Vector4>(BirdCount, Allocator.Persistent);
+            _birdMatrix = new NativeArray<Matrix4x4>(2 * BirdCount, Allocator.Persistent);
+            _birdWings = new NativeArray<Vector4>(2 * BirdCount, Allocator.Persistent);
             _birdBounds = new NativeReference<Bounds>(Allocator.Persistent);
-            _birdsShown = new NativeReference<int>(Allocator.Persistent);
+            _birdsShown = new NativeReference<int2>(Allocator.Persistent);
             _birdLook = new RenderParams(material)
             {
-                matProps = new MaterialPropertyBlock(),
                 shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
                 receiveShadows = true,
             };
@@ -140,6 +146,7 @@ namespace GranVia.Gameplay
         private void DestroyBirds()
         {
             Destroy(_birdMesh);
+            Destroy(_crowModel);
             if (!_birds.IsCreated)
             {
                 return;
@@ -226,10 +233,22 @@ namespace GranVia.Gameplay
                 Shown = _birdsShown,
             }.Run();
 
-            _birdWings.CopyTo(_wingsShown);
-            _birdLook.matProps.SetVectorArray(WingsId, _wingsShown);
             _birdLook.worldBounds = _birdBounds.Value;
-            Graphics.RenderMeshInstanced(_birdLook, _birdMesh, 0, _birdMatrix, _birdsShown.Value);
+            DrawBirds(_birdMesh, _pigeonWings, 0, _birdsShown.Value.x);
+            DrawBirds(_crowModel, _crowWings, BirdCount, _birdsShown.Value.y);
+        }
+
+        private void DrawBirds(Mesh mesh, MaterialPropertyBlock wings, int first, int count)
+        {
+            if (count == 0)
+            {
+                return;
+            }
+
+            NativeArray<Vector4>.Copy(_birdWings, first, _wingsShown, 0, count);
+            wings.SetVectorArray(WingsId, _wingsShown);
+            _birdLook.matProps = wings;
+            Graphics.RenderMeshInstanced(_birdLook, mesh, 0, _birdMatrix.GetSubArray(first, BirdCount), count);
         }
 
         /// <summary>El sitio del ave en el corro de su bandada dentro de <paramref name="ahead"/> segundos (si el corro no se mueve).</summary>
@@ -291,10 +310,10 @@ namespace GranVia.Gameplay
             public NativeArray<quaternion> Turn;
             public NativeArray<float3> Velocity;
             public NativeArray<float4> Stroke;
-            [WriteOnly] public NativeArray<Matrix4x4> Matrix; // Solo las que se ven, seguidas.
+            [WriteOnly] public NativeArray<Matrix4x4> Matrix; // Solo las que se ven, seguidas: palomas y, desde BirdCount, cuervos.
             [WriteOnly] public NativeArray<Vector4> Wings;
             public NativeReference<Bounds> Bounds;
-            public NativeReference<int> Shown;
+            public NativeReference<int2> Shown;
 
             public void Execute()
             {
@@ -302,7 +321,7 @@ namespace GranVia.Gameplay
                 float turn = math.saturate(8f * DeltaTime);
                 float ease = 1f - math.exp(-5f * DeltaTime);
                 float3 low = float.MaxValue, high = float.MinValue;
-                int shown = 0;
+                int2 shown = new int2(0, BirdCount);
                 for (int i = 0; i < Next.Length; i++)
                 {
                     Flock flock = Flocks[i / BirdsPerFlock];
@@ -354,13 +373,17 @@ namespace GranVia.Gameplay
                     float dihedral = (1f - glide) * 0.12f;
                     float wing = math.isnan(Flap[i]) ? math.sin(beat) * strength + dihedral : Flap[i];
                     float tip = math.isnan(Flap[i]) ? math.sin(beat - 0.9f) * strength * 1.15f + dihedral : Flap[i] * 1.15f;
-                    Wings[shown] = new Vector4(wing, tip, flock.Crow, stroke.z);
-                    Matrix[shown++] = float4x4.TRS(position, Turn[i], math.lerp(1f, 1.7f, flock.Crow) * bird.Size * flock.Shown);
+
+                    // La paloma se va entintando y, ya negra, a medio camino cambia al modelo del cuervo, que trae sus propios colores.
+                    bool crow = flock.Crow >= 0.5f;
+                    int slot = crow ? shown.y++ : shown.x++;
+                    Wings[slot] = new Vector4(wing, tip, crow ? 0f : 2f * flock.Crow, stroke.z);
+                    Matrix[slot] = float4x4.TRS(position, Turn[i], math.lerp(1f, 1.7f, flock.Crow) * bird.Size * flock.Shown);
                     low = math.min(low, position);
                     high = math.max(high, position);
                 }
 
-                Shown.Value = shown;
+                Shown.Value = shown - new int2(0, BirdCount);
                 Bounds.Value = new Bounds(0.5f * (low + high), high - low + 2.4f); // Lo que miden con las alas abiertas.
             }
         }
