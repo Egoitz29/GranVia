@@ -332,8 +332,10 @@ namespace GranVia.Environment
                     Block(cab.transform.position, heading, new Vector3(0f, 0.75f, 0f), new Vector3(1.9f, 1.5f, 4.9f), ~Bodies);
 
                     // Los muertos, con el capó y el techo a su altura: sobre esa caja flotarían medio metro por encima del capó.
-                    Block(cab.transform.position, heading, new Vector3(0f, 0.52f, 0f), new Vector3(1.9f, 1.04f, 4.8f), Bodies);
-                    Block(cab.transform.position, heading, new Vector3(0f, 0.84f, -0.25f), new Vector3(1.7f, 1.68f, 2.4f), Bodies);
+                    // Las lunas van inclinadas: un escalón a media altura y el techo, más corto.
+                    Block(cab.transform.position, heading, new Vector3(0f, 0.51f, 0f), new Vector3(1.9f, 1.02f, 4.8f), Bodies);
+                    Block(cab.transform.position, heading, new Vector3(0f, 0.66f, -0.28f), new Vector3(1.55f, 1.32f, 1.95f), Bodies);
+                    Block(cab.transform.position, heading, new Vector3(0f, 0.83f, -0.32f), new Vector3(1.36f, 1.66f, 1.3f), Bodies);
                     if (i == 0)
                     {
                         Spot("El taxi amarillo", cx, cz);
@@ -426,58 +428,6 @@ namespace GranVia.Environment
             if (detailed)
             {
                 mesh.Box(back, 0f, width - 4f, 3.2f, 3.9f, 0f, 0.6f, FacadeMaterial.Iron, CityPalette.Fundicion);
-            }
-        }
-
-        /// <summary>Taxi amarillo, con el pie en el origen y el morro hacia +Z.</summary>
-        private static void Cab(CityMesh mesh, bool detailed)
-        {
-            Color yellow = CityPalette.CartelAmarillo;
-            Color glass = Color.Lerp(CityPalette.Pizarra, CityPalette.Fundicion, 0.5f);
-            mesh.Solid(new Vector3(0f, 0.32f, 0f), Vector3.forward, 1.9f, 0.72f, 4.8f, FacadeMaterial.Wall, yellow);
-            mesh.Solid(new Vector3(0f, 1.04f, -0.25f), Vector3.forward, 1.72f, 0.56f, 2.5f, FacadeMaterial.Wall, glass);
-            mesh.Solid(new Vector3(0f, 1.6f, -0.25f), Vector3.forward, 1.66f, 0.08f, 2.3f, FacadeMaterial.Wall, yellow);
-            mesh.DefaultExtra = new Vector4(0f, 0f, 0f, 1f);
-            mesh.Solid(new Vector3(0f, 1.68f, -0.15f), Vector3.forward, 0.8f, 0.26f, 0.3f, FacadeMaterial.Stone, CityPalette.Cornisa);
-            mesh.DefaultExtra = Vector4.zero;
-            if (detailed)
-            {
-                // Franja a cuadros y parachoques.
-                mesh.Solid(new Vector3(0f, 0.74f, 0f), Vector3.forward, 1.98f, 0.12f, 3.2f, FacadeMaterial.Wall, CityPalette.Fundicion);
-                mesh.Solid(new Vector3(0f, 0.3f, 2.38f), Vector3.forward, 1.95f, 0.22f, 0.12f, FacadeMaterial.Iron, CityPalette.Granito);
-                mesh.Solid(new Vector3(0f, 0.3f, -2.38f), Vector3.forward, 1.95f, 0.22f, 0.12f, FacadeMaterial.Iron, CityPalette.Granito);
-                mesh.DefaultExtra = new Vector4(0f, 0f, 0f, 1f);
-                for (int s = -1; s <= 1; s += 2)
-                {
-                    mesh.Solid(new Vector3(s * 0.66f, 0.72f, 2.38f), Vector3.forward, 0.34f, 0.18f, 0.06f, FacadeMaterial.Stone, CityPalette.Cornisa);
-                    mesh.Solid(new Vector3(s * 0.66f, 0.72f, -2.38f), Vector3.forward, 0.34f, 0.18f, 0.06f, FacadeMaterial.Stone, CityPalette.ToldoRojo);
-                }
-
-                mesh.DefaultExtra = Vector4.zero;
-            }
-
-            // Ruedas: prismas de ocho caras con el eje en X.
-            for (int sx = -1; sx <= 1; sx += 2)
-            {
-                for (int sz = -1; sz <= 1; sz += 2)
-                {
-                    Wheel(mesh, new Vector3(sx * 0.86f, 0.34f, sz * 1.5f), 0.34f, 0.26f, detailed ? 8 : 6);
-                }
-            }
-        }
-
-        private static void Wheel(CityMesh mesh, Vector3 center, float radius, float halfWidth, int sides)
-        {
-            Color tyre = CityPalette.Fundicion;
-            for (int i = 0; i < sides; i++)
-            {
-                float a0 = i * Mathf.PI * 2f / sides, a1 = (i + 1) * Mathf.PI * 2f / sides;
-                var p0 = new Vector3(0f, Mathf.Sin(a0), Mathf.Cos(a0)) * radius;
-                var p1 = new Vector3(0f, Mathf.Sin(a1), Mathf.Cos(a1)) * radius;
-                Vector3 l = Vector3.left * halfWidth, r = Vector3.right * halfWidth;
-                mesh.QuadFacing(center + p0 + l, center + p0 + r, center + p1 + r, center + p1 + l, p0 + p1, FacadeMaterial.Iron, tyre, Vector2.zero, Vector2.one);
-                mesh.Triangle(center + r, center + p1 + r, center + p0 + r, Vector3.right, FacadeMaterial.Iron, CityPalette.Granito, Vector2.zero, Vector2.zero, Vector2.zero);
-                mesh.Triangle(center + l, center + p0 + l, center + p1 + l, Vector3.left, FacadeMaterial.Iron, CityPalette.Granito, Vector2.zero, Vector2.zero, Vector2.zero);
             }
         }
 
